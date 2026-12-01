@@ -1,0 +1,198 @@
+package com.riggyiptv.app.core
+
+data class M3uEntry(
+    val name: String,
+    val url: String,
+    val group: String = "",
+    val logo: String = "",
+    val tvgId: String = "",
+    val tvgName: String = "",
+    val userAgent: String = "",
+    val referrer: String = ""
+)
+
+data class M3uResult(val entries: List<M3uEntry>, val epgUrl: String)
+
+/** Everything an M3U playlist contains, split into live channels, movies and series. */
+data class M3uLibrary(
+    val live: LiveLibrary,
+    val movies: VodLibrary,
+    val series: SeriesLibrary,
+    val seasons: Map<String, List<Season>>,
+    val epgUrl: String
+)
+
+object M3uParser {
+    private val attrRegex = Regex("([A-Za-z0-9_-]+)=\"([^\"]*)\"")
+    private val episodeRegex = Regex("""^(.*?)[\s._\-|:]*[Ss](\d{1,2})[\s._\-]*[Ee](\d{1,3})\b(.*)$""")
+    private val vodExtensions = setOf("mp4", "mkv", "avi", "mov", "webm", "m4v", "wmv", "flv")
+
+    fun parse(text: String): M3uResult = parse(text.lineSequence())
+
+    /** Streams through the lines, so very large playlists never need to be held as one string. */
+    fun parse(lines: Sequence<String>): M3uResult {
+        val out = ArrayList<M3uEntry>()
+        var epgUrl = ""
+        var pending: M3uEntry? = null
+        var extGroup = ""
+        var ua = ""
+        var ref = ""
+        var first = true
+        for (raw in lines) {
+            val line = (if (first) raw.removePrefix("﻿") else raw).trim()
+            first = false
+            if (line.isEmpty()) continue
+            when {
+                line.startsWith("#EXTM3U", ignoreCase = true) -> {
+                    val attrs = attributes(line)
+                    val tvg = attrs["url-tvg"] ?: attrs["x-tvg-url"] ?: attrs["tvg-url"] ?: ""
+                    if (epgUrl.isEmpty() && tvg.isNotBlank()) epgUrl = tvg.split(',').first().trim()
+                }
+                line.startsWith("#EXTINF", ignoreCase = true) -> {
+                    val sep = separatorIndex(line)
+                    val head = if (sep >= 0) line.substring(0, sep) else line
+                    val title = if (sep >= 0) line.substring(sep + 1).trim() else ""
+                    val attrs = attributes(head)
+                    val tvgName = attrs["tvg-name"].orEmpty()
+                    pending = M3uEntry(
+                        name = title.ifBlank { tvgName }.ifBlank { "Channel" },
+                        url = "",
+                        group = attrs["group-title"].orEmpty(),
+                        logo = attrs["tvg-logo"] ?: attrs["logo"] ?: "",
+                        tvgId = attrs["tvg-id"].orEmpty(),
+                        tvgName = tvgName
+                    )
+                    extGroup = ""; ua = ""; ref = ""
+                }
+                line.startsWith("#EXTGRP:", ignoreCase = true) -> extGroup = line.substringAfter(':').trim()
+                line.startsWith("#EXTVLCOPT:", ignoreCase = true) -> {
+                    val opt = line.substringAfter(':')
+                    val key = opt.substringBefore('=').trim().lowercase()
+                    val value = opt.substringAfter('=', "").trim()
+                    if (key == "http-user-agent") ua = value
+                    if (key == "http-referrer" || key == "http-referer") ref = value
+                }
+                line.startsWith("#") -> Unit
+                else -> {
+                    val (url, pipeUa, pipeRef) = splitPipeHeaders(line)
+                    val base = pending ?: M3uEntry(name = nameFromUrl(url), url = "")
+                    out += base.copy(
+                        url = url,
+                        group = base.group.ifBlank { extGroup },
+                        userAgent = pipeUa.ifBlank { ua },
+                        referrer = pipeRef.ifBlank { ref }
+                    )
+                    pending = null; extGroup = ""; ua = ""; ref = ""
+                }
+            }
+        }
+        return M3uResult(out, epgUrl)
+    }
+
+    /** Index of the comma that separates EXTINF attributes from the title, ignoring commas inside quotes. */
+    internal fun separatorIndex(line: String): Int {
+        var inQuotes = false
+        for (i in line.indices) {
+            val c = line[i]
+            if (c == '"') inQuotes = !inQuotes
+            else if (c == ',' && !inQuotes) return i
+        }
+        return -1
+    }
+
+    private fun attributes(text: String): Map<String, String> =
+        attrRegex.findAll(text).associate { it.groupValues[1].lowercase() to it.groupValues[2].trim() }
+
+    /** Kodi-style "url|User-Agent=x&Referer=y" headers. */
+    private fun splitPipeHeaders(line: String): Triple<String, String, String> {
+        val idx = line.indexOf('|')
+        if (idx < 0) return Triple(line, "", "")
+        var ua = ""; var ref = ""
+        line.substring(idx + 1).split('&').forEach { part ->
+            val k = part.substringBefore('=').trim().lowercase()
+            val v = part.substringAfter('=', "").trim()
+            if (k == "user-agent") ua = v
+            if (k == "referer" || k == "referrer") ref = v
+        }
+        return Triple(line.substring(0, idx), ua, ref)
+    }
+
+    private fun nameFromUrl(url: String): String =
+        url.substringBefore('?').trimEnd('/').substringAfterLast('/').ifBlank { "Stream" }
+
+    fun kindOf(url: String): ContentKind {
+        val lower = url.lowercase().substringBefore('?')
+        if ("/movie/" in lower) return ContentKind.MOVIE
+        if ("/series/" in lower) return ContentKind.EPISODE
+        if ("/live/" in lower) return ContentKind.LIVE
+        val ext = lower.substringAfterLast('/').substringAfterLast('.', "")
+        return if (ext in vodExtensions) ContentKind.MOVIE else ContentKind.LIVE
+    }
+
+    /** Splits parsed entries into live / movies / series (episodes grouped by "Name S01E02" titles). */
+    fun toLibrary(playlistId: String, result: M3uResult): M3uLibrary {
+        val channels = ArrayList<Channel>()
+        val movies = ArrayList<Movie>()
+        // series name -> season -> episodes
+        val seriesMap = LinkedHashMap<String, MutableMap<Int, MutableList<Episode>>>()
+        val seriesMeta = LinkedHashMap<String, Pair<String, String>>() // name -> (group, poster)
+        var number = 0
+        // The same stream URL often appears in several groups; IDs must still be unique per item.
+        val seen = HashMap<String, Int>()
+        for (e in result.entries) {
+            val base = stableId(e.url)
+            val n = seen.getOrDefault(base, 0)
+            seen[base] = n + 1
+            val id = if (n == 0) base else "$base-$n"
+            val ext = e.url.substringBefore('?').substringAfterLast('/').substringAfterLast('.', "")
+            when (kindOf(e.url)) {
+                ContentKind.LIVE -> {
+                    number++
+                    channels += Channel(
+                        ref = MediaRef(playlistId, ContentKind.LIVE, id, ext, e.url, e.userAgent, e.referrer),
+                        name = e.name, group = e.group.ifBlank { "Uncategorised" }, logo = e.logo,
+                        epgId = e.tvgId, number = number
+                    )
+                }
+                ContentKind.MOVIE -> movies += Movie(
+                    ref = MediaRef(playlistId, ContentKind.MOVIE, id, ext, e.url, e.userAgent, e.referrer),
+                    name = e.name, group = e.group.ifBlank { "Movies" }, poster = e.logo,
+                    year = yearOf(e.name)
+                )
+                else -> {
+                    val m = episodeRegex.find(e.name)
+                    val seriesName = m?.groupValues?.get(1)?.trim()?.trimEnd('-', '|', ':', '.')?.trim()
+                        ?.ifBlank { null } ?: e.group.ifBlank { "Series" }
+                    val season = m?.groupValues?.get(2)?.toIntOrNull() ?: 1
+                    val seasons = seriesMap.getOrPut(seriesName) { sortedMapOf() }
+                    val list = seasons.getOrPut(season) { ArrayList() }
+                    val epNum = m?.groupValues?.get(3)?.toIntOrNull() ?: (list.size + 1)
+                    val rest = m?.groupValues?.get(4)?.trim()?.trimStart('-', ':', '|', '.')?.trim().orEmpty()
+                    list += Episode(
+                        ref = MediaRef(playlistId, ContentKind.EPISODE, id, ext, e.url, e.userAgent, e.referrer),
+                        title = rest.ifBlank { "Episode $epNum" }, season = season, number = epNum, image = e.logo
+                    )
+                    if (seriesName !in seriesMeta) seriesMeta[seriesName] = e.group.ifBlank { "Series" } to e.logo
+                }
+            }
+        }
+        val series = ArrayList<Series>()
+        val seasonsBySeries = HashMap<String, List<Season>>()
+        for ((name, seasons) in seriesMap) {
+            val sid = stableId("series:$name")
+            val (group, poster) = seriesMeta[name] ?: ("Series" to "")
+            series += Series(MediaRef(playlistId, ContentKind.SERIES, sid), name, group, poster)
+            seasonsBySeries[sid] = seasons.map { (n, eps) -> Season(n, "Season $n", eps.sortedBy { it.number }) }
+        }
+        return M3uLibrary(
+            live = LiveLibrary(channels, orderedGroups(channels.asSequence().map { it.group })),
+            movies = VodLibrary(movies, orderedGroups(movies.asSequence().map { it.group })),
+            series = SeriesLibrary(series, orderedGroups(series.asSequence().map { it.group })),
+            seasons = seasonsBySeries,
+            epgUrl = result.epgUrl
+        )
+    }
+
+    private val yearRegex = Regex("""\((19|20)\d{2}\)""")
+    fun yearOf(name: String): String = yearRegex.find(name)?.value?.trim('(', ')').orEmpty()
+}

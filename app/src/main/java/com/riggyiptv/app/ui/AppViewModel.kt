@@ -1,0 +1,699 @@
+package com.riggyiptv.app.ui
+
+import android.app.Application
+import android.net.Uri
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.riggyiptv.app.core.AppSettings
+import com.riggyiptv.app.core.Channel
+import com.riggyiptv.app.core.ContentKind
+import com.riggyiptv.app.core.EpgData
+import com.riggyiptv.app.core.EpgMatcher
+import com.riggyiptv.app.core.Episode
+import com.riggyiptv.app.core.Errors
+import com.riggyiptv.app.core.Favourite
+import com.riggyiptv.app.core.Library
+import com.riggyiptv.app.core.LiveFormat
+import com.riggyiptv.app.core.LiveLibrary
+import com.riggyiptv.app.core.MediaRef
+import com.riggyiptv.app.core.Movie
+import com.riggyiptv.app.core.Playlist
+import com.riggyiptv.app.core.PlaylistType
+import com.riggyiptv.app.core.Programme
+import com.riggyiptv.app.core.Season
+import com.riggyiptv.app.core.Series
+import com.riggyiptv.app.core.SeriesLibrary
+import com.riggyiptv.app.core.UserFacingException
+import com.riggyiptv.app.core.VodLibrary
+import com.riggyiptv.app.core.WatchEntry
+import com.riggyiptv.app.core.XtreamUrls
+import com.riggyiptv.app.data.Repository
+import com.riggyiptv.app.data.VpnMonitor
+import com.riggyiptv.app.player.PlayItem
+import com.riggyiptv.app.player.Playback
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+enum class Section(val label: String) {
+    HOME("Home"), LIVE("Live TV"), MOVIES("Movies"), SERIES("Series"), GUIDE("TV Guide (EPG)"),
+    FAVOURITES("Favourites"), RECENT("Recently Watched"), PLAYLISTS("Playlists"), VPN("VPN"),
+    SETTINGS("Settings"), SEARCH("Search")
+}
+
+sealed class Screen(val section: Section) {
+    data class Top(val s: Section) : Screen(s)
+    data class MovieDetail(val movie: Movie) : Screen(Section.MOVIES)
+    data class SeriesDetail(val series: Series) : Screen(Section.SERIES)
+    data class EditPlaylist(val playlistId: String?) : Screen(Section.PLAYLISTS)
+
+    val key: String
+        get() = when (this) {
+            is Top -> "top:${s.name}"
+            is MovieDetail -> "movie:${movie.ref.key}"
+            is SeriesDetail -> "series:${series.ref.key}"
+            is EditPlaylist -> "edit:${playlistId ?: "new"}"
+        }
+}
+
+sealed interface Load<out T> {
+    data object Idle : Load<Nothing>
+    data object Loading : Load<Nothing>
+    data class Ready<T>(val data: T) : Load<T>
+    data class Failed(val message: String) : Load<Nothing>
+}
+
+data class UiMessage(val text: String, val isError: Boolean, val id: Long = System.nanoTime())
+
+data class SearchResults(
+    val channels: List<Channel> = emptyList(),
+    val movies: List<Movie> = emptyList(),
+    val series: List<Series> = emptyList()
+)
+
+/** Remembers which item had focus so it can be focused again after Back or closing the player. */
+class FocusMemory {
+    var pending by mutableStateOf<String?>(null)
+    var last: String? = null
+    private val saved = HashMap<String, String>()
+
+    fun request(key: String?) { pending = key }
+    fun save(slot: String) { last?.let { saved[slot] = it } }
+    fun restore(slot: String) { pending = saved[slot] }
+}
+
+class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
+    val repo = Repository(app)
+    val playback = Playback(app, viewModelScope, this)
+    val vpn = VpnMonitor(app)
+    val focus = FocusMemory()
+
+    var playlists by mutableStateOf<List<Playlist>>(emptyList()); private set
+    var settings by mutableStateOf(AppSettings()); private set
+    var history by mutableStateOf<List<WatchEntry>>(emptyList()); private set
+    var favourites by mutableStateOf<List<Favourite>>(emptyList()); private set
+
+    var live by mutableStateOf<Load<LiveLibrary>>(Load.Idle); private set
+    var movies by mutableStateOf<Load<VodLibrary>>(Load.Idle); private set
+    var series by mutableStateOf<Load<SeriesLibrary>>(Load.Idle); private set
+    var epg by mutableStateOf<Load<EpgData>>(Load.Idle); private set
+    var epgMap by mutableStateOf<Map<String, String>>(emptyMap()); private set
+    val seasons = mutableStateMapOf<String, Load<List<Season>>>()
+    val movieInfo = mutableStateMapOf<String, Movie>()
+    /** Season chosen on each series page, so it survives playing an episode and coming back. */
+    val selectedSeason = mutableStateMapOf<String, Int>()
+
+    var stack by mutableStateOf<List<Screen>>(listOf(Screen.Top(Section.HOME))); private set
+    val screen: Screen get() = stack.last()
+
+    var message by mutableStateOf<UiMessage?>(null); private set
+    var busy by mutableStateOf<String?>(null); private set
+    var formError by mutableStateOf<String?>(null); private set
+
+    var liveGroup by mutableStateOf(ALL)
+    var movieGroup by mutableStateOf(ALL)
+    var seriesGroup by mutableStateOf(ALL)
+    var guideGroup by mutableStateOf(ALL)
+
+    var searchQuery by mutableStateOf(""); private set
+    var searchResults by mutableStateOf(SearchResults()); private set
+
+    val favouriteKeys: Set<String> by derivedStateOf { favourites.mapTo(HashSet()) { it.ref.key } }
+    val activePlaylist: Playlist? get() = playlists.firstOrNull { it.id == settings.activePlaylistId } ?: playlists.firstOrNull()
+
+    private val listStates = HashMap<String, LazyListState>()
+    private val gridStates = HashMap<String, LazyGridState>()
+    fun listState(key: String): LazyListState = listStates.getOrPut(key) { LazyListState() }
+    fun gridState(key: String): LazyGridState = gridStates.getOrPut(key) { LazyGridState() }
+
+    private var liveJob: Job? = null
+    private var moviesJob: Job? = null
+    private var seriesJob: Job? = null
+    private var epgJob: Job? = null
+    private var searchJob: Job? = null
+    private var epgLoadedAt = 0L
+    private var lastHistorySave = 0L
+
+    init {
+        playlists = repo.loadPlaylists()
+        settings = repo.loadSettings()
+        history = repo.loadHistory()
+        favourites = repo.loadFavourites()
+        if (repo.storageUnlockFailed) {
+            show("Saved data couldn't be unlocked on this device, so you may need to add your playlists again.", error = true)
+        }
+        vpn.start()
+        val active = activePlaylist
+        if (active != null) {
+            loadLive(active)
+        }
+        focus.request("first:HOME")
+    }
+
+    override fun onCleared() {
+        playback.release()
+        vpn.stop()
+    }
+
+    // ---------- messages ----------
+
+    fun show(text: String, error: Boolean = false) { message = UiMessage(text, error) }
+    fun dismissMessage(id: Long) { if (message?.id == id) message = null }
+
+    private fun friendly(e: Throwable, p: Playlist? = null) = Errors.friendly(e, p?.secrets().orEmpty())
+
+    private inline fun persist(block: () -> Unit) {
+        try {
+            block()
+        } catch (e: Exception) {
+            show("Couldn't save to this device's secure storage. Changes will be lost when the app closes.", error = true)
+        }
+    }
+
+    // ---------- navigation ----------
+
+    /** Opens a top-level section. [focusContent] moves focus into the section (used from Home tiles). */
+    fun go(section: Section, focusContent: Boolean = false) {
+        focus.save(screen.key)
+        stack = listOf(Screen.Top(section))
+        if (focusContent) focus.request("first:${section.name}")
+        when (section) {
+            Section.MOVIES -> ensureMovies()
+            Section.SERIES -> ensureSeries()
+            Section.GUIDE -> ensureEpg(force = false)
+            Section.SEARCH -> { ensureMovies(); ensureSeries() }
+            Section.VPN -> vpn.refresh()
+            else -> Unit
+        }
+    }
+
+    fun push(s: Screen, focusKey: String? = null) {
+        focus.save(screen.key)
+        stack = stack + s
+        focus.request(focusKey ?: "first:${s.key}")
+    }
+
+    /** Handles the Back button. Returns false when the app should exit (Back on Home). */
+    fun back(): Boolean {
+        if (playback.isOpen) { closePlayer(); return true }
+        if (stack.size > 1) {
+            stack = stack.dropLast(1)
+            focus.restore(screen.key)
+            return true
+        }
+        if (screen.section != Section.HOME) {
+            stack = listOf(Screen.Top(Section.HOME))
+            focus.request("nav:HOME")
+            return true
+        }
+        return false
+    }
+
+    // ---------- playlists ----------
+
+    fun selectPlaylist(p: Playlist) {
+        if (settings.activePlaylistId != p.id) {
+            settings = settings.copy(activePlaylistId = p.id)
+            persist { repo.saveSettings(settings) }
+        }
+        liveGroup = ALL; movieGroup = ALL; seriesGroup = ALL; guideGroup = ALL
+        loadLive(p)
+        show("Using ${p.name}")
+    }
+
+    fun refreshPlaylist(p: Playlist) {
+        if (settings.activePlaylistId != p.id) {
+            settings = settings.copy(activePlaylistId = p.id)
+            persist { repo.saveSettings(settings) }
+        }
+        loadLive(p, refresh = true)
+        show("Refreshing ${p.name}…")
+    }
+
+    fun deletePlaylist(p: Playlist) {
+        playlists = playlists.filterNot { it.id == p.id }
+        repo.deletePlaylistData(p)
+        favourites = favourites.filterNot { it.ref.playlistId == p.id }
+        history = history.filterNot { it.ref.playlistId == p.id }
+        persist {
+            repo.savePlaylists(playlists)
+            repo.saveFavourites(favourites)
+            repo.saveHistory(history)
+        }
+        if (settings.activePlaylistId == p.id || activePlaylist == null) {
+            val next = playlists.firstOrNull()
+            settings = settings.copy(activePlaylistId = next?.id.orEmpty())
+            persist { repo.saveSettings(settings) }
+            if (next != null) loadLive(next) else clearCatalogues()
+        }
+        focus.request("first:PLAYLISTS")
+        show("Deleted ${p.name}")
+    }
+
+    private fun clearCatalogues() {
+        liveJob?.cancel(); moviesJob?.cancel(); seriesJob?.cancel(); epgJob?.cancel()
+        live = Load.Idle; movies = Load.Idle; series = Load.Idle; epg = Load.Idle
+        epgMap = emptyMap(); seasons.clear(); movieInfo.clear(); selectedSeason.clear()
+        listStates.clear(); gridStates.clear()
+    }
+
+    private fun upsertPlaylist(p: Playlist, activate: Boolean) {
+        val idx = playlists.indexOfFirst { it.id == p.id }
+        playlists = if (idx >= 0) playlists.toMutableList().also { it[idx] = p } else playlists + p
+        persist { repo.savePlaylists(playlists) }
+        if (activate) {
+            settings = settings.copy(activePlaylistId = p.id)
+            persist { repo.saveSettings(settings) }
+        }
+    }
+
+    private fun newId() = "p${System.currentTimeMillis()}"
+
+    private fun hostName(url: String) = url.substringAfter("://").substringBefore('/').substringBefore(':').ifBlank { "Playlist" }
+
+    fun clearFormError() { formError = null }
+
+    private fun finishForm(p: Playlist, note: String) {
+        stack = listOf(Screen.Top(Section.LIVE))
+        focus.request("first:LIVE")
+        liveGroup = ALL; movieGroup = ALL; seriesGroup = ALL; guideGroup = ALL
+        loadLive(p, refresh = true)
+        show(note)
+    }
+
+    fun saveXtream(editing: Playlist?, name: String, server: String, username: String, password: String, epgUrl: String, note: String? = null) {
+        if (busy != null) return
+        formError = null
+        val pass = password.ifEmpty { editing?.password.orEmpty() }
+        if (server.isBlank() || username.isBlank() || pass.isBlank()) {
+            formError = "Enter the server address, username and password from your provider."
+            return
+        }
+        busy = "Signing in…"
+        viewModelScope.launch {
+            try {
+                val (base, auth) = repo.verifyXtream(server, username.trim(), pass)
+                val p = Playlist(
+                    id = editing?.id ?: newId(),
+                    name = name.trim().ifBlank { hostName(base) },
+                    type = PlaylistType.XTREAM,
+                    source = base,
+                    username = username.trim(),
+                    password = pass,
+                    epgUrl = epgUrl.trim(),
+                    addedAt = editing?.addedAt ?: System.currentTimeMillis(),
+                    expiresAt = auth.expiresAt
+                )
+                repo.invalidate(p.id)
+                upsertPlaylist(p, activate = true)
+                finishForm(p, note ?: if (editing == null) "Signed in to ${p.name}" else "Saved ${p.name}")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                formError = Errors.friendly(e, listOf(pass, username))
+            } finally {
+                busy = null
+            }
+        }
+    }
+
+    fun saveM3uUrl(editing: Playlist?, name: String, url: String, epgUrl: String) {
+        if (busy != null) return
+        formError = null
+        val trimmed = url.trim()
+        if (!XtreamUrls.hasScheme(trimmed)) {
+            formError = "Enter the full playlist address, starting with http:// or https://."
+            return
+        }
+        val link = XtreamUrls.parseGetPhpLink(trimmed)
+        if (link != null && editing == null) {
+            saveXtream(null, name, link.server, link.username, link.password, epgUrl,
+                note = "This is an Xtream Codes link, so it was added as Xtream to include movies, series and episodes.")
+            return
+        }
+        busy = "Downloading playlist…"
+        viewModelScope.launch {
+            val id = editing?.id ?: newId()
+            try {
+                val lib = repo.fetchM3u(id, trimmed)
+                val p = Playlist(
+                    id = id, name = name.trim().ifBlank { hostName(trimmed) }, type = PlaylistType.M3U_URL,
+                    source = trimmed, epgUrl = epgUrl.trim(),
+                    addedAt = editing?.addedAt ?: System.currentTimeMillis(), advertisedEpgUrl = lib.epgUrl
+                )
+                upsertPlaylist(p, activate = true)
+                finishForm(p, "Added ${p.name}: ${lib.live.channels.size} channels, ${lib.movies.movies.size} movies, ${lib.series.series.size} series")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                formError = Errors.friendly(e)
+            } finally {
+                busy = null
+            }
+        }
+    }
+
+    fun importM3uFile(uri: Uri, name: String, epgUrl: String) {
+        if (busy != null) return
+        formError = null
+        busy = "Importing file…"
+        viewModelScope.launch {
+            val id = newId()
+            try {
+                val lib = repo.importM3uFile(id, uri)
+                val p = Playlist(
+                    id = id, name = name.trim().ifBlank { "M3U file" }, type = PlaylistType.M3U_FILE,
+                    source = "$id.m3u", epgUrl = epgUrl.trim(), addedAt = System.currentTimeMillis(),
+                    advertisedEpgUrl = lib.epgUrl
+                )
+                upsertPlaylist(p, activate = true)
+                finishForm(p, "Imported ${p.name}: ${lib.live.channels.size} channels")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                formError = Errors.friendly(e)
+            } finally {
+                busy = null
+            }
+        }
+    }
+
+    /** For M3U files: only the name and guide address can change. */
+    fun saveDetailsOnly(p: Playlist, name: String, epgUrl: String) {
+        val updated = p.copy(name = name.trim().ifBlank { p.name }, epgUrl = epgUrl.trim())
+        upsertPlaylist(updated, activate = false)
+        stack = listOf(Screen.Top(Section.PLAYLISTS))
+        focus.request("pl:${p.id}")
+        if (updated.epgUrl != p.epgUrl && settings.activePlaylistId == p.id) ensureEpg(force = true)
+        show("Saved ${updated.name}")
+    }
+
+    fun reportFilePickerMissing() {
+        formError = "This device has no file picker. Add the playlist by its web address instead, or install a file manager app from your app store."
+    }
+
+    // ---------- catalogues ----------
+
+    private fun loadLive(p: Playlist, refresh: Boolean = false) {
+        clearCatalogues()
+        if (refresh) repo.invalidate(p.id)
+        live = Load.Loading
+        liveJob = viewModelScope.launch {
+            try {
+                val lib = repo.live(p, settings.liveFormat)
+                live = Load.Ready(lib)
+                afterCatalogueLoaded(p)
+                loadEpg(p, lib.channels)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                live = Load.Failed(friendly(e, p))
+            }
+        }
+    }
+
+    private fun afterCatalogueLoaded(p: Playlist) {
+        val auth = repo.cachedAuth(p.id)
+        var updated = p
+        if (auth != null && auth.expiresAt != p.expiresAt) updated = updated.copy(expiresAt = auth.expiresAt)
+        val advertised = if (p.type != PlaylistType.XTREAM) repo.epgUrlFor(p.copy(epgUrl = "")) else p.advertisedEpgUrl
+        if (advertised != p.advertisedEpgUrl) updated = updated.copy(advertisedEpgUrl = advertised)
+        if (updated != p) upsertPlaylist(updated, activate = false)
+    }
+
+    fun retryLive() { activePlaylist?.let { loadLive(it, refresh = true) } }
+
+    fun ensureMovies(force: Boolean = false) {
+        val p = activePlaylist ?: return
+        if (!force && (movies is Load.Ready || movies is Load.Loading)) return
+        moviesJob?.cancel()
+        movies = Load.Loading
+        moviesJob = viewModelScope.launch {
+            movies = try { Load.Ready(repo.movies(p)) } catch (e: CancellationException) { throw e } catch (e: Throwable) { Load.Failed(friendly(e, p)) }
+        }
+    }
+
+    fun ensureSeries(force: Boolean = false) {
+        val p = activePlaylist ?: return
+        if (!force && (series is Load.Ready || series is Load.Loading)) return
+        seriesJob?.cancel()
+        series = Load.Loading
+        seriesJob = viewModelScope.launch {
+            series = try { Load.Ready(repo.series(p)) } catch (e: CancellationException) { throw e } catch (e: Throwable) { Load.Failed(friendly(e, p)) }
+        }
+    }
+
+    fun ensureSeasons(s: Series, force: Boolean = false) {
+        val key = s.ref.key
+        val current = seasons[key]
+        if (!force && (current is Load.Ready || current is Load.Loading)) return
+        val p = playlists.firstOrNull { it.id == s.ref.playlistId } ?: run {
+            seasons[key] = Load.Failed("This series' playlist was deleted.")
+            return
+        }
+        seasons[key] = Load.Loading
+        viewModelScope.launch {
+            seasons[key] = try {
+                val list = repo.seasons(p, s)
+                if (list.isEmpty()) Load.Failed("Your provider didn't list any episodes for this series.") else Load.Ready(list)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Load.Failed(friendly(e, p))
+            }
+        }
+    }
+
+    fun ensureMovieInfo(m: Movie) {
+        if (movieInfo.containsKey(m.ref.key)) return
+        val p = playlists.firstOrNull { it.id == m.ref.playlistId } ?: return
+        movieInfo[m.ref.key] = m
+        viewModelScope.launch {
+            val detailed = repo.movieDetails(p, m)
+            movieInfo[m.ref.key] = detailed
+        }
+    }
+
+    fun ensureEpg(force: Boolean) {
+        val p = activePlaylist ?: return
+        val lib = (live as? Load.Ready)?.data ?: return
+        val stale = System.currentTimeMillis() - epgLoadedAt > 6 * 3600_000L
+        if (!force && epg is Load.Loading) return
+        if (!force && epg is Load.Ready && !stale) return
+        loadEpg(p, lib.channels)
+    }
+
+    private fun loadEpg(p: Playlist, channels: List<Channel>) {
+        epgJob?.cancel()
+        if (repo.epgUrlFor(p).isBlank()) {
+            epg = Load.Failed("No TV guide address is set for this playlist. Open Playlists, edit the playlist and add an XMLTV address.")
+            return
+        }
+        epg = Load.Loading
+        epgJob = viewModelScope.launch {
+            try {
+                val data = repo.epg(p, channels)
+                val map = withContext(Dispatchers.Default) { EpgMatcher.match(channels, data) }
+                epg = Load.Ready(data)
+                epgMap = map
+                epgLoadedAt = System.currentTimeMillis()
+                if (data.warning.isNotBlank()) show(data.warning)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                epg = Load.Failed("TV guide: ${friendly(e, p)}")
+            }
+        }
+    }
+
+    fun programmesFor(ch: Channel): List<Programme> {
+        val data = (epg as? Load.Ready)?.data ?: return emptyList()
+        val id = epgMap[ch.ref.key] ?: return emptyList()
+        return data.programmes[id].orEmpty()
+    }
+
+    fun nowNext(ch: Channel, now: Long = System.currentTimeMillis()): Pair<Programme?, Programme?> =
+        EpgMatcher.nowNext(programmesFor(ch), now)
+
+    fun channelByRef(ref: MediaRef): Channel? = (live as? Load.Ready)?.data?.channels?.firstOrNull { it.ref.key == ref.key }
+
+    // ---------- settings ----------
+
+    fun setLiveFormat(f: LiveFormat) {
+        settings = settings.copy(liveFormat = f)
+        persist { repo.saveSettings(settings) }
+        show("Live stream format: ${f.label}")
+    }
+
+    fun setUse24h(v: Boolean) {
+        settings = settings.copy(use24h = v)
+        persist { repo.saveSettings(settings) }
+    }
+
+    fun clearHistory() {
+        history = emptyList()
+        persist { repo.saveHistory(history) }
+        show("Recently watched cleared")
+    }
+
+    fun clearFavourites() {
+        favourites = emptyList()
+        persist { repo.saveFavourites(favourites) }
+        show("Favourites cleared")
+    }
+
+    fun eraseEverything() {
+        playback.close()
+        clearCatalogues()
+        repo.eraseEverything()
+        playlists = emptyList(); history = emptyList(); favourites = emptyList(); settings = AppSettings()
+        stack = listOf(Screen.Top(Section.HOME))
+        focus.request("first:HOME")
+        show("All RiggyIPTV data was removed from this device")
+    }
+
+    // ---------- favourites ----------
+
+    fun isFavourite(ref: MediaRef) = ref.key in favouriteKeys
+
+    fun toggleFavourite(ref: MediaRef, title: String, image: String, group: String) {
+        val added = !isFavourite(ref)
+        favourites = Library.toggleFavourite(favourites, Favourite(ref, title, image, group, System.currentTimeMillis()))
+        persist { repo.saveFavourites(favourites) }
+        show(if (added) "Added $title to Favourites" else "Removed $title from Favourites")
+    }
+
+    fun toggleFavourite(ch: Channel) = toggleFavourite(ch.ref, ch.name, ch.logo, ch.group)
+    fun toggleFavourite(m: Movie) = toggleFavourite(m.ref, m.name, m.poster, m.group)
+    fun toggleFavourite(s: Series) = toggleFavourite(s.ref, s.name, s.poster, s.group)
+
+    // ---------- search ----------
+
+    fun updateSearch(q: String) {
+        searchQuery = q
+        searchJob?.cancel()
+        if (q.isBlank()) { searchResults = SearchResults(); return }
+        val liveLib = (live as? Load.Ready)?.data
+        val movieLib = (movies as? Load.Ready)?.data
+        val seriesLib = (series as? Load.Ready)?.data
+        searchJob = viewModelScope.launch {
+            delay(250)
+            searchResults = withContext(Dispatchers.Default) {
+                SearchResults(
+                    channels = liveLib?.channels.orEmpty().asSequence().filter { Library.matches(it.name, q) }.take(60).toList(),
+                    movies = movieLib?.movies.orEmpty().asSequence().filter { Library.matches(it.name, q) }.take(60).toList(),
+                    series = seriesLib?.series.orEmpty().asSequence().filter { Library.matches(it.name, q) }.take(60).toList()
+                )
+            }
+        }
+    }
+
+    // ---------- playback ----------
+
+    private fun openPlayer(items: List<PlayItem>, index: Int, startAt: Long) {
+        focus.save(PLAYER_SLOT)
+        playback.open(items, index, startAt)
+    }
+
+    fun closePlayer() {
+        playback.close()
+        focus.restore(PLAYER_SLOT)
+    }
+
+    private fun Channel.toItem() = PlayItem(ref, name, group, logo)
+
+    fun playChannel(ch: Channel, context: List<Channel>) {
+        val list = context.ifEmpty { listOf(ch) }
+        val idx = list.indexOfFirst { it.ref.key == ch.ref.key }.coerceAtLeast(0)
+        openPlayer(list.map { it.toItem() }, idx, 0L)
+    }
+
+    fun playMovie(m: Movie) {
+        val item = PlayItem(m.ref, m.name, listOf(m.year, m.group).filter { it.isNotBlank() }.joinToString("  ·  "), m.poster)
+        openPlayer(listOf(item), 0, resumePositionFor(item))
+    }
+
+    fun playEpisode(s: Series, all: List<Season>, ep: Episode) {
+        val items = all.flatMap { season ->
+            season.episodes.map { e ->
+                PlayItem(e.ref, e.title, "${s.name}  ·  S${season.number} E${e.number}", e.image.ifBlank { s.poster }, parentId = s.ref.key)
+            }
+        }
+        val idx = items.indexOfFirst { it.ref.key == ep.ref.key }.coerceAtLeast(0)
+        openPlayer(items, idx, resumePositionFor(items[idx]))
+    }
+
+    fun playEntry(entry: WatchEntry) {
+        val lib = (live as? Load.Ready)?.data
+        if (entry.ref.kind == ContentKind.LIVE && lib != null) {
+            val ch = lib.channels.firstOrNull { it.ref.key == entry.ref.key }
+            if (ch != null) {
+                playChannel(ch, lib.channels.filter { it.group == ch.group })
+                return
+            }
+        }
+        val item = PlayItem(entry.ref, entry.title, entry.subtitle, entry.image, entry.parentId)
+        openPlayer(listOf(item), 0, resumePositionFor(item))
+    }
+
+    fun playFavourite(f: Favourite) {
+        when (f.ref.kind) {
+            ContentKind.SERIES -> push(Screen.SeriesDetail(Series(f.ref, f.title, f.group, f.image)))
+            ContentKind.MOVIE -> push(Screen.MovieDetail(Movie(f.ref, f.title, f.group, f.image)))
+            else -> playEntry(WatchEntry(f.ref, f.title, f.group, f.image))
+        }
+    }
+
+    // Playback.Host
+
+    override fun resolveUrl(item: PlayItem): String {
+        val p = playlists.firstOrNull { it.id == item.ref.playlistId }
+            ?: throw UserFacingException("The playlist for this item was deleted.")
+        return repo.streamUrl(p, item.ref, settings.liveFormat)
+    }
+
+    override fun resumePositionFor(item: PlayItem): Long =
+        if (item.isLive) 0L else Library.resumePosition(history.firstOrNull { it.ref.key == item.ref.key })
+
+    override fun onStarted(item: PlayItem) {
+        val existing = history.firstOrNull { it.ref.key == item.ref.key }
+        val entry = WatchEntry(
+            ref = item.ref, title = item.title, subtitle = item.subtitle, image = item.image,
+            positionMs = existing?.positionMs ?: 0L, durationMs = existing?.durationMs ?: 0L,
+            updatedAt = System.currentTimeMillis(), parentId = item.parentId
+        )
+        history = Library.upsertHistory(history, entry)
+        saveHistoryThrottled(force = true)
+    }
+
+    override fun onProgress(item: PlayItem, positionMs: Long, durationMs: Long, final: Boolean) {
+        val idx = history.indexOfFirst { it.ref.key == item.ref.key }
+        if (idx < 0) return
+        history = history.toMutableList().also {
+            it[idx] = it[idx].copy(positionMs = positionMs, durationMs = durationMs, updatedAt = System.currentTimeMillis())
+        }
+        saveHistoryThrottled(force = final)
+    }
+
+    private fun saveHistoryThrottled(force: Boolean) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastHistorySave < 30_000L) return
+        lastHistorySave = now
+        persist { repo.saveHistory(history) }
+    }
+
+    companion object {
+        const val ALL = "All"
+        private const val PLAYER_SLOT = "player"
+    }
+}

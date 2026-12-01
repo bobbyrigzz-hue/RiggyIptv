@@ -1,0 +1,9 @@
+<resources>
+    <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/riggy_background</item>
+        <item name="android:colorAccent">#2F7BFF</item>
+        <item name="android:statusBarColor">#070C18</item>
+        <item name="android:navigationBarColor">#070C18</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+</resources>

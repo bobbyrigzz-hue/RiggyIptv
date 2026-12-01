@@ -1,0 +1,220 @@
+package com.riggyiptv.app.core
+
+import java.net.URLDecoder
+import java.net.URLEncoder
+
+/** A problem the user can act on, with a message that is safe to show (never contains credentials). */
+class UserFacingException(message: String) : Exception(message)
+
+data class XtreamAuth(
+    val status: String,
+    val expiresAt: Long,
+    val maxConnections: Int,
+    val activeConnections: Int,
+    val allowedFormats: List<String>
+)
+
+data class XtreamLink(val server: String, val username: String, val password: String)
+
+class XtreamAccount(server: String, val username: String, val password: String) {
+    val base: String = XtreamUrls.normalizeServer(server)
+
+    private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+    private val pathUser get() = enc(username)
+    private val pathPass get() = enc(password)
+
+    fun apiUrl(action: String? = null, extra: String = ""): String =
+        "$base/player_api.php?username=${enc(username)}&password=${enc(password)}" +
+            (if (action != null) "&action=$action" else "") + extra
+
+    fun liveUrl(id: String, ext: String) = "$base/live/$pathUser/$pathPass/$id.${ext.ifBlank { "ts" }}"
+    fun movieUrl(id: String, ext: String) = "$base/movie/$pathUser/$pathPass/$id.${ext.ifBlank { "mp4" }}"
+    fun episodeUrl(id: String, ext: String) = "$base/series/$pathUser/$pathPass/$id.${ext.ifBlank { "mp4" }}"
+    fun xmltvUrl() = "$base/xmltv.php?username=${enc(username)}&password=${enc(password)}"
+}
+
+object XtreamUrls {
+    /** Removes trailing slashes and API paths people often paste by mistake. Keeps the scheme and port. */
+    fun normalizeServer(input: String): String {
+        var s = input.trim()
+        for (suffix in listOf("/player_api.php", "/get.php", "/xmltv.php", "/panel_api.php")) {
+            val i = s.indexOf(suffix, ignoreCase = true)
+            if (i >= 0) s = s.substring(0, i)
+        }
+        s = s.substringBefore('?').trimEnd('/')
+        return s
+    }
+
+    fun hasScheme(s: String) = s.trim().let { it.startsWith("http://", true) || it.startsWith("https://", true) }
+
+    /** Recognises an Xtream "get.php?username=..&password=.." M3U link so it can be added as Xtream instead. */
+    fun parseGetPhpLink(url: String): XtreamLink? {
+        val trimmed = url.trim()
+        val idx = trimmed.indexOf("/get.php", ignoreCase = true)
+        if (idx < 0 || !hasScheme(trimmed)) return null
+        val query = trimmed.substringAfter('?', "")
+        val params = query.split('&').mapNotNull { p ->
+            val k = p.substringBefore('=', "")
+            if (k.isEmpty()) null else k.lowercase() to runCatching { URLDecoder.decode(p.substringAfter('='), "UTF-8") }.getOrDefault("")
+        }.toMap()
+        val user = params["username"].orEmpty()
+        val pass = params["password"].orEmpty()
+        if (user.isBlank() || pass.isBlank()) return null
+        return XtreamLink(trimmed.substring(0, idx), user, pass)
+    }
+
+    fun chooseLiveExt(setting: LiveFormat, allowed: List<String>): String = when (setting) {
+        LiveFormat.TS -> "ts"
+        LiveFormat.HLS -> "m3u8"
+        LiveFormat.AUTO -> {
+            val a = allowed.map { it.lowercase() }
+            when {
+                a.isEmpty() || "ts" in a -> "ts"
+                "m3u8" in a -> "m3u8"
+                else -> a.first()
+            }
+        }
+    }
+}
+
+object XtreamParser {
+    private const val NOT_XTREAM =
+        "The server didn't answer like an Xtream Codes server. Check the server address, including the port (for example http://example.com:8080)."
+
+    fun parseAuth(v: JsonValue, nowMs: Long = System.currentTimeMillis()): XtreamAuth {
+        val info = v["user_info"]
+        if (info !is JsonValue.Obj) throw UserFacingException(NOT_XTREAM)
+        if (info["auth"].int(0) != 1) throw UserFacingException("Login refused. Check the username and password from your provider.")
+        val status = info["status"].str()
+        val expSecs = info["exp_date"].long(0L)
+        val expiresAt = if (expSecs > 0) expSecs * 1000 else 0L
+        when {
+            status.equals("Expired", true) || (expiresAt in 1 until nowMs) ->
+                throw UserFacingException("This provider account has expired" + (if (expiresAt > 0) " (${formatDate(expiresAt)})" else "") + ". Contact your provider to renew it.")
+            status.equals("Banned", true) || status.equals("Disabled", true) ->
+                throw UserFacingException("Your provider has disabled this account ($status).")
+        }
+        return XtreamAuth(
+            status = status.ifBlank { "Active" },
+            expiresAt = expiresAt,
+            maxConnections = info["max_connections"].int(0),
+            activeConnections = info["active_cons"].int(0),
+            allowedFormats = info["allowed_output_formats"].list().map { it.str() }.filter { it.isNotBlank() }
+        )
+    }
+
+    fun parseCategories(v: JsonValue?): Map<String, String> {
+        val out = HashMap<String, String>()
+        v?.list()?.forEach { c ->
+            val id = c["category_id"].str()
+            if (id.isNotEmpty()) out[id] = c["category_name"].str().ifBlank { "Other" }
+        }
+        return out
+    }
+
+    private fun categoryOf(item: JsonValue, cats: Map<String, String>, fallback: String): String {
+        val id = item["category_id"].str().ifBlank { item["category_ids"][0].str() }
+        return cats[id] ?: fallback
+    }
+
+    fun parseLive(item: JsonValue, playlistId: String, cats: Map<String, String>, ext: String): Channel? {
+        val id = item["stream_id"].str()
+        if (id.isBlank()) return null
+        return Channel(
+            ref = MediaRef(playlistId, ContentKind.LIVE, id, ext),
+            name = item["name"].str().ifBlank { "Channel $id" }.trim(),
+            group = categoryOf(item, cats, "Live TV"),
+            logo = item["stream_icon"].str(),
+            epgId = item["epg_channel_id"].str(),
+            number = item["num"].int(0)
+        )
+    }
+
+    fun parseMovie(item: JsonValue, playlistId: String, cats: Map<String, String>): Movie? {
+        val id = item["stream_id"].str()
+        if (id.isBlank()) return null
+        val name = item["name"].str().ifBlank { "Movie $id" }.trim()
+        return Movie(
+            ref = MediaRef(playlistId, ContentKind.MOVIE, id, item["container_extension"].str().ifBlank { "mp4" }),
+            name = name,
+            group = categoryOf(item, cats, "Movies"),
+            poster = item["stream_icon"].str(),
+            rating = ratingOf(item["rating"]),
+            year = item["year"].str().ifBlank { M3uParser.yearOf(name) },
+            plot = item["plot"].str()
+        )
+    }
+
+    fun parseSeries(item: JsonValue, playlistId: String, cats: Map<String, String>): Series? {
+        val id = item["series_id"].str()
+        if (id.isBlank()) return null
+        val release = item["releaseDate"].str().ifBlank { item["release_date"].str() }
+        return Series(
+            ref = MediaRef(playlistId, ContentKind.SERIES, id),
+            name = item["name"].str().ifBlank { "Series $id" }.trim(),
+            group = categoryOf(item, cats, "Series"),
+            poster = item["cover"].str(),
+            rating = ratingOf(item["rating"]),
+            year = release.take(4).takeIf { it.length == 4 && it.all(Char::isDigit) }.orEmpty(),
+            plot = item["plot"].str()
+        )
+    }
+
+    private fun ratingOf(v: JsonValue): String {
+        val d = v.double(0.0)
+        return if (d > 0) (if (d % 1.0 == 0.0) d.toInt().toString() else String.format(java.util.Locale.US, "%.1f", d)) else ""
+    }
+
+    /**
+     * Parses get_series_info. Panels return episodes as {"1":[...],"2":[...]}, as [[...],[...]] or as a flat list;
+     * all three are handled. Seasons are sorted and episodes ordered by number.
+     */
+    fun parseSeriesInfo(v: JsonValue, playlistId: String): List<Season> {
+        val seasonNames = HashMap<Int, String>()
+        v["seasons"].list().forEach { s ->
+            val n = s["season_number"].int(-1)
+            val name = s["name"].str()
+            if (n >= 0 && name.isNotBlank()) seasonNames[n] = name
+        }
+        val episodes = ArrayList<Episode>()
+        fun addEpisode(e: JsonValue, seasonHint: Int) {
+            val id = e["id"].str()
+            if (id.isBlank()) return
+            val info = e["info"]
+            val season = e["season"].int(seasonHint).let { if (it <= 0 && seasonHint > 0) seasonHint else it }
+            val num = e["episode_num"].int(0)
+            val secs = info["duration_secs"].int(0).let { if (it > 0) it else parseDuration(info["duration"].str()) }
+            episodes += Episode(
+                ref = MediaRef(playlistId, ContentKind.EPISODE, id, e["container_extension"].str().ifBlank { "mp4" }),
+                title = e["title"].str().trim().ifBlank { "Episode $num" },
+                season = season,
+                number = num,
+                plot = info["plot"].str(),
+                image = info["movie_image"].str().ifBlank { info["cover_big"].str() },
+                durationSecs = secs
+            )
+        }
+        when (val eps = v["episodes"]) {
+            is JsonValue.Obj -> eps.fields.forEach { (k, list) -> list.list().forEach { addEpisode(it, k.toIntOrNull() ?: 0) } }
+            is JsonValue.Arr -> eps.items.forEachIndexed { i, x ->
+                if (x is JsonValue.Arr) x.items.forEach { addEpisode(it, i + 1) } else addEpisode(x, 0)
+            }
+            else -> Unit
+        }
+        return episodes.groupBy { it.season }
+            .toSortedMap()
+            .map { (n, eps) -> Season(n, seasonNames[n] ?: if (n == 0) "Specials" else "Season $n", eps.sortedBy { it.number }) }
+    }
+
+    fun parseDuration(s: String): Int {
+        val parts = s.trim().split(':').mapNotNull { it.toIntOrNull() }
+        return when (parts.size) {
+            3 -> parts[0] * 3600 + parts[1] * 60 + parts[2]
+            2 -> parts[0] * 60 + parts[1]
+            else -> 0
+        }
+    }
+
+    fun formatDate(ms: Long): String =
+        java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale.UK).format(java.util.Date(ms))
+}

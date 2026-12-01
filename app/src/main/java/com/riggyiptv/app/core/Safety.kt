@@ -1,0 +1,55 @@
+package com.riggyiptv.app.core
+
+import java.io.FileNotFoundException
+import java.io.IOException
+import java.net.ConnectException
+import java.net.MalformedURLException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import javax.net.ssl.SSLException
+
+class HttpStatusException(val code: Int) : IOException("HTTP $code")
+
+/** Strips usernames, passwords and tokens from text before it is shown or logged. */
+object Redact {
+    private val queryRegex = Regex("""(?i)\b(username|password|user|pass|pwd|token|auth)=([^&\s"']+)""")
+    private val pathRegex = Regex("""(?i)/(live|movie|series|timeshift)/([^/\s]+)/([^/\s]+)/""")
+    private val userInfoRegex = Regex("""://[^/@\s]+@""")
+
+    fun text(input: String?, secrets: Collection<String> = emptyList()): String {
+        var s = input ?: return ""
+        s = queryRegex.replace(s) { "${it.groupValues[1]}=***" }
+        s = pathRegex.replace(s) { "/${it.groupValues[1]}/***/***/" }
+        s = userInfoRegex.replace(s, "://***@")
+        for (secret in secrets) if (secret.length >= 3) s = s.replace(secret, "***")
+        return s
+    }
+}
+
+object Errors {
+    /** Converts any failure into a short, actionable message that never contains credentials. */
+    fun friendly(e: Throwable, secrets: Collection<String> = emptyList()): String {
+        val msg = when (e) {
+            is UserFacingException -> e.message.orEmpty()
+            is HttpStatusException -> when (e.code) {
+                401, 403 -> "The provider refused access (HTTP ${e.code}). The account may have expired, the details may be wrong, or too many devices are connected."
+                404 -> "The address wasn't found on the server (HTTP 404). Check the URL."
+                407 -> "A proxy is blocking the connection (HTTP 407)."
+                429 -> "The provider is limiting requests (HTTP 429). Wait a minute and try again."
+                in 500..599 -> "The provider's server had a problem (HTTP ${e.code}). Try again later."
+                else -> "The server answered with HTTP ${e.code}."
+            }
+            is UnknownHostException -> "The server address couldn't be found. Check the address and your internet connection."
+            is SocketTimeoutException -> "The server took too long to respond. Your connection or the provider may be slow; try again."
+            is ConnectException -> "Couldn't connect to the server. Check the address and port, or try again later."
+            is SSLException -> "A secure (HTTPS) connection couldn't be established with this server."
+            is MalformedURLException -> "That address isn't a valid URL. It should start with http:// or https://."
+            is FileNotFoundException -> "The file or address couldn't be found."
+            is JsonException -> "The server sent an unexpected response. Check that this is an Xtream Codes server address."
+            is OutOfMemoryError -> "This playlist is too large for this device's memory."
+            is IOException -> "Network error: ${e.message ?: e.javaClass.simpleName}"
+            else -> e.message ?: e.javaClass.simpleName
+        }
+        return Redact.text(msg, secrets)
+    }
+}

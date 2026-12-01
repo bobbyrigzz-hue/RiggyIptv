@@ -1,0 +1,100 @@
+package com.riggyiptv.app.core
+
+/** Converts saved data to and from JSON for the encrypted local store. */
+object Codec {
+    fun playlistsToJson(items: List<Playlist>): String = toJsonValue(items.map {
+        jsonOf(
+            "id" to it.id, "name" to it.name, "type" to it.type.name, "source" to it.source,
+            "username" to it.username, "password" to it.password, "epgUrl" to it.epgUrl,
+            "addedAt" to it.addedAt, "expiresAt" to it.expiresAt, "advertisedEpgUrl" to it.advertisedEpgUrl
+        )
+    }).toJson()
+
+    fun playlistsFromJson(text: String): List<Playlist> = JsonValue.parse(text).list().mapNotNull { o ->
+        val id = o["id"].str()
+        if (id.isEmpty()) return@mapNotNull null
+        val type = runCatching { PlaylistType.valueOf(o["type"].str()) }.getOrNull() ?: return@mapNotNull null
+        Playlist(
+            id = id, name = o["name"].str("Playlist"), type = type, source = o["source"].str(),
+            username = o["username"].str(), password = o["password"].str(), epgUrl = o["epgUrl"].str(),
+            addedAt = o["addedAt"].long(), expiresAt = o["expiresAt"].long(),
+            advertisedEpgUrl = o["advertisedEpgUrl"].str()
+        )
+    }
+
+    private fun refToJson(r: MediaRef) = jsonOf(
+        "p" to r.playlistId, "k" to r.kind.name, "id" to r.id, "ext" to r.ext,
+        "url" to r.directUrl, "ua" to r.userAgent, "ref" to r.referrer
+    )
+
+    private fun refFromJson(o: JsonValue): MediaRef? {
+        val kind = runCatching { ContentKind.valueOf(o["k"].str()) }.getOrNull() ?: return null
+        val id = o["id"].str()
+        if (id.isEmpty()) return null
+        return MediaRef(o["p"].str(), kind, id, o["ext"].str(), o["url"].str(), o["ua"].str(), o["ref"].str())
+    }
+
+    fun historyToJson(items: List<WatchEntry>): String = toJsonValue(items.map {
+        jsonOf(
+            "ref" to refToJson(it.ref), "title" to it.title, "subtitle" to it.subtitle, "image" to it.image,
+            "pos" to it.positionMs, "dur" to it.durationMs, "at" to it.updatedAt, "parent" to it.parentId
+        )
+    }).toJson()
+
+    fun historyFromJson(text: String): List<WatchEntry> = JsonValue.parse(text).list().mapNotNull { o ->
+        val ref = refFromJson(o["ref"]) ?: return@mapNotNull null
+        WatchEntry(ref, o["title"].str(), o["subtitle"].str(), o["image"].str(), o["pos"].long(), o["dur"].long(), o["at"].long(), o["parent"].str())
+    }
+
+    fun favouritesToJson(items: List<Favourite>): String = toJsonValue(items.map {
+        jsonOf("ref" to refToJson(it.ref), "title" to it.title, "image" to it.image, "group" to it.group, "at" to it.addedAt)
+    }).toJson()
+
+    fun favouritesFromJson(text: String): List<Favourite> = JsonValue.parse(text).list().mapNotNull { o ->
+        val ref = refFromJson(o["ref"]) ?: return@mapNotNull null
+        Favourite(ref, o["title"].str(), o["image"].str(), o["group"].str(), o["at"].long())
+    }
+
+    fun settingsToJson(s: AppSettings): String = jsonOf(
+        "active" to s.activePlaylistId, "liveFormat" to s.liveFormat.name, "use24h" to s.use24h
+    ).toJson()
+
+    fun settingsFromJson(text: String): AppSettings {
+        val o = JsonValue.parse(text)
+        return AppSettings(
+            activePlaylistId = o["active"].str(),
+            liveFormat = runCatching { LiveFormat.valueOf(o["liveFormat"].str()) }.getOrDefault(LiveFormat.AUTO),
+            use24h = o["use24h"].bool(true)
+        )
+    }
+}
+
+/** Pure list operations for history, favourites and search, kept here so they can be unit tested. */
+object Library {
+    const val HISTORY_LIMIT = 60
+
+    fun upsertHistory(list: List<WatchEntry>, entry: WatchEntry): List<WatchEntry> =
+        (listOf(entry) + list.filterNot { it.ref.key == entry.ref.key }).take(HISTORY_LIMIT)
+
+    fun toggleFavourite(list: List<Favourite>, fav: Favourite): List<Favourite> =
+        if (list.any { it.ref.key == fav.ref.key }) list.filterNot { it.ref.key == fav.ref.key } else list + fav
+
+    /** Case- and accent-insensitive match on every word of the query. */
+    fun matches(text: String, query: String): Boolean {
+        val q = fold(query).split(' ').filter { it.isNotBlank() }
+        if (q.isEmpty()) return true
+        val t = fold(text)
+        return q.all { it in t }
+    }
+
+    private fun fold(s: String): String =
+        java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
+
+    /** Should a movie/episode resume from the saved position? Not if nearly finished or barely started. */
+    fun resumePosition(entry: WatchEntry?): Long {
+        if (entry == null || entry.durationMs <= 0) return 0L
+        if (entry.positionMs < 30_000L) return 0L
+        if (entry.positionMs > entry.durationMs * 95 / 100) return 0L
+        return entry.positionMs
+    }
+}

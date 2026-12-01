@@ -1,0 +1,144 @@
+package com.riggyiptv.app.core
+
+import java.security.MessageDigest
+
+enum class PlaylistType(val label: String) {
+    XTREAM("Xtream Codes"),
+    M3U_URL("M3U playlist"),
+    M3U_FILE("M3U file")
+}
+
+enum class ContentKind { LIVE, MOVIE, SERIES, EPISODE }
+
+/** Live stream container to request from Xtream servers. AUTO follows the account's allowed formats. */
+enum class LiveFormat(val label: String) { AUTO("Automatic"), TS("MPEG-TS (.ts)"), HLS("HLS (.m3u8)") }
+
+data class Playlist(
+    val id: String,
+    val name: String,
+    val type: PlaylistType,
+    /** Xtream server address, M3U URL, or (for M3U_FILE) the private file name inside app storage. */
+    val source: String,
+    val username: String = "",
+    val password: String = "",
+    /** Optional XMLTV address entered by the user. Empty = use the provider's guide if it has one. */
+    val epgUrl: String = "",
+    val addedAt: Long = 0L,
+    /** Account expiry reported by an Xtream server, epoch ms. 0 = unknown / unlimited. */
+    val expiresAt: Long = 0L,
+    /** Guide address advertised inside an M3U header (url-tvg / x-tvg-url). */
+    val advertisedEpgUrl: String = ""
+) {
+    val isInsecureHttp: Boolean get() = type != PlaylistType.M3U_FILE && source.trim().startsWith("http://", ignoreCase = true)
+    fun secrets(): List<String> = listOf(password, username).filter { it.length >= 3 }
+}
+
+/**
+ * A reference to something playable or browsable. Stream URLs for Xtream items are rebuilt from
+ * the playlist credentials when needed, so URLs containing passwords are never stored.
+ */
+data class MediaRef(
+    val playlistId: String,
+    val kind: ContentKind,
+    val id: String,
+    val ext: String = "",
+    /** Full stream URL, only for M3U items (the playlist itself contains it). */
+    val directUrl: String = "",
+    val userAgent: String = "",
+    val referrer: String = ""
+) {
+    val key: String get() = "$playlistId|${kind.name}|$id"
+}
+
+data class Channel(
+    val ref: MediaRef,
+    val name: String,
+    val group: String,
+    val logo: String = "",
+    val epgId: String = "",
+    val number: Int = 0
+)
+
+data class Movie(
+    val ref: MediaRef,
+    val name: String,
+    val group: String,
+    val poster: String = "",
+    val rating: String = "",
+    val year: String = "",
+    val plot: String = ""
+)
+
+data class Series(
+    val ref: MediaRef,
+    val name: String,
+    val group: String,
+    val poster: String = "",
+    val rating: String = "",
+    val year: String = "",
+    val plot: String = ""
+)
+
+data class Episode(
+    val ref: MediaRef,
+    val title: String,
+    val season: Int,
+    val number: Int,
+    val plot: String = "",
+    val image: String = "",
+    val durationSecs: Int = 0
+)
+
+data class Season(val number: Int, val name: String, val episodes: List<Episode>)
+
+data class Programme(
+    val channelId: String,
+    val start: Long,
+    val stop: Long,
+    val title: String,
+    val description: String = ""
+) {
+    fun isOnAt(t: Long) = t in start until stop
+}
+
+/** Something the user watched; position is used to resume movies and episodes. */
+data class WatchEntry(
+    val ref: MediaRef,
+    val title: String,
+    val subtitle: String = "",
+    val image: String = "",
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val updatedAt: Long = 0L,
+    /** For episodes: the parent series key, so "continue watching" can open the series. */
+    val parentId: String = ""
+) {
+    val progress: Float
+        get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+}
+
+data class Favourite(
+    val ref: MediaRef,
+    val title: String,
+    val image: String = "",
+    val group: String = "",
+    val addedAt: Long = 0L
+)
+
+data class AppSettings(
+    val activePlaylistId: String = "",
+    val liveFormat: LiveFormat = LiveFormat.AUTO,
+    val use24h: Boolean = true
+)
+
+data class LiveLibrary(val channels: List<Channel>, val groups: List<String>)
+data class VodLibrary(val movies: List<Movie>, val groups: List<String>)
+data class SeriesLibrary(val series: List<Series>, val groups: List<String>)
+
+fun stableId(text: String): String {
+    val digest = MessageDigest.getInstance("SHA-1").digest(text.toByteArray(Charsets.UTF_8))
+    return digest.take(10).joinToString("") { "%02x".format(it) }
+}
+
+/** Groups in first-seen order, which matches the provider's own ordering. */
+fun orderedGroups(groups: Sequence<String>): List<String> = LinkedHashSet<String>().apply { groups.forEach { add(it) } }.toList()

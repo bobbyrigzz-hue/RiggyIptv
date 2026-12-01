@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Most IPTV providers still serve playlists and streams over plain HTTP, so cleartext must be allowed
+  for the app to work with them. RiggyIPTV tries HTTPS first when a server address has no scheme, and
+  marks HTTP playlists as "not encrypted" in the Playlists screen. Only system certificates are trusted.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

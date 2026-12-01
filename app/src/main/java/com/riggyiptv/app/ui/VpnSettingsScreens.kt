@@ -1,0 +1,270 @@
+package com.riggyiptv.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.riggyiptv.app.BuildConfig
+import com.riggyiptv.app.core.LiveFormat
+import com.riggyiptv.app.data.VpnApps
+import com.riggyiptv.app.data.VpnStatus
+import kotlinx.coroutines.delay
+
+@Composable
+private fun Panel(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .background(Riggy.Panel, RoundedCornerShape(14.dp))
+            .border(1.dp, Riggy.Stroke, RoundedCornerShape(14.dp))
+            .padding(16.dp)
+    ) { content() }
+}
+
+@Composable
+private fun Steps(title: String, steps: List<String>) {
+    Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.height(6.dp))
+    steps.forEachIndexed { i, s ->
+        Row(Modifier.padding(vertical = 2.dp)) {
+            Text("${i + 1}.", color = Riggy.BlueBright, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(22.dp))
+            Text(s, color = Color(0xFFD3DAE8), fontSize = 13.sp)
+        }
+    }
+}
+
+@Composable
+fun VpnScreen(vm: AppViewModel) {
+    val context = LocalContext.current
+    // Re-check while this screen is open, so connecting in a VPN app and coming back updates the status.
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            vm.vpn.refresh()
+            delay(5_000)
+            tick++
+        }
+    }
+    val status = vm.vpn.status
+    val (headline, body, color) = when (status) {
+        VpnStatus.ROUTED -> Triple(
+            "A VPN is active for RiggyIPTV",
+            "Android reports that this app's connection goes through a VPN. RiggyIPTV can't see which server or country your VPN uses; check that in your VPN app.",
+            Riggy.Green
+        )
+        VpnStatus.RUNNING_NOT_ROUTED -> Triple(
+            "A VPN is running, but not for RiggyIPTV",
+            "Your VPN app appears to exclude RiggyIPTV (split tunnelling or an app filter). Include RiggyIPTV in the VPN app's settings, or turn split tunnelling off.",
+            Riggy.Amber
+        )
+        VpnStatus.NONE -> Triple(
+            "No VPN detected",
+            "RiggyIPTV doesn't include, sell or control a VPN. If you want one, connect with a VPN service you already use, through its own app.",
+            Riggy.Muted
+        )
+        VpnStatus.UNKNOWN -> Triple("VPN status unavailable", "This device didn't report whether a VPN is active.", Riggy.Muted)
+    }
+    val apps = remember(tick) {
+        VpnApps.known.map { it to VpnApps.isInstalled(context, it.packageName) }.filter { (app, installed) -> app.primary || installed }
+    }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(end = 12.dp, bottom = 40.dp)) {
+        Text("VPN", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("Use your own VPN subscription with RiggyIPTV.", color = Riggy.Muted, fontSize = 13.sp)
+        Spacer(Modifier.height(12.dp))
+
+        Panel {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (status == VpnStatus.ROUTED) Icons.Filled.VerifiedUser else Icons.Outlined.Shield, null, tint = color, modifier = Modifier.size(40.dp))
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(headline, color = color, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text(body, color = Color(0xFFD3DAE8), fontSize = 13.sp)
+                }
+                Spacer(Modifier.width(12.dp))
+                TvButton("Check again", { vm.vpn.refresh(); vm.show("VPN status checked") }, icon = Icons.Filled.Refresh, focusKey = "first:VPN")
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+        SectionTitle("Your VPN apps")
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+            for ((app, installed) in apps.take(4)) {
+                Panel(Modifier.weight(1f)) {
+                    Text(app.name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text(if (installed) "Installed" else "Not installed", color = if (installed) Riggy.Green else Riggy.Dim, fontSize = 12.sp)
+                    Spacer(Modifier.height(10.dp))
+                    if (installed) {
+                        TvButton("Open ${app.name}", {
+                            if (!VpnApps.launch(context, app.packageName)) vm.show("${app.name} couldn't be opened on this device.", error = true)
+                        }, icon = Icons.Outlined.OpenInNew, focusKey = "vpn:open:${app.packageName}", style = ButtonStyle.Primary)
+                    } else {
+                        TvButton("Get ${app.name}", {
+                            if (!VpnApps.openStore(context, app.packageName)) {
+                                vm.show("No app store could open ${app.name} here. Install it from the developer's website, for example using the Downloader app.", error = true)
+                            }
+                        }, focusKey = "vpn:get:${app.packageName}")
+                    }
+                }
+            }
+        }
+        if (apps.size > 4) {
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                for ((app, _) in apps.drop(4)) {
+                    TvButton("Open ${app.name}", { VpnApps.launch(context, app.packageName) }, focusKey = "vpn:open:${app.packageName}")
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        TvButton("Open Android VPN settings", {
+            if (!VpnApps.openVpnSettings(context)) vm.show("This device doesn't have a VPN settings page.", error = true)
+        }, icon = Icons.Outlined.Settings, focusKey = "vpn:settings")
+        Text("Some TV devices don't have a VPN settings page; the button then opens the main settings.", color = Riggy.Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+
+        Spacer(Modifier.height(16.dp))
+        SectionTitle("How to set up your VPN")
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Panel(Modifier.weight(1f)) {
+                Steps(
+                    "WireGuard",
+                    listOf(
+                        "Get a WireGuard configuration file (.conf) from your VPN provider's website.",
+                        "Put the file on this device, for example by downloading it with the Downloader app or a browser.",
+                        "Open WireGuard, choose +, then \"Import from file or archive\", and pick the .conf file.",
+                        "Switch the tunnel on and accept Android's \"Connection request\" prompt.",
+                        "Come back here. The status above should say a VPN is active for RiggyIPTV."
+                    )
+                )
+            }
+            Panel(Modifier.weight(1f)) {
+                Steps(
+                    "OpenVPN Connect",
+                    listOf(
+                        "Get an OpenVPN profile (.ovpn file) or a profile URL from your VPN provider.",
+                        "Open OpenVPN Connect and choose Import Profile, then File or URL.",
+                        "Enter the VPN username and password if your provider requires them.",
+                        "Connect and accept Android's \"Connection request\" prompt.",
+                        "Come back here and check the status above."
+                    )
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Panel {
+            Text("Good to know", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            listOf(
+                "If your VPN provider has its own Fire TV or Android TV app, that's usually the easiest option: sign in and connect.",
+                "Importing files can be difficult on some TV devices because they lack a file picker. A provider's own app avoids this.",
+                "Connect the VPN before starting RiggyIPTV playback. Switching VPN servers during playback can interrupt the stream.",
+                "RiggyIPTV only reports what Android tells it. It never creates a VPN connection, and it can't confirm your VPN's location."
+            ).forEach { Text("•  $it", color = Color(0xFFD3DAE8), fontSize = 13.sp, modifier = Modifier.padding(vertical = 2.dp).widthIn(max = 760.dp)) }
+        }
+    }
+}
+
+@Composable
+fun SettingsScreen(vm: AppViewModel) {
+    var confirmErase by remember { mutableStateOf(false) }
+    LaunchedEffect(confirmErase) { if (confirmErase) { delay(6_000); confirmErase = false } }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(end = 12.dp, bottom = 40.dp)) {
+        Text("Settings", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(12.dp))
+
+        Panel {
+            Text("Live stream format", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "For Xtream Codes playlists. Automatic uses MPEG-TS when your provider allows it. If live channels don't play, try HLS.",
+                color = Riggy.Muted, fontSize = 13.sp
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LiveFormat.entries.forEachIndexed { i, f ->
+                    GroupPill(f.label, vm.settings.liveFormat == f, { vm.setLiveFormat(f) }, focusKey = if (i == 0) "first:SETTINGS" else "settings:fmt:${f.name}")
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Panel {
+            Text("Clock", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GroupPill("24-hour", vm.settings.use24h, { vm.setUse24h(true) }, focusKey = "settings:24h")
+                GroupPill("12-hour", !vm.settings.use24h, { vm.setUse24h(false) }, focusKey = "settings:12h")
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Panel {
+            Text("Your data", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "Playlists, logins, favourites and watch history are stored only on this device, encrypted with a key held in the Android Keystore. They're excluded from cloud backups.",
+                color = Riggy.Muted, fontSize = 13.sp
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TvButton("Clear recently watched", { vm.clearHistory() }, focusKey = "settings:clearHistory")
+                TvButton("Clear favourites", { vm.clearFavourites() }, focusKey = "settings:clearFav")
+                TvButton(
+                    if (confirmErase) "Press again to remove everything" else "Remove all data",
+                    { if (confirmErase) { confirmErase = false; vm.eraseEverything() } else { confirmErase = true } },
+                    icon = Icons.Filled.Delete, focusKey = "settings:erase", style = ButtonStyle.Danger
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Panel {
+            Text("Privacy", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "RiggyIPTV has no accounts, no ads and no analytics. It only connects to the playlist, TV guide, artwork and stream addresses that come from the playlists you add. Passwords are never written to logs.",
+                color = Color(0xFFD3DAE8), fontSize = 13.sp
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Panel {
+            Text("About", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(4.dp))
+            Text("RiggyIPTV ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})", color = Color(0xFFD3DAE8), fontSize = 13.sp)
+            Text(
+                "A free player for IPTV playlists you're authorised to use. RiggyIPTV doesn't provide, sell or host any channels or content.",
+                color = Riggy.Muted, fontSize = 13.sp
+            )
+        }
+    }
+}
