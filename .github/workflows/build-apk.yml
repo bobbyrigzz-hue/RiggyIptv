@@ -128,6 +128,14 @@ jobs:
             cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/dist/RiggyIPTV.apk"
           fi
           if [ -d app/build/reports/tests ]; then cp -r app/build/reports/tests "$GITHUB_WORKSPACE/dist/test-report"; fi
+          # Keep the R8 mapping so obfuscated names in on-device errors can be traced back to the code.
+          if [ -f app/build/outputs/mapping/release/mapping.txt ]; then
+            cp app/build/outputs/mapping/release/mapping.txt "$GITHUB_WORKSPACE/dist/mapping-release.txt"
+            echo "--- R8 class mapping (app classes) ---"
+            grep -E '^com\.riggyiptv\.[^ ]+ -> [^ ]+:$' app/build/outputs/mapping/release/mapping.txt || true
+            echo "--- R8 classes renamed into i3 ---"
+            grep -E '^[^ ]+ -> i3\.[a-z]+:$' app/build/outputs/mapping/release/mapping.txt || true
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "build=$build" >> "$GITHUB_OUTPUT"
           ls -la "$GITHUB_WORKSPACE/dist"
