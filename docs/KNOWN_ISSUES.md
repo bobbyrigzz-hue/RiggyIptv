@@ -2,10 +2,8 @@
 
 ## Must be confirmed before calling it a public release
 
-- **Not yet compiled with the real Android toolchain.** The first GitHub Actions build is the first
-  real compile (see TESTING_REPORT.md). Fix any build errors it reports before distributing.
-- **Not tested on any physical device or emulator.** Remote navigation, playback and memory use on
-  Fire TV Sticks must be checked by hand using the QA plan in TESTING_REPORT.md.
+- **Limited device testing so far.** It runs on the owner's Fire TV; remote navigation, playback and
+  memory use still need the full QA plan in TESTING_REPORT.md, including catch-up with real providers.
 
 ## Limitations by design
 
@@ -22,7 +20,10 @@
 
 ## Not implemented in 1.0.0
 
-- Catch-up / timeshift TV and recording.
+- Recording, and catch-up for M3U playlists further back than the TV guide covers (M3U catch-up lists
+  come from the XMLTV guide, kept for up to 7 days). Xtream catch-up uses the provider's own list.
+  Catch-up times use the provider's time zone (from the server); if a provider reports the wrong
+  zone, programmes may start an hour off.
 - Programme reminders.
 - Audio-track and subtitle selection in the player (the default tracks play).
 - Parental controls / PIN lock.

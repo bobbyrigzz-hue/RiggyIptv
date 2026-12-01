@@ -8,7 +8,10 @@ data class M3uEntry(
     val tvgId: String = "",
     val tvgName: String = "",
     val userAgent: String = "",
-    val referrer: String = ""
+    val referrer: String = "",
+    val catchupType: String = "",
+    val catchupDays: Int = 0,
+    val catchupSource: String = ""
 )
 
 data class M3uResult(val entries: List<M3uEntry>, val epgUrl: String)
@@ -38,6 +41,7 @@ object M3uParser {
         var ua = ""
         var ref = ""
         var first = true
+        var defType = ""; var defDays = 0; var defSource = ""
         for (raw in lines) {
             val line = (if (first) raw.removePrefix("﻿") else raw).trim()
             first = false
@@ -47,6 +51,9 @@ object M3uParser {
                     val attrs = attributes(line)
                     val tvg = attrs["url-tvg"] ?: attrs["x-tvg-url"] ?: attrs["tvg-url"] ?: ""
                     if (epgUrl.isEmpty() && tvg.isNotBlank()) epgUrl = tvg.split(',').first().trim()
+                    defType = (attrs["catchup"] ?: attrs["catchup-type"]).orEmpty()
+                    defDays = (attrs["catchup-days"] ?: attrs["timeshift"]).orEmpty().toIntOrNull() ?: 0
+                    defSource = attrs["catchup-source"].orEmpty()
                 }
                 line.startsWith("#EXTINF", ignoreCase = true) -> {
                     val sep = separatorIndex(line)
@@ -54,13 +61,19 @@ object M3uParser {
                     val title = if (sep >= 0) line.substring(sep + 1).trim() else ""
                     val attrs = attributes(head)
                     val tvgName = attrs["tvg-name"].orEmpty()
+                    val cType = (attrs["catchup"] ?: attrs["catchup-type"]).orEmpty().ifBlank { defType }
+                    var cDays = (attrs["catchup-days"] ?: attrs["timeshift"] ?: attrs["tvg-rec"]).orEmpty().toIntOrNull() ?: defDays
+                    if (cDays <= 0 && cType.isNotBlank()) cDays = 7
                     pending = M3uEntry(
                         name = title.ifBlank { tvgName }.ifBlank { "Channel" },
                         url = "",
                         group = attrs["group-title"].orEmpty(),
                         logo = attrs["tvg-logo"] ?: attrs["logo"] ?: "",
                         tvgId = attrs["tvg-id"].orEmpty(),
-                        tvgName = tvgName
+                        tvgName = tvgName,
+                        catchupType = if (cDays > 0) cType.ifBlank { "shift" } else "",
+                        catchupDays = cDays.coerceIn(0, 30),
+                        catchupSource = attrs["catchup-source"].orEmpty().ifBlank { defSource }
                     )
                     extGroup = ""; ua = ""; ref = ""
                 }
@@ -151,7 +164,8 @@ object M3uParser {
                     channels += Channel(
                         ref = MediaRef(playlistId, ContentKind.LIVE, id, ext, e.url, e.userAgent, e.referrer),
                         name = e.name, group = e.group.ifBlank { "Uncategorised" }, logo = e.logo,
-                        epgId = e.tvgId, number = number
+                        epgId = e.tvgId, number = number,
+                        catchupDays = e.catchupDays, catchupType = e.catchupType, catchupSource = e.catchupSource
                     )
                 }
                 ContentKind.MOVIE -> movies += Movie(

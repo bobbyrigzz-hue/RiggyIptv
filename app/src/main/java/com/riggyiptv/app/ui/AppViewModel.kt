@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.riggyiptv.app.core.AppSettings
+import com.riggyiptv.app.core.Catchup
 import com.riggyiptv.app.core.Channel
 import com.riggyiptv.app.core.ContentKind
 import com.riggyiptv.app.core.EpgData
@@ -56,6 +57,7 @@ sealed class Screen(val section: Section) {
     data class MovieDetail(val movie: Movie) : Screen(Section.MOVIES)
     data class SeriesDetail(val series: Series) : Screen(Section.SERIES)
     data class EditPlaylist(val playlistId: String?) : Screen(Section.PLAYLISTS)
+    data class Catchup(val channel: Channel) : Screen(Section.LIVE)
 
     val key: String
         get() = when (this) {
@@ -63,6 +65,7 @@ sealed class Screen(val section: Section) {
             is MovieDetail -> "movie:${movie.ref.key}"
             is SeriesDetail -> "series:${series.ref.key}"
             is EditPlaylist -> "edit:${playlistId ?: "new"}"
+            is Catchup -> "catchup:${channel.ref.key}"
         }
 }
 
@@ -112,6 +115,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     val movieInfo = mutableStateMapOf<String, Movie>()
     /** Season chosen on each series page, so it survives playing an episode and coming back. */
     val selectedSeason = mutableStateMapOf<String, Int>()
+    /** Xtream catch-up programme lists per channel, and the day chosen on each catch-up page. */
+    val catchupLists = mutableStateMapOf<String, Load<List<Programme>>>()
+    val selectedCatchupDay = mutableStateMapOf<String, Int>()
 
     var stack by mutableStateOf<List<Screen>>(listOf(Screen.Top(Section.HOME))); private set
     val screen: Screen get() = stack.last()
@@ -264,6 +270,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         liveJob?.cancel(); moviesJob?.cancel(); seriesJob?.cancel(); epgJob?.cancel()
         live = Load.Idle; movies = Load.Idle; series = Load.Idle; epg = Load.Idle
         epgMap = emptyMap(); seasons.clear(); movieInfo.clear(); selectedSeason.clear()
+        catchupLists.clear(); selectedCatchupDay.clear()
         listStates.clear(); gridStates.clear()
     }
 
@@ -524,6 +531,58 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
 
     fun nowNext(ch: Channel, now: Long = System.currentTimeMillis()): Pair<Programme?, Programme?> =
         EpgMatcher.nowNext(programmesFor(ch), now)
+
+    // ---------- catch-up ----------
+
+    /** Past programmes for a catch-up channel: from the provider (Xtream) or from the TV guide (M3U). */
+    fun catchupFor(ch: Channel): Load<List<Programme>> {
+        val p = playlists.firstOrNull { it.id == ch.ref.playlistId } ?: return Load.Failed("This channel's playlist was deleted.")
+        if (p.type == PlaylistType.XTREAM) return catchupLists[ch.ref.key] ?: Load.Loading
+        return when (val e = epg) {
+            is Load.Ready -> Load.Ready(programmesFor(ch))
+            is Load.Failed -> Load.Failed("Catch-up for this playlist uses the TV guide, which couldn't be loaded. ${e.message}")
+            else -> Load.Loading
+        }
+    }
+
+    fun ensureCatchup(ch: Channel, force: Boolean = false) {
+        val p = playlists.firstOrNull { it.id == ch.ref.playlistId } ?: return
+        if (p.type != PlaylistType.XTREAM) { if (force) ensureEpg(force = true); return }
+        val key = ch.ref.key
+        val current = catchupLists[key]
+        if (!force && (current is Load.Ready || current is Load.Loading)) return
+        catchupLists[key] = Load.Loading
+        viewModelScope.launch {
+            catchupLists[key] = try {
+                Load.Ready(repo.catchupListings(p, ch))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Load.Failed(friendly(e, p))
+            }
+        }
+    }
+
+    fun openCatchup(ch: Channel) = push(Screen.Catchup(ch))
+
+    fun playCatchup(ch: Channel, prog: Programme) {
+        val p = playlists.firstOrNull { it.id == ch.ref.playlistId } ?: return show("This channel's playlist was deleted.", error = true)
+        val now = System.currentTimeMillis()
+        val ref = if (p.type == PlaylistType.XTREAM) {
+            val start = prog.serverStart.ifBlank { Catchup.xtreamStartFor(prog.start, repo.serverTimezone(p)) }
+            MediaRef(p.id, ContentKind.CATCHUP, "${ch.ref.id}|$start|${Catchup.durationMinutes(prog)}", "ts")
+        } else {
+            MediaRef(
+                p.id, ContentKind.CATCHUP, "${ch.ref.id}|${prog.start}", "",
+                Catchup.m3uUrl(ch.ref.directUrl, ch.catchupType, ch.catchupSource, prog.start, prog.stop, now),
+                ch.ref.userAgent, ch.ref.referrer
+            )
+        }
+        val pattern = if (settings.use24h) "EEE d MMM, HH:mm" else "EEE d MMM, h:mm a"
+        val whenText = java.text.SimpleDateFormat(pattern, java.util.Locale.getDefault()).format(java.util.Date(prog.start))
+        val item = PlayItem(ref, prog.title, "${ch.name}  ·  $whenText", ch.logo)
+        openPlayer(listOf(item), 0, resumePositionFor(item))
+    }
 
     fun channelByRef(ref: MediaRef): Channel? = (live as? Load.Ready)?.data?.channels?.firstOrNull { it.ref.key == ref.key }
 

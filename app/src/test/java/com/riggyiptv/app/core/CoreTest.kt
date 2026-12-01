@@ -367,3 +367,93 @@ class SafetyAndCodecTest {
         assertEquals(0L, Library.resumePosition(WatchEntry(MediaRef("p", ContentKind.MOVIE, "1"), "m", positionMs = 99_000, durationMs = 100_000)))
     }
 }
+
+class CatchupTest {
+    private val utc = java.util.TimeZone.getTimeZone("UTC")
+    private fun at(s: String) = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).apply { timeZone = utc }.parse(s)!!.time
+
+    @Test fun base64Titles() {
+        assertEquals("BBC News at Six", Base64Text.decodeIfEncoded("QkJDIE5ld3MgYXQgU2l4"))
+        assertEquals("Café – Ç", Base64Text.decodeIfEncoded(java.util.Base64.getEncoder().encodeToString("Café – Ç".toByteArray())))
+        assertEquals("Plain title", Base64Text.decodeIfEncoded("Plain title"))
+        assertEquals("Dune", Base64Text.decodeIfEncoded("Dune"))
+        assertEquals("", Base64Text.decodeIfEncoded(""))
+    }
+
+    @Test fun xtreamStartFormats() {
+        assertEquals("2024-01-01:20-05", Catchup.xtreamStartFromServer("2024-01-01 20:05:00"))
+        assertEquals("", Catchup.xtreamStartFromServer("nonsense"))
+        assertEquals("2024-07-01:21-00", Catchup.xtreamStartFor(at("2024-07-01 20:00"), "Europe/London"))
+        assertEquals("2024-01-01:20-00", Catchup.xtreamStartFor(at("2024-01-01 20:00"), "Europe/London"))
+        assertEquals("2024-01-01:20-00", Catchup.xtreamStartFor(at("2024-01-01 20:00"), "UTC"))
+    }
+
+    @Test fun parsesLiveArchiveAndEpgTable() {
+        val ch = XtreamParser.parseLive(JsonValue.parse("""{"name":"BBC","stream_id":5,"tv_archive":1,"tv_archive_duration":"7"}"""), "p", emptyMap(), "ts")!!
+        assertEquals(7, ch.catchupDays); assertEquals("xc", ch.catchupType); assertTrue(ch.hasCatchup)
+        val none = XtreamParser.parseLive(JsonValue.parse("""{"name":"X","stream_id":6,"tv_archive":0}"""), "p", emptyMap(), "ts")!!
+        assertFalse(none.hasCatchup)
+        val json = """{"epg_listings":[
+          {"title":"QkJDIE5ld3M=","description":"RGFpbHkgbmV3cw==","start":"2024-01-01 18:00:00","start_timestamp":"1704132000","stop_timestamp":"1704135600","has_archive":1},
+          {"title":"Plain","description":"","start":"2024-01-01 17:00:00","start_timestamp":"1704128400","stop_timestamp":"1704132000","has_archive":0},
+          {"title":"Broken","start_timestamp":"0","stop_timestamp":"0"}]}"""
+        val list = XtreamParser.parseEpgTable(JsonValue.parse(json), "bbc")
+        assertEquals(listOf("Plain", "BBC News"), list.map { it.title })
+        assertEquals("Daily news", list[1].description)
+        assertTrue(list[1].hasArchive); assertFalse(list[0].hasArchive)
+        assertEquals("2024-01-01:18-00", list[1].serverStart)
+        val auth = XtreamParser.parseAuth(JsonValue.parse("""{"user_info":{"auth":1,"status":"Active"},"server_info":{"timezone":"Europe/London"}}"""))
+        assertEquals("Europe/London", auth.serverTimezone)
+    }
+
+    @Test fun timeshiftUrl() {
+        val a = XtreamAccount("http://h:8080", "u", "p")
+        assertEquals("http://h:8080/timeshift/u/p/60/2024-01-01:20-00/5.ts", a.timeshiftUrl("5", "2024-01-01:20-00", 60))
+        assertEquals(60, Catchup.durationMinutes(Programme("c", 0, 3_600_000, "t")))
+        assertEquals(46, Catchup.durationMinutes(Programme("c", 0, 45 * 60_000 + 1, "t")))
+    }
+
+    @Test fun watchableRules() {
+        val now = at("2024-01-10 12:00")
+        val past = Programme("c", at("2024-01-09 20:00"), at("2024-01-09 21:00"), "p", hasArchive = false)
+        val onNow = Programme("c", at("2024-01-10 11:30"), at("2024-01-10 12:30"), "n")
+        val future = Programme("c", at("2024-01-10 13:00"), at("2024-01-10 14:00"), "f")
+        val tooOld = Programme("c", at("2024-01-01 20:00"), at("2024-01-01 21:00"), "o")
+        assertTrue(Catchup.isWatchable(past, 7, now, trustArchiveFlag = false))
+        assertFalse(Catchup.isWatchable(past, 7, now, trustArchiveFlag = true))
+        assertTrue(Catchup.isWatchable(past.copy(hasArchive = true), 7, now, trustArchiveFlag = true))
+        assertTrue(Catchup.isWatchable(onNow, 7, now, trustArchiveFlag = true))
+        assertFalse(Catchup.isWatchable(future, 7, now, false))
+        assertFalse(Catchup.isWatchable(tooOld, 7, now, false))
+        assertFalse(Catchup.isWatchable(past, 0, now, false))
+    }
+
+    @Test fun m3uCatchupUrls() {
+        val start = at("2024-01-01 20:00"); val stop = at("2024-01-01 21:00"); val now = at("2024-01-02 09:00")
+        val s = start / 1000; val e = stop / 1000; val n = now / 1000
+        assertEquals("http://h/ch.m3u8?utc=$s&lutc=$n", Catchup.m3uUrl("http://h/ch.m3u8", "shift", "", start, stop, now))
+        assertEquals("http://h/ch.m3u8?t=1&utc=$s&lutc=$n", Catchup.m3uUrl("http://h/ch.m3u8?t=1", "", "", start, stop, now))
+        assertEquals("http://h/ch.m3u8?start=$s&end=$e&d=60", Catchup.m3uUrl("http://h/ch.m3u8", "append", "?start={utc}&end=\${end}&d={duration:60}", start, stop, now))
+        assertEquals("http://arch/2024/01/01/20-00-00.ts?o=${(n - s)}", Catchup.m3uUrl("http://h/ch", "default", "http://arch/{Y}/{m}/{d}/{H}-{M}-{S}.ts?o={offset}", start, stop, now))
+        assertEquals("http://h:80/timeshift/u/p/60/2024-01-01:20-00/77.ts", Catchup.m3uUrl("http://h:80/live/u/p/77.ts", "xc", "", start, stop, now))
+        assertEquals("http://fl/ch/index-$s-3600.m3u8", Catchup.m3uUrl("http://fl/ch/index.m3u8", "flussonic", "", start, stop, now))
+        assertEquals("http://fl/ch/timeshift_abs-$s.ts", Catchup.m3uUrl("http://fl/ch/mpegts", "flussonic", "", start, stop, now))
+    }
+
+    @Test fun m3uCatchupAttributes() {
+        val text = """#EXTM3U catchup="shift" catchup-days="3"
+            #EXTINF:-1 tvg-id="a",Header Default
+            http://h/a.m3u8
+            #EXTINF:-1 catchup="default" catchup-days="7" catchup-source="?u={utc}",Own
+            http://h/b.m3u8
+            #EXTINF:-1 timeshift="2",Timeshift Attr
+            http://h/c.m3u8
+        """.trimIndent()
+        val ch = M3uParser.toLibrary("p", M3uParser.parse(text)).live.channels
+        assertEquals(listOf(3, 7, 2), ch.map { it.catchupDays })
+        assertEquals(listOf("shift", "default", "shift"), ch.map { it.catchupType })
+        assertEquals("?u={utc}", ch[1].catchupSource)
+        val plain = M3uParser.toLibrary("p", M3uParser.parse("#EXTM3U\n#EXTINF:-1,X\nhttp://h/x\n")).live.channels[0]
+        assertFalse(plain.hasCatchup)
+    }
+}

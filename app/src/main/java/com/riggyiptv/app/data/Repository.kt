@@ -3,6 +3,8 @@ package com.riggyiptv.app.data
 import android.content.Context
 import android.net.Uri
 import com.riggyiptv.app.core.AppSettings
+import com.riggyiptv.app.core.Catchup
+import com.riggyiptv.app.core.Programme
 import com.riggyiptv.app.core.Channel
 import com.riggyiptv.app.core.Codec
 import com.riggyiptv.app.core.ContentKind
@@ -232,11 +234,23 @@ class Repository(private val context: Context) {
         val url = epgUrlFor(p)
         if (url.isBlank()) throw UserFacingException("No TV guide address is set for this playlist. Add an XMLTV address in Playlists.")
         val ctx = currentCoroutineContext()
+        // M3U catch-up programmes come from the guide, so keep past days for those playlists.
+        val catchupDays = if (p.type == PlaylistType.XTREAM) 0 else channels.maxOfOrNull { it.catchupDays }?.coerceAtMost(7) ?: 0
+        val keepBefore = if (catchupDays > 0) catchupDays * Catchup.DAY_MS else 3 * 3600_000L
         Http.stream(url, readTimeoutMs = 120_000) { input ->
-            XmltvParser(System.currentTimeMillis(), isActive = { ctx.isActive })
+            XmltvParser(System.currentTimeMillis(), keepBeforeMs = keepBefore, isActive = { ctx.isActive })
                 .parse(input, EpgMatcher.wantedPredicate(channels))
         }
     }
+
+    /** The provider's past programme list for one Xtream channel, with recording flags. */
+    suspend fun catchupListings(p: Playlist, ch: Channel): List<Programme> = withContext(Dispatchers.IO) {
+        auth(p)
+        val json = JsonValue.parse(Http.text(account(p).apiUrl("get_simple_data_table", "&stream_id=${ch.ref.id}")))
+        XtreamParser.parseEpgTable(json, ch.epgId.ifBlank { ch.ref.id })
+    }
+
+    fun serverTimezone(p: Playlist): String = authCache[p.id]?.serverTimezone.orEmpty()
 
     /** Builds the playable URL for a reference. Xtream URLs are rebuilt from the saved credentials every time. */
     fun streamUrl(p: Playlist, ref: MediaRef, format: LiveFormat): String {
@@ -256,6 +270,12 @@ class Repository(private val context: Context) {
             ContentKind.MOVIE -> a.movieUrl(ref.id, ref.ext)
             ContentKind.EPISODE -> a.episodeUrl(ref.id, ref.ext)
             ContentKind.SERIES -> throw UserFacingException("Choose an episode to play.")
+            ContentKind.CATCHUP -> {
+                // id = "<stream id>|<start yyyy-MM-dd:HH-mm in provider time>|<minutes>"
+                val parts = ref.id.split('|')
+                if (parts.size < 3) throw UserFacingException("This catch-up programme can't be played.")
+                a.timeshiftUrl(parts[0], parts[1], parts[2].toIntOrNull() ?: 60, ref.ext.ifBlank { "ts" })
+            }
         }
     }
 

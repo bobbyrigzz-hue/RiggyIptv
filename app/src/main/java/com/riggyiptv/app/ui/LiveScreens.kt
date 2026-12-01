@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -53,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.riggyiptv.app.core.Catchup
 import com.riggyiptv.app.core.Channel
 import com.riggyiptv.app.core.EpgMatcher
 import com.riggyiptv.app.core.LiveLibrary
@@ -177,8 +179,22 @@ fun ChannelRow(vm: AppViewModel, ch: Channel, now: Long, focusKey: String, onPla
                         Spacer(Modifier.height(3.dp))
                         ProgressLine(((now - cur.start).toFloat() / (cur.stop - cur.start).coerceAtLeast(1)), Modifier.width(180.dp), height = 3.dp)
                     } else {
-                        Text(ch.group, color = Riggy.Dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            ch.group + if (ch.hasCatchup) "   ·   Catch-up ${ch.catchupDays} days" else "",
+                            color = Riggy.Dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
                     }
+                }
+            }
+        }
+        if (ch.hasCatchup) {
+            Spacer(Modifier.width(6.dp))
+            TvSurface(
+                onClick = { vm.openCatchup(ch) }, focusKey = "$focusKey:catchup",
+                modifier = Modifier.size(46.dp), shape = RoundedCornerShape(10.dp), color = Color.Transparent
+            ) { _ ->
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.History, contentDescription = "Catch up (${ch.catchupDays} days)", tint = Riggy.BlueBright, modifier = Modifier.size(22.dp))
                 }
             }
         }
@@ -266,7 +282,7 @@ fun GuideScreen(vm: AppViewModel) {
 private fun ProgrammeDetail(sel: Pair<Channel, Programme?>?, use24h: Boolean, modifier: Modifier) {
     Box(modifier.background(Riggy.Panel, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 8.dp)) {
         if (sel == null) {
-            Text("Move through the guide to see programme details. Press OK on a programme that's on now to watch it.", color = Riggy.Muted, fontSize = 13.sp)
+            Text("Move through the guide to see programme details. Press OK to watch what's on now, or an earlier programme on a catch-up channel.", color = Riggy.Muted, fontSize = 13.sp)
         } else {
             val (ch, p) = sel
             Column {
@@ -339,8 +355,12 @@ private fun GuideGrid(
                                         "guide:${ch.ref.key}:${p.start}",
                                         onFocus = { onFocus(ch, p) },
                                         onClick = {
-                                            if (onNow) vm.playChannel(ch, channels)
-                                            else vm.show(if (p.start > now) "${p.title} starts at ${formatClock(p.start, vm.settings.use24h)}" else "${p.title} has finished. Catch-up isn't supported yet.")
+                                            when {
+                                                onNow -> vm.playChannel(ch, channels)
+                                                p.start > now -> vm.show("${p.title} starts at ${formatClock(p.start, vm.settings.use24h)}")
+                                                ch.hasCatchup && Catchup.isWatchable(p, ch.catchupDays, now, trustArchiveFlag = false) -> vm.playCatchup(ch, p)
+                                                else -> vm.show("${p.title} has finished. This channel doesn't offer catch-up for it.")
+                                            }
                                         }
                                     )
                                 }

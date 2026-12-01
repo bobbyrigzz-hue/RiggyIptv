@@ -87,6 +87,7 @@ private fun FavouriteCard(vm: AppViewModel, f: Favourite, key: String, onRemove:
         ContentKind.MOVIE -> "Movie"
         ContentKind.SERIES -> "Series"
         ContentKind.EPISODE -> "Episode"
+        ContentKind.CATCHUP -> "Catch-up"
     }
     val playlistName = vm.playlists.firstOrNull { it.id == f.ref.playlistId }?.name.orEmpty()
     TvSurface(

@@ -6,12 +6,12 @@ Date: 1 December 2026. This report says exactly what was and wasn't tested.
 
 | Check | Result |
 |---|---|
-| Unit tests (`app/src/test`, 32 tests, JUnit 4) | **32 / 32 pass**, run locally with Kotlin 2.0.21 |
-| Integration test: repository against a local fake Xtream/M3U/XMLTV server (27 checks) | **27 / 27 pass** |
+| Unit tests (`app/src/test`, 39 tests, JUnit 4) | **39 / 39 pass**, locally and in GitHub Actions |
+| Integration test: repository against a local fake Xtream/M3U/XMLTV server (31 checks) | **31 / 31 pass** |
 | Type-check of core + data layer + view model against Android API stand-ins | **0 errors** |
 | Compile of the whole app (all screens, player) against Compose/Media3 stand-ins | **0 errors** |
-| Real Gradle/Android build (`assembleDebug`, `assembleRelease`) | **Not run yet.** It runs in GitHub Actions (see below) |
-| On a physical Fire TV / Android TV / phone | **Not tested.** No device was available |
+| Real Gradle/Android build (`assembleDebug`, `assembleRelease`) | **Passes** in GitHub Actions; signed release published |
+| On a physical Fire TV / Android TV / phone | Installed and used on a Fire TV by the owner (live TV, series episode, home screen). Full QA plan below still to do |
 | On an emulator | **Not tested.** No Android SDK in the build environment |
 
 ## Why the APK wasn't compiled here

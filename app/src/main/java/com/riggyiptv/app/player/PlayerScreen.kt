@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -278,6 +279,10 @@ private fun ControlsOverlay(
                 if (!item.isLive) TvButton("+10s", { onAction(); pb.seekBy(10_000) }, icon = Icons.Filled.Forward10)
                 if (pb.queue.size > 1) {
                     TvButton(if (item.isLive) "Next" else "Next episode", { onAction(); pb.step(1) }, icon = Icons.Filled.SkipNext, enabled = pb.canStepNext)
+                }
+                if (channel != null && channel.hasCatchup) {
+                    if (now != null) TvButton("From start", { onAction(); vm.playCatchup(channel, now) }, icon = Icons.Filled.Replay10)
+                    TvButton("Catch up", { vm.closePlayer(); vm.openCatchup(channel) }, icon = Icons.Outlined.History)
                 }
                 TvButton(
                     if (fav) "Favourite" else "Add favourite",

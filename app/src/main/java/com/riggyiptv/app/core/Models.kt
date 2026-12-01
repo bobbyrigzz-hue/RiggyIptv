@@ -8,7 +8,7 @@ enum class PlaylistType(val label: String) {
     M3U_FILE("M3U file")
 }
 
-enum class ContentKind { LIVE, MOVIE, SERIES, EPISODE }
+enum class ContentKind { LIVE, MOVIE, SERIES, EPISODE, CATCHUP }
 
 /** Live stream container to request from Xtream servers. AUTO follows the account's allowed formats. */
 enum class LiveFormat(val label: String) { AUTO("Automatic"), TS("MPEG-TS (.ts)"), HLS("HLS (.m3u8)") }
@@ -56,8 +56,16 @@ data class Channel(
     val group: String,
     val logo: String = "",
     val epgId: String = "",
-    val number: Int = 0
-)
+    val number: Int = 0,
+    /** Days of catch-up the provider keeps for this channel (0 = none). */
+    val catchupDays: Int = 0,
+    /** M3U catch-up mode ("default", "append", "shift", "flussonic", "xc"); Xtream channels use "xc". */
+    val catchupType: String = "",
+    /** M3U catch-up URL template (catchup-source). */
+    val catchupSource: String = ""
+) {
+    val hasCatchup: Boolean get() = catchupDays > 0
+}
 
 data class Movie(
     val ref: MediaRef,
@@ -96,7 +104,11 @@ data class Programme(
     val start: Long,
     val stop: Long,
     val title: String,
-    val description: String = ""
+    val description: String = "",
+    /** Provider says a recording exists (Xtream get_simple_data_table "has_archive"). */
+    val hasArchive: Boolean = false,
+    /** Start time in the provider's own clock, "yyyy-MM-dd:HH-mm", for Xtream timeshift URLs. */
+    val serverStart: String = ""
 ) {
     fun isOnAt(t: Long) = t in start until stop
 }

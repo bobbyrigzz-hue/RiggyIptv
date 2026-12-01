@@ -174,6 +174,7 @@ private fun Shell(vm: AppViewModel, compact: Boolean) {
                     is Screen.MovieDetail -> MovieDetailScreen(vm, s.movie)
                     is Screen.SeriesDetail -> SeriesDetailScreen(vm, s.series)
                     is Screen.EditPlaylist -> EditPlaylistScreen(vm, s.playlistId)
+                    is Screen.Catchup -> CatchupScreen(vm, s.channel)
                 }
             }
         }

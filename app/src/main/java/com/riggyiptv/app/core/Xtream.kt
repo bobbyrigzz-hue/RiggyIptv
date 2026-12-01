@@ -11,7 +11,9 @@ data class XtreamAuth(
     val expiresAt: Long,
     val maxConnections: Int,
     val activeConnections: Int,
-    val allowedFormats: List<String>
+    val allowedFormats: List<String>,
+    /** The provider's time zone (server_info.timezone), used to build catch-up URLs. */
+    val serverTimezone: String = ""
 )
 
 data class XtreamLink(val server: String, val username: String, val password: String)
@@ -31,6 +33,10 @@ class XtreamAccount(server: String, val username: String, val password: String) 
     fun movieUrl(id: String, ext: String) = "$base/movie/$pathUser/$pathPass/$id.${ext.ifBlank { "mp4" }}"
     fun episodeUrl(id: String, ext: String) = "$base/series/$pathUser/$pathPass/$id.${ext.ifBlank { "mp4" }}"
     fun xmltvUrl() = "$base/xmltv.php?username=${enc(username)}&password=${enc(password)}"
+
+    /** Catch-up stream: [start] is "yyyy-MM-dd:HH-mm" in the provider's time zone. */
+    fun timeshiftUrl(streamId: String, start: String, durationMinutes: Int, ext: String = "ts") =
+        "$base/timeshift/$pathUser/$pathPass/$durationMinutes/$start/$streamId.$ext"
 }
 
 object XtreamUrls {
@@ -99,7 +105,8 @@ object XtreamParser {
             expiresAt = expiresAt,
             maxConnections = info["max_connections"].int(0),
             activeConnections = info["active_cons"].int(0),
-            allowedFormats = info["allowed_output_formats"].list().map { it.str() }.filter { it.isNotBlank() }
+            allowedFormats = info["allowed_output_formats"].list().map { it.str() }.filter { it.isNotBlank() },
+            serverTimezone = v["server_info"]["timezone"].str()
         )
     }
 
@@ -126,7 +133,9 @@ object XtreamParser {
             group = categoryOf(item, cats, "Live TV"),
             logo = item["stream_icon"].str(),
             epgId = item["epg_channel_id"].str(),
-            number = item["num"].int(0)
+            number = item["num"].int(0),
+            catchupDays = if (item["tv_archive"].int(0) == 1) item["tv_archive_duration"].int(0).let { if (it <= 0) 3 else it.coerceAtMost(30) } else 0,
+            catchupType = if (item["tv_archive"].int(0) == 1) "xc" else ""
         )
     }
 
@@ -205,6 +214,26 @@ object XtreamParser {
             .toSortedMap()
             .map { (n, eps) -> Season(n, seasonNames[n] ?: if (n == 0) "Specials" else "Season $n", eps.sortedBy { it.number }) }
     }
+
+    /**
+     * Parses get_simple_data_table: the provider's programme list for one channel, including past
+     * programmes and whether each one has a recording. Titles/descriptions are usually base64.
+     */
+    fun parseEpgTable(v: JsonValue, channelId: String): List<Programme> =
+        v["epg_listings"].list().mapNotNull { e ->
+            val start = e["start_timestamp"].long(0L) * 1000
+            val stop = e["stop_timestamp"].long(0L) * 1000
+            if (start <= 0 || stop <= start) return@mapNotNull null
+            Programme(
+                channelId = channelId,
+                start = start,
+                stop = stop,
+                title = Base64Text.decodeIfEncoded(e["title"].str()).trim().ifBlank { "Programme" },
+                description = Base64Text.decodeIfEncoded(e["description"].str()).trim(),
+                hasArchive = e["has_archive"].int(0) == 1,
+                serverStart = Catchup.xtreamStartFromServer(e["start"].str())
+            )
+        }.distinctBy { it.start }.sortedBy { it.start }
 
     fun parseDuration(s: String): Int {
         val parts = s.trim().split(':').mapNotNull { it.toIntOrNull() }
