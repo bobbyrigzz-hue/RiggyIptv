@@ -48,7 +48,10 @@ object Errors {
             is JsonException -> "The server sent an unexpected response. Check that this is an Xtream Codes server address."
             is OutOfMemoryError -> "This playlist is too large for this device's memory."
             is IOException -> "Network error: ${e.message ?: e.javaClass.simpleName}"
-            else -> e.message ?: e.javaClass.simpleName
+            is LinkageError, is ExceptionInInitializerError ->
+                "Something went wrong inside RiggyIPTV (internal error ${e.javaClass.simpleName}). Please report this."
+            else -> e.message?.takeIf { it.length > 6 && ' ' in it }
+                ?: "Something went wrong inside RiggyIPTV (${e.javaClass.simpleName}${e.message?.let { ": $it" }.orEmpty()})."
         }
         return Redact.text(msg, secrets)
     }

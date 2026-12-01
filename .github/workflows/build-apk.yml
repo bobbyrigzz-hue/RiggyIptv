@@ -75,6 +75,10 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Check regular expressions with Android's regex engine (ICU)
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: python3 tools/check_regex_icu.py app/src/main/java
+
       - name: Run unit tests
         working-directory: ${{ env.PROJECT_DIR }}
         run: |

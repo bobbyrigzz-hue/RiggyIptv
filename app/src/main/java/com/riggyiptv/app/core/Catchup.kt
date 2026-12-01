@@ -38,7 +38,7 @@ object Catchup {
     }
 
     private val xtreamLive = Regex("""^(https?://[^/]+(?:/[^/]+)*?)/(?:live/)?([^/]+)/([^/]+)/(\d+)(?:\.\w+)?(\?.*)?$""")
-    private val placeholder = Regex("""\$?\{([A-Za-z]+)(?::(\d+))?}""")
+    private val placeholder = Regex("""\$?\{([A-Za-z]+)(?::(\d+))?\}""")
 
     /** Builds an M3U catch-up URL from the channel URL and its catchup / catchup-source attributes. */
     fun m3uUrl(channelUrl: String, type: String, source: String, start: Long, stop: Long, now: Long): String {

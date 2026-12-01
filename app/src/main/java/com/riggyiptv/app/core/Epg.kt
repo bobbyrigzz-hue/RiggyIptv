@@ -189,7 +189,7 @@ class XmltvParser(
 }
 
 object EpgMatcher {
-    private val prefixRegex = Regex("""^\s*(\|[a-z0-9 ]{1,6}\||\[[a-z0-9 ]{1,6}]|[a-z]{2,3}\s*[:|]|[a-z]{2,3}\s+-\s+)\s*""")
+    private val prefixRegex = Regex("""^\s*(\|[a-z0-9 ]{1,6}\||\[[a-z0-9 ]{1,6}\]|[a-z]{2,3}\s*[:|]|[a-z]{2,3}\s+-\s+)\s*""")
     private val qualityRegex = Regex("""\b(fhd|uhd|hd|sd|4k|hevc|h265|1080p|720p|backup|raw)\b""")
     private val nonAlnum = Regex("[^a-z0-9]+")
 
