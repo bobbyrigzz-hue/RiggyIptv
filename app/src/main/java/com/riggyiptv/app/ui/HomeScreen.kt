@@ -85,8 +85,8 @@ fun HomeScreen(vm: AppViewModel) {
                         Icon(Icons.Outlined.List, null, tint = Color.White, modifier = Modifier.size(24.dp))
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(p.name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(p.type.label, color = Riggy.Muted, fontSize = 12.sp)
+                            Text(p.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(p.type.label, color = Riggy.Muted, fontSize = 13.sp)
                         }
                         if (active) Icon(Icons.Filled.CheckCircle, "Active", tint = Riggy.Green, modifier = Modifier.size(22.dp))
                     }
@@ -134,7 +134,7 @@ private fun Hero(vm: AppViewModel) {
             contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize()
         )
         Text(
-            status, color = Color(0xFFB8C3DA), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            status, color = Color(0xFFB8C3DA), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth(0.55f)
@@ -172,8 +172,8 @@ fun RecentCard(vm: AppViewModel, entry: WatchEntry, focusKey: String = "home:rec
             Artwork(entry.image, entry.title, Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6050A16)))))
             Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 10.dp, vertical = 8.dp)) {
-                Text(entry.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (entry.subtitle.isNotBlank()) Text(entry.subtitle, color = Riggy.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(entry.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (entry.subtitle.isNotBlank()) Text(entry.subtitle, color = Riggy.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (entry.durationMs > 0) {
                     Spacer(Modifier.height(5.dp))
                     ProgressLine(entry.progress, Modifier.fillMaxWidth())

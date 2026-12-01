@@ -108,8 +108,8 @@ private fun PosterCard(title: String, subtitle: String, image: String, focusKey:
                 }
             }
             Column(Modifier.background(if (focused) Riggy.Panel2 else Riggy.Panel).padding(horizontal = 8.dp, vertical = 6.dp)) {
-                Text(title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (subtitle.isNotBlank()) Text(subtitle, color = Riggy.Dim, fontSize = 11.sp, maxLines = 1)
+                Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (subtitle.isNotBlank()) Text(subtitle, color = Riggy.Dim, fontSize = 13.sp, maxLines = 1)
             }
         }
     }
@@ -126,7 +126,7 @@ fun MoviesScreen(vm: AppViewModel) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ScreenTitle("Movies", Section.MOVIES)
                 Spacer(Modifier.width(12.dp))
-                Text("${visible.size} titles", color = Riggy.Dim, fontSize = 13.sp)
+                Text("${visible.size} titles", color = Riggy.Dim, fontSize = 14.sp)
             }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxSize()) {
@@ -163,7 +163,7 @@ fun SeriesScreen(vm: AppViewModel) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ScreenTitle("Series", Section.SERIES)
                 Spacer(Modifier.width(12.dp))
-                Text("${visible.size} shows", color = Riggy.Dim, fontSize = 13.sp)
+                Text("${visible.size} shows", color = Riggy.Dim, fontSize = 14.sp)
             }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxSize()) {
@@ -200,10 +200,10 @@ private fun DetailHeader(title: String, meta: String, plot: String, image: Strin
             Text(title, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (meta.isNotBlank()) {
                 Spacer(Modifier.height(4.dp))
-                Text(meta, color = Riggy.Muted, fontSize = 13.sp)
+                Text(meta, color = Riggy.Muted, fontSize = 14.sp)
             }
             Spacer(Modifier.height(10.dp))
-            Text(plot.ifBlank { "No description from your provider." }, color = Color(0xFFD3DAE8), fontSize = 14.sp, maxLines = 5, overflow = TextOverflow.Ellipsis)
+            Text(plot.ifBlank { "No description from your provider." }, color = Color(0xFFD3DAE8), fontSize = 15.sp, maxLines = 5, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { actions() }
         }
@@ -329,16 +329,16 @@ private fun EpisodeBrowser(vm: AppViewModel, series: Series, seasons: List<Seaso
                         Box(Modifier.width(96.dp).height(54.dp).clip(RoundedCornerShape(6.dp))) {
                             Artwork(ep.image.ifBlank { series.poster }, ep.title, Modifier.fillMaxSize())
                             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x99000000)))))
-                            Text("E${ep.number}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.BottomStart).padding(5.dp))
+                            Text("E${ep.number}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.BottomStart).padding(5.dp))
                         }
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(ep.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(ep.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             val meta = listOfNotNull(
                                 if (ep.durationSecs > 0) "${ep.durationSecs / 60} min" else null,
                                 ep.plot.takeIf { it.isNotBlank() }
                             ).joinToString("  ·  ")
-                            if (meta.isNotBlank()) Text(meta, color = Riggy.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (meta.isNotBlank()) Text(meta, color = Riggy.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (entry != null && entry.durationMs > 0) {
                                 Spacer(Modifier.height(4.dp))
                                 ProgressLine(entry.progress, Modifier.width(200.dp), height = 3.dp)

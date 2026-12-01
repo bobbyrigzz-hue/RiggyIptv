@@ -61,7 +61,7 @@ fun CatchupScreen(vm: AppViewModel, channel: Channel) {
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text("Catch up  ·  ${channel.name}", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("Your provider keeps up to $days days for this channel. Press OK on a programme to watch it.", color = Riggy.Muted, fontSize = 12.sp)
+                Text("Your provider keeps up to $days days for this channel. Press OK on a programme to watch it.", color = Riggy.Muted, fontSize = 13.sp)
             }
             TvButton("Refresh", { vm.ensureCatchup(channel, force = true) }, icon = Icons.Filled.Refresh, focusKey = "cu:refresh")
         }
@@ -126,17 +126,17 @@ private fun CatchupRow(vm: AppViewModel, channel: Channel, p: Programme, now: Lo
         Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "${formatClock(p.start, use24)} – ${formatClock(p.stop, use24)}",
-                color = if (focused) Color.White else Riggy.Muted, fontSize = 13.sp, modifier = Modifier.width(130.dp), maxLines = 1
+                color = if (focused) Color.White else Riggy.Muted, fontSize = 14.sp, modifier = Modifier.width(130.dp), maxLines = 1
             )
             Column(Modifier.weight(1f)) {
-                Text(p.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(p.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (p.description.isNotBlank()) {
-                    Text(p.description, color = Riggy.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(p.description, color = Riggy.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (onNow) {
                 Spacer(Modifier.width(10.dp))
-                Text("On now · watch from start", color = Riggy.Green, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text("On now · watch from start", color = Riggy.Green, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }

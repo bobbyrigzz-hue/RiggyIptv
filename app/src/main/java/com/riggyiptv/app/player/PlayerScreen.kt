@@ -165,7 +165,7 @@ fun PlayerScreen(vm: AppViewModel) {
 
         ui.notice?.let { n ->
             Text(
-                n, color = Color.White, fontSize = 14.sp,
+                n, color = Color.White, fontSize = 15.sp,
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 28.dp)
                     .background(Color(0xCC0B1224), RoundedCornerShape(10.dp)).padding(horizontal = 16.dp, vertical = 8.dp)
             )
@@ -180,7 +180,7 @@ fun PlayerScreen(vm: AppViewModel) {
             ) {
                 Text("Can't play ${item.title}", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(8.dp))
-                Text(error, color = Riggy.Muted, fontSize = 14.sp, textAlign = TextAlign.Center)
+                Text(error, color = Riggy.Muted, fontSize = 15.sp, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     TvButton("Try again", { pb.retry() }, icon = Icons.Filled.Refresh, style = ButtonStyle.Primary, modifier = Modifier.focusRequester(retryFocus))
@@ -222,15 +222,15 @@ private fun ControlsOverlay(
         Row(verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {
                 if (item.isLive && pb.queue.size > 1) {
-                    Text("${pb.index + 1} / ${pb.queue.size}", color = Riggy.BlueBright, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text("${pb.index + 1} / ${pb.queue.size}", color = Riggy.BlueBright, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
                 Text(item.title, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (item.subtitle.isNotBlank()) Text(item.subtitle, color = Riggy.Muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (item.subtitle.isNotBlank()) Text(item.subtitle, color = Riggy.Muted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (item.isLive) {
                 Text(
                     if (interactive) "▲ ▼  change channel     ≡  favourite" else "▲ ▼  change channel     OK  controls",
-                    color = Riggy.Dim, fontSize = 12.sp
+                    color = Riggy.Dim, fontSize = 13.sp
                 )
             }
         }
@@ -239,8 +239,8 @@ private fun ControlsOverlay(
             if (now != null) {
                 val use24 = vm.settings.use24h
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Now", color = Riggy.Green, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(48.dp))
-                    Text("${now.title}   ${formatClock(now.start, use24)} – ${formatClock(now.stop, use24)}", color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Now", color = Riggy.Green, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(48.dp))
+                    Text("${now.title}   ${formatClock(now.start, use24)} – ${formatClock(now.stop, use24)}", color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 ProgressLine(
                     ((System.currentTimeMillis() - now.start).toFloat() / (now.stop - now.start).coerceAtLeast(1)),
@@ -248,20 +248,20 @@ private fun ControlsOverlay(
                 )
                 if (next != null) {
                     Row {
-                        Text("Next", color = Riggy.Muted, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(48.dp))
-                        Text("${next.title}   ${formatClock(next.start, use24)}", color = Riggy.Muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Next", color = Riggy.Muted, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(48.dp))
+                        Text("${next.title}   ${formatClock(next.start, use24)}", color = Riggy.Muted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             } else {
-                Text("No programme information", color = Riggy.Dim, fontSize = 13.sp)
+                Text("No programme information", color = Riggy.Dim, fontSize = 14.sp)
             }
         } else if (ui.durationMs > 0) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(formatDuration(ui.positionMs), color = Color.White, fontSize = 13.sp)
+                Text(formatDuration(ui.positionMs), color = Color.White, fontSize = 14.sp)
                 Spacer(Modifier.width(12.dp))
                 ProgressLine(ui.positionMs.toFloat() / ui.durationMs, Modifier.weight(1f), height = 5.dp)
                 Spacer(Modifier.width(12.dp))
-                Text(formatDuration(ui.durationMs), color = Riggy.Muted, fontSize = 13.sp)
+                Text(formatDuration(ui.durationMs), color = Riggy.Muted, fontSize = 14.sp)
             }
         }
         if (interactive) {

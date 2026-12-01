@@ -129,7 +129,7 @@ fun TvTextField(
             Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
                 Text(
                     if (focused) "$label   ·   press OK to type" else label,
-                    color = if (focused) Color.White else Riggy.Muted, fontSize = 12.sp
+                    color = if (focused) Color.White else Riggy.Muted, fontSize = 13.sp
                 )
                 Text(
                     shown, color = if (value.isEmpty()) Riggy.Dim else Color.White, fontSize = 16.sp,

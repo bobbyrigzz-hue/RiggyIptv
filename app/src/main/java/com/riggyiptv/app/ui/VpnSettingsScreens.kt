@@ -58,12 +58,12 @@ private fun Panel(modifier: Modifier = Modifier, content: @Composable () -> Unit
 
 @Composable
 private fun Steps(title: String, steps: List<String>) {
-    Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+    Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(6.dp))
     steps.forEachIndexed { i, s ->
         Row(Modifier.padding(vertical = 2.dp)) {
-            Text("${i + 1}.", color = Riggy.BlueBright, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(22.dp))
-            Text(s, color = Color(0xFFD3DAE8), fontSize = 13.sp)
+            Text("${i + 1}.", color = Riggy.BlueBright, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(22.dp))
+            Text(s, color = Color(0xFFD3DAE8), fontSize = 14.sp)
         }
     }
 }
@@ -105,7 +105,7 @@ fun VpnScreen(vm: AppViewModel) {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(end = 12.dp, bottom = 40.dp)) {
         ScreenTitle("VPN", Section.VPN)
-        Text("Use your own VPN subscription with RiggyIPTV.", color = Riggy.Muted, fontSize = 13.sp)
+        Text("Use your own VPN subscription with RiggyIPTV.", color = Riggy.Muted, fontSize = 14.sp)
         Spacer(Modifier.height(12.dp))
 
         Panel {
@@ -114,7 +114,7 @@ fun VpnScreen(vm: AppViewModel) {
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(headline, color = color, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    Text(body, color = Color(0xFFD3DAE8), fontSize = 13.sp)
+                    Text(body, color = Color(0xFFD3DAE8), fontSize = 14.sp)
                 }
                 Spacer(Modifier.width(12.dp))
                 TvButton("Check again", { vm.vpn.refresh(); vm.show("VPN status checked") }, icon = Icons.Filled.Refresh, focusKey = "first:VPN")
@@ -126,8 +126,8 @@ fun VpnScreen(vm: AppViewModel) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
             for ((app, installed) in apps.take(4)) {
                 Panel(Modifier.weight(1f)) {
-                    Text(app.name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                    Text(if (installed) "Installed" else "Not installed", color = if (installed) Riggy.Green else Riggy.Dim, fontSize = 12.sp)
+                    Text(app.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text(if (installed) "Installed" else "Not installed", color = if (installed) Riggy.Green else Riggy.Dim, fontSize = 13.sp)
                     Spacer(Modifier.height(10.dp))
                     if (installed) {
                         TvButton("Open ${app.name}", {
@@ -155,7 +155,7 @@ fun VpnScreen(vm: AppViewModel) {
         TvButton("Open Android VPN settings", {
             if (!VpnApps.openVpnSettings(context)) vm.show("This device doesn't have a VPN settings page.", error = true)
         }, icon = Icons.Outlined.Settings, focusKey = "vpn:settings")
-        Text("Some TV devices don't have a VPN settings page; the button then opens the main settings.", color = Riggy.Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+        Text("Some TV devices don't have a VPN settings page; the button then opens the main settings.", color = Riggy.Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
 
         Spacer(Modifier.height(16.dp))
         SectionTitle("How to set up your VPN")
@@ -187,14 +187,14 @@ fun VpnScreen(vm: AppViewModel) {
         }
         Spacer(Modifier.height(12.dp))
         Panel {
-            Text("Good to know", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text("Good to know", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
             listOf(
                 "If your VPN provider has its own Fire TV or Android TV app, that's usually the easiest option: sign in and connect.",
                 "Importing files can be difficult on some TV devices because they lack a file picker. A provider's own app avoids this.",
                 "Connect the VPN before starting RiggyIPTV playback. Switching VPN servers during playback can interrupt the stream.",
                 "RiggyIPTV only reports what Android tells it. It never creates a VPN connection, and it can't confirm your VPN's location."
-            ).forEach { Text("•  $it", color = Color(0xFFD3DAE8), fontSize = 13.sp, modifier = Modifier.padding(vertical = 2.dp).widthIn(max = 760.dp)) }
+            ).forEach { Text("•  $it", color = Color(0xFFD3DAE8), fontSize = 14.sp, modifier = Modifier.padding(vertical = 2.dp).widthIn(max = 760.dp)) }
         }
     }
 }
@@ -208,10 +208,10 @@ fun SettingsScreen(vm: AppViewModel) {
         Spacer(Modifier.height(12.dp))
 
         Panel {
-            Text("Live stream format", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text("Live stream format", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Text(
                 "For Xtream Codes playlists. Automatic uses MPEG-TS when your provider allows it. If live channels don't play, try HLS.",
-                color = Riggy.Muted, fontSize = 13.sp
+                color = Riggy.Muted, fontSize = 14.sp
             )
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -222,7 +222,7 @@ fun SettingsScreen(vm: AppViewModel) {
         }
         Spacer(Modifier.height(12.dp))
         Panel {
-            Text("Clock", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text("Clock", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GroupPill("24-hour", vm.settings.use24h, { vm.setUse24h(true) }, focusKey = "settings:24h")
@@ -231,10 +231,10 @@ fun SettingsScreen(vm: AppViewModel) {
         }
         Spacer(Modifier.height(12.dp))
         Panel {
-            Text("Your data", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text("Your data", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Text(
                 "Playlists, logins, favourites and watch history are stored only on this device, encrypted with a key held in the Android Keystore. They're excluded from cloud backups.",
-                color = Riggy.Muted, fontSize = 13.sp
+                color = Riggy.Muted, fontSize = 14.sp
             )
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -249,21 +249,21 @@ fun SettingsScreen(vm: AppViewModel) {
         }
         Spacer(Modifier.height(12.dp))
         Panel {
-            Text("Privacy", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text("Privacy", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(4.dp))
             Text(
                 "RiggyIPTV has no accounts, no ads and no analytics. It only connects to the playlist, TV guide, artwork and stream addresses that come from the playlists you add. Passwords are never written to logs.",
-                color = Color(0xFFD3DAE8), fontSize = 13.sp
+                color = Color(0xFFD3DAE8), fontSize = 14.sp
             )
         }
         Spacer(Modifier.height(12.dp))
         Panel {
-            Text("About", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text("About", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(4.dp))
-            Text("RiggyIPTV ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})", color = Color(0xFFD3DAE8), fontSize = 13.sp)
+            Text("RiggyIPTV ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})", color = Color(0xFFD3DAE8), fontSize = 14.sp)
             Text(
                 "A free player for IPTV playlists you're authorised to use. RiggyIPTV doesn't provide, sell or host any channels or content.",
-                color = Riggy.Muted, fontSize = 13.sp
+                color = Riggy.Muted, fontSize = 14.sp
             )
         }
     }

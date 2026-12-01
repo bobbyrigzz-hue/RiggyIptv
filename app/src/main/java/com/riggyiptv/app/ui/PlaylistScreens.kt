@@ -60,7 +60,7 @@ fun PlaylistsScreen(vm: AppViewModel) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             ScreenTitle("Playlists", Section.PLAYLISTS)
             Spacer(Modifier.width(12.dp))
-            Text("Saved on this device only, encrypted. No RiggyIPTV account.", color = Riggy.Dim, fontSize = 12.sp)
+            Text("Saved on this device only, encrypted. No RiggyIPTV account.", color = Riggy.Dim, fontSize = 13.sp)
             Spacer(Modifier.weight(1f))
             TvButton("Add playlist", { vm.push(Screen.EditPlaylist(null)) }, icon = Icons.Filled.Add, focusKey = "first:PLAYLISTS", style = ButtonStyle.Primary)
         }
@@ -109,12 +109,12 @@ private fun PlaylistRow(vm: AppViewModel, p: Playlist) {
                 if (active) {
                     Spacer(Modifier.width(8.dp))
                     Icon(Icons.Filled.CheckCircle, "In use", tint = Riggy.Green, modifier = Modifier.size(18.dp))
-                    Text(" In use", color = Riggy.Green, fontSize = 12.sp)
+                    Text(" In use", color = Riggy.Green, fontSize = 13.sp)
                 }
             }
-            Text(details, color = Riggy.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (expired) Text("This account has expired. Contact your provider to renew it.", color = Color(0xFFFF9EA2), fontSize = 12.sp)
-            if (p.isInsecureHttp) Text("Uses plain HTTP (not encrypted) because that's what this provider offers.", color = Riggy.Amber, fontSize = 11.sp)
+            Text(details, color = Riggy.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (expired) Text("This account has expired. Contact your provider to renew it.", color = Color(0xFFFF9EA2), fontSize = 13.sp)
+            if (p.isInsecureHttp) Text("Uses plain HTTP (not encrypted) because that's what this provider offers.", color = Riggy.Amber, fontSize = 13.sp)
         }
         Spacer(Modifier.width(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -179,7 +179,7 @@ fun EditPlaylistScreen(vm: AppViewModel, playlistId: String?) {
         ScreenTitle(if (editing == null) "Add playlist" else "Edit ${editing.name}", Section.PLAYLISTS)
         Text(
             "No RiggyIPTV account is needed. Details are stored only on this device, encrypted with the Android Keystore. Only add playlists you're authorised to use.",
-            color = Riggy.Muted, fontSize = 13.sp, modifier = Modifier.widthIn(max = 640.dp)
+            color = Riggy.Muted, fontSize = 14.sp, modifier = Modifier.widthIn(max = 640.dp)
         )
         Spacer(Modifier.height(14.dp))
 
@@ -206,15 +206,15 @@ fun EditPlaylistScreen(vm: AppViewModel, playlistId: String?) {
                 }
                 AddKind.URL -> {
                     TvTextField(url, { url = it }, "M3U / M3U8 playlist link", focusKey = "add:url", placeholder = "https://…/playlist.m3u", keyboardType = KeyboardType.Uri)
-                    Text("Tip: an Xtream \"get.php\" link is added as Xtream Codes automatically, so movies and series work too.", color = Riggy.Dim, fontSize = 12.sp)
+                    Text("Tip: an Xtream \"get.php\" link is added as Xtream Codes automatically, so movies and series work too.", color = Riggy.Dim, fontSize = 13.sp)
                 }
                 AddKind.FILE -> {
                     if (editing != null) {
-                        Text("The playlist file can't be changed. To use a different file, add it as a new playlist.", color = Riggy.Muted, fontSize = 13.sp)
+                        Text("The playlist file can't be changed. To use a different file, add it as a new playlist.", color = Riggy.Muted, fontSize = 14.sp)
                     } else {
                         Text(
                             "Choose an .m3u or .m3u8 file stored on this device. On Fire TV you may need a file manager app installed for this to work; adding the playlist by its link is usually easier.",
-                            color = Riggy.Muted, fontSize = 13.sp
+                            color = Riggy.Muted, fontSize = 14.sp
                         )
                     }
                 }
@@ -228,14 +228,14 @@ fun EditPlaylistScreen(vm: AppViewModel, playlistId: String?) {
 
         Spacer(Modifier.height(14.dp))
         vm.formError?.let {
-            Text(it, color = Color(0xFFFF9EA2), fontSize = 14.sp, modifier = Modifier.widthIn(max = 640.dp))
+            Text(it, color = Color(0xFFFF9EA2), fontSize = 15.sp, modifier = Modifier.widthIn(max = 640.dp))
             Spacer(Modifier.height(10.dp))
         }
         if (busy != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(color = Riggy.BlueBright, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(10.dp))
-                Text(busy, color = Riggy.Muted, fontSize = 14.sp)
+                Text(busy, color = Riggy.Muted, fontSize = 15.sp)
             }
             Spacer(Modifier.height(10.dp))
         }

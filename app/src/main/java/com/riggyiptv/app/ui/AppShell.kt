@@ -185,7 +185,7 @@ private fun Shell(vm: AppViewModel, compact: Boolean) {
 
 @Composable
 private fun Header(vm: AppViewModel, compact: Boolean) {
-    Row(Modifier.fillMaxWidth().height(58.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(62.dp), verticalAlignment = Alignment.CenterVertically) {
         Logo(if (compact) 20.sp else 26.sp)
         Spacer(Modifier.weight(1f))
         if (!compact) {
@@ -262,8 +262,8 @@ private fun VpnPill(vm: AppViewModel) {
             )
             Spacer(Modifier.width(10.dp))
             Column {
-                Text(label, color = color, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, lineHeight = 16.sp, maxLines = 1)
-                Text(detail, color = Riggy.Muted, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1)
+                Text(label, color = color, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, lineHeight = 18.sp, maxLines = 1)
+                Text(detail, color = Riggy.Muted, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1)
             }
         }
     }
@@ -280,7 +280,7 @@ private fun Clock(use24h: Boolean) {
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(formatClock(now, use24h), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        Text(SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(Date(now)), color = Riggy.Muted, fontSize = 12.sp)
+        Text(SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(Date(now)), color = Riggy.Muted, fontSize = 13.sp)
     }
 }
 
@@ -300,7 +300,7 @@ private fun NavRail(vm: AppViewModel, compact: Boolean, requesters: Map<Section,
     val current = vm.screen.section
     Column(
         Modifier
-            .width(if (compact) 60.dp else 214.dp)
+            .width(if (compact) 60.dp else 228.dp)
             .fillMaxHeight()
             .background(Brush.horizontalGradient(listOf(Color(0xFF0E1B3A), Color(0xFF0A1226))), RoundedCornerShape(16.dp))
             .verticalScroll(rememberScrollState())
@@ -328,7 +328,7 @@ private fun NavRail(vm: AppViewModel, compact: Boolean, requesters: Map<Section,
                     if (!compact) {
                         Spacer(Modifier.width(13.dp))
                         Text(
-                            s.label, color = Color.White, fontSize = 15.sp,
+                            s.label, color = Color.White, fontSize = 16.sp,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1
                         )
                     }
@@ -358,7 +358,7 @@ private fun MessageBanner(vm: AppViewModel, modifier: Modifier) {
                 .border(1.dp, if (m.isError) Riggy.Red else Riggy.Blue, RoundedCornerShape(12.dp))
                 .padding(horizontal = 18.dp, vertical = 11.dp)
         ) {
-            Text(m.text, color = Color.White, fontSize = 14.sp)
+            Text(m.text, color = Color.White, fontSize = 15.sp)
         }
     }
 }

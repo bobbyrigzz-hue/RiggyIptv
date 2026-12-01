@@ -49,7 +49,7 @@ fun FavouritesScreen(vm: AppViewModel) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             ScreenTitle("Favourites", Section.FAVOURITES)
             Spacer(Modifier.width(12.dp))
-            Text("Press OK to watch. Press the Menu (≡) button on your remote to remove one.", color = Riggy.Dim, fontSize = 12.sp)
+            Text("Press OK to watch. Press the Menu (≡) button on your remote to remove one.", color = Riggy.Dim, fontSize = 13.sp)
         }
         Spacer(Modifier.height(10.dp))
         if (favs.isEmpty()) {
@@ -104,8 +104,8 @@ private fun FavouriteCard(vm: AppViewModel, f: Favourite, key: String, onRemove:
                 Artwork(f.image, f.title, Modifier.fillMaxSize(), contentScale = if (f.ref.kind == ContentKind.LIVE) androidx.compose.ui.layout.ContentScale.Fit else androidx.compose.ui.layout.ContentScale.Crop)
             }
             Column(Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
-                Text(f.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(listOf(kind, playlistName).filter { it.isNotBlank() }.joinToString("  ·  "), color = Riggy.Dim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(f.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(listOf(kind, playlistName).filter { it.isNotBlank() }.joinToString("  ·  "), color = Riggy.Dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -161,10 +161,10 @@ fun SearchScreen(vm: AppViewModel) {
             if (vm.movies is Load.Loading) "movies" else null,
             if (vm.series is Load.Loading) "series" else null
         )
-        if (loadingNote.isNotEmpty()) Text("Still loading ${loadingNote.joinToString(" and ")}; results will include them when ready.", color = Riggy.Dim, fontSize = 12.sp)
+        if (loadingNote.isNotEmpty()) Text("Still loading ${loadingNote.joinToString(" and ")}; results will include them when ready.", color = Riggy.Dim, fontSize = 13.sp)
         Spacer(Modifier.height(8.dp))
         if (vm.searchQuery.isNotBlank() && results.channels.isEmpty() && results.movies.isEmpty() && results.series.isEmpty()) {
-            Text("No matches for \"${vm.searchQuery}\".", color = Riggy.Muted, fontSize = 14.sp)
+            Text("No matches for \"${vm.searchQuery}\".", color = Riggy.Muted, fontSize = 15.sp)
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 24.dp, end = 8.dp, start = 4.dp)) {
             if (results.channels.isNotEmpty()) {
@@ -205,7 +205,7 @@ private fun SmallPoster(title: String, image: String, key: String, onClick: () -
                 Artwork(image, title, Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))))
                 Text(
-                    title, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.align(Alignment.BottomStart).padding(6.dp)
                 )
             }

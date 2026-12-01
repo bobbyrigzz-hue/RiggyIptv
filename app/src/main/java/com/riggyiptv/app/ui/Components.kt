@@ -67,8 +67,8 @@ object Riggy {
     val Red = Color(0xFFE5484D)
     val Amber = Color(0xFFF5B83D)
     val Text = Color(0xFFFFFFFF)
-    val Muted = Color(0xFFA3AEC4)
-    val Dim = Color(0xFF6F7B95)
+    val Muted = Color(0xFFC2CBDD)
+    val Dim = Color(0xFF9AA6BF)
     val Focus = Color(0xFFFFFFFF)
 
     val TileLive = Brush.linearGradient(listOf(Color(0xFF2F7BFF), Color(0xFF0B2C8F)))
@@ -213,7 +213,7 @@ fun TvButton(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (icon != null) Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(18.dp))
-            Text(text, color = fg, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(text, color = fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
     }
 }
@@ -227,7 +227,7 @@ fun GroupPill(text: String, selected: Boolean, onClick: () -> Unit, focusKey: St
         scaleOnFocus = 1.02f, idleBorder = if (selected) Riggy.Blue else Color.Transparent
     ) { _ ->
         Text(
-            text, color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            text, color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
         )
@@ -267,7 +267,7 @@ fun LoadingState(text: String, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         CircularProgressIndicator(color = Riggy.BlueBright, strokeWidth = 3.dp, modifier = Modifier.size(36.dp))
         Spacer(Modifier.height(14.dp))
-        Text(text, color = Riggy.Muted, fontSize = 14.sp, textAlign = TextAlign.Center)
+        Text(text, color = Riggy.Muted, fontSize = 15.sp, textAlign = TextAlign.Center)
     }
 }
 
@@ -286,7 +286,7 @@ fun MessageState(
     ) {
         Text(title, color = if (isError) Color(0xFFFF9EA2) else Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
-        Text(body, color = Riggy.Muted, fontSize = 14.sp, modifier = Modifier.width(560.dp))
+        Text(body, color = Riggy.Muted, fontSize = 15.sp, modifier = Modifier.width(560.dp))
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { actions() }
     }
@@ -298,7 +298,7 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: String? 
         Text(text, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
         if (trailing != null) {
             Spacer(Modifier.width(10.dp))
-            Text(trailing, color = Riggy.Dim, fontSize = 12.sp)
+            Text(trailing, color = Riggy.Dim, fontSize = 13.sp)
         }
     }
 }

@@ -113,7 +113,7 @@ fun LiveScreen(vm: AppViewModel) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ScreenTitle("Live TV", Section.LIVE)
                 Spacer(Modifier.width(12.dp))
-                Text("${channels.size} channels", color = Riggy.Dim, fontSize = 13.sp)
+                Text("${channels.size} channels", color = Riggy.Dim, fontSize = 14.sp)
                 Spacer(Modifier.weight(1f))
                 TvButton("Search", { vm.go(Section.SEARCH, focusContent = true) }, icon = Icons.Outlined.Search, focusKey = "live:search")
                 Spacer(Modifier.width(8.dp))
@@ -164,24 +164,24 @@ fun ChannelRow(vm: AppViewModel, ch: Channel, now: Long, focusKey: String, onPla
         TvSurface(onClick = onPlay, focusKey = focusKey, modifier = Modifier.weight(1f).height(62.dp), scaleOnFocus = 1.02f) { focused ->
             Row(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    if (ch.number > 0) ch.number.toString() else "", color = Riggy.Dim, fontSize = 12.sp,
+                    if (ch.number > 0) ch.number.toString() else "", color = Riggy.Dim, fontSize = 13.sp,
                     modifier = Modifier.width(34.dp), maxLines = 1
                 )
                 Artwork(ch.logo, ch.name, Modifier.size(width = 64.dp, height = 42.dp).clip(RoundedCornerShape(6.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(ch.name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(ch.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (cur != null) {
                         Text(
                             "Now: ${cur.title}" + (if (next != null) "   ·   Next: ${next.title}" else ""),
-                            color = if (focused) Color(0xFFDCE6FA) else Riggy.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                            color = if (focused) Color(0xFFDCE6FA) else Riggy.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                         )
                         Spacer(Modifier.height(3.dp))
                         ProgressLine(((now - cur.start).toFloat() / (cur.stop - cur.start).coerceAtLeast(1)), Modifier.width(180.dp), height = 3.dp)
                     } else {
                         Text(
                             ch.group + if (ch.hasCatchup) "   ·   Catch-up ${ch.catchupDays} days" else "",
-                            color = Riggy.Dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                            color = Riggy.Dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -244,7 +244,7 @@ fun GuideScreen(vm: AppViewModel) {
                         is Load.Failed -> "Guide unavailable"
                         Load.Idle -> ""
                     },
-                    color = Riggy.Dim, fontSize = 12.sp
+                    color = Riggy.Dim, fontSize = 13.sp
                 )
                 Spacer(Modifier.weight(1f))
                 TvButton("Earlier", { offsetSlots = (offsetSlots - 4).coerceAtLeast(-6) }, focusKey = "first:GUIDE")
@@ -262,7 +262,7 @@ fun GuideScreen(vm: AppViewModel) {
                 }
             }
             Spacer(Modifier.height(6.dp))
-            ProgrammeDetail(focusedProgramme, vm.settings.use24h, Modifier.fillMaxWidth().height(62.dp))
+            ProgrammeDetail(focusedProgramme, vm.settings.use24h, Modifier.fillMaxWidth().height(72.dp))
             Spacer(Modifier.height(6.dp))
 
             when (val e = vm.epg) {
@@ -282,17 +282,17 @@ fun GuideScreen(vm: AppViewModel) {
 private fun ProgrammeDetail(sel: Pair<Channel, Programme?>?, use24h: Boolean, modifier: Modifier) {
     Box(modifier.background(Riggy.Panel, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 8.dp)) {
         if (sel == null) {
-            Text("Move through the guide to see programme details. Press OK to watch what's on now, or an earlier programme on a catch-up channel.", color = Riggy.Muted, fontSize = 13.sp)
+            Text("Move through the guide to see programme details. Press OK to watch what's on now, or an earlier programme on a catch-up channel.", color = Riggy.Muted, fontSize = 14.sp)
         } else {
             val (ch, p) = sel
             Column {
                 Text(
                     if (p != null) "${p.title}   ${formatClock(p.start, use24h)} – ${formatClock(p.stop, use24h)}" else ch.name,
-                    color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
+                    color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     if (p != null) "${ch.name}  ·  ${p.description.ifBlank { "No description" }}" else "No guide information for this channel",
-                    color = Riggy.Muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis
+                    color = Riggy.Muted, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -318,7 +318,7 @@ private fun GuideGrid(
                 for (i in 0 until (WINDOW_MS / SLOT_MS).toInt()) {
                     val t = windowStart + i * SLOT_MS
                     Text(
-                        formatClock(t, vm.settings.use24h), color = Riggy.Muted, fontSize = 12.sp,
+                        formatClock(t, vm.settings.use24h), color = Riggy.Muted, fontSize = 13.sp,
                         modifier = Modifier.offset(x = channelColumn + 10.dp + stripWidth * (i * SLOT_MS / span))
                     )
                 }
@@ -334,7 +334,7 @@ private fun GuideGrid(
                         Row(Modifier.width(channelColumn).fillMaxHeight().background(Riggy.Panel, RoundedCornerShape(8.dp)).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Artwork(ch.logo, ch.name, Modifier.size(width = 40.dp, height = 28.dp).clip(RoundedCornerShape(4.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
                             Spacer(Modifier.width(6.dp))
-                            Text(ch.name, color = Color.White, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(ch.name, color = Color.White, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                         Spacer(Modifier.width(10.dp))
                         Box(Modifier.width(stripWidth).fillMaxHeight()) {
@@ -392,7 +392,7 @@ private fun GuideCell(title: String, onNow: Boolean, modifier: Modifier, key: St
         color = if (onNow) Color(0xFF1B2B52) else Riggy.Panel, focusedColor = Riggy.Blue, scaleOnFocus = 1f
     ) { _ ->
         Text(
-            title, color = Color.White, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            title, color = Color.White, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
             fontWeight = if (onNow) FontWeight.SemiBold else FontWeight.Normal,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
         )
