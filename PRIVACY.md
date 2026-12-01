@@ -7,10 +7,15 @@ your favourites, watch history and settings are stored only on your device. They
 AES-256-GCM using a key held in the Android Keystore, and excluded from Android cloud backups and
 device-to-device transfers. "Settings → Remove all data" deletes them.
 
-**What's sent over the internet.** RiggyIPTV connects only to the addresses that come from the
-playlists you add: your provider's server (to sign in and load channel lists and streams), the TV
-guide address, and channel logos/posters listed by the provider. Your provider's login details are
-sent only to that provider. Nothing is sent to RiggyIPTV or any other third party.
+**What's sent over the internet.** RiggyIPTV connects to the addresses that come from the playlists
+you add: your provider's server (to sign in and load channel lists and streams), the TV guide
+address, and channel logos/posters listed by the provider.
+
+**Add from phone.** Each TV has its own QR code and link. When someone uses it, the playlist details
+are encrypted in their phone's browser with a key that only that TV holds, then passed through the
+public relay ntfy.sh, which keeps the encrypted message for about 12 hours. The web page (GitHub
+Pages) and the relay never see the login in readable form. The link itself is the permission to
+send playlists to that TV; you can replace it in Settings at any time.
 
 **VPN.** RiggyIPTV reads Android's network status to tell you whether a VPN is active. It doesn't
 create VPN connections or see VPN traffic.

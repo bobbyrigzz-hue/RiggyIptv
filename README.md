@@ -11,6 +11,7 @@ Version **1.0.0** (Android package `com.riggyiptv.app`, minimum Android 6.0 / AP
 | Area | What works |
 |---|---|
 | Playlists | Xtream Codes login; M3U/M3U8 link; local M3U file; several saved playlists; refresh, edit, delete; Xtream `get.php` links are added as Xtream automatically; account expiry shown; plain-HTTP playlists are flagged |
+| Add from phone | Each TV has a unique code (RIG-XXXX-XXXX) and QR code on the Add Playlist screen. Scanning it opens a web page (GitHub Pages, `docs/add/`) where anyone with the link can send a playlist; it's encrypted on the phone for that TV only (ECDH P-256 + AES-256-GCM) and passed through the public ntfy.sh relay. The TV checks on start-up, when it returns to the front and every 10 s on the Add Playlist screen. A new link can be made in Settings |
 | Live TV | Categories; channel list with logos, numbers and now/next programme; favourite toggle (heart button or the remote's Menu key) |
 | Movies | Categories; poster grid; detail page with plot, rating, Play / Resume / Play from start |
 | Series | Categories; poster grid; series page with seasons, episode list, per-episode progress; "Continue S2 E3"; auto-play next episode |

@@ -64,6 +64,17 @@ class Repository(private val context: Context) {
     fun saveFavourites(items: List<Favourite>) = store.write(K_FAVOURITES, Codec.favouritesToJson(items))
     fun saveSettings(s: AppSettings) = store.write(K_SETTINGS, Codec.settingsToJson(s))
 
+    /** This TV's phone-pairing identity and the relay position already read. Created on first use. */
+    fun loadOrCreatePairing(): Pair<com.riggyiptv.app.core.PairingIdentity, String> {
+        store.read(K_PAIRING)?.let { com.riggyiptv.app.core.Pairing.identityFromJson(it) }?.let { return it }
+        val fresh = com.riggyiptv.app.core.Pairing.generate()
+        savePairing(fresh, "")
+        return fresh to ""
+    }
+
+    fun savePairing(id: com.riggyiptv.app.core.PairingIdentity, since: String) =
+        store.write(K_PAIRING, com.riggyiptv.app.core.Pairing.identityToJson(id, since))
+
     fun eraseEverything() {
         store.clearAll()
         playlistDir().deleteRecursively()
@@ -308,5 +319,6 @@ class Repository(private val context: Context) {
         private const val K_HISTORY = "history"
         private const val K_FAVOURITES = "favourites"
         private const val K_SETTINGS = "settings"
+        private const val K_PAIRING = "pairing"
     }
 }

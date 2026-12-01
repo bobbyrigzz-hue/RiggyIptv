@@ -19,6 +19,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         vm.playback.onStart()
         vm.vpn.refresh()
+        vm.checkPhonePlaylists()
     }
 
     override fun onStop() {

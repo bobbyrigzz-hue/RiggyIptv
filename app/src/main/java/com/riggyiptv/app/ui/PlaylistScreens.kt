@@ -63,6 +63,8 @@ fun PlaylistsScreen(vm: AppViewModel) {
             Text("Saved on this device only, encrypted. No RiggyIPTV account.", color = Riggy.Dim, fontSize = 13.sp)
             Spacer(Modifier.weight(1f))
             TvButton("Add playlist", { vm.push(Screen.EditPlaylist(null)) }, icon = Icons.Filled.Add, focusKey = "first:PLAYLISTS", style = ButtonStyle.Primary)
+            Spacer(Modifier.width(8.dp))
+            TvButton("Add from phone", { vm.push(Screen.EditPlaylist(null)) }, focusKey = "playlists:phone")
         }
         Spacer(Modifier.height(12.dp))
         if (vm.playlists.isEmpty()) {
@@ -184,6 +186,10 @@ fun EditPlaylistScreen(vm: AppViewModel, playlistId: String?) {
         Spacer(Modifier.height(14.dp))
 
         if (editing == null) {
+            PhonePairingPanel(vm)
+            Spacer(Modifier.height(16.dp))
+            Text("Or enter it here with the remote", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AddKind.entries.forEachIndexed { i, k ->
                     GroupPill(k.label, kind == k, { kind = k; vm.clearFormError() }, focusKey = if (i == 0) "first:$screenKey" else "add:kind:${k.name}")

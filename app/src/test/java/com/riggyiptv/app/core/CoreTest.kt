@@ -457,3 +457,36 @@ class CatchupTest {
         assertFalse(plain.hasCatchup)
     }
 }
+
+class PairingTest {
+    @Test fun base64UrlMatchesJdk() {
+        val r = java.util.Random(1)
+        for (n in 0..70) {
+            val b = ByteArray(n).also { r.nextBytes(it) }
+            assertEquals(java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(b), Base64Url.encode(b))
+            assertTrue(Base64Text.decode(Base64Url.encode(b))?.contentEquals(b) ?: (n == 0))
+        }
+    }
+
+    @Test fun identityLinkAndRoundTrip() {
+        val id = Pairing.generate()
+        assertTrue(Regex("^RIG-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$").matches(id.deviceCode))
+        assertEquals(65, id.publicKeyRaw.size)
+        val link = Pairing.link("https://u.github.io/R/add/", id)
+        assertTrue(link.startsWith("https://u.github.io/R/add/#t=${id.topic}&k="))
+        val msg = Pairing.encryptFor(id.publicKeyRaw, """{"type":"xtream","name":"TV","server":"http://h:80","username":"u","password":"p"}""")
+        val pl = Pairing.parsePlaylist(Pairing.decrypt(id, msg))
+        assertEquals("http://h:80", pl.server)
+        try { Pairing.decrypt(Pairing.generate(), msg); fail("other TV must not decrypt") } catch (_: Exception) { }
+        val (restored, since) = Pairing.identityFromJson(Pairing.identityToJson(id, "xyz"))!!
+        assertEquals(id.topic, restored.topic); assertEquals("xyz", since)
+        assertEquals(pl, Pairing.parsePlaylist(Pairing.decrypt(restored, msg)))
+    }
+
+    @Test fun rejectsBadPlaylists() {
+        for (bad in listOf("""{"type":"ftp"}""", """{"type":"xtream","server":"h"}""", """{"type":"m3u","url":"not a url"}""")) {
+            try { Pairing.parsePlaylist(bad); fail(bad) } catch (_: UserFacingException) { }
+        }
+        assertEquals("m3u", Pairing.parsePlaylist("""{"type":"M3U","url":"https://a/b.m3u"}""").type)
+    }
+}

@@ -9,7 +9,13 @@ plugins {
 
 // Version: bump versionName for each public release. The build number comes from GitHub Actions
 // (GITHUB_RUN_NUMBER) so every cloud build installs as an update over the previous one.
-val appVersionName = "1.0.0"
+val appVersionName = "1.1.0"
+
+// "Add from phone" page, served by GitHub Pages from /docs of the repository that builds the app.
+val pairingPageUrl = System.getenv("GITHUB_REPOSITORY")?.let { repo ->
+    val (owner, name) = repo.split('/', limit = 2)
+    "https://${owner.lowercase()}.github.io/$name/add/"
+} ?: "https://bobbyrigzz-hue.github.io/RiggyIptv/add/"
 val buildNumber = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0) + 100
 
 // Release signing comes from environment variables (GitHub secrets) or a local keystore.properties file.
@@ -38,6 +44,7 @@ android {
         versionCode = buildNumber
         versionName = appVersionName
         manifestPlaceholders["appLabel"] = "RiggyIPTV"
+        buildConfigField("String", "PAIRING_PAGE_URL", "\"$pairingPageUrl\"")
     }
 
     signingConfigs {
@@ -115,6 +122,7 @@ dependencies {
     implementation("androidx.media3:media3-extractor:$media3")
 
     implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("com.google.zxing:core:3.5.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
     testImplementation("junit:junit:4.13.2")

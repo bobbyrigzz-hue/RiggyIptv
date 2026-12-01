@@ -18,7 +18,14 @@
 - **Plain HTTP** must be allowed because most IPTV providers don't offer HTTPS. HTTPS is tried first
   when a server address has no `http://`/`https://`, and HTTP playlists are labelled "not encrypted".
 
-## Not implemented in 1.0.0
+## Add from phone
+
+- Uses the free public ntfy.sh relay. Messages wait there for about 12 hours, so open RiggyIPTV on
+  the TV within that time. If ntfy.sh is unavailable, adding from a phone doesn't work (adding with
+  the remote still does). The relay can be swapped for a self-hosted ntfy server in `PairingRelay`.
+- The phone page needs GitHub Pages switched on for the repository (Settings → Pages → main, /docs).
+
+## Not implemented yet
 
 - Recording, and catch-up for M3U playlists further back than the TV guide covers (M3U catch-up lists
   come from the XMLTV guide, kept for up to 7 days). Xtream catch-up uses the provider's own list.

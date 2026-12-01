@@ -35,6 +35,11 @@ import com.riggyiptv.app.core.UserFacingException
 import com.riggyiptv.app.core.VodLibrary
 import com.riggyiptv.app.core.WatchEntry
 import com.riggyiptv.app.core.XtreamUrls
+import com.riggyiptv.app.BuildConfig
+import com.riggyiptv.app.core.Pairing
+import com.riggyiptv.app.core.PairingIdentity
+import com.riggyiptv.app.core.RemotePlaylist
+import com.riggyiptv.app.data.PairingRelay
 import com.riggyiptv.app.data.Repository
 import com.riggyiptv.app.data.VpnMonitor
 import com.riggyiptv.app.player.PlayItem
@@ -131,6 +136,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     var seriesGroup by mutableStateOf(ALL)
     var guideGroup by mutableStateOf(ALL)
 
+    // Add from phone
+    var pairing by mutableStateOf<PairingIdentity?>(null); private set
+    var phoneStatus by mutableStateOf(""); private set
+    private var pairingSince = ""
+    private var lastPhoneCheck = 0L
+    private var phoneJob: Job? = null
+    private val relay = PairingRelay()
+    val pairingLink: String get() = pairing?.let { Pairing.link(BuildConfig.PAIRING_PAGE_URL, it) }.orEmpty()
+
     var searchQuery by mutableStateOf(""); private set
     var searchResults by mutableStateOf(SearchResults()); private set
 
@@ -159,6 +173,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             show("Saved data couldn't be unlocked on this device, so you may need to add your playlists again.", error = true)
         }
         vpn.start()
+        try {
+            val (id, since) = repo.loadOrCreatePairing()
+            pairing = id
+            pairingSince = since
+        } catch (_: Exception) {
+            phoneStatus = "Adding from a phone isn't available: this device's secure storage failed."
+        }
+        viewModelScope.launch { delay(3_000); checkPhonePlaylists(force = true) }
         val active = activePlaylist
         if (active != null) {
             loadLive(active)
@@ -531,6 +553,84 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
 
     fun nowNext(ch: Channel, now: Long = System.currentTimeMillis()): Pair<Programme?, Programme?> =
         EpgMatcher.nowNext(programmesFor(ch), now)
+
+    // ---------- add from phone ----------
+
+    /** Fetches playlists sent from a phone (throttled), decrypts them and adds them. */
+    fun checkPhonePlaylists(force: Boolean = false) {
+        val id = pairing ?: return
+        val now = System.currentTimeMillis()
+        if (phoneJob?.isActive == true) return
+        if (!force && now - lastPhoneCheck < 8_000L) return
+        lastPhoneCheck = now
+        phoneJob = viewModelScope.launch {
+            try {
+                val messages = relay.poll(id.topic, pairingSince)
+                for (m in messages) {
+                    val playlist = try {
+                        Pairing.parsePlaylist(Pairing.decrypt(id, m.text))
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null // not for this TV's key (e.g. an old link) or damaged
+                    }
+                    if (playlist != null) importFromPhone(playlist)
+                    pairingSince = m.id
+                    persist { repo.savePairing(id, pairingSince) }
+                }
+                phoneStatus = "Last checked " + formatClock(System.currentTimeMillis(), settings.use24h)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                phoneStatus = "Couldn't check for playlists from your phone: ${friendly(e)}"
+            }
+        }
+    }
+
+    private suspend fun importFromPhone(r: RemotePlaylist) {
+        try {
+            val link = if (r.type == "m3u") XtreamUrls.parseGetPhpLink(r.url) else null
+            val built: Playlist = if (r.type == "xtream" || link != null) {
+                val server = link?.server ?: r.server
+                val user = link?.username ?: r.username
+                val pass = link?.password ?: r.password
+                val (base, auth) = repo.verifyXtream(server, user, pass)
+                Playlist(newId(), r.name.ifBlank { hostName(base) }, PlaylistType.XTREAM, base, user, pass, r.epgUrl, System.currentTimeMillis(), auth.expiresAt)
+            } else {
+                val id = newId()
+                val lib = repo.fetchM3u(id, r.url)
+                Playlist(id, r.name.ifBlank { hostName(r.url) }, PlaylistType.M3U_URL, r.url, epgUrl = r.epgUrl,
+                    addedAt = System.currentTimeMillis(), advertisedEpgUrl = lib.epgUrl)
+            }
+            // The same login sent twice updates the existing playlist instead of adding a copy.
+            val existing = playlists.firstOrNull { it.type == built.type && it.source == built.source && it.username == built.username }
+            val p = if (existing != null) built.copy(id = existing.id, addedAt = existing.addedAt) else built
+            val firstPlaylist = playlists.isEmpty() || activePlaylist == null
+            upsertPlaylist(p, activate = firstPlaylist)
+            if (firstPlaylist || screen is Screen.EditPlaylist) {
+                if (!firstPlaylist) {
+                    settings = settings.copy(activePlaylistId = p.id)
+                    persist { repo.saveSettings(settings) }
+                }
+                finishForm(p, "Added ${p.name} from your phone")
+            } else {
+                show("Added ${p.name} from your phone. Choose it in Playlists to use it.")
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            show("A playlist sent from a phone couldn't be added: ${Errors.friendly(e, listOf(r.password, r.username))}", error = true)
+        }
+    }
+
+    /** Makes a new QR code / link; the old one stops working. */
+    fun resetPhoneLink() {
+        val fresh = Pairing.generate()
+        pairing = fresh
+        pairingSince = ""
+        persist { repo.savePairing(fresh, "") }
+        show("New phone link created. The old QR code no longer works.")
+    }
 
     // ---------- catch-up ----------
 

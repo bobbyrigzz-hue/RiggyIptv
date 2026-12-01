@@ -204,7 +204,9 @@ fun VpnScreen(vm: AppViewModel) {
 @Composable
 fun SettingsScreen(vm: AppViewModel) {
     var confirmErase by remember { mutableStateOf(false) }
+    var confirmNewLink by remember { mutableStateOf(false) }
     LaunchedEffect(confirmErase) { if (confirmErase) { delay(6_000); confirmErase = false } }
+    LaunchedEffect(confirmNewLink) { if (confirmNewLink) { delay(6_000); confirmNewLink = false } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(end = 12.dp, bottom = 40.dp)) {
         ScreenTitle("Settings", Section.SETTINGS)
         Spacer(Modifier.height(12.dp))
@@ -251,10 +253,25 @@ fun SettingsScreen(vm: AppViewModel) {
         }
         Spacer(Modifier.height(12.dp))
         Panel {
+            Text("Add from phone", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "This TV's code is ${vm.pairing?.deviceCode ?: "unavailable"}. If you shared its QR code or link with someone you no longer trust, make a new one; the old one stops working.",
+                color = Riggy.Muted, fontSize = 14.sp
+            )
+            Spacer(Modifier.height(10.dp))
+            TvButton(
+                if (confirmNewLink) "Press again to make a new link" else "Make a new phone link",
+                { if (confirmNewLink) { confirmNewLink = false; vm.resetPhoneLink() } else { confirmNewLink = true } },
+                focusKey = "settings:newlink"
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Panel {
             Text("Privacy", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(4.dp))
             Text(
-                "RiggyIPTV has no accounts, no ads and no analytics. It only connects to the playlist, TV guide, artwork and stream addresses that come from the playlists you add. Passwords are never written to logs.",
+                "RiggyIPTV has no accounts, no ads and no analytics. It connects to the playlist, TV guide, artwork and stream addresses from your playlists, " +
+                    "and to the ntfy.sh relay to collect playlists sent from a phone. Those are encrypted on the phone so only this TV can read them. Passwords are never written to logs.",
                 color = Color(0xFFD3DAE8), fontSize = 14.sp
             )
         }

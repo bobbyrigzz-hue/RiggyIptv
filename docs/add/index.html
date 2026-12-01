@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Add a playlist to your TV · RiggyIPTV</title>
+<style>
+  :root {
+    --bg: #060b17; --panel: #0f1729; --panel2: #18233d; --stroke: #2a3550;
+    --blue: #2f7bff; --blue2: #59a1ff; --text: #ffffff; --muted: #b8c3da; --dim: #8c98b2;
+    --green: #22c55e; --red: #ff8a8f;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: radial-gradient(1200px 600px at 85% -10%, #2a1670 0%, transparent 60%),
+      radial-gradient(900px 500px at -10% 10%, #0d2a7a 0%, transparent 55%), var(--bg);
+    color: var(--text); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; min-height: 100%; }
+  main { max-width: 520px; margin: 0 auto; padding: 28px 18px 48px; }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 900; font-size: 28px; letter-spacing: -0.02em; }
+  .logo .tv { width: 38px; height: 38px; }
+  .logo em { color: var(--blue2); font-style: italic; }
+  .tag { color: var(--muted); margin: 4px 0 22px; }
+  .card { background: rgba(15, 23, 41, 0.92); border: 1px solid var(--stroke); border-radius: 18px; padding: 20px; }
+  .device { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; gap: 12px; }
+  .device .label { color: var(--dim); font-size: 13px; }
+  .device .code { font: 700 20px/1.2 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 0.04em; }
+  .seg { display: grid; grid-template-columns: 1fr 1fr; background: var(--panel2); border-radius: 12px; padding: 4px; margin-bottom: 16px; }
+  .seg button { border: 0; background: transparent; color: var(--muted); font: 600 15px system-ui; padding: 10px; border-radius: 9px; }
+  .seg button[aria-pressed="true"] { background: var(--blue); color: #fff; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 6px; }
+  input { width: 100%; padding: 13px 14px; border-radius: 11px; border: 1px solid var(--stroke); background: #0b1222; color: #fff;
+    font: 16px system-ui; outline: none; }
+  input:focus { border-color: var(--blue2); box-shadow: 0 0 0 3px rgba(89, 161, 255, 0.25); }
+  .hint { color: var(--dim); font-size: 12px; margin-top: 6px; }
+  .primary { width: 100%; margin-top: 20px; padding: 15px; border: 0; border-radius: 13px; color: #fff; font: 700 17px system-ui;
+    background: linear-gradient(90deg, #1e7bff, #6d4bff); }
+  .primary:disabled { opacity: 0.6; }
+  .secondary { width: 100%; margin-top: 10px; padding: 12px; border-radius: 12px; border: 1px solid var(--stroke);
+    background: transparent; color: var(--text); font: 600 15px system-ui; }
+  .status { margin-top: 14px; font-size: 15px; min-height: 1.4em; }
+  .status.ok { color: var(--green); } .status.err { color: var(--red); }
+  .note { color: var(--dim); font-size: 12px; margin-top: 18px; }
+  .hidden { display: none; }
+  .bad { text-align: center; padding: 30px 10px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="logo">
+    <svg class="tv" viewBox="0 0 48 48" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M17 4l7 7 7-7"/><rect x="4" y="11" width="40" height="32" rx="7"/><path d="M20 20v14l11-7z" fill="#fff" stroke="none"/>
+    </svg>
+    <span>Riggy<em>IPTV</em></span>
+  </div>
+  <p class="tag">Add a playlist to your TV from this phone.</p>
+
+  <div id="badLink" class="card bad hidden">
+    <strong>This link isn't complete.</strong>
+    <p class="hint">Scan the QR code on your TV again (RiggyIPTV → Add Playlist), or ask for the full link.</p>
+  </div>
+
+  <form id="form" class="card hidden" autocomplete="off">
+    <div class="device">
+      <div><div class="label">Sending to TV</div><div class="code" id="code">RIG-…</div></div>
+      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2" aria-hidden="true"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="M9 12l2 2 4-4"/></svg>
+    </div>
+
+    <div class="seg" role="group" aria-label="Playlist type">
+      <button type="button" id="tXtream" aria-pressed="true">Xtream Codes</button>
+      <button type="button" id="tM3u" aria-pressed="false">M3U link</button>
+    </div>
+
+    <label for="name">Playlist name (optional)</label>
+    <input id="name" maxlength="60" placeholder="For example: Living room">
+
+    <div id="xtream">
+      <label for="server">Server address</label>
+      <input id="server" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="http://example.com:8080">
+      <label for="user">Username</label>
+      <input id="user" autocapitalize="off" spellcheck="false">
+      <label for="pass">Password</label>
+      <input id="pass" type="password" autocapitalize="off" spellcheck="false">
+    </div>
+
+    <div id="m3u" class="hidden">
+      <label for="url">M3U / M3U8 playlist link</label>
+      <input id="url" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="https://…/playlist.m3u">
+      <div class="hint">An Xtream "get.php" link is added as Xtream automatically, so movies and series work too.</div>
+    </div>
+
+    <label for="epg">TV guide (XMLTV) address, optional</label>
+    <input id="epg" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="Leave blank to use the provider's guide">
+
+    <button class="primary" id="send" type="submit">Send to TV</button>
+    <button class="secondary" id="share" type="button">Share this link</button>
+    <div class="status" id="status" role="status"></div>
+
+    <p class="note">
+      The details are encrypted on this phone so that only your TV can read them, then passed through a
+      public relay (ntfy.sh). Open RiggyIPTV on the TV within 12 hours, or press <em>Check now</em>
+      on its Add Playlist screen. Only add playlists you're authorised to use. Anyone with this link can
+      send playlists to the TV, so share it only with people you trust.
+    </p>
+  </form>
+</main>
+<script type="module">
+  import { parseFragment, sendPlaylist } from "./pair.js";
+  const $ = (id) => document.getElementById(id);
+  const frag = parseFragment(location.hash);
+  if (!frag || !(window.crypto && crypto.subtle)) {
+    $("badLink").classList.remove("hidden");
+  } else {
+    $("form").classList.remove("hidden");
+    $("code").textContent = frag.code || "your TV";
+    let type = "xtream";
+    const setType = (t) => {
+      type = t;
+      $("tXtream").setAttribute("aria-pressed", String(t === "xtream"));
+      $("tM3u").setAttribute("aria-pressed", String(t === "m3u"));
+      $("xtream").classList.toggle("hidden", t !== "xtream");
+      $("m3u").classList.toggle("hidden", t !== "m3u");
+    };
+    $("tXtream").onclick = () => setType("xtream");
+    $("tM3u").onclick = () => setType("m3u");
+    const status = (text, cls = "") => { $("status").textContent = text; $("status").className = "status " + cls; };
+    const isUrl = (s) => /^https?:\/\/\S+$/i.test(s);
+    const withScheme = (s) => (/^https?:\/\//i.test(s) ? s : "http://" + s);
+
+    $("share").onclick = async () => {
+      const data = { title: "Add a playlist to my RiggyIPTV TV", url: location.href };
+      try {
+        if (navigator.share) await navigator.share(data);
+        else { await navigator.clipboard.writeText(location.href); status("Link copied. Paste it into a message.", "ok"); }
+      } catch (_) { /* cancelled */ }
+    };
+
+    $("form").onsubmit = async (e) => {
+      e.preventDefault();
+      const p = { type, name: $("name").value.trim(), epg: $("epg").value.trim() };
+      if (type === "xtream") {
+        p.server = $("server").value.trim(); p.username = $("user").value.trim(); p.password = $("pass").value;
+        if (!p.server || !p.username || !p.password) return status("Enter the server address, username and password.", "err");
+        p.server = withScheme(p.server);
+      } else {
+        p.url = $("url").value.trim();
+        if (!isUrl(p.url)) return status("Enter the full link, starting with http:// or https://.", "err");
+      }
+      if (p.epg && !isUrl(p.epg)) return status("The TV guide address should start with http:// or https://.", "err");
+      $("send").disabled = true;
+      status("Encrypting and sending…");
+      try {
+        await sendPlaylist(frag.topic, frag.key, p);
+        status("Sent! Open RiggyIPTV on the TV. It appears within a few seconds on the Add Playlist screen, or next time the app opens.", "ok");
+        $("pass").value = "";
+      } catch (err) {
+        status(err.message || "Couldn't send. Check this phone's internet connection and try again.", "err");
+      } finally {
+        $("send").disabled = false;
+      }
+    };
+  }
+</script>
+</body>
+</html>

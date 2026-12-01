@@ -51,6 +51,12 @@ Long links are tedious to type on a TV remote. Make a short one at **tinyurl.com
 above, choose an alias such as `riggyiptv`), giving `tinyurl.com/riggyiptv`. The short link keeps
 working for future versions because it points at "latest".
 
+### Turn on the "Add from phone" page (once)
+
+In the repository: **Settings → Pages**. Under *Build and deployment* choose **Deploy from a branch**,
+branch **main**, folder **/docs**, then **Save**. After a minute or two the page is live at
+`https://YOUR-GITHUB-NAME.github.io/RiggyIptv/add/`. The QR code on the TV opens it.
+
 ---
 
 ## Part 2: Install on the Fire TV Stick
