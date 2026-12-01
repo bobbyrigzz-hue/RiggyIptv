@@ -2,7 +2,12 @@
 
 package com.riggyiptv.app.ui
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
+import com.riggyiptv.app.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,13 +36,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -56,10 +56,10 @@ fun HomeScreen(vm: AppViewModel) {
         Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             val hasPlaylist = vm.playlists.isNotEmpty()
-            HomeTile("Live TV", Section.LIVE, Riggy.TileLive, Modifier.weight(1f), if (hasPlaylist) "first:HOME" else "home:tile:LIVE", vm)
-            HomeTile("Movies", Section.MOVIES, Riggy.TileMovies, Modifier.weight(1f), "home:tile:MOVIES", vm)
-            HomeTile("Series", Section.SERIES, Riggy.TileSeries, Modifier.weight(1f), "home:tile:SERIES", vm)
-            HomeTile("TV Guide (EPG)", Section.GUIDE, Riggy.TileGuide, Modifier.weight(1f), "home:tile:GUIDE", vm)
+            HomeTile("Live TV", Section.LIVE, R.drawable.tile_live, Modifier.weight(1f), if (hasPlaylist) "first:HOME" else "home:tile:LIVE", vm)
+            HomeTile("Movies", Section.MOVIES, R.drawable.tile_movies, Modifier.weight(1f), "home:tile:MOVIES", vm)
+            HomeTile("Series", Section.SERIES, R.drawable.tile_series, Modifier.weight(1f), "home:tile:SERIES", vm)
+            HomeTile("TV Guide (EPG)", Section.GUIDE, R.drawable.tile_guide, Modifier.weight(1f), "home:tile:GUIDE", vm)
         }
 
         val recent = vm.history.take(12)
@@ -79,7 +79,7 @@ fun HomeScreen(vm: AppViewModel) {
                 TvSurface(
                     onClick = { if (!active) vm.selectPlaylist(p); vm.go(Section.LIVE, focusContent = true) },
                     focusKey = "home:pl:${p.id}",
-                    modifier = Modifier.width(250.dp).height(64.dp)
+                    modifier = Modifier.width(270.dp).height(68.dp)
                 ) { _ ->
                     Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Outlined.List, null, tint = Color.White, modifier = Modifier.size(24.dp))
@@ -96,7 +96,7 @@ fun HomeScreen(vm: AppViewModel) {
                 TvSurface(
                     onClick = { vm.push(Screen.EditPlaylist(null)) },
                     focusKey = if (vm.playlists.isEmpty()) "first:HOME" else "home:add",
-                    modifier = Modifier.width(220.dp).height(64.dp)
+                    modifier = Modifier.width(270.dp).height(68.dp)
                 ) { _ ->
                     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.Add, null, tint = Color.White, modifier = Modifier.size(24.dp))
@@ -114,7 +114,7 @@ private fun Hero(vm: AppViewModel) {
     val p = vm.activePlaylist
     val l = vm.live
     val status = if (p == null) {
-        "No playlist yet. Add one from your provider to start watching. No account or sign-up needed."
+        "No playlist yet. Choose Add Playlist below to start watching."
     } else when (l) {
         is Load.Loading -> "Loading ${p.name}…"
         is Load.Ready -> "${p.name}  ·  ${l.data.channels.size} live channels"
@@ -124,65 +124,39 @@ private fun Hero(vm: AppViewModel) {
     Box(
         Modifier
             .fillMaxWidth()
-            .height(138.dp)
+            .aspectRatio(HERO_RATIO)
             .clip(RoundedCornerShape(18.dp))
-            .background(Riggy.Hero)
+            .border(1.dp, Riggy.CardStroke, RoundedCornerShape(18.dp))
     ) {
-        LightTrails(Modifier.fillMaxSize())
-        Column(Modifier.align(Alignment.CenterStart).padding(start = 28.dp, end = 220.dp)) {
-            Text("RiggyIPTV", color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Black, fontStyle = FontStyle.Italic)
-            Text("Your TV. Your playlists. Your choice.", color = Color(0xFFE1E7F5), fontSize = 17.sp)
-            Spacer(Modifier.height(8.dp))
-            Text(status, color = Riggy.Muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
-
-/** Decorative light streaks echoing the design reference. Purely drawn, no image assets. */
-@Composable
-private fun LightTrails(modifier: Modifier) {
-    Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        val trails = listOf(
-            Triple(Color(0xFF59A1FF), 0.0f, 3.2f),
-            Triple(Color(0xFFB86CFF), 0.12f, 2.2f),
-            Triple(Color(0xFFFF5FA2), 0.24f, 1.6f),
-            Triple(Color(0xFF3B5BFF), 0.36f, 4.5f)
+        // Banner artwork from the RiggyIPTV design (title, tagline, film reel, popcorn, remote).
+        Image(
+            painter = painterResource(R.drawable.hero_banner), contentDescription = "RiggyIPTV. Your TV. Your playlists. Your choice.",
+            contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize()
         )
-        for ((color, shift, width) in trails) {
-            val path = Path().apply {
-                moveTo(w * 0.42f, h * (1.05f - shift * 0.4f))
-                cubicTo(w * 0.62f, h * (0.95f - shift), w * 0.78f, h * (0.25f + shift), w * 1.02f, h * (0.05f + shift * 0.5f))
-            }
-            drawPath(
-                path,
-                Brush.horizontalGradient(listOf(color.copy(alpha = 0f), color.copy(alpha = 0.85f), color.copy(alpha = 0.15f)), startX = w * 0.42f, endX = w),
-                style = Stroke(width = width * density, cap = StrokeCap.Round)
-            )
-        }
-        drawCircle(
-            Brush.radialGradient(listOf(Color(0x664C9AFF), Color.Transparent), center = Offset(w * 0.82f, h * 0.45f), radius = h * 0.9f),
-            radius = h * 0.9f, center = Offset(w * 0.82f, h * 0.45f)
+        Text(
+            status, color = Color(0xFFB8C3DA), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth(0.55f)
+                .padding(start = 30.dp, bottom = 8.dp)
         )
     }
 }
 
+private const val HERO_RATIO = 1278f / 232f
+private const val TILE_RATIO = 300f / 138f
+
 @Composable
-private fun HomeTile(label: String, section: Section, brush: Brush, modifier: Modifier, key: String, vm: AppViewModel) {
+private fun HomeTile(label: String, section: Section, art: Int, modifier: Modifier, key: String, vm: AppViewModel) {
     TvSurface(
         onClick = { vm.go(section, focusContent = true) },
         focusKey = key,
-        brush = brush,
-        modifier = modifier.height(96.dp),
+        modifier = modifier.aspectRatio(TILE_RATIO),
         shape = RoundedCornerShape(14.dp),
-        scaleOnFocus = 1.06f
+        scaleOnFocus = 1.06f,
+        idleBorder = Color(0x33FFFFFF)
     ) { _ ->
-        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Icon(sectionIcon(section), null, tint = Color.White, modifier = Modifier.size(34.dp))
-            Spacer(Modifier.height(6.dp))
-            Text(label, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-        }
+        Image(painter = painterResource(art), contentDescription = label, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize())
     }
 }
 

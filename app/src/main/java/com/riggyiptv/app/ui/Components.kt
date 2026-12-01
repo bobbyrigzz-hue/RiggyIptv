@@ -57,8 +57,8 @@ object Riggy {
     val Bg = Color(0xFF070C18)
     val BgDeep = Color(0xFF04070F)
     val Rail = Color(0xFF0A1224)
-    val Panel = Color(0xFF111A2E)
-    val Panel2 = Color(0xFF17223A)
+    val Panel = Color(0xFF0F1729)
+    val Panel2 = Color(0xFF18233D)
     val Stroke = Color(0xFF26324D)
     val Blue = Color(0xFF2F7BFF)
     val BlueBright = Color(0xFF59A1FF)
@@ -76,6 +76,36 @@ object Riggy {
     val TileSeries = Brush.linearGradient(listOf(Color(0xFF8B45E8), Color(0xFF34106E)))
     val TileGuide = Brush.linearGradient(listOf(Color(0xFF14A497), Color(0xFF0A4A4B)))
     val Hero = Brush.linearGradient(listOf(Color(0xFF0C1B4D), Color(0xFF3A1677), Color(0xFF14286E)))
+
+    /** Card outline matching the design reference: a thin, cool grey-blue line. */
+    val CardStroke = Color(0xFF2A3550)
+
+    fun sectionBrush(s: Section): Brush = when (s) {
+        Section.LIVE, Section.HOME, Section.SEARCH -> TileLive
+        Section.MOVIES -> TileMovies
+        Section.SERIES -> TileSeries
+        Section.GUIDE -> TileGuide
+        Section.FAVOURITES -> Brush.linearGradient(listOf(Color(0xFFFF5C8A), Color(0xFF8A1238)))
+        Section.RECENT -> Brush.linearGradient(listOf(Color(0xFFF5A524), Color(0xFF8A4A06)))
+        Section.PLAYLISTS -> Brush.linearGradient(listOf(Color(0xFF3B82F6), Color(0xFF6D28D9)))
+        Section.VPN -> Brush.linearGradient(listOf(Color(0xFF22C55E), Color(0xFF0B5E33)))
+        Section.SETTINGS -> Brush.linearGradient(listOf(Color(0xFF64748B), Color(0xFF1E293B)))
+    }
+}
+
+/** Screen heading with a coloured icon badge in the section's colour, like the home tiles. */
+@Composable
+fun ScreenTitle(title: String, section: Section) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)).background(Riggy.sectionBrush(section)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(sectionIcon(section), contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 @Composable
@@ -130,6 +160,7 @@ fun TvSurface(
     brush: Brush? = null,
     enabled: Boolean = true,
     scaleOnFocus: Float = 1.04f,
+    idleBorder: Color = Riggy.CardStroke,
     content: @Composable BoxScope.(focused: Boolean) -> Unit
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -142,7 +173,7 @@ fun TvSurface(
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(shape)
             .then(if (brush != null) Modifier.background(brush) else Modifier.background(if (focused) focusedColor else color))
-            .border(if (focused) 3.dp else 1.dp, if (focused) Riggy.Focus else Riggy.Stroke, shape)
+            .border(if (focused) 3.dp else 1.dp, if (focused) Riggy.Focus else idleBorder, shape)
             .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
     ) {
         content(focused)
@@ -193,7 +224,7 @@ fun GroupPill(text: String, selected: Boolean, onClick: () -> Unit, focusKey: St
     TvSurface(
         onClick = onClick, modifier = modifier, focusKey = focusKey, shape = RoundedCornerShape(10.dp),
         color = if (selected) Riggy.Blue else Color.Transparent, focusedColor = if (selected) Riggy.BlueBright else Riggy.Panel2,
-        scaleOnFocus = 1.02f
+        scaleOnFocus = 1.02f, idleBorder = if (selected) Riggy.Blue else Color.Transparent
     ) { _ ->
         Text(
             text, color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,

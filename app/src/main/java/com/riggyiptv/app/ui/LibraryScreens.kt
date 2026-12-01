@@ -47,7 +47,7 @@ fun FavouritesScreen(vm: AppViewModel) {
     val favs = vm.favourites
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Favourites", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            ScreenTitle("Favourites", Section.FAVOURITES)
             Spacer(Modifier.width(12.dp))
             Text("Press OK to watch. Press the Menu (≡) button on your remote to remove one.", color = Riggy.Dim, fontSize = 12.sp)
         }
@@ -116,7 +116,7 @@ fun RecentScreen(vm: AppViewModel) {
     val entries = vm.history
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Recently Watched", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            ScreenTitle("Recently Watched", Section.RECENT)
             Spacer(Modifier.weight(1f))
             if (entries.isNotEmpty()) TvButton("Clear history", { vm.clearHistory(); vm.focus.request("first:RECENT") }, icon = Icons.Filled.Delete, focusKey = "recent:clear", style = ButtonStyle.Danger)
         }
@@ -149,7 +149,7 @@ fun SearchScreen(vm: AppViewModel) {
     val p = vm.activePlaylist
     LaunchedEffect(vm.live, vm.movies, vm.series) { if (vm.searchQuery.isNotBlank()) vm.updateSearch(vm.searchQuery) }
     Column(Modifier.fillMaxSize()) {
-        Text("Search", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        ScreenTitle("Search", Section.SEARCH)
         Spacer(Modifier.height(8.dp))
         TvTextField(
             value = vm.searchQuery, onValueChange = { vm.updateSearch(it) },

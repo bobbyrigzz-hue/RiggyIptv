@@ -58,7 +58,7 @@ import kotlinx.coroutines.delay
 fun PlaylistsScreen(vm: AppViewModel) {
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Playlists", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            ScreenTitle("Playlists", Section.PLAYLISTS)
             Spacer(Modifier.width(12.dp))
             Text("Saved on this device only, encrypted. No RiggyIPTV account.", color = Riggy.Dim, fontSize = 12.sp)
             Spacer(Modifier.weight(1f))
@@ -176,7 +176,7 @@ fun EditPlaylistScreen(vm: AppViewModel, playlistId: String?) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(end = 12.dp, bottom = 40.dp)
     ) {
-        Text(if (editing == null) "Add playlist" else "Edit ${editing.name}", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        ScreenTitle(if (editing == null) "Add playlist" else "Edit ${editing.name}", Section.PLAYLISTS)
         Text(
             "No RiggyIPTV account is needed. Details are stored only on this device, encrypted with the Android Keystore. Only add playlists you're authorised to use.",
             color = Riggy.Muted, fontSize = 13.sp, modifier = Modifier.widthIn(max = 640.dp)

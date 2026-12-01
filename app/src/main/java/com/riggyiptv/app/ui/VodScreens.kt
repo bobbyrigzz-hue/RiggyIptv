@@ -124,7 +124,7 @@ fun MoviesScreen(vm: AppViewModel) {
         }
         Column(Modifier.fillMaxSize()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Movies", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                ScreenTitle("Movies", Section.MOVIES)
                 Spacer(Modifier.width(12.dp))
                 Text("${visible.size} titles", color = Riggy.Dim, fontSize = 13.sp)
             }
@@ -161,7 +161,7 @@ fun SeriesScreen(vm: AppViewModel) {
         }
         Column(Modifier.fillMaxSize()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Series", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                ScreenTitle("Series", Section.SERIES)
                 Spacer(Modifier.width(12.dp))
                 Text("${visible.size} shows", color = Riggy.Dim, fontSize = 13.sp)
             }

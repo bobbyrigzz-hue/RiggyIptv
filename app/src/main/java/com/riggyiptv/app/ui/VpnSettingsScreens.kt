@@ -104,7 +104,7 @@ fun VpnScreen(vm: AppViewModel) {
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(end = 12.dp, bottom = 40.dp)) {
-        Text("VPN", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        ScreenTitle("VPN", Section.VPN)
         Text("Use your own VPN subscription with RiggyIPTV.", color = Riggy.Muted, fontSize = 13.sp)
         Spacer(Modifier.height(12.dp))
 
@@ -204,7 +204,7 @@ fun SettingsScreen(vm: AppViewModel) {
     var confirmErase by remember { mutableStateOf(false) }
     LaunchedEffect(confirmErase) { if (confirmErase) { delay(6_000); confirmErase = false } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(end = 12.dp, bottom = 40.dp)) {
-        Text("Settings", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        ScreenTitle("Settings", Section.SETTINGS)
         Spacer(Modifier.height(12.dp))
 
         Panel {

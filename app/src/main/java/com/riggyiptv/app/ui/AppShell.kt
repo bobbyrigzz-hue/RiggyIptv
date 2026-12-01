@@ -252,7 +252,7 @@ private fun VpnPill(vm: AppViewModel) {
     }
     TvSurface(
         onClick = { vm.go(Section.VPN, focusContent = true) }, focusKey = "header:vpn",
-        shape = RoundedCornerShape(14.dp), color = Riggy.Panel, scaleOnFocus = 1.03f,
+        shape = RoundedCornerShape(16.dp), color = Color(0xFF0D1424), scaleOnFocus = 1.03f, idleBorder = Color(0xFF323C52),
         modifier = Modifier.widthIn(min = 200.dp)
     ) { _ ->
         Row(Modifier.padding(horizontal = 14.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -286,7 +286,7 @@ private fun Clock(use24h: Boolean) {
 
 @Composable
 fun RoundIconButton(icon: ImageVector, label: String, focusKey: String? = null, onClick: () -> Unit) {
-    TvSurface(onClick = onClick, focusKey = focusKey, shape = CircleShape, color = Riggy.Panel, focusedColor = Color.White, scaleOnFocus = 1.08f) { focused ->
+    TvSurface(onClick = onClick, focusKey = focusKey, shape = CircleShape, color = Color(0xFF0D1424), focusedColor = Color.White, scaleOnFocus = 1.08f, idleBorder = Color(0xFF323C52)) { focused ->
         Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = label, tint = if (focused) Color(0xFF0A1020) else Color.White, modifier = Modifier.size(22.dp))
         }
@@ -302,8 +302,7 @@ private fun NavRail(vm: AppViewModel, compact: Boolean, requesters: Map<Section,
         Modifier
             .width(if (compact) 60.dp else 214.dp)
             .fillMaxHeight()
-            .background(Brush.verticalGradient(listOf(Riggy.Rail, Color(0xFF0B1430))), RoundedCornerShape(16.dp))
-            .border(1.dp, Riggy.Stroke.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+            .background(Brush.horizontalGradient(listOf(Color(0xFF0E1B3A), Color(0xFF0A1226))), RoundedCornerShape(16.dp))
             .verticalScroll(rememberScrollState())
             .padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp)
@@ -314,20 +313,22 @@ private fun NavRail(vm: AppViewModel, compact: Boolean, requesters: Map<Section,
                 onClick = { if (vm.screen != Screen.Top(s)) vm.go(s) },
                 focusKey = "nav:${s.name}",
                 modifier = Modifier.fillMaxWidth().focusRequester(requesters.getValue(s)),
-                shape = RoundedCornerShape(10.dp),
-                color = if (selected) Riggy.Blue else Color.Transparent,
-                focusedColor = if (selected) Riggy.BlueBright else Riggy.Panel2,
-                scaleOnFocus = 1.02f
+                shape = RoundedCornerShape(12.dp),
+                brush = if (selected) Brush.horizontalGradient(listOf(Color(0xFF1E7BFF), Color(0xFF3B8EFF))) else null,
+                color = Color.Transparent,
+                focusedColor = Color(0xFF1A2747),
+                scaleOnFocus = 1.02f,
+                idleBorder = if (selected) Color(0xFF5AA2FF) else Color.Transparent
             ) { _ ->
                 Row(
-                    Modifier.padding(horizontal = if (compact) 10.dp else 12.dp, vertical = 9.dp),
+                    Modifier.padding(horizontal = if (compact) 10.dp else 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(sectionIcon(s), contentDescription = s.label, tint = Color.White, modifier = Modifier.size(21.dp))
+                    Icon(sectionIcon(s), contentDescription = s.label, tint = Color.White, modifier = Modifier.size(23.dp))
                     if (!compact) {
                         Spacer(Modifier.width(13.dp))
                         Text(
-                            s.label, color = if (selected) Color.White else Color(0xFFDCE3F0), fontSize = 14.sp,
+                            s.label, color = Color.White, fontSize = 15.sp,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1
                         )
                     }

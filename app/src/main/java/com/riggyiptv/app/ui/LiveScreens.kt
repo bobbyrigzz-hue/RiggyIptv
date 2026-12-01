@@ -111,7 +111,7 @@ fun LiveScreen(vm: AppViewModel) {
         }
         Column(Modifier.fillMaxSize()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Live TV", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                ScreenTitle("Live TV", Section.LIVE)
                 Spacer(Modifier.width(12.dp))
                 Text("${channels.size} channels", color = Riggy.Dim, fontSize = 13.sp)
                 Spacer(Modifier.weight(1f))
@@ -234,7 +234,7 @@ fun GuideScreen(vm: AppViewModel) {
 
         Column(Modifier.fillMaxSize()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("TV Guide", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                ScreenTitle("TV Guide", Section.GUIDE)
                 Spacer(Modifier.width(12.dp))
                 val epgState = vm.epg
                 Text(
