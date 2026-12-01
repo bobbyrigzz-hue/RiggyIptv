@@ -569,8 +569,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         val p = playlists.firstOrNull { it.id == ch.ref.playlistId } ?: return show("This channel's playlist was deleted.", error = true)
         val now = System.currentTimeMillis()
         val ref = if (p.type == PlaylistType.XTREAM) {
-            val start = prog.serverStart.ifBlank { Catchup.xtreamStartFor(prog.start, repo.serverTimezone(p)) }
-            MediaRef(p.id, ContentKind.CATCHUP, "${ch.ref.id}|$start|${Catchup.durationMinutes(prog)}", "ts")
+            val computed = Catchup.xtreamStartFor(prog.start, repo.serverTimezone(p))
+            val start = prog.serverStart.ifBlank { computed }
+            MediaRef(p.id, ContentKind.CATCHUP, "${ch.ref.id}|$start|${Catchup.durationMinutes(prog)}|$computed", "ts")
         } else {
             MediaRef(
                 p.id, ContentKind.CATCHUP, "${ch.ref.id}|${prog.start}", "",
@@ -715,10 +716,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
 
     // Playback.Host
 
-    override fun resolveUrl(item: PlayItem): String {
+    override fun resolveUrls(item: PlayItem): List<String> {
         val p = playlists.firstOrNull { it.id == item.ref.playlistId }
             ?: throw UserFacingException("The playlist for this item was deleted.")
-        return repo.streamUrl(p, item.ref, settings.liveFormat)
+        return repo.streamUrls(p, item.ref, settings.liveFormat)
     }
 
     override fun resumePositionFor(item: PlayItem): Long =

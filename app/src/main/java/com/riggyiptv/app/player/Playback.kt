@@ -57,8 +57,8 @@ data class PlayerUi(
 class Playback(private val context: Context, private val scope: CoroutineScope, private val host: Host) {
 
     interface Host {
-        /** Builds the stream URL. Throws with a user-facing message if that isn't possible. */
-        fun resolveUrl(item: PlayItem): String
+        /** Stream addresses to try, best first. Throws with a user-facing message if there are none. */
+        fun resolveUrls(item: PlayItem): List<String>
         fun resumePositionFor(item: PlayItem): Long
         fun onStarted(item: PlayItem)
         fun onProgress(item: PlayItem, positionMs: Long, durationMs: Long, final: Boolean)
@@ -78,6 +78,8 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
     private var usingHls = false
     private var triedOtherFormat = false
     private var retries = 0
+    private var candidates: List<String> = emptyList()
+    private var candidateIndex = 0
     private var pendingJob: Job? = null
     private var tickJob: Job? = null
     private var resumeOnStart = false
@@ -124,13 +126,22 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         if (items.isEmpty()) return
         saveProgress(final = true)
         pendingJob?.cancel()
+        // Providers often allow one connection at a time: when leaving a live stream, close it and give
+        // the server a moment to release it before opening the next stream (avoids HTTP 503/509).
+        val wasLive = current?.isLive == true && exo?.isPlaying == true
+        if (wasLive) exo?.stop()
         queue = items
         index = startIndex.coerceIn(0, items.lastIndex)
         retries = 0
         triedOtherFormat = false
+        candidates = emptyList()
         ui = PlayerUi(buffering = true)
         current?.let { host.onStarted(it) }
-        prepare(startAtMs, null)
+        if (wasLive && current?.isLive == false) {
+            pendingJob = scope.launch { delay(1_500); prepare(startAtMs, null) }
+        } else {
+            prepare(startAtMs, null)
+        }
         startTicker()
     }
 
@@ -144,6 +155,7 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         index = target
         retries = 0
         triedOtherFormat = false
+        candidates = emptyList()
         ui = PlayerUi(buffering = true)
         exo?.stop()
         pendingJob?.cancel()
@@ -165,12 +177,17 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
 
     private fun prepare(startAtMs: Long, forceHls: Boolean?) {
         val item = current ?: return
-        val url = try {
-            host.resolveUrl(item)
-        } catch (e: Exception) {
-            ui = PlayerUi(error = Errors.friendly(e))
-            return
+        if (candidates.isEmpty()) {
+            candidates = try {
+                host.resolveUrls(item)
+            } catch (e: Exception) {
+                ui = PlayerUi(error = Errors.friendly(e))
+                return
+            }
+            candidateIndex = 0
+            if (candidates.isEmpty()) { ui = PlayerUi(error = "No stream address is available for this item."); return }
         }
+        val url = candidates[candidateIndex.coerceIn(0, candidates.lastIndex)]
         val hls = forceHls ?: looksLikeHls(url)
         usingHls = hls
         val p = player()
@@ -225,9 +242,21 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         }
         val http = (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
         val transient = error.errorCode in NETWORK_ERRORS || (http != null && http >= 500)
-        if (transient && retries < MAX_RETRIES) {
+        val isCatchup = current?.ref?.kind == ContentKind.CATCHUP
+        val maxRetries = if (isCatchup) 1 else MAX_RETRIES
+        // Another address variant to try (catch-up): move on rather than repeating a failing one.
+        if (candidateIndex < candidates.lastIndex && (isCatchup || !transient || retries >= maxRetries)) {
+            candidateIndex++
+            retries = 0
+            triedOtherFormat = false
+            ui = ui.copy(buffering = true, error = null, notice = "Trying another way to play this (${candidateIndex + 1} of ${candidates.size})…")
+            pendingJob?.cancel()
+            pendingJob = scope.launch { delay(if (http == 503 || http == 509) 1_500L else 400L); prepare(position, null) }
+            return
+        }
+        if (transient && retries < maxRetries) {
             retries++
-            ui = ui.copy(buffering = true, error = null, notice = "Connection problem. Retrying ($retries of $MAX_RETRIES)…")
+            ui = ui.copy(buffering = true, error = null, notice = "Connection problem. Retrying ($retries of $maxRetries)…")
             pendingJob?.cancel()
             pendingJob = scope.launch {
                 delay(1_500L * retries)
@@ -235,7 +264,11 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
             }
             return
         }
-        ui = ui.copy(buffering = false, playing = false, notice = null, error = describe(error, http))
+        val detail = describe(error, http)
+        ui = ui.copy(
+            buffering = false, playing = false, notice = null,
+            error = if (isCatchup) "Your provider didn't play this catch-up programme. $detail (Tried ${candidates.size} address formats.)" else detail
+        )
     }
 
     private fun describe(error: PlaybackException, http: Int?): String = when {
@@ -275,6 +308,7 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         val p = exo
         retries = 0
         triedOtherFormat = false
+        candidates = emptyList()
         ui = ui.copy(error = null, notice = null, buffering = true)
         prepare(if (current?.isLive == true) 0L else (p?.currentPosition ?: 0L), null)
     }

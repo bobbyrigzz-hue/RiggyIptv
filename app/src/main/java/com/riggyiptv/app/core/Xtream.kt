@@ -37,6 +37,10 @@ class XtreamAccount(server: String, val username: String, val password: String) 
     /** Catch-up stream: [start] is "yyyy-MM-dd:HH-mm" in the provider's time zone. */
     fun timeshiftUrl(streamId: String, start: String, durationMinutes: Int, ext: String = "ts") =
         "$base/timeshift/$pathUser/$pathPass/$durationMinutes/$start/$streamId.$ext"
+
+    /** Older panels' catch-up address. */
+    fun timeshiftPhpUrl(streamId: String, start: String, durationMinutes: Int) =
+        "$base/streaming/timeshift.php?username=${enc(username)}&password=${enc(password)}&stream=$streamId&start=$start&duration=$durationMinutes"
 }
 
 object XtreamUrls {

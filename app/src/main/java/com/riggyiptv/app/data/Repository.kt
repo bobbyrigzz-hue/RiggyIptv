@@ -252,6 +252,30 @@ class Repository(private val context: Context) {
 
     fun serverTimezone(p: Playlist): String = authCache[p.id]?.serverTimezone.orEmpty()
 
+    /**
+     * All addresses worth trying for [ref], best first. Catch-up differs between Xtream panels, so it
+     * returns the common variants (TS / HLS, both start-time conventions, timeshift.php); the player
+     * moves on to the next one if a variant fails.
+     */
+    fun streamUrls(p: Playlist, ref: MediaRef, format: LiveFormat): List<String> {
+        if (ref.kind != ContentKind.CATCHUP || ref.directUrl.isNotBlank() || p.type != PlaylistType.XTREAM) {
+            return listOf(streamUrl(p, ref, format))
+        }
+        // id = "<stream id>|<start from provider list>|<minutes>[|<start computed in provider time zone>]"
+        val parts = ref.id.split('|')
+        if (parts.size < 3) throw UserFacingException("This catch-up programme can't be played.")
+        val id = parts[0]
+        val minutes = parts[2].toIntOrNull() ?: 60
+        val starts = listOfNotNull(parts[1].ifBlank { null }, parts.getOrNull(3)?.ifBlank { null }).distinct()
+        val a = account(p)
+        val preferred = XtreamUrls.chooseLiveExt(format, authCache[p.id]?.allowedFormats.orEmpty())
+        val exts = listOf(preferred, if (preferred == "ts") "m3u8" else "ts")
+        val urls = ArrayList<String>()
+        for (ext in exts) for (start in starts) urls += a.timeshiftUrl(id, start, minutes, ext)
+        for (start in starts) urls += a.timeshiftPhpUrl(id, start, minutes)
+        return urls.distinct()
+    }
+
     /** Builds the playable URL for a reference. Xtream URLs are rebuilt from the saved credentials every time. */
     fun streamUrl(p: Playlist, ref: MediaRef, format: LiveFormat): String {
         if (ref.directUrl.isNotBlank()) return ref.directUrl
