@@ -107,6 +107,7 @@ fun VpnScreen(vm: AppViewModel) {
         )
         VpnStatus.UNKNOWN -> Triple("VPN status unavailable", "This device didn't report whether a VPN is active.", Riggy.Muted)
     }
+    var storeHelpFor by remember { mutableStateOf<String?>(null) }
     val apps = remember(tick) {
         VpnApps.known.map { it to VpnApps.isInstalled(context, it.packageName) }
             .filter { (app, installed) -> app.featured || installed }
@@ -146,6 +147,7 @@ fun VpnScreen(vm: AppViewModel) {
                         }, icon = Icons.Outlined.OpenInNew, focusKey = "vpn:open:${app.packageName}", style = ButtonStyle.Primary)
                     } else {
                         TvButton("Get ${app.name}", {
+                            storeHelpFor = app.name
                             if (!VpnApps.openStore(context, app.packageName, app.name)) {
                                 vm.show("Couldn't open the app store. Search for ${app.name} in the Appstore yourself.", error = true)
                             }
@@ -160,6 +162,22 @@ fun VpnScreen(vm: AppViewModel) {
                 for ((app, _) in apps.drop(4)) {
                     TvButton("Open ${app.name}", { VpnApps.launch(context, app.packageName) }, focusKey = "vpn:open:${app.packageName}")
                 }
+            }
+        }
+        storeHelpFor?.let { name ->
+            Spacer(Modifier.height(10.dp))
+            Panel(readable = true) {
+                Text("If the Appstore says it can't load $name", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                Steps(
+                    "Find it yourself in a few seconds:",
+                    listOf(
+                        "Press the Home button on your remote.",
+                        "Go to Find, then Search (the magnifying glass).",
+                        "Type \"$name\" and choose it from the results.",
+                        "Select Get or Download, then come back to RiggyIPTV."
+                    )
+                )
             }
         }
         Spacer(Modifier.height(10.dp))

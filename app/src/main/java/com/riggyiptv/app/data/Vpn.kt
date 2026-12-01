@@ -125,14 +125,12 @@ object VpnApps {
         }
     }
 
-    /**
-     * Opens the app in the store: on Fire TV an Amazon Appstore search for its name (works whatever
-     * the Fire TV listing's package is), elsewhere its Google Play page.
-     */
+    /** Opens the app's store page: Amazon Appstore on Fire TV, Google Play elsewhere. */
     fun openStore(context: Context, pkg: String, name: String): Boolean {
         val q = java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20")
         val uris = if (isAmazonDevice) {
-            listOf("amzn://apps/android?s=$q", "amzn://apps/android?p=$pkg", "market://search?q=$q")
+            // Fire TV's Appstore can't open search links ("couldn't load"); open the app's page by package.
+            listOf("amzn://apps/android?p=$pkg", "market://details?id=$pkg")
         } else {
             listOf("market://details?id=$pkg", "market://search?q=$q", "https://play.google.com/store/apps/details?id=$pkg")
         }
