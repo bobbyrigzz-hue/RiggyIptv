@@ -22,6 +22,15 @@
         <package android:name="de.mobileconcepts.cyberghost" />
         <package android:name="com.privateinternetaccess.android" />
         <package android:name="net.mullvad.mullvadvpn" />
+        <!-- Lets "Get" open the Amazon Appstore / Google Play. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="amzn" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="market" />
+        </intent>
     </queries>
 
     <application

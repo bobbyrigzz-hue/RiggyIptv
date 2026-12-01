@@ -100,7 +100,9 @@ fun VpnScreen(vm: AppViewModel) {
         VpnStatus.UNKNOWN -> Triple("VPN status unavailable", "This device didn't report whether a VPN is active.", Riggy.Muted)
     }
     val apps = remember(tick) {
-        VpnApps.known.map { it to VpnApps.isInstalled(context, it.packageName) }.filter { (app, installed) -> app.primary || installed }
+        VpnApps.known.map { it to VpnApps.isInstalled(context, it.packageName) }
+            .filter { (app, installed) -> app.featured || installed }
+            .sortedByDescending { (_, installed) -> installed }
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(end = 12.dp, bottom = 40.dp)) {
@@ -122,11 +124,12 @@ fun VpnScreen(vm: AppViewModel) {
         }
 
         Spacer(Modifier.height(14.dp))
-        SectionTitle("Your VPN apps")
+        SectionTitle("VPN apps for Fire TV and Android TV", trailing = "all in the Amazon Appstore and Google Play")
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
             for ((app, installed) in apps.take(4)) {
                 Panel(Modifier.weight(1f)) {
-                    Text(app.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text(app.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(app.tag, color = Riggy.BlueBright, fontSize = 13.sp, maxLines = 1)
                     Text(if (installed) "Installed" else "Not installed", color = if (installed) Riggy.Green else Riggy.Dim, fontSize = 13.sp)
                     Spacer(Modifier.height(10.dp))
                     if (installed) {
@@ -135,8 +138,8 @@ fun VpnScreen(vm: AppViewModel) {
                         }, icon = Icons.Outlined.OpenInNew, focusKey = "vpn:open:${app.packageName}", style = ButtonStyle.Primary)
                     } else {
                         TvButton("Get ${app.name}", {
-                            if (!VpnApps.openStore(context, app.packageName)) {
-                                vm.show("No app store could open ${app.name} here. Install it from the developer's website, for example using the Downloader app.", error = true)
+                            if (!VpnApps.openStore(context, app.packageName, app.name)) {
+                                vm.show("Couldn't open the app store. Search for ${app.name} in the Appstore yourself.", error = true)
                             }
                         }, focusKey = "vpn:get:${app.packageName}")
                     }
@@ -158,29 +161,28 @@ fun VpnScreen(vm: AppViewModel) {
         Text("Some TV devices don't have a VPN settings page; the button then opens the main settings.", color = Riggy.Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
 
         Spacer(Modifier.height(16.dp))
-        SectionTitle("How to set up your VPN")
+        SectionTitle("How to set up a VPN on Fire TV")
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Panel(Modifier.weight(1f)) {
                 Steps(
-                    "WireGuard",
+                    "Using a VPN app (easiest)",
                     listOf(
-                        "Get a WireGuard configuration file (.conf) from your VPN provider's website.",
-                        "Put the file on this device, for example by downloading it with the Downloader app or a browser.",
-                        "Open WireGuard, choose +, then \"Import from file or archive\", and pick the .conf file.",
-                        "Switch the tunnel on and accept Android's \"Connection request\" prompt.",
+                        "Choose a VPN above. On your phone, sign up on the VPN's website (Proton VPN also has a free plan).",
+                        "Select Get on that VPN here. The Appstore opens; select Get or Download there.",
+                        "Open the VPN app on the TV, sign in, and connect to a server.",
+                        "Accept Android's \"Connection request\" prompt the first time.",
                         "Come back here. The status above should say a VPN is active for RiggyIPTV."
                     )
                 )
             }
             Panel(Modifier.weight(1f)) {
                 Steps(
-                    "OpenVPN Connect",
+                    "If the status says the VPN isn't used by RiggyIPTV",
                     listOf(
-                        "Get an OpenVPN profile (.ovpn file) or a profile URL from your VPN provider.",
-                        "Open OpenVPN Connect and choose Import Profile, then File or URL.",
-                        "Enter the VPN username and password if your provider requires them.",
-                        "Connect and accept Android's \"Connection request\" prompt.",
-                        "Come back here and check the status above."
+                        "Open the VPN app's settings and look for Split tunnelling, Bypasser or App filter.",
+                        "Make sure RiggyIPTV is not excluded, or turn that feature off.",
+                        "Reconnect the VPN, then come back here and select Check again.",
+                        "Advanced users: WireGuard and OpenVPN Connect aren't in the Amazon Appstore; install them from their official websites with the Downloader app."
                     )
                 )
             }

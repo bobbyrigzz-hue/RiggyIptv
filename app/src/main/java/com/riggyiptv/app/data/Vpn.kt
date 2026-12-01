@@ -83,22 +83,24 @@ class VpnMonitor(context: Context) {
     }
 }
 
-data class VpnApp(val name: String, val packageName: String, val primary: Boolean)
+/** A VPN with an official app in the Amazon Appstore (Fire TV) and Google Play (Android TV). */
+data class VpnApp(val name: String, val packageName: String, val tag: String, val featured: Boolean)
 
 object VpnApps {
-    /** WireGuard and OpenVPN Connect are always listed. Other apps appear only if they're installed. */
+    /**
+     * VPNs with native Fire TV apps, budget options first. RiggyIPTV has no affiliation with any of
+     * them; prices aren't shown in the app because they change often.
+     */
     val known = listOf(
-        VpnApp("WireGuard", "com.wireguard.android", true),
-        VpnApp("OpenVPN Connect", "net.openvpn.openvpn", true),
-        VpnApp("OpenVPN for Android", "de.blinkt.openvpn", false),
-        VpnApp("Proton VPN", "ch.protonvpn.android", false),
-        VpnApp("NordVPN", "com.nordvpn.android", false),
-        VpnApp("Surfshark", "com.surfshark.vpnclient.android", false),
-        VpnApp("ExpressVPN", "com.expressvpn.vpn", false),
-        VpnApp("IPVanish", "com.ixolit.ipvanish", false),
-        VpnApp("CyberGhost", "de.mobileconcepts.cyberghost", false),
-        VpnApp("Private Internet Access", "com.privateinternetaccess.android", false),
-        VpnApp("Mullvad VPN", "net.mullvad.mullvadvpn", false)
+        VpnApp("Surfshark", "com.surfshark.vpnclient.android", "Budget · unlimited devices", true),
+        VpnApp("Proton VPN", "ch.protonvpn.android", "Free plan · Fire OS 7 or newer", true),
+        VpnApp("Private Internet Access", "com.privateinternetaccess.android", "Budget", true),
+        VpnApp("NordVPN", "com.nordvpn.android", "Popular for streaming", true),
+        VpnApp("ExpressVPN", "com.expressvpn.vpn", "Easy to use", false),
+        VpnApp("CyberGhost", "de.mobileconcepts.cyberghost", "Budget", false),
+        VpnApp("IPVanish", "com.ixolit.ipvanish", "Budget", false),
+        VpnApp("WireGuard", "com.wireguard.android", "Advanced · config files", false),
+        VpnApp("OpenVPN Connect", "net.openvpn.openvpn", "Advanced · .ovpn profiles", false)
     )
 
     val isAmazonDevice: Boolean get() = Build.MANUFACTURER.equals("Amazon", ignoreCase = true)
@@ -123,12 +125,16 @@ object VpnApps {
         }
     }
 
-    /** Opens the app's store page (Amazon Appstore on Fire TV, Google Play elsewhere). */
-    fun openStore(context: Context, pkg: String): Boolean {
+    /**
+     * Opens the app in the store: on Fire TV an Amazon Appstore search for its name (works whatever
+     * the Fire TV listing's package is), elsewhere its Google Play page.
+     */
+    fun openStore(context: Context, pkg: String, name: String): Boolean {
+        val q = java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20")
         val uris = if (isAmazonDevice) {
-            listOf("amzn://apps/android?p=$pkg", "market://details?id=$pkg")
+            listOf("amzn://apps/android?s=$q", "amzn://apps/android?p=$pkg", "market://search?q=$q")
         } else {
-            listOf("market://details?id=$pkg", "https://play.google.com/store/apps/details?id=$pkg")
+            listOf("market://details?id=$pkg", "market://search?q=$q", "https://play.google.com/store/apps/details?id=$pkg")
         }
         for (u in uris) {
             try {
