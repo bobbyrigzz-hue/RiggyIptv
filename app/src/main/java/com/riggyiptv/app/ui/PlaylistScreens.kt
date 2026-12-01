@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -175,8 +176,9 @@ fun EditPlaylistScreen(vm: AppViewModel, playlistId: String?) {
     }
 
     val busy = vm.busy
+    Row(Modifier.fillMaxSize()) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(end = 12.dp, bottom = 40.dp)
+        Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(end = 12.dp, bottom = 40.dp)
     ) {
         ScreenTitle(if (editing == null) "Add playlist" else "Edit ${editing.name}", Section.PLAYLISTS)
         Text(
@@ -186,9 +188,7 @@ fun EditPlaylistScreen(vm: AppViewModel, playlistId: String?) {
         Spacer(Modifier.height(14.dp))
 
         if (editing == null) {
-            PhonePairingPanel(vm)
-            Spacer(Modifier.height(16.dp))
-            Text("Or enter it here with the remote", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text("Enter it with the remote, or scan the QR code on the right with your phone.", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AddKind.entries.forEachIndexed { i, k ->
@@ -266,5 +266,10 @@ fun EditPlaylistScreen(vm: AppViewModel, playlistId: String?) {
             )
             TvButton("Cancel", { vm.back() }, focusKey = "add:cancel")
         }
+    }
+    if (editing == null) {
+        Spacer(Modifier.width(14.dp))
+        PhonePairingPanel(vm, Modifier.width(262.dp).fillMaxHeight())
+    }
     }
 }

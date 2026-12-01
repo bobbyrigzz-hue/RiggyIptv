@@ -46,12 +46,20 @@ import com.riggyiptv.app.data.VpnStatus
 import kotlinx.coroutines.delay
 
 @Composable
-private fun Panel(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+private fun Panel(modifier: Modifier = Modifier, readable: Boolean = false, content: @Composable () -> Unit) {
+    if (readable) {
+        // Text-only panel that the remote can move onto, so the screen scrolls far enough to read it.
+        TvSurface(
+            onClick = {}, modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+            color = Riggy.Panel, focusedColor = Riggy.Panel2, scaleOnFocus = 1f
+        ) { _ -> Column(Modifier.padding(16.dp)) { content() } }
+        return
+    }
     Column(
         modifier
             .fillMaxWidth()
             .background(Riggy.Panel, RoundedCornerShape(14.dp))
-            .border(1.dp, Riggy.Stroke, RoundedCornerShape(14.dp))
+            .border(1.dp, Riggy.CardStroke, RoundedCornerShape(14.dp))
             .padding(16.dp)
     ) { content() }
 }
@@ -163,7 +171,7 @@ fun VpnScreen(vm: AppViewModel) {
         Spacer(Modifier.height(16.dp))
         SectionTitle("How to set up a VPN on Fire TV")
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Panel(Modifier.weight(1f)) {
+            Panel(Modifier.weight(1f), readable = true) {
                 Steps(
                     "Using a VPN app (easiest)",
                     listOf(
@@ -175,7 +183,7 @@ fun VpnScreen(vm: AppViewModel) {
                     )
                 )
             }
-            Panel(Modifier.weight(1f)) {
+            Panel(Modifier.weight(1f), readable = true) {
                 Steps(
                     "If the status says the VPN isn't used by RiggyIPTV",
                     listOf(
@@ -188,7 +196,7 @@ fun VpnScreen(vm: AppViewModel) {
             }
         }
         Spacer(Modifier.height(12.dp))
-        Panel {
+        Panel(readable = true) {
             Text("Good to know", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
             listOf(
@@ -266,7 +274,7 @@ fun SettingsScreen(vm: AppViewModel) {
             )
         }
         Spacer(Modifier.height(12.dp))
-        Panel {
+        Panel(readable = true) {
             Text("Privacy", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(4.dp))
             Text(
@@ -276,7 +284,7 @@ fun SettingsScreen(vm: AppViewModel) {
             )
         }
         Spacer(Modifier.height(12.dp))
-        Panel {
+        Panel(readable = true) {
             Text("About", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(4.dp))
             Text("RiggyIPTV ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})", color = Color(0xFFD3DAE8), fontSize = 14.sp)

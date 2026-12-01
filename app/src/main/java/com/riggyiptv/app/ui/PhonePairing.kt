@@ -29,6 +29,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.zxing.BarcodeFormat
@@ -67,7 +68,7 @@ fun QrCode(text: String, modifier: Modifier = Modifier) {
  * it's on screen the app checks for playlists sent from a phone every 10 seconds.
  */
 @Composable
-fun PhonePairingPanel(vm: AppViewModel) {
+fun PhonePairingPanel(vm: AppViewModel, modifier: Modifier = Modifier) {
     val id = vm.pairing
     LaunchedEffect(id?.topic) {
         while (true) {
@@ -75,35 +76,24 @@ fun PhonePairingPanel(vm: AppViewModel) {
             delay(10_000)
         }
     }
-    Row(
-        Modifier
-            .fillMaxWidth()
+    Column(
+        modifier
             .background(Riggy.Panel, RoundedCornerShape(16.dp))
             .border(1.dp, Riggy.CardStroke, RoundedCornerShape(16.dp))
-            .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
+        Text("Add from your phone", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
         if (id != null) {
-            QrCode(vm.pairingLink, Modifier.size(170.dp))
-            Spacer(Modifier.width(20.dp))
+            QrCode(vm.pairingLink, Modifier.size(180.dp))
+            Text(id.deviceCode, color = Riggy.BlueBright, fontSize = 19.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Add from your phone", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-            Text(
-                "Scan the QR code with your phone camera, enter the playlist on the page that opens and tap Send to TV. " +
-                    "You can also share that page's link with someone you trust so they can add it for you.",
-                color = Riggy.Muted, fontSize = 14.sp
-            )
-            if (id != null) {
-                Spacer(Modifier.height(4.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("This TV:  ", color = Riggy.Dim, fontSize = 14.sp)
-                    Text(id.deviceCode, color = Riggy.BlueBright, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                }
-            }
-            Text(vm.phoneStatus.ifBlank { "Waiting for a playlist from your phone…" }, color = Riggy.Dim, fontSize = 13.sp)
-            Spacer(Modifier.height(4.dp))
-            TvButton("Check now", { vm.checkPhonePlaylists(force = true) }, icon = Icons.Filled.Refresh, focusKey = "phone:check")
-        }
+        Text(
+            "Scan with your phone camera, then tap Send to TV on the page that opens.",
+            color = Riggy.Muted, fontSize = 13.sp, textAlign = TextAlign.Center
+        )
+        Text(vm.phoneStatus.ifBlank { "Waiting for your phone…" }, color = Riggy.Dim, fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1)
+        TvButton("Check now", { vm.checkPhonePlaylists(force = true) }, icon = Icons.Filled.Refresh, focusKey = "phone:check")
     }
 }
