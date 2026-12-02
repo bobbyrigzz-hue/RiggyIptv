@@ -22,3 +22,25 @@ create VPN connections or see VPN traffic.
 
 **Content.** RiggyIPTV doesn't provide any channels or media. You're responsible for using only
 playlists you're authorised to access.
+
+## iPhone and iPad app
+
+The iPhone and iPad app follows the same rules: no accounts, advertising, analytics or tracking, and
+nothing about you is collected by RiggyIPTV or sent to its developer.
+
+- **Stored on your device only:** playlists (including any provider username and password),
+  favourites, watch history, settings and the parental PIN (saved only as a scrambled hash). They're
+  encrypted with a key kept in the iOS Keychain. "Settings → Erase everything" deletes them.
+- **Downloads** for offline viewing are saved inside the app's own storage and are not backed up to
+  iCloud. You can delete them in Downloads at any time; deleting the app removes them too.
+- **Reminders** for TV programmes are local notifications scheduled on your device. Nothing is sent
+  to a server.
+- **Internet connections** go only to the addresses in the playlists you add (your provider, its TV
+  guide, logos and posters), to YouTube if you tap a trailer, and to the ntfy.sh relay for "Add from
+  your phone" as described above.
+- **VPN:** the app only checks whether a VPN connection is active, to show you a VPN indicator.
+- **AirPlay and picture in picture** are handled by iOS.
+
+## Contact
+
+Questions about privacy: bobbyrigzz@icloud.com
