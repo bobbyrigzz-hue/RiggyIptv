@@ -5,9 +5,9 @@ import SwiftUI
 /// List rows and rail items: blue pill when focused (Apple TV) or pressed (iPhone).
 struct RowButtonStyle: ButtonStyle {
     var selected = false
-    func makeBody(configuration: Configuration) -> some View { Body(configuration: configuration, selected: selected) }
+    func makeStyled(configuration: Configuration) -> some View { Styled(configuration: configuration, selected: selected) }
 
-    private struct Body: View {
+    private struct Styled: View {
         let configuration: Configuration
         let selected: Bool
         @Environment(\.isFocused) private var focused
@@ -32,9 +32,9 @@ struct RowButtonStyle: ButtonStyle {
 
 /// Posters, tiles and cards: grow with a white outline when focused.
 struct CardButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { Body(configuration: configuration) }
+    func makeStyled(configuration: Configuration) -> some View { Styled(configuration: configuration) }
 
-    private struct Body: View {
+    private struct Styled: View {
         let configuration: Configuration
         @Environment(\.isFocused) private var focused
 
@@ -51,9 +51,9 @@ struct CardButtonStyle: ButtonStyle {
 struct PillButtonStyle: ButtonStyle {
     var primary = false
     var destructive = false
-    func makeBody(configuration: Configuration) -> some View { Body(configuration: configuration, primary: primary, destructive: destructive) }
+    func makeStyled(configuration: Configuration) -> some View { Styled(configuration: configuration, primary: primary, destructive: destructive) }
 
-    private struct Body: View {
+    private struct Styled: View {
         let configuration: Configuration
         let primary: Bool
         let destructive: Bool
@@ -79,8 +79,8 @@ struct PillButtonStyle: ButtonStyle {
 }
 
 struct RoundIconButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { Body(configuration: configuration) }
-    private struct Body: View {
+    func makeStyled(configuration: Configuration) -> some View { Styled(configuration: configuration) }
+    private struct Styled: View {
         let configuration: Configuration
         @Environment(\.isFocused) private var focused
         var body: some View {
@@ -95,7 +95,7 @@ struct RoundIconButtonStyle: ButtonStyle {
 }
 
 struct InvisibleButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { configuration.label }
+    func makeStyled(configuration: Configuration) -> some View { configuration.label }
 }
 
 // MARK: building blocks
