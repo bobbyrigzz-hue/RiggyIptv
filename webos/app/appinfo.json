@@ -1,0 +1,16 @@
+{
+  "id": "com.riggyiptv.app",
+  "version": "1.0.0",
+  "vendor": "RiggyIPTV",
+  "type": "web",
+  "main": "index.html",
+  "title": "RiggyIPTV",
+  "appDescription": "A player for your own IPTV playlists. No channels or content included.",
+  "icon": "img/icon-80.png",
+  "largeIcon": "img/icon-130.png",
+  "bgColor": "#070c18",
+  "iconColor": "#0f1f52",
+  "splashBackground": "img/splash.png",
+  "resolution": "1920x1080",
+  "disableBackHistoryAPI": true
+}

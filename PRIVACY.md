@@ -7,6 +7,10 @@ your favourites, watch history and settings are stored only on your device. They
 AES-256-GCM using a key held in the Android Keystore, and excluded from Android cloud backups and
 device-to-device transfers. "Settings → Remove all data" deletes them.
 
+**LG TVs (webOS).** The LG app keeps the same information in the app's own storage on the TV. webOS
+web apps have no hardware key store, so there it isn't additionally encrypted by RiggyIPTV.
+"Settings → Remove all data" or uninstalling the app deletes it. The VPN section below doesn't apply.
+
 **What's sent over the internet.** RiggyIPTV connects to the addresses that come from the playlists
 you add: your provider's server (to sign in and load channel lists and streams), the TV guide
 address, and channel logos/posters listed by the provider.

@@ -6,6 +6,8 @@ accounts, no subscriptions, no ads, no analytics, and no bundled channels or con
 
 Version **1.0.0** (Android package `com.riggyiptv.app`, minimum Android 6.0 / API 23, target API 35).
 
+**LG TVs:** a webOS version lives in [`webos/`](webos/README.md).
+
 ## What's in the app
 
 | Area | What works |

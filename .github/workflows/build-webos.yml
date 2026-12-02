@@ -1,0 +1,84 @@
+# Checks and packages RiggyIPTV for LG TVs (webOS) in the cloud.
+#
+# Every push that changes webos/ (or the phone-pairing page it talks to) runs the unit tests, the
+# old-TV compatibility check and a browser test with remote-control keys, then builds the install file.
+#
+# Results, on the run's summary page:
+#   "RiggyIPTV-webos"        the .ipk to upload in LG Seller Lounge, plus the store artwork
+#   "RiggyIPTV-webos-screens" screenshots taken during the browser test
+
+name: Build RiggyIPTV for LG TV
+
+on:
+  push:
+    paths:
+      - "webos/**"
+      - "docs/add/pair.js"
+      - ".github/workflows/build-webos.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: webos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install the parser and LG's packaging tool
+        run: npm install -g acorn@8 @webos-tools/cli@3
+
+      - name: Unit tests
+        run: node --test webos/test/*.test.js
+
+      - name: Check the app works on 2018+ TV engines
+        run: NODE_PATH="$(npm root -g)" node webos/tools/check-compat.js
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install browser test tools
+        run: |
+          pip install playwright
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Browser test with remote-control keys
+        run: OUT="$RUNNER_TEMP/screens" python3 -u webos/test/browser/run.py
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: RiggyIPTV-webos-screens
+          path: ${{ runner.temp }}/screens/*.png
+          if-no-files-found: ignore
+
+      - name: Build the install file
+        run: |
+          mkdir -p dist
+          ares-package webos/app --outdir dist --no-minify
+          cp webos/store/* dist/
+          ls -la dist
+
+      - name: Upload the install file
+        uses: actions/upload-artifact@v4
+        with:
+          name: RiggyIPTV-webos
+          path: dist/
+          if-no-files-found: error

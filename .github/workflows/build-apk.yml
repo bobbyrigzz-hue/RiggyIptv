@@ -22,7 +22,9 @@ on:
   push:
     paths-ignore:
       - "apple/**"
+      - "webos/**"
       - ".github/workflows/build-ios.yml"
+      - ".github/workflows/build-webos.yml"
   workflow_dispatch:
 
 permissions:
