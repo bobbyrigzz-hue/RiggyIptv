@@ -91,6 +91,10 @@ struct RootView: View {
         .sheet(item: $model.pinPrompt) { prompt in
             PinSheet(prompt: prompt).environmentObject(model)
         }
+        #if DEBUG
+        .modifier(DemoScreenRunner())
+        .onAppear { if DemoMode.active { showIntro = false } }
+        #endif
         #if os(iOS)
         .onReceive(NotificationCenter.default.publisher(for: .riggyOpenChannel)) { _ in openReminderChannel() }
         .onAppear { openReminderChannel() }

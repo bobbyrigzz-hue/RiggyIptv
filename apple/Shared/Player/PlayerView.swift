@@ -439,6 +439,9 @@ struct PlayerView: View {
 
     private func scheduleHide() {
         hideTask?.cancel()
+        #if DEBUG
+        if DemoMode.active { return }   // keep the controls on screen for the App Store pictures
+        #endif
         hideTask = Task {
             try? await Task.sleep(nanoseconds: 6_000_000_000)
             if !Task.isCancelled && c.error == nil && c.playing { hideControls() }
