@@ -166,6 +166,12 @@ async def main():
         check('only one thing looks selected', await page.evaluate("document.querySelectorAll('.f.focused').length") == 1)
         await remote(461); await page.wait_for_timeout(300)
         check('Back dismisses the question', not await page.query_selector('#dialog .dialog'))
+        await rail('settings'); await page.mouse.move(150, 1000); await page.wait_for_timeout(100)
+        before = await focused()
+        await page.mouse.wheel(0, 120); await page.wait_for_timeout(200)
+        check('wheel over the side menu moves the focus down', await focused() != before and await focused() is not None, (before, await focused()))
+        await page.mouse.wheel(0, -120); await page.wait_for_timeout(200)
+        check('wheel up moves it back', await focused() == before, (before, await focused()))
         async def to_top():
             await rail('home'); await press('ArrowLeft'); await go_to('home', ['ArrowUp', 'ArrowDown']); await press('ArrowUp')
         await to_top()

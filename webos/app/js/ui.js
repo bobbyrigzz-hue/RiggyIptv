@@ -256,15 +256,33 @@
       const el = closest(e.target, function (n) { return n.classList.contains('f'); });
       if (el && layer().contains(el) && el !== current) setFocus(el, true);
     });
-    // The Magic Remote's wheel scrolls whichever list the pointer is over.
-    doc.addEventListener('wheel', function (e) {
-      const box = closest(e.target, isScroller);
-      if (!box) return;
+    // The Magic Remote's wheel scrolls whichever list the pointer is over. Where there is nothing to
+    // scroll (a short list, the side menu, or the pointer hidden), it moves the focus up or down instead.
+    // Older TVs may send the legacy "mousewheel" event as well as "wheel", so each input is handled once.
+    let lastWheel = -1;
+    const canScroll = function (n, down) {
+      if (!isScroller(n)) return false;
+      if (n.classList.contains('scroll')) return down ? n.scrollTop + n.clientHeight < n.scrollHeight - 1 : n.scrollTop > 0;
+      return down ? n.scrollLeft + n.clientWidth < n.scrollWidth - 1 : n.scrollLeft > 0;
+    };
+    const onWheel = function (e) {
+      if (e.timeStamp === lastWheel) return;
+      const delta = e.deltaY || e.deltaX || -(e.wheelDelta || 0) || e.detail || 0;
+      if (!delta) return;
+      lastWheel = e.timeStamp;
       e.preventDefault();
-      const delta = e.deltaY > 0 ? 160 : -160;
-      if (box.classList.contains('scroll')) box.scrollTop += delta; else box.scrollLeft += delta;
-      box.dispatchEvent(new CustomEvent('rscroll'));
-    });
+      if (doc.getElementById('player').classList.contains('open') && !closeDialog) return;
+      const down = delta > 0;
+      const box = closest(e.target, function (n) { return canScroll(n, down); });
+      if (box && layer().contains(box)) {
+        if (box.classList.contains('scroll')) box.scrollTop += down ? 160 : -160; else box.scrollLeft += down ? 160 : -160;
+        box.dispatchEvent(new CustomEvent('rscroll'));
+      } else {
+        move(down ? 'down' : 'up');
+      }
+    };
+    doc.addEventListener('wheel', onWheel);
+    doc.addEventListener('mousewheel', onWheel);
   }
 
   // ---------- long lists ----------
