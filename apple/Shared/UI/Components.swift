@@ -95,7 +95,7 @@ struct RoundIconButtonStyle: ButtonStyle {
 }
 
 struct InvisibleButtonStyle: ButtonStyle {
-    func makeStyled(configuration: Configuration) -> some View { configuration.label }
+    func makeBody(configuration: ButtonStyleConfiguration) -> ButtonStyleConfiguration.Label { configuration.label }
 }
 
 // MARK: building blocks
