@@ -73,7 +73,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+          packages: "platform-tools platforms;android-36 build-tools;35.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -113,10 +113,10 @@ jobs:
             echo "signed=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Build signed release APK
+      - name: Build signed release APK and Google Play bundle
         if: steps.signing.outputs.signed == 'true'
         working-directory: ${{ env.PROJECT_DIR }}
-        run: ./gradlew --no-daemon --stacktrace assembleRelease
+        run: ./gradlew --no-daemon --stacktrace assembleRelease bundleRelease
 
       - name: Collect APKs
         id: collect
@@ -131,6 +131,7 @@ jobs:
           if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
             cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/dist/RiggyIPTV-${version}-build${build}.apk"
             cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/dist/RiggyIPTV.apk"
+            cp app/build/outputs/bundle/release/app-release.aab "$GITHUB_WORKSPACE/dist/RiggyIPTV-${version}-build${build}.aab"
           else
             cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/dist/RiggyIPTV.apk"
           fi
@@ -161,15 +162,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          shopt -s nullglob
+          bundles=(dist/RiggyIPTV-*.aab)
           tag="v${{ steps.collect.outputs.version }}-build${{ steps.collect.outputs.build }}"
           signed="${{ steps.signing.outputs.signed }}"
           if [ "$signed" = "true" ]; then note="Signed release build."; else note="Debug-signed test build (release signing secrets not set)."; fi
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             # Re-run of the same build: replace the files.
-            gh release upload "$tag" dist/RiggyIPTV.apk dist/RiggyIPTV-*.apk --repo "$GITHUB_REPOSITORY" --clobber
+            gh release upload "$tag" dist/RiggyIPTV.apk dist/RiggyIPTV-*.apk "${bundles[@]}" --repo "$GITHUB_REPOSITORY" --clobber
             exit 0
           fi
-          gh release create "$tag" dist/RiggyIPTV.apk dist/RiggyIPTV-*.apk \
+          gh release create "$tag" dist/RiggyIPTV.apk dist/RiggyIPTV-*.apk "${bundles[@]}" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "RiggyIPTV ${{ steps.collect.outputs.version }} (build ${{ steps.collect.outputs.build }})" \

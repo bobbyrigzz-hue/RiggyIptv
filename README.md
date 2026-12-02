@@ -4,7 +4,7 @@ A free IPTV player for Amazon Fire TV, Android TV, Google TV and Android phones/
 Users install the app and add **their own, legally authorised** playlists. There are no RiggyIPTV
 accounts, no subscriptions, no ads, no analytics, and no bundled channels or content.
 
-Version **1.0.0** (Android package `com.riggyiptv.app`, minimum Android 6.0 / API 23, target API 35).
+Version **1.0.0** (Android package `com.riggyiptv.app`, minimum Android 6.0 / API 23, target API 36).
 
 ## What's in the app
 
@@ -86,7 +86,7 @@ then run `./gradlew assembleRelease`.
 
 ## Versions
 
-Android Gradle Plugin 8.7.3 · Gradle 8.11.1 · Kotlin 2.0.21 · JDK 17 · compileSdk/targetSdk 35 ·
+Android Gradle Plugin 8.9.2 · Gradle 8.11.1 · Kotlin 2.0.21 · JDK 17 · compileSdk/targetSdk 36 ·
 Compose BOM 2024.12.01 · Media3 1.5.1 · Coil 2.7.0.
 
 ## Documentation

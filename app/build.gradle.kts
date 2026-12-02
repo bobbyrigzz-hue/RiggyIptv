@@ -35,12 +35,12 @@ val hasReleaseSigning = releaseStoreFile != null && releaseStorePassword != null
 
 android {
     namespace = "com.riggyiptv.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.riggyiptv.app"
         minSdk = 23
-        targetSdk = 35
+        targetSdk = 36
         versionCode = buildNumber
         versionName = appVersionName
         manifestPlaceholders["appLabel"] = "RiggyIPTV"
