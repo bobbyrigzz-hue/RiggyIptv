@@ -20,8 +20,11 @@ page and playlist formats with the Android and Apple apps. Version **1.0.0**, ap
 
 ## Get the install file
 
-GitHub → **Actions** → **Build RiggyIPTV for LG TV** → newest green run → download **RiggyIPTV-webos**.
-It contains the `.ipk` and the store artwork.
+Direct download, which also works from a phone:
+<https://github.com/bobbyrigzz-hue/RiggyIptv/releases/download/webos-test/com.riggyiptv.app_1.0.0_all.ipk>
+
+The store artwork is on the same page:
+<https://github.com/bobbyrigzz-hue/RiggyIptv/releases/tag/webos-test>. Each LG build replaces these files.
 
 ## Try it on a real LG TV (do this before submitting)
 
