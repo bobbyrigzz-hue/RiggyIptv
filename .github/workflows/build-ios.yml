@@ -123,13 +123,17 @@ jobs:
           </dict></plist>
           EOF
 
+      # The archive is built unsigned: signing it here would need a development profile, which Apple
+      # only makes for teams with a registered device. The export step below signs it for the
+      # App Store instead (distribution certificate and profile made in the cloud with the API key).
       - name: Archive and upload (iPhone)
         working-directory: apple
         run: |
           AUTH="-allowProvisioningUpdates -authenticationKeyPath $HOME/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8 -authenticationKeyID ${{ secrets.ASC_KEY_ID }} -authenticationKeyIssuerID ${{ secrets.ASC_ISSUER_ID }}"
           xcodebuild -workspace RiggyIPTV.xcworkspace -scheme RiggyIPTV-iOS -configuration Release \
             -destination 'generic/platform=iOS' -archivePath /tmp/ios.xcarchive archive \
-            DEVELOPMENT_TEAM=${{ secrets.APPLE_TEAM_ID }} CURRENT_PROJECT_VERSION=${{ github.run_number }} $AUTH -quiet
+            DEVELOPMENT_TEAM=${{ secrets.APPLE_TEAM_ID }} CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" -quiet
           xcodebuild -exportArchive -archivePath /tmp/ios.xcarchive -exportPath /tmp/ios-export \
             -exportOptionsPlist /tmp/ExportOptions.plist $AUTH
 
@@ -139,6 +143,7 @@ jobs:
           AUTH="-allowProvisioningUpdates -authenticationKeyPath $HOME/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8 -authenticationKeyID ${{ secrets.ASC_KEY_ID }} -authenticationKeyIssuerID ${{ secrets.ASC_ISSUER_ID }}"
           xcodebuild -workspace RiggyIPTV.xcworkspace -scheme RiggyIPTV-tvOS -configuration Release \
             -destination 'generic/platform=tvOS' -archivePath /tmp/tvos.xcarchive archive \
-            DEVELOPMENT_TEAM=${{ secrets.APPLE_TEAM_ID }} CURRENT_PROJECT_VERSION=${{ github.run_number }} $AUTH -quiet
+            DEVELOPMENT_TEAM=${{ secrets.APPLE_TEAM_ID }} CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" -quiet
           xcodebuild -exportArchive -archivePath /tmp/tvos.xcarchive -exportPath /tmp/tvos-export \
             -exportOptionsPlist /tmp/ExportOptions.plist $AUTH
