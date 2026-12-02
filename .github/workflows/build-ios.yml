@@ -81,22 +81,29 @@ jobs:
           path: /tmp/*.log
           if-no-files-found: ignore
 
+  keys:
+    # Runs on a quick Linux machine so the Mac upload job is only requested when Apple keys exist.
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.k.outputs.ready }}
+    steps:
+      - id: k
+        env:
+          P8: ${{ secrets.ASC_KEY_P8 }}
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -n "$P8" ] && [ -n "$TEAM" ]; then echo "ready=true" >> "$GITHUB_OUTPUT"
+          else echo "ready=false" >> "$GITHUB_OUTPUT"; echo "No App Store Connect keys yet (see docs/APPLE_SETUP.md); TestFlight upload skipped."; fi
+
   testflight:
-    needs: build
+    needs: [build, keys]
+    if: needs.keys.outputs.ready == 'true'
     runs-on: macos-15
     timeout-minutes: 90
-    env:
-      HAS_KEYS: ${{ secrets.ASC_KEY_P8 != '' && secrets.APPLE_TEAM_ID != '' }}
     steps:
       - uses: actions/checkout@v4
-        if: env.HAS_KEYS == 'true'
-
-      - name: Skip (Apple keys not added yet)
-        if: env.HAS_KEYS != 'true'
-        run: echo "No App Store Connect keys yet; see docs/APPLE_SETUP.md. Skipping TestFlight upload."
 
       - name: Prepare project
-        if: env.HAS_KEYS == 'true'
         working-directory: apple
         run: |
           brew install xcodegen
@@ -117,7 +124,6 @@ jobs:
           EOF
 
       - name: Archive and upload (iPhone)
-        if: env.HAS_KEYS == 'true'
         working-directory: apple
         run: |
           AUTH="-allowProvisioningUpdates -authenticationKeyPath $HOME/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8 -authenticationKeyID ${{ secrets.ASC_KEY_ID }} -authenticationKeyIssuerID ${{ secrets.ASC_ISSUER_ID }}"
@@ -128,7 +134,6 @@ jobs:
             -exportOptionsPlist /tmp/ExportOptions.plist $AUTH
 
       - name: Archive and upload (Apple TV)
-        if: env.HAS_KEYS == 'true'
         working-directory: apple
         run: |
           AUTH="-allowProvisioningUpdates -authenticationKeyPath $HOME/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8 -authenticationKeyID ${{ secrets.ASC_KEY_ID }} -authenticationKeyIssuerID ${{ secrets.ASC_ISSUER_ID }}"
