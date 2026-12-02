@@ -59,7 +59,8 @@ jobs:
           set -o pipefail
           xcodebuild -workspace RiggyIPTV.xcworkspace -scheme RiggyIPTV-iOS -configuration Release \
             -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
-            CURRENT_PROJECT_VERSION=${{ github.run_number }} build 2>&1 | tee /tmp/ios.log | grep -E "error:|warning: .*(deprecated|will never)|BUILD (SUCCEEDED|FAILED)" || true
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} build > /tmp/ios.log 2>&1 || true
+          grep -E -A6 "error:" /tmp/ios.log | head -300 || true
           grep -q "BUILD SUCCEEDED" /tmp/ios.log
 
       - name: Build for Apple TV (unsigned)
@@ -68,7 +69,8 @@ jobs:
           set -o pipefail
           xcodebuild -workspace RiggyIPTV.xcworkspace -scheme RiggyIPTV-tvOS -configuration Release \
             -destination 'generic/platform=tvOS' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
-            CURRENT_PROJECT_VERSION=${{ github.run_number }} build 2>&1 | tee /tmp/tvos.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} build > /tmp/tvos.log 2>&1 || true
+          grep -E -A6 "error:" /tmp/tvos.log | head -300 || true
           grep -q "BUILD SUCCEEDED" /tmp/tvos.log
 
       - name: Keep build logs
