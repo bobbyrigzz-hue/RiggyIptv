@@ -86,6 +86,9 @@ struct MovieDetailView: View {
                     Button(model.isFavourite(m.ref) ? "Remove favourite" : "Add to favourites") { model.toggleFavourite(m) }
                         .buttonStyle(PillButtonStyle())
                 }
+                #if os(iOS)
+                DownloadButton(item: PlayItem(ref: m.ref, title: m.name, subtitle: [m.year, m.group].filter { !$0.isBlank }.joined(separator: "  ·  "), image: m.poster))
+                #endif
                 if let e = entry, e.progress > 0 {
                     ProgressView(value: e.progress).tint(Theme.blue).frame(maxWidth: 400)
                 }
@@ -194,7 +197,20 @@ struct SeriesDetailView: View {
         .onAppear { model.ensureSeasons(series) }
     }
 
+    @ViewBuilder
     private func episodeRow(_ ep: Episode, seasons: [Season]) -> some View {
+        #if os(iOS)
+        HStack(spacing: 4) {
+            episodeButton(ep, seasons: seasons)
+            EpisodeDownloadIcon(item: PlayItem(ref: ep.ref, title: ep.title, subtitle: "\(series.name)  ·  S\(ep.season) E\(ep.number)",
+                                               image: ep.image.ifBlank(series.poster), parentId: series.id))
+        }
+        #else
+        episodeButton(ep, seasons: seasons)
+        #endif
+    }
+
+    private func episodeButton(_ ep: Episode, seasons: [Season]) -> some View {
         let entry = model.history.first { $0.ref.key == ep.ref.key }
         return Button { model.playEpisode(series, all: seasons, ep) } label: {
             HStack(alignment: .top, spacing: Theme.gap) {

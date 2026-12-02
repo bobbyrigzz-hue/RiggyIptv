@@ -1,0 +1,265 @@
+import Foundation
+
+/// A movie or episode saved on the device for watching without internet.
+struct DownloadRecord: Codable, Identifiable, Equatable {
+    var ref: MediaRef
+    var title: String
+    var subtitle: String = ""
+    var image: String = ""
+    var parentId: String = ""
+    /// File name inside the downloads folder. Empty until the download has finished.
+    var fileName: String = ""
+    var bytes: Int64 = 0
+    var addedAt: Int = 0
+    /// Set when the last attempt failed; cleared when it is retried.
+    var failure: String = ""
+
+    var id: String { ref.key }
+    var isDone: Bool { !fileName.isEmpty }
+
+    var playItem: PlayItem { PlayItem(ref: ref, title: title, subtitle: subtitle, image: image, parentId: parentId) }
+}
+
+/// Downloads movie and episode files with a background URL session, so they keep going when the app
+/// is closed. Files live in Application Support (not backed up to iCloud) and play with no network.
+/// Used only from the main thread: the session delivers its callbacks on the main queue.
+final class DownloadManager: NSObject, ObservableObject {
+    static let shared = DownloadManager()
+
+    @Published private(set) var records: [DownloadRecord] = []
+    /// Progress of running downloads, 0...1, or -1 while the size is unknown.
+    @Published private(set) var progress: [String: Double] = [:]
+
+    /// Handed over by the app delegate when iOS wakes the app for finished background downloads.
+    var backgroundCompletion: (() -> Void)?
+
+    private static let sessionId = "com.riggyiptv.app.downloads"
+    private var tasks: [String: URLSessionDownloadTask] = [:]
+    private var session: URLSession!
+
+    static var folder: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        var dir = base.appendingPathComponent("Downloads", isDirectory: true)
+        if !FileManager.default.fileExists(atPath: dir.path) {
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try? dir.setResourceValues(values)
+        }
+        return dir
+    }
+
+    private static var indexFile: URL { folder.appendingPathComponent("downloads.json") }
+
+    private override init() {
+        super.init()
+        if let data = try? Data(contentsOf: Self.indexFile),
+           let saved = try? JSONDecoder().decode([DownloadRecord].self, from: data) {
+            // Drop finished records whose file has gone missing.
+            records = saved.filter { !$0.isDone || FileManager.default.fileExists(atPath: Self.folder.appendingPathComponent($0.fileName).path) }
+        }
+        let cfg = URLSessionConfiguration.background(withIdentifier: Self.sessionId)
+        cfg.isDiscretionary = false
+        cfg.sessionSendsLaunchEvents = true
+        cfg.allowsCellularAccess = true
+        session = URLSession(configuration: cfg, delegate: self, delegateQueue: OperationQueue.main)
+        // Reattach to downloads that kept running while the app was closed.
+        session.getAllTasks { [weak self] all in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                for case let t as URLSessionDownloadTask in all {
+                    if let key = t.taskDescription, self.records.contains(where: { $0.id == key }) {
+                        self.tasks[key] = t
+                        self.progress[key] = -1
+                    } else {
+                        t.cancel()
+                    }
+                }
+                // Unfinished records with no task were interrupted: show them as failed so they can be retried.
+                for i in self.records.indices where !self.records[i].isDone && self.tasks[self.records[i].id] == nil && self.records[i].failure.isEmpty {
+                    self.records[i].failure = "Download stopped. Tap to try again."
+                }
+                self.save()
+            }
+        }
+    }
+
+    // MARK: queries
+
+    func record(_ ref: MediaRef) -> DownloadRecord? { records.first { $0.id == ref.key } }
+
+    /// The saved file for an item, if it has finished downloading.
+    func localURL(_ ref: MediaRef) -> URL? {
+        guard let r = record(ref), r.isDone else { return nil }
+        let url = Self.folder.appendingPathComponent(r.fileName)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    func isRunning(_ ref: MediaRef) -> Bool { tasks[ref.key] != nil }
+
+    var totalBytes: Int64 { records.filter(\.isDone).reduce(0) { $0 + $1.bytes } }
+
+    // MARK: actions
+
+    /// Starts downloading `item` from the first address that is a plain file (live streams and HLS can't be saved).
+    func start(_ item: PlayItem, urls: [String]) throws {
+        guard item.ref.kind == .movie || item.ref.kind == .episode else {
+            throw UserFacingError("Only movies and episodes can be downloaded.")
+        }
+        guard let address = urls.first(where: { !Self.isStreamingOnly($0) }), let url = URL(string: address),
+              url.scheme?.lowercased().hasPrefix("http") == true else {
+            throw UserFacingError("This video is only available as a stream, so it can't be downloaded.")
+        }
+        if let running = tasks[item.ref.key] { running.cancel() }
+        var request = URLRequest(url: url)
+        request.setValue(item.ref.userAgent.ifBlank(Http.userAgent), forHTTPHeaderField: "User-Agent")
+        if !item.ref.referrer.isBlank { request.setValue(item.ref.referrer, forHTTPHeaderField: "Referer") }
+
+        var rec = record(item.ref) ?? DownloadRecord(ref: item.ref, title: item.title, subtitle: item.subtitle,
+                                                     image: item.image, parentId: item.parentId, addedAt: nowMs())
+        rec.failure = ""
+        rec.fileName = ""
+        let ext = Self.fileExtension(url, fallback: item.ref.ext)
+        let task = session.downloadTask(with: request)
+        // The task carries the record key so it can be matched again after the app restarts.
+        task.taskDescription = rec.id
+        tasks[rec.id] = task
+        progress[rec.id] = 0
+        pendingExt[rec.id] = ext
+        records = [rec] + records.filter { $0.id != rec.id }
+        save()
+        task.resume()
+    }
+
+    func cancel(_ ref: MediaRef) {
+        tasks[ref.key]?.cancel()
+        tasks[ref.key] = nil
+        progress[ref.key] = nil
+        records.removeAll { $0.id == ref.key && !$0.isDone }
+        save()
+    }
+
+    func delete(_ ref: MediaRef) {
+        tasks[ref.key]?.cancel()
+        tasks[ref.key] = nil
+        progress[ref.key] = nil
+        if let r = record(ref), r.isDone {
+            try? FileManager.default.removeItem(at: Self.folder.appendingPathComponent(r.fileName))
+        }
+        records.removeAll { $0.id == ref.key }
+        save()
+    }
+
+    func deleteAll() {
+        for r in records { delete(r.ref) }
+    }
+
+    // MARK: helpers
+
+    private var pendingExt: [String: String] = [:]
+
+    private func save() {
+        if let data = try? JSONEncoder().encode(records) { try? data.write(to: Self.indexFile, options: .atomic) }
+    }
+
+    static func isStreamingOnly(_ address: String) -> Bool {
+        let lower = address.lowercased()
+        return lower.contains(".m3u8") || lower.contains(".m3u?") || lower.hasSuffix(".m3u") || lower.contains("timeshift.php")
+    }
+
+    static func fileExtension(_ url: URL, fallback: String) -> String {
+        let e = url.pathExtension.lowercased()
+        if ["mp4", "m4v", "mov", "mkv", "avi", "ts", "webm", "flv", "wmv", "mpg", "mpeg"].contains(e) { return e }
+        let f = fallback.lowercased()
+        return f.isEmpty ? "mp4" : f
+    }
+
+    static func safeName(_ key: String, ext: String) -> String {
+        "\(stableId(key)).\(ext)"
+    }
+
+    fileprivate func finished(key: String, fileName: String, bytes: Int64) {
+        tasks[key] = nil
+        progress[key] = nil
+        pendingExt[key] = nil
+        if let i = records.firstIndex(where: { $0.id == key }) {
+            records[i].fileName = fileName
+            records[i].bytes = bytes
+            records[i].failure = ""
+        }
+        save()
+    }
+
+    fileprivate func failed(key: String, message: String) {
+        tasks[key] = nil
+        progress[key] = nil
+        pendingExt[key] = nil
+        if let i = records.firstIndex(where: { $0.id == key }) {
+            records[i].failure = message
+        }
+        save()
+    }
+
+    fileprivate func updateProgress(key: String, written: Int64, expected: Int64) {
+        progress[key] = expected > 0 ? min(1, Double(written) / Double(expected)) : -1
+    }
+
+    fileprivate func extensionFor(key: String, url: URL?) -> String {
+        if let e = pendingExt[key] { return e }
+        let fallback = records.first { $0.id == key }?.ref.ext ?? ""
+        return url.map { Self.fileExtension($0, fallback: fallback) } ?? (fallback.isEmpty ? "mp4" : fallback)
+    }
+}
+
+// The session delivers its callbacks on the main queue (see init).
+extension DownloadManager: URLSessionDownloadDelegate {
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+        guard let key = downloadTask.taskDescription else { return }
+        let status = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 200
+        let requestURL = downloadTask.originalRequest?.url
+        // The temporary file is deleted when this method returns, so move it now.
+        let ext = extensionFor(key: key, url: requestURL)
+        let name = DownloadManager.safeName(key, ext: ext)
+        let dest = DownloadManager.folder.appendingPathComponent(name)
+        var bytes: Int64 = 0
+        var moveError: String?
+        if status >= 400 {
+            moveError = status == 401 || status == 403
+                ? "Your provider refused the download (\(status)). Your subscription may not allow downloads."
+                : "Your provider's server answered \(status). Try again later."
+        } else {
+            do {
+                try? FileManager.default.removeItem(at: dest)
+                try FileManager.default.moveItem(at: location, to: dest)
+                bytes = (try? FileManager.default.attributesOfItem(atPath: dest.path)[.size] as? Int64) ?? 0
+                if bytes < 100_000 {
+                    // A tiny "video" is almost always an error page from the provider.
+                    try? FileManager.default.removeItem(at: dest)
+                    moveError = "The download didn't contain a video. Try again later."
+                }
+            } catch {
+                moveError = "The video couldn't be saved. Check there's enough free space."
+            }
+        }
+        if let moveError { failed(key: key, message: moveError) }
+        else { finished(key: key, fileName: name, bytes: bytes) }
+    }
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
+                                totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
+        guard let key = downloadTask.taskDescription else { return }
+        updateProgress(key: key, written: totalBytesWritten, expected: totalBytesExpectedToWrite)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        guard let error, let key = task.taskDescription else { return }
+        let cancelled = (error as NSError).code == NSURLErrorCancelled
+        if cancelled { return }
+        failed(key: key, message: "The download stopped: \((Http.friendly(error) as? UserFacingError)?.message ?? "connection lost"). Tap to try again.")
+    }
+
+    func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
+        backgroundCompletion?()
+        backgroundCompletion = nil
+    }
+}

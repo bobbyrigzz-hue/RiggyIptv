@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import AVFoundation
 #if os(tvOS)
 import TVVLCKit
 #else
@@ -20,12 +21,39 @@ struct VideoSurface: UIViewRepresentable {
     func updateUIView(_ uiView: UIView, context: Context) {}
 }
 
+#if os(iOS)
+/// The view Apple's player draws into; it also owns the picture-in-picture window.
+struct AVSurface: UIViewRepresentable {
+    let player: AVPlayer
+    let pip: PipState
+
+    final class LayerView: UIView {
+        override class var layerClass: AnyClass { AVPlayerLayer.self }
+        var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+    }
+
+    func makeUIView(context: Context) -> LayerView {
+        let v = LayerView()
+        v.backgroundColor = .black
+        v.playerLayer.player = player
+        v.playerLayer.videoGravity = .resizeAspect
+        pip.attach(v.playerLayer)
+        return v
+    }
+
+    func updateUIView(_ uiView: LayerView, context: Context) {
+        if uiView.playerLayer.player !== player { uiView.playerLayer.player = player }
+    }
+}
+#endif
+
 struct PlayerView: View {
     @EnvironmentObject var model: AppModel
     @StateObject private var c: PlayerController
     @State private var controlsVisible = true
     @State private var hideTask: Task<Void, Never>?
     @FocusState private var surfaceFocused: Bool
+    @Environment(\.scenePhase) private var scenePhase
     let onClose: () -> Void
 
     init(request: PlayerRequest, model: AppModel, onClose: @escaping () -> Void) {
@@ -36,7 +64,13 @@ struct PlayerView: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
+            #if os(iOS)
+            // Both surfaces stay in place: VLC keeps its drawable, and picture in picture stays ready.
             VideoSurface(player: c.vlc).ignoresSafeArea()
+            AVSurface(player: c.av, pip: c.pip).ignoresSafeArea().opacity(c.usingAV ? 1 : 0).allowsHitTesting(false)
+            #else
+            VideoSurface(player: c.vlc).ignoresSafeArea()
+            #endif
 
             #if os(tvOS)
             // Invisible full-screen button that receives remote presses while the controls are hidden.
@@ -81,6 +115,9 @@ struct PlayerView: View {
             c.stop()
             setIdleTimer(disabled: false)
         }
+        .onChange(of: scenePhase) { phase in
+            if phase == .background { c.enteredBackground() }
+        }
         #if os(tvOS)
         .onExitCommand {
             if controlsVisible && c.error == nil { hideControls() } else { close() }
@@ -113,6 +150,13 @@ struct PlayerView: View {
                 }
                 Spacer(minLength: 12)
                 #if os(iOS)
+                if c.usingAV && c.pip.possible {
+                    Button { c.pip.start() } label: {
+                        Image(systemName: "pip.enter").font(.system(size: 17, weight: .bold)).foregroundColor(.white)
+                            .frame(width: 40, height: 40).background(Circle().fill(.ultraThinMaterial))
+                    }
+                    .accessibilityLabel("Picture in picture")
+                }
                 Button(action: close) {
                     Image(systemName: "xmark").font(.system(size: 17, weight: .bold)).foregroundColor(.white)
                         .frame(width: 40, height: 40).background(Circle().fill(.ultraThinMaterial))

@@ -8,7 +8,7 @@ enum Load<T> {
 }
 
 enum AppSection: String, CaseIterable, Identifiable {
-    case home, live, guide, movies, series, search, favourites, recent, playlists, vpn, settings
+    case home, live, guide, movies, series, search, favourites, recent, downloads, playlists, vpn, settings
     var id: String { rawValue }
 
     var title: String {
@@ -21,6 +21,7 @@ enum AppSection: String, CaseIterable, Identifiable {
         case .search: return "Search"
         case .favourites: return "Favourites"
         case .recent: return "Recently watched"
+        case .downloads: return "Downloads"
         case .playlists: return "Playlists"
         case .vpn: return "VPN"
         case .settings: return "Settings"
@@ -37,6 +38,7 @@ enum AppSection: String, CaseIterable, Identifiable {
         case .search: return "magnifyingglass"
         case .favourites: return "heart.fill"
         case .recent: return "clock.arrow.circlepath"
+        case .downloads: return "arrow.down.circle.fill"
         case .playlists: return "list.bullet.rectangle.fill"
         case .vpn: return "lock.shield.fill"
         case .settings: return "gearshape.fill"
@@ -596,11 +598,34 @@ final class AppModel: ObservableObject {
         open([it], index: 0, startAt: resumePosition(it))
     }
 
+    /// Addresses to try for an item, best first. A downloaded copy comes first, so it plays offline.
     func resolveUrls(_ item: PlayItem) throws -> [String] {
+        let local = DownloadManager.shared.localURL(item.ref).map { [$0.absoluteString] } ?? []
         guard let p = playlists.first(where: { $0.id == item.ref.playlistId }) else {
+            if !local.isEmpty { return local }
             throw UserFacingError("The playlist for this item was deleted.")
         }
-        return try repo.streamUrls(p, item.ref, format: settings.liveFormat)
+        if local.isEmpty { return try repo.streamUrls(p, item.ref, format: settings.liveFormat) }
+        return local + ((try? repo.streamUrls(p, item.ref, format: settings.liveFormat)) ?? [])
+    }
+
+    // MARK: downloads
+
+    func download(_ item: PlayItem) {
+        do {
+            guard let p = playlists.first(where: { $0.id == item.ref.playlistId }) else {
+                throw UserFacingError("The playlist for this item was deleted.")
+            }
+            try DownloadManager.shared.start(item, urls: try repo.streamUrls(p, item.ref, format: settings.liveFormat))
+            show("Downloading “\(item.title)”. It keeps going if you leave the app.")
+        } catch {
+            show((error as? UserFacingError)?.message ?? "This video can't be downloaded.", error: true)
+        }
+    }
+
+    func playDownload(_ r: DownloadRecord) {
+        let it = r.playItem
+        open([it], index: 0, startAt: resumePosition(it))
     }
 
     func resumePosition(_ item: PlayItem) -> Int {

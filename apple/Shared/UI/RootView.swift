@@ -1,10 +1,25 @@
 import SwiftUI
 #if os(iOS)
 import AVFoundation
+import UIKit
+
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        _ = DownloadManager.shared   // reconnect to downloads that ran while the app was closed
+        return true
+    }
+
+    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
+        DownloadManager.shared.backgroundCompletion = completionHandler
+    }
+}
 #endif
 
 @main
 struct RiggyApp: App {
+    #if os(iOS)
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    #endif
     @StateObject private var model = AppModel()
     @Environment(\.scenePhase) private var phase
 
@@ -81,6 +96,7 @@ struct SectionScreen: View {
         case .search: SearchView()
         case .favourites: FavouritesView()
         case .recent: RecentView()
+        case .downloads: DownloadsView()
         case .playlists: PlaylistsView()
         case .vpn: VpnView()
         case .settings: SettingsView()
@@ -132,7 +148,7 @@ struct TvShell: View {
                         Text("RiggyIPTV").font(.system(size: 34, weight: .heavy)).foregroundColor(.white)
                     }
                     .padding(.bottom, 24)
-                    ForEach(AppSection.allCases) { s in
+                    ForEach(AppSection.allCases.filter { $0 != .downloads }) { s in
                         Button { model.section = s } label: {
                             Label(s.title, systemImage: s.icon).font(.system(size: 26, weight: .semibold)).lineLimit(1)
                         }
@@ -163,6 +179,8 @@ struct PhoneShell: View {
     @EnvironmentObject var model: AppModel
     @State private var tab: AppSection = .home
     @State private var morePath: [AppSection] = []
+    /// Compact when an iPhone is on its side: small titles leave more room for the screen itself.
+    @Environment(\.verticalSizeClass) private var verticalSize
     private static let tabs: [AppSection] = [.home, .live, .movies, .series]
 
     var body: some View {
@@ -171,6 +189,7 @@ struct PhoneShell: View {
                 NavigationStack {
                     SectionScreen(section: s)
                         .navigationTitle(s.title)
+                        .navigationBarTitleDisplayMode(verticalSize == .compact ? .inline : .large)
                         .toolbar { ToolbarItem(placement: .navigationBarTrailing) { VpnPill() } }
                         .screenBackground()
                 }

@@ -40,6 +40,7 @@ enum Theme {
         case .guide: c = (0x14A497, 0x0A4A4B)
         case .favourites: c = (0xFF5C8A, 0x8A1238)
         case .recent: c = (0xF5A524, 0x8A4A06)
+        case .downloads: c = (0x14A497, 0x0A4A4B)
         case .playlists: c = (0x3B82F6, 0x6D28D9)
         case .vpn: c = (0x22C55E, 0x0B5E33)
         case .settings: c = (0x64748B, 0x1E293B)
