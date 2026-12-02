@@ -21,6 +21,8 @@ public relay ntfy.sh, which keeps the encrypted message for about 12 hours. The 
 Pages) and the relay never see the login in readable form. The link itself is the permission to
 send playlists to that TV; you can replace it in Settings at any time.
 
+**LG TV app.** On LG webOS TVs the same data is kept in the app's own private storage on the TV (webOS keeps each app's storage separate; it isn't encrypted with a hardware key, because webOS doesn't offer one to apps). It isn't sent anywhere except the addresses described above. "Settings → Remove all data" deletes it, and uninstalling the app removes it too. The LG app has no VPN feature.
+
 **VPN.** RiggyIPTV reads Android's network status to tell you whether a VPN is active. It doesn't
 create VPN connections or see VPN traffic.
 
