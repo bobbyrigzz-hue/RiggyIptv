@@ -68,6 +68,8 @@ jobs:
           grep -q "BUILD SUCCEEDED" /tmp/ios.log
 
       - name: Build for Apple TV (unsigned)
+        # Apple TV is paused for now: set the repository variable BUILD_TVOS to true to build it again.
+        if: vars.BUILD_TVOS == 'true'
         working-directory: apple
         run: |
           set -o pipefail
@@ -150,6 +152,8 @@ jobs:
             -exportOptionsPlist /tmp/ExportOptions.plist $AUTH
 
       - name: Archive and upload (Apple TV)
+        # Apple TV is paused for now: set the repository variable BUILD_TVOS to true to build it again.
+        if: vars.BUILD_TVOS == 'true'
         working-directory: apple
         run: |
           AUTH="-allowProvisioningUpdates -authenticationKeyPath $HOME/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8 -authenticationKeyID ${{ secrets.ASC_KEY_ID }} -authenticationKeyIssuerID ${{ secrets.ASC_ISSUER_ID }}"
