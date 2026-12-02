@@ -129,7 +129,7 @@
 
   function describe(code) {
     if (code === 3) return "This TV can't decode this stream's video or audio format.";
-    if (code === 4) return "This stream isn't available, or the TV doesn't support its format. You can try another Live stream format in Settings.";
+    if (code === 4) return "This stream isn't available, or the TV doesn't support its format." + (isLive() ? ' You can try another Live stream format in Settings.' : '');
     return "The stream couldn't be reached. Check your internet connection, then try again.";
   }
 
