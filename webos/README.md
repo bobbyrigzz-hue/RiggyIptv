@@ -71,10 +71,11 @@ It isn't confirmed by LG, but include a 2026 TV in testing if you can.
    <https://webostv.developer.lge.com/distribute/app-self-checklist> and fill it with what you saw on a
    real TV. LG rejects old forms and incomplete ones.
 5. **Test playlist for LG's testers:** the app ships with no content, so give LG this M3U link
-   (two live test streams, two open-movie trailers and a two-episode test series, with our own artwork):
+   (two live test streams from Mux and Apple, plus two test movies and a two-episode test series made for
+   this app and served from this repository through jsDelivr):
    <https://raw.githubusercontent.com/bobbyrigzz-hue/RiggyIptv/lg-webos/webos/demo/test.m3u>.
-   The videos are hosted by others (Mux, Apple, W3C) and haven't been played on a TV yet, so check them
-   first. The link points at the `lg-webos` branch; update it here and in LG's form if the branch goes away.
+   Check every entry on a TV first (the outside trailer files used before did not play on a real LG TV).
+   The link points at the `lg-webos` branch; update it here and in LG's form if the branch goes away.
 6. **Privacy policy:** link to [PRIVACY.md](../PRIVACY.md) on GitHub.
 
 ### Store text
