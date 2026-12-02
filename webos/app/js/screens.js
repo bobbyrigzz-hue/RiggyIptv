@@ -9,14 +9,17 @@
 
   const row = function () { return h.apply(null, ['div.row', null].concat(Array.prototype.slice.call(arguments))); };
   const empty = function (text) { return h('div.empty', { text: text }); };
-  const heading = function (text, note) { return h('div.heading', null, h('h1', { text: text }), note ? h('span', { text: note }) : null); };
+  /** Screen title with a badge in the section's colour, like the home tiles. */
+  const heading = function (section, text, note) {
+    return h('div.heading', null, h('div.badge.' + section, null, ui.icon(section)), h('h1', { text: text }), note ? h('span', { text: note }) : null);
+  };
   const auto = function (el) { el.setAttribute('data-autofocus', ''); return el; };
   const keyed = function (el, key) { el.setAttribute('data-key', key); return el; };
 
   function needPlaylist(ctx) {
-    return h('div.screen', null, heading('No playlist yet'),
+    return h('div.screen', null, heading('playlists', 'No playlist yet'),
       h('p.lead', { text: 'Add your own playlist to start watching. RiggyIPTV doesn’t include any channels or videos.' }),
-      row(auto(button('Add playlist', function () { ctx.go('add'); }, 'primary'))));
+      row(auto(ui.withIcon(button('Add playlist', function () { ctx.go('add'); }, 'primary'), 'add'))));
   }
 
   // ---------- play items ----------
@@ -48,9 +51,11 @@
     return keyed(el, 'tile:' + label);
   }
 
+  /** A landscape card with the title over the artwork. Channel logos are shown whole; other pictures fill the card. */
   function card(title, subtitle, image, activate, key, ref) {
-    const el = ui.focusable(h('div.card', null, picture(image, 'thumb'), h('div.card-title', { text: title }),
-      h('div.card-sub', { text: subtitle || '' }), ref ? progressBar(ref) : null), activate);
+    const live = String(key).indexOf('|' + KIND.LIVE + '|') >= 0;
+    const el = ui.focusable(h('div.card' + (live ? '.channel-card' : ''), null, picture(image, 'cover', title),
+      h('div.card-meta', null, h('div.card-title', { text: title }), h('div.card-sub', { text: subtitle || '' }), ref ? progressBar(ref) : null)), activate);
     return keyed(el, key);
   }
 
@@ -65,10 +70,13 @@
     const open = function (name) { return function () { ctx.root(playlists.length ? name : 'playlists'); }; };
     const tiles = h('div.tiles', null, tile('Live TV', 'tile_live.jpg', open('live')), tile('Movies', 'tile_movies.jpg', open('movies')),
       tile('Series', 'tile_series.jpg', open('series')));
-    const screen = h('div.screen.scroll', null, h('img.hero', { src: 'img/hero_banner.jpg', alt: 'RiggyIPTV' }));
+    const current = data.active();
+    const hero = h('div.hero', null, h('img', { src: 'img/hero_banner.jpg', alt: 'RiggyIPTV. Your TV. Your playlists. Your choice.' }),
+      current ? h('div.hero-status', { text: current.name }) : null);
+    const screen = h('div.screen.scroll.home', null, hero);
     if (!playlists.length) {
       screen.appendChild(h('div.welcome', null, h('p', { text: 'Add your own playlist to start watching. RiggyIPTV doesn’t include any channels or videos.' }),
-        row(auto(button('Add your first playlist', function () { ctx.go('add'); }, 'primary')))));
+        row(auto(ui.withIcon(button('Add your first playlist', function () { ctx.go('add'); }, 'primary'), 'add')))));
     } else {
       auto(tiles.firstChild);
     }
@@ -81,12 +89,13 @@
       })));
     }
     if (playlists.length) {
-      const active = data.active();
       screen.appendChild(h('h2', { text: 'Your Playlists' }));
       screen.appendChild(h('div.strip.scroll-x', { 'data-zone': '' }, playlists.map(function (p) {
-        return keyed(ui.focusable(h('div.chip' + (active && active.id === p.id ? '.on' : ''), null, h('b', { text: p.name }),
-          h('span', { text: active && active.id === p.id ? 'Active' : 'Select' })), function () { data.setActive(p.id); ctx.root('live'); }), 'playlist:' + p.id);
-      }), keyed(ui.focusable(h('div.chip', null, h('b', { text: '+ Add playlist' }), h('span', { text: 'Remote or phone' })),
+        const on = current && current.id === p.id;
+        return keyed(ui.focusable(h('div.chip' + (on ? '.on' : ''), null, ui.icon('playlists'),
+          h('div.grow', null, h('b', { text: p.name }), h('span', { text: p.type === 'xtream' ? 'Xtream Codes' : 'M3U playlist' })),
+          on ? ui.icon('check', 'active') : null), function () { data.setActive(p.id); ctx.root('live'); }), 'playlist:' + p.id);
+      }), keyed(ui.focusable(h('div.chip.new', null, ui.icon('add'), h('b', { text: 'Add Playlist' })),
         function () { ctx.go('add'); }), 'playlist:add')));
     }
     return screen;
@@ -101,7 +110,7 @@
       const facts = [p.type === 'xtream' ? 'Xtream Codes' : 'M3U playlist'];
       if (p.expiresAt) facts.push('Expires ' + core.formatDate(p.expiresAt));
       if (/^http:\/\//i.test(p.source)) facts.push('Not encrypted (HTTP)');
-      list.appendChild(h('div.playlist', null,
+      list.appendChild(h('div.playlist', null, ui.icon('playlists'),
         h('div.grow', null, h('b', { text: p.name + (active ? '  ✓ Active' : '') }), h('span', { text: facts.join('  ·  ') })),
         keyed(button('Use', function () { data.setActive(p.id); ctx.root('live'); }), 'use:' + p.id),
         keyed(button('Refresh', function () {
@@ -119,7 +128,8 @@
         }), 'delete:' + p.id)));
     });
     if (!data.state.playlists.length) list.appendChild(empty('No playlists yet.'));
-    return h('div.screen', null, heading('Playlists'), row(auto(keyed(button('Add playlist', function () { ctx.go('add'); }, 'primary'), 'add'))), list);
+    return h('div.screen', null, heading('playlists', 'Playlists'),
+      row(auto(keyed(ui.withIcon(button('Add playlist', function () { ctx.go('add'); }, 'primary'), 'add'), 'add'))), list);
   }
 
   // ---------- add / edit ----------
@@ -195,7 +205,7 @@
       ctx.onLeave(function () { clearInterval(timer); });
     }).catch(function () { phoneStatus.textContent = "Adding from a phone isn't available on this TV."; });
 
-    return h('div.screen.scroll', null, heading(existing ? 'Edit playlist' : 'Add playlist'),
+    return h('div.screen.scroll', null, heading('playlists', existing ? 'Edit playlist' : 'Add playlist'),
       h('div.add', null,
         h('div.form', null, row(types.xtream, types.m3u), name, fields, row(save), status),
         existing ? null : h('div.phone', null, h('h2', { text: 'Or add from your phone' }), canvas, code,
@@ -221,7 +231,7 @@
     return col;
   }
 
-  const groupList = function (all, groups) { return [['', all], [FAVOURITES, '★ Favourites']].concat(groups.map(function (g) { return [g, g]; })); };
+  const groupList = function (all, groups) { return [['', all], [FAVOURITES, '♥ Favourites']].concat(groups.map(function (g) { return [g, g]; })); };
 
   function filterGroup(items, group) {
     if (!group) return items;
@@ -242,8 +252,8 @@
       function showInfo(c) {
         info.textContent = '';
         const guide = h('div.guide');
-        [picture(c.logo, 'biglogo'), h('h2', { text: c.name }), h('div.card-sub', { text: c.group }), guide,
-          h('p.note', { text: 'OK to watch. Use ☆ or the yellow button for Favourites.' })].forEach(function (e) { info.appendChild(e); });
+        [picture(c.logo, 'biglogo', c.name), h('h2', { text: c.name }), h('div.card-sub', { text: c.group }), guide,
+          h('p.note', { text: 'OK to watch. Use the heart or the yellow button for Favourites.' })].forEach(function (e) { info.appendChild(e); });
         data.shortEpg(p, c).then(function (list) {
           const use24h = data.state.settings.use24h;
           list.filter(function (x) { return x.stop > Date.now(); }).slice(0, 2).forEach(function (x, i) {
@@ -262,14 +272,15 @@
         items.forEach(function (c, i) { if (core.refKey(c.ref) === ctx.state.channel) upTo = i + 20; });
         ui.lazyList(box, items, function (c, i) {
           const key = core.refKey(c.ref);
-          const star = ui.focusable(h('div.star', { role: 'button', 'aria-label': 'Favourite' }), function () { toggle(); });
-          const paint = function () { star.textContent = data.isFavourite(c.ref) ? '★' : '☆'; };
+          const star = ui.focusable(h('div.star', { role: 'button', 'aria-label': 'Favourite' }, ui.icon('favourites')), function () { toggle(); });
+          const paint = function () { star.classList.toggle('on', data.isFavourite(c.ref)); };
           function toggle() {
             ui.toast(data.toggleFavourite(c) ? 'Added to Favourites' : 'Removed from Favourites');
             paint();
           }
           paint();
-          const main = keyed(ui.focusable(h('div.channel', null, h('span.number', { text: c.number || i + 1 }), picture(c.logo), h('span.name', { text: c.name })), function () {
+          const main = keyed(ui.focusable(h('div.channel', null, h('span.number', { text: c.number || i + 1 }), picture(c.logo, 'logo', c.name),
+            h('div.grow', null, h('div.name', { text: c.name }), h('div.card-sub', { text: c.group || '' }))), function () {
             ctx.state.channel = key;
             ctx.play(queue(), i, 0, function (last) {
               ctx.state.channel = core.refKey(last.ref);
@@ -295,15 +306,15 @@
       body.appendChild(info);
       showChannels(ctx.state.group);
     });
-    return h('div.screen', null, heading('Live TV', p.name), body);
+    return h('div.screen', null, heading('live', 'Live TV', p.name), body);
   }
 
   // ---------- movies and series ----------
 
   function posterCard(x, activate) {
     const meta = [x.year, x.rating ? '★ ' + x.rating : ''].filter(Boolean).join('  ·  ');
-    return keyed(ui.focusable(h('div.poster', null, picture(x.poster, 'art'), h('div.card-title', { text: x.name }), h('div.card-sub', { text: meta }),
-      progressBar(x.ref)), activate), core.refKey(x.ref));
+    return keyed(ui.focusable(h('div.poster', null, picture(x.poster, 'art', x.name), data.isFavourite(x.ref) ? ui.icon('favourites', 'mine') : null,
+      h('div.poster-meta', null, h('div.card-title', { text: x.name }), h('div.card-sub', { text: meta }), progressBar(x.ref))), activate), core.refKey(x.ref));
   }
 
   function catalogue(kind, title, openItem) {
@@ -330,7 +341,7 @@
         body.appendChild(middle);
         show(ctx.state.group);
       });
-      return h('div.screen', null, heading(title, p.name), body);
+      return h('div.screen', null, heading(kind, title, p.name), body);
     };
   }
 
@@ -339,7 +350,12 @@
       data.toggleFavourite(item);
       paint();
     });
-    function paint() { el.textContent = data.isFavourite(item.ref) ? '★ Remove favourite' : '☆ Add to favourites'; }
+    function paint() {
+      const on = data.isFavourite(item.ref);
+      el.textContent = on ? 'Remove favourite' : 'Add to favourites';
+      ui.withIcon(el, 'favourites');
+      el.classList.toggle('fav-on', on);
+    }
     paint();
     return keyed(el, 'favourite');
   }
@@ -348,18 +364,18 @@
     const m = ctx.params.movie;
     const p = data.playlist(m.ref.playlistId);
     const plot = h('p.plot', { text: m.plot || '' });
-    const art = picture(m.poster, 'art');
+    const art = picture(m.poster, 'art', m.name);
     const at = resumeFor(m.ref);
     const play = function (from) { return function () { ctx.play([movieItem(m)], 0, from, function () { ctx.refresh(); }); }; };
     const buttons = row(
-      at ? auto(keyed(button('Resume from ' + core.formatDuration(at), play(at), 'primary'), 'play')) : auto(keyed(button('Play', play(0), 'primary'), 'play')),
+      auto(keyed(ui.withIcon(button(at ? 'Resume from ' + core.formatDuration(at) : 'Play', play(at || 0), 'primary'), 'play'), 'play')),
       at ? keyed(button('Play from start', play(0)), 'restart') : null,
       favouriteButton(m));
     if (p) {
       data.movieDetails(p, m).then(function (d) {
         if (!ctx.alive()) return;
         plot.textContent = d.plot || '';
-        if (!m.poster && d.poster) { m.poster = d.poster; art.parentNode.replaceChild(picture(d.poster, 'art'), art); }
+        if (!m.poster && d.poster) { m.poster = d.poster; art.parentNode.replaceChild(picture(d.poster, 'art', m.name), art); }
       });
     }
     return h('div.screen', null, h('div.detail', null, art, h('div.grow', null, h('h1', { text: m.name }),
@@ -386,7 +402,8 @@
       const lastEpisode = last ? all.filter(function (e) { return core.refKey(e.ref) === core.refKey(last.ref); })[0] : null;
       if (lastEpisode) {
         if (ctx.state.season === undefined) ctx.state.season = lastEpisode.season;
-        const go = auto(keyed(button('Continue S' + lastEpisode.season + ' E' + lastEpisode.number, function () { playEpisode(lastEpisode, resumeFor(lastEpisode.ref)); }, 'primary'), 'continue'));
+        const go = auto(keyed(ui.withIcon(button('Continue S' + lastEpisode.season + ' E' + lastEpisode.number,
+          function () { playEpisode(lastEpisode, resumeFor(lastEpisode.ref)); }, 'primary'), 'play'), 'continue'));
         actions.insertBefore(go, actions.firstChild);
       }
       if (ctx.state.season === undefined) ctx.state.season = seasons[0].number;
@@ -398,7 +415,7 @@
         episodes.textContent = '';
         episodes.scrollTop = 0;
         season.episodes.forEach(function (e) {
-          episodes.appendChild(keyed(ui.focusable(h('div.episode', null, picture(e.image || s.poster, 'still'),
+          episodes.appendChild(keyed(ui.focusable(h('div.episode', null, picture(e.image || s.poster, 'still', e.title),
             h('div.grow', null, h('b', { text: e.number + '.  ' + e.title }), h('span', { text: e.plot || '' }), progressBar(e.ref))),
             function () { playEpisode(e, resumeFor(e.ref)); }), core.refKey(e.ref)));
         });
@@ -409,7 +426,7 @@
       pick(seasons.filter(function (x) { return x.number === ctx.state.season; })[0] || seasons[0]);
       if (!lastEpisode && episodes.firstChild) auto(episodes.firstChild);
     });
-    return h('div.screen', null, h('div.detail.compact', null, picture(s.poster, 'art'), h('div.grow', null, h('h1', { text: s.name }),
+    return h('div.screen', null, h('div.detail.compact', null, picture(s.poster, 'art', s.name), h('div.grow', null, h('h1', { text: s.name }),
       h('div.card-sub', { text: [s.year, s.rating ? '★ ' + s.rating : '', s.group].filter(Boolean).join('  ·  ') }), h('p.plot', { text: s.plot || '' }), actions)), body);
   }
 
@@ -419,8 +436,8 @@
 
   function favourites(ctx) {
     const items = data.state.favourites;
-    const screen = h('div.screen.scroll', null, heading('Favourites'));
-    if (!items.length) { screen.appendChild(empty('Nothing saved yet. Use ☆ on a channel, movie or series.')); return screen; }
+    const screen = h('div.screen.scroll', null, heading('favourites', 'Favourites'));
+    if (!items.length) { screen.appendChild(empty('Nothing saved yet. Use the heart on a channel, or “Add to favourites” on a movie or series.')); return screen; }
     const channels = items.filter(function (f) { return f.ref.kind === KIND.LIVE; })
       .map(function (f) { return { ref: f.ref, name: f.title, logo: f.image, group: f.group }; });
     [[KIND.LIVE, 'Live TV'], [KIND.MOVIE, 'Movies'], [KIND.SERIES, 'Series']].forEach(function (section) {
@@ -440,7 +457,7 @@
 
   function recent(ctx) {
     const items = data.state.history;
-    const screen = h('div.screen', null, heading('Recently Watched'));
+    const screen = h('div.screen', null, heading('recent', 'Recently Watched'));
     if (!items.length) { screen.appendChild(empty('Nothing watched yet.')); return screen; }
     screen.appendChild(row(keyed(button('Clear history', function () {
       ui.dialog('Clear history?', 'Watch history and resume positions will be removed.', [{ label: 'Cancel', value: false }, { label: 'Clear', value: true, style: 'danger' }])
@@ -486,7 +503,8 @@
       section(runId, 'series', 'Series', function (x) { ctx.go('show', { series: x }); });
     }
     run();
-    return h('div.screen', null, heading('Search', p.name), input, row(auto(keyed(button('Search', run, 'primary'), 'search'))), results);
+    return h('div.screen', null, heading('search', 'Search', p.name), input,
+      row(auto(keyed(ui.withIcon(button('Search', run, 'primary'), 'search'), 'search'))), results);
   }
 
   // ---------- settings ----------
@@ -504,7 +522,7 @@
         s.liveFormat = formats[(i + 1) % formats.length][0];
         data.saveSettings();
       })),
-      option('clock', 'Clock', function () { return s.use24h ? '24-hour' : '12-hour'; }, function () { s.use24h = !s.use24h; data.saveSettings(); }),
+      option('clock', 'Clock', function () { return s.use24h ? '24-hour' : '12-hour'; }, function () { s.use24h = !s.use24h; data.saveSettings(); ctx.tick(); }),
       option('pairing', 'New phone link', function () { return 'Stops old QR codes working'; }, function () {
         ui.dialog('Make a new phone link?', 'Anyone who saved the old link will no longer be able to send playlists to this TV.',
           [{ label: 'Cancel', value: false }, { label: 'Make new link', value: true }]).then(function (yes) {
@@ -520,7 +538,7 @@
         h('p', { text: 'A media player only. It doesn’t provide, sell, host or link to any channels, playlists or media. Use only playlists you’re authorised to access.' }),
         h('p', { text: 'No accounts, ads, analytics or tracking. Playlists and logins are saved only in this app’s storage on this TV.' }),
         h('p', { text: 'Add from phone: details are encrypted on the phone for this TV only and passed through the public ntfy.sh relay.' })));
-    return h('div.screen', null, heading('Settings'), list);
+    return h('div.screen', null, heading('settings', 'Settings'), list);
   }
 
   R.screens = {

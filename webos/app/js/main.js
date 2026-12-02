@@ -10,7 +10,7 @@
   R.keys = { BACK: 461 };
 
   const RAIL = [['home', 'Home'], ['live', 'Live TV'], ['movies', 'Movies'], ['series', 'Series'], ['favourites', 'Favourites'],
-    ['recent', 'Recent'], ['search', 'Search'], ['playlists', 'Playlists'], ['settings', 'Settings']];
+    ['recent', 'Recently Watched'], ['search', 'Search'], ['playlists', 'Playlists'], ['settings', 'Settings']];
 
   let stack = [entry('home')];
   let leavers = [];
@@ -43,7 +43,18 @@
     if (target) ui.setFocus(target); else ui.ensureFocus();
   }
 
+  const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  function tick() {
+    const now = new Date();
+    const clock = doc.getElementById('clock');
+    clock.firstChild.textContent = core.formatClock(now.getTime(), data.state.settings.use24h);
+    clock.lastChild.textContent = DAYS[now.getDay()] + ', ' + now.getDate() + ' ' + MONTHS[now.getMonth()];
+  }
+
   function render() {
+    tick();
     leavers.forEach(function (f) { f(); });
     leavers = [];
     const mine = ++token;
@@ -55,7 +66,7 @@
       get focusKey() { return e.focusKey; },
       alive: function () { return mine === token; },
       onLeave: function (f) { if (mine === token) leavers.push(f); else f(); },
-      go: go, root: toSection, back: back,
+      go: go, root: toSection, back: back, tick: tick,
       refresh: function () { if (mine === token) { remember(); render(); } },
       play: play,
       /** Called when content that loaded later is on screen. */
@@ -159,9 +170,14 @@
     content = doc.getElementById('content');
     rail = doc.getElementById('rail');
     RAIL.forEach(function (item) {
-      const el = ui.focusable(h('div.nav', { text: item[1], 'data-section': item[0] }), function () { toSection(item[0]); });
+      const el = ui.focusable(h('div.nav', { 'data-section': item[0] }, ui.icon(item[0]), h('span', { text: item[1] })), function () { toSection(item[0]); });
       rail.appendChild(el);
     });
+    [['search', 'Search'], ['settings', 'Settings']].forEach(function (item) {
+      doc.getElementById('tools').appendChild(ui.focusable(h('div.round', { role: 'button', 'aria-label': item[1], 'data-key': 'top:' + item[0] }, ui.icon(item[0])),
+        function () { toSection(item[0]); }));
+    });
+    setInterval(tick, 10000);
     ui.initPointer();
     doc.addEventListener('keydown', onKey);
     doc.addEventListener('mousedown', function () { userMoved = true; });

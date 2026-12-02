@@ -47,16 +47,60 @@
     return focusable(h('div.btn' + (extra ? '.' + extra : ''), { text: label, role: 'button' }), activate);
   }
 
-  /** A remote image that removes itself if it can't be loaded, leaving the placeholder behind it. */
-  function picture(url, cls) {
-    const box = h('div.pic.' + (cls || 'logo'));
+  const initials = function (title) {
+    return String(title || '').split(/[\s\-:|]+/).filter(function (w) { return /^[0-9A-Za-z\u00C0-\u024F\u0370-\u04FF]/.test(w); })
+      .slice(0, 2).map(function (w) { return w.charAt(0).toUpperCase(); }).join('') || 'TV';
+  };
+
+  /** A remote image over a placeholder with the title's initials. It removes itself if it can't be loaded. */
+  function picture(url, cls, title) {
+    const box = h('div.pic.' + (cls || 'logo'), null, h('span.initials', { text: initials(title) }));
     if (url && /^(https?:\/\/|data:image\/)/i.test(url)) {
       const img = h('img', { alt: '' });
+      img.onload = function () { box.classList.add('loaded'); };
       img.onerror = function () { if (img.parentNode) img.parentNode.removeChild(img); };
       img.src = url;
       box.appendChild(img);
     }
     return box;
+  }
+
+  // Line icons on a 24 x 24 grid. Paths listed in SOLID are filled instead of stroked.
+  const ICONS = {
+    home: ['M3 11.5L12 4l9 7.5', 'M5.5 10v10H10v-6h4v6h4.5V10'],
+    live: ['M5.5 8h13A1.5 1.5 0 0 1 20 9.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.500v-9A1.5 1.5 0 0 1 5.5 8z', 'M8.5 3.5L12 7.500l3.5-4'],
+    movies: ['M4 10h16v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z', 'M4 10l-.8-3.6 15.5-3.4.8 3.6z', 'M8 5.4l2.4 2.9M13 4.3l2.4 2.9'],
+    series: ['M7.500 3.5h9', 'M5.5 6.5h13', 'M4 9.5h16v11H4z', 'M10.5 12.5v5l4.200-2.5z'],
+    favourites: ['M12 20s-8-4.800-8-10.600A4.400 4.400 0 0 1 12 6.900a4.400 4.400 0 0 1 8 2.500C20 15.200 12 20 12 20z'],
+    recent: ['M4 12a8 8 0 1 0 2.4-5.700', 'M4.2 3.800v4.400h4.4', 'M12 8v4.500l3 2'],
+    search: ['M10.500 4a6.500 6.500 0 1 1 0 13 6.500 6.500 0 0 1 0-13z', 'M15.500 15.500L20 20'],
+    playlists: ['M9 6.500h11M9 12h11M9 17.500h11', 'M4.500 6.500h.01M4.500 12h.01M4.500 17.500h.01'],
+    settings: ['M12 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6z', 'M12 5.500a6.500 6.500 0 1 1 0 13 6.500 6.500 0 0 1 0-13z',
+      'M12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3M5.300 5.300l2.100 2.100M16.600 16.600l2.100 2.100M18.700 5.300l-2.100 2.100M7.400 16.600l-2.100 2.100'],
+    add: ['M12 5v14M5 12h14'],
+    check: ['M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z', 'M7.800 12.300l2.900 2.900 5.500-5.700'],
+    play: ['M8 5v14l11-7z']
+  };
+  const SOLID = { play: true };
+
+  function icon(name, extra) {
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = doc.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('class', 'ic' + (SOLID[name] ? ' solid' : '') + (extra ? ' ' + extra : ''));
+    svg.setAttribute('aria-hidden', 'true');
+    (ICONS[name] || []).forEach(function (d) {
+      const path = doc.createElementNS(NS, 'path');
+      path.setAttribute('d', d);
+      svg.appendChild(path);
+    });
+    return svg;
+  }
+
+  /** Puts an icon in front of a button's label. */
+  function withIcon(el, name) {
+    el.insertBefore(icon(name), el.firstChild);
+    return el;
   }
 
   // ---------- focus ----------
@@ -174,10 +218,18 @@
       if (inside) { setFocus(inside); return; }
     }
     const vertical = dir === 'up' || dir === 'down';
-    const inSide = function (el) { return !!closest(el, function (n) { return n.id === 'side'; }); };
-    const fromSide = inSide(current);
-    // Up and down never jump between the side menu and the screen; left and right do that.
-    let next = best(current, all.filter(function (el) { return (!zone || !zone.contains(el)) && !(vertical && inSide(el) !== fromSide); }), dir, false);
+    const areaOf = function (el) {
+      const n = closest(el, function (x) { return x.id === 'side' || x.id === 'top'; });
+      return n ? n.id : 'screen';
+    };
+    const from = areaOf(current);
+    // Up and down never leave the screen's content or jump into it from the side menu; left and right do that.
+    // The top bar is reached with up from the side menu, and down leads back out of it.
+    const reachable = function (el) {
+      const to = areaOf(el);
+      return !vertical || to === from || (from === 'side' && to === 'top') || (from === 'top' && dir === 'down');
+    };
+    let next = best(current, all.filter(function (el) { return (!zone || !zone.contains(el)) && reachable(el); }), dir, false);
     if (!next) return;
     // Entering a list returns to where the user was, or to its selected entry.
     const target = zoneOf(next);
@@ -291,7 +343,7 @@
   }
 
   R.ui = {
-    h: h, focusable: focusable, button: button, picture: picture, field: field, lazyList: lazyList, setFocus: setFocus,
+    h: h, focusable: focusable, button: button, picture: picture, icon: icon, withIcon: withIcon, field: field, lazyList: lazyList, setFocus: setFocus,
     ensureFocus: ensureFocus, move: move, activate: activate, initPointer: initPointer, dialog: dialog, toast: toast,
     get current() { return isFocusValid() ? current : null; },
     dismissDialog: function () { if (closeDialog) { closeDialog(); return true; } return false; }

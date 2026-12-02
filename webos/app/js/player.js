@@ -24,7 +24,7 @@
       play: ui.button('Pause', togglePlay),
       fwd: ui.button('+30 s', function () { seekBy(30000); }),
       next: ui.button('Next', function () { step(1); }),
-      fav: ui.button('Favourite', favourite),
+      fav: ui.withIcon(ui.button('Favourite', favourite), 'favourites'),
       close: ui.button('Close', close)
     };
     btn.play.setAttribute('data-autofocus', '');
@@ -267,8 +267,8 @@
     els.btn.back.style.display = els.btn.fwd.style.display = live ? 'none' : '';
     els.bar.style.display = live ? 'none' : '';
     els.btn.prev.style.display = els.btn.next.style.display = s.queue.length > 1 ? '' : 'none';
-    els.btn.fav.textContent = it.favourite === false ? '' : (data.isFavourite((it.favourite || it).ref) ? '★ Favourite' : '☆ Favourite');
     els.btn.fav.style.display = it.favourite === false ? 'none' : '';
+    if (it.favourite !== false) els.btn.fav.classList.toggle('fav-on', data.isFavourite((it.favourite || it).ref));
     els.notice.textContent = s.notice;
     els.errorText.textContent = s.error;
     host.classList.toggle('buffering', !!s.buffering && !s.error);

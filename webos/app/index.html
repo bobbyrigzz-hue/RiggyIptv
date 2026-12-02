@@ -9,11 +9,26 @@
 </head>
 <body>
 <div id="app">
-  <div id="side">
-    <div class="brand"><img src="img/logo.png" alt=""><span>Riggy<em>IPTV</em></span></div>
-    <div id="rail" data-zone></div>
+  <div id="top">
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 100 100" aria-hidden="true">
+        <path class="line" d="M35 6l15 15 15-15"/>
+        <rect class="line" x="5" y="23" width="90" height="72" rx="14"/>
+        <path class="fill" d="M41 42v36l27-18z"/>
+      </svg>
+      <div class="word">
+        <div>Riggy<em>IPTV</em></div>
+        <svg class="swoosh" viewBox="0 0 210 12" aria-hidden="true"><path d="M62 2Q130 17 205 2"/></svg>
+      </div>
+    </div>
+    <div class="spacer"></div>
+    <div id="clock"><b></b><span></span></div>
+    <div id="tools" data-zone></div>
   </div>
-  <div id="content"></div>
+  <div id="main">
+    <div id="side"><div id="rail" data-zone></div></div>
+    <div id="content"></div>
+  </div>
 </div>
 <div id="player"></div>
 <div id="dialog"></div>
