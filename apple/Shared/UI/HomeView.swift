@@ -27,6 +27,9 @@ struct HomeView: View {
     private var header: some View {
         banner
             .overlay(alignment: .topTrailing) { VpnPill().scaleEffect(0.85).padding(6) }
+            #if os(iOS)
+            .overlay(alignment: .bottomLeading) { PlaylistSwitcher().padding(8) }
+            #endif
     }
 
     private func homeTiles(columns: Int, spacing: CGFloat) -> some View {

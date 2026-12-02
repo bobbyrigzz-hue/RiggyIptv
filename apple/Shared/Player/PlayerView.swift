@@ -393,6 +393,18 @@ struct PlayerView: View {
                 if c.items.count > 1 { Button(c.isLive ? "Next channel" : "Next") { c.next() }.buttonStyle(PillButtonStyle()) }
                 Button("Close") { close() }.buttonStyle(PillButtonStyle())
             }
+            #if os(iOS)
+            if model.playlists.count > 1 {
+                Menu {
+                    ForEach(model.playlists.filter { $0.id != model.activePlaylist?.id }) { p in
+                        Button(p.name) { close(); model.selectPlaylist(p) }
+                    }
+                } label: {
+                    Label("Switch to another playlist", systemImage: "arrow.triangle.2.circlepath")
+                        .font(Theme.bodyBold).foregroundColor(Theme.blueBright)
+                }
+            }
+            #endif
         }
         .padding(40)
         .background(RoundedRectangle(cornerRadius: 24).fill(Theme.panel.opacity(0.95)))
