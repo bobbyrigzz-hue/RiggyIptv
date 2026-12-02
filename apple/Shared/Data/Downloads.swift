@@ -1,4 +1,5 @@
 import Foundation
+import Network
 
 /// A movie or episode saved on the device for watching without internet.
 struct DownloadRecord: Codable, Identifiable, Equatable {
@@ -13,6 +14,8 @@ struct DownloadRecord: Codable, Identifiable, Equatable {
     var addedAt: Int = 0
     /// Set when the last attempt failed; cleared when it is retried.
     var failure: String = ""
+    /// True when the connection dropped part-way and the download will carry on from where it stopped.
+    var waitingForNetwork: Bool? = nil
 
     var id: String { ref.key }
     var isDone: Bool { !fileName.isEmpty }
@@ -36,6 +39,8 @@ final class DownloadManager: NSObject, ObservableObject {
     private static let sessionId = "com.riggyiptv.app.downloads"
     private var tasks: [String: URLSessionDownloadTask] = [:]
     private var session: URLSession!
+    private let network = NWPathMonitor()
+    private var online = true
 
     static var folder: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -63,6 +68,16 @@ final class DownloadManager: NSObject, ObservableObject {
         cfg.sessionSendsLaunchEvents = true
         cfg.allowsCellularAccess = true
         session = URLSession(configuration: cfg, delegate: self, delegateQueue: OperationQueue.main)
+        // When the internet comes back, carry on with downloads that stopped part-way.
+        network.pathUpdateHandler = { [weak self] path in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                let nowOnline = path.status == .satisfied
+                if nowOnline && !self.online { self.resumeWaiting() }
+                self.online = nowOnline
+            }
+        }
+        network.start(queue: DispatchQueue(label: "riggy.downloads.network"))
         // Reattach to downloads that kept running while the app was closed.
         session.getAllTasks { [weak self] all in
             DispatchQueue.main.async {
@@ -75,11 +90,19 @@ final class DownloadManager: NSObject, ObservableObject {
                         t.cancel()
                     }
                 }
-                // Unfinished records with no task were interrupted: show them as failed so they can be retried.
-                for i in self.records.indices where !self.records[i].isDone && self.tasks[self.records[i].id] == nil && self.records[i].failure.isEmpty {
-                    self.records[i].failure = "Download stopped. Tap to try again."
+                // Unfinished records with no task were interrupted. Ones with saved progress carry on now;
+                // the rest are shown as stopped so they can be retried.
+                for i in self.records.indices where !self.records[i].isDone && self.tasks[self.records[i].id] == nil {
+                    let key = self.records[i].id
+                    if self.resumeData(key) != nil {
+                        self.records[i].waitingForNetwork = true
+                        if self.records[i].failure.isEmpty { self.records[i].failure = "Paused. It will carry on when you're online." }
+                    } else if self.records[i].failure.isEmpty {
+                        self.records[i].failure = "Download stopped. Tap to try again."
+                    }
                 }
                 self.save()
+                self.resumeWaiting()
             }
         }
     }
@@ -119,8 +142,16 @@ final class DownloadManager: NSObject, ObservableObject {
                                                      image: item.image, parentId: item.parentId, addedAt: nowMs())
         rec.failure = ""
         rec.fileName = ""
+        rec.waitingForNetwork = nil
         let ext = Self.fileExtension(url, fallback: item.ref.ext)
-        let task = session.downloadTask(with: request)
+        // Carry on from where it stopped if part of it is already saved.
+        let task: URLSessionDownloadTask
+        if let data = resumeData(rec.id) {
+            task = session.downloadTask(withResumeData: data)
+            clearResumeData(rec.id)
+        } else {
+            task = session.downloadTask(with: request)
+        }
         // The task carries the record key so it can be matched again after the app restarts.
         task.taskDescription = rec.id
         tasks[rec.id] = task
@@ -132,6 +163,7 @@ final class DownloadManager: NSObject, ObservableObject {
     }
 
     func cancel(_ ref: MediaRef) {
+        clearResumeData(ref.key)
         tasks[ref.key]?.cancel()
         tasks[ref.key] = nil
         progress[ref.key] = nil
@@ -140,6 +172,7 @@ final class DownloadManager: NSObject, ObservableObject {
     }
 
     func delete(_ ref: MediaRef) {
+        clearResumeData(ref.key)
         tasks[ref.key]?.cancel()
         tasks[ref.key] = nil
         progress[ref.key] = nil
@@ -152,6 +185,44 @@ final class DownloadManager: NSObject, ObservableObject {
 
     func deleteAll() {
         for r in records { delete(r.ref) }
+    }
+
+    // MARK: resuming
+
+    private func resumeFile(_ key: String) -> URL { Self.folder.appendingPathComponent(stableId(key) + ".resume") }
+    fileprivate func resumeData(_ key: String) -> Data? { try? Data(contentsOf: resumeFile(key)) }
+    fileprivate func saveResumeData(_ data: Data, key: String) { try? data.write(to: resumeFile(key), options: .atomic) }
+    private func clearResumeData(_ key: String) { try? FileManager.default.removeItem(at: resumeFile(key)) }
+
+    /// Restarts every download that is waiting for the internet, from the point where it stopped.
+    func resumeWaiting() {
+        for i in records.indices where records[i].waitingForNetwork == true && tasks[records[i].id] == nil {
+            let key = records[i].id
+            guard let data = resumeData(key) else { continue }
+            let task = session.downloadTask(withResumeData: data)
+            clearResumeData(key)
+            task.taskDescription = key
+            tasks[key] = task
+            progress[key] = -1
+            records[i].waitingForNetwork = nil
+            records[i].failure = ""
+            task.resume()
+        }
+        save()
+    }
+
+    /// The connection dropped: keep what has been downloaded so far and wait for the internet.
+    fileprivate func interrupted(key: String, resume: Data) {
+        saveResumeData(resume, key: key)
+        tasks[key] = nil
+        progress[key] = nil
+        if let i = records.firstIndex(where: { $0.id == key }) {
+            records[i].waitingForNetwork = true
+            records[i].failure = "Paused. It will carry on when you're online."
+        }
+        save()
+        // If the internet is still there (a brief drop), carry on straight away.
+        if online { DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.resumeWaiting() } }
     }
 
     // MARK: helpers
@@ -253,7 +324,13 @@ extension DownloadManager: URLSessionDownloadDelegate {
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         guard let error, let key = task.taskDescription else { return }
-        let cancelled = (error as NSError).code == NSURLErrorCancelled
+        let ns = error as NSError
+        // Progress so far, if the server allows carrying on later.
+        if let data = ns.userInfo[NSURLSessionDownloadTaskResumeData] as? Data, records.contains(where: { $0.id == key }) {
+            interrupted(key: key, resume: data)
+            return
+        }
+        let cancelled = ns.code == NSURLErrorCancelled
         if cancelled { return }
         failed(key: key, message: "The download stopped: \((Http.friendly(error) as? UserFacingError)?.message ?? "connection lost"). Tap to try again.")
     }

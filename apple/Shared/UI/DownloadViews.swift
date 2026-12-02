@@ -31,7 +31,8 @@ struct DownloadButton: View {
             }
         } else {
             Button { model.download(item) } label: {
-                Label(rec?.failure.isEmpty == false ? "Retry download" : "Download", systemImage: "arrow.down.circle")
+                Label(rec?.waitingForNetwork == true ? "Paused · tap to resume" : rec?.failure.isEmpty == false ? "Retry download" : "Download",
+                      systemImage: rec?.waitingForNetwork == true ? "pause.circle" : "arrow.down.circle")
             }
             .buttonStyle(PillButtonStyle())
         }
@@ -59,6 +60,8 @@ struct EpisodeDownloadIcon: View {
                     DownloadRing(progress: p)
                 } else if rec?.isDone == true {
                     Image(systemName: "checkmark.circle.fill").foregroundColor(Theme.green)
+                } else if rec?.waitingForNetwork == true {
+                    Image(systemName: "pause.circle").foregroundColor(Theme.blueBright)
                 } else if rec?.failure.isEmpty == false {
                     Image(systemName: "exclamationmark.arrow.circlepath").foregroundColor(Theme.amber)
                 } else {
@@ -149,7 +152,7 @@ struct DownloadsView: View {
                     } else if r.isDone {
                         Text(ByteCountFormatter.string(fromByteCount: r.bytes, countStyle: .file)).font(Theme.small).foregroundColor(Theme.muted)
                     } else if !r.failure.isEmpty {
-                        Text(r.failure).font(Theme.small).foregroundColor(Theme.amber).lineLimit(2)
+                        Text(r.failure).font(Theme.small).foregroundColor(r.waitingForNetwork == true ? Theme.blueBright : Theme.amber).lineLimit(2)
                     }
                 }
                 Spacer(minLength: 0)

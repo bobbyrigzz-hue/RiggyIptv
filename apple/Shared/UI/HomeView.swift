@@ -228,46 +228,104 @@ struct FavouriteCard: View {
 
 // MARK: home tiles and quick access
 
-/// A section tile drawn in code, so it looks sharp at any size: gradient, glow, big icon and a count.
+/// A section tile drawn in code, so it looks sharp at any size: gradient, glowing light waves like the
+/// Fire TV artwork, a soft gloss, the section icon and a count.
 struct HomeTile: View {
     let section: AppSection
     let title: String
     let detail: String
     let action: () -> Void
 
+    private var accent: Color {
+        switch section {
+        case .live: return Theme.hex(0x6FB2FF)
+        case .movies: return Theme.hex(0xFF7A95)
+        case .series: return Theme.hex(0xC29BFF)
+        case .guide: return Theme.hex(0x5EEAD4)
+        default: return Theme.blueBright
+        }
+    }
+
     var body: some View {
         Button(action: action) {
             GeometryReader { g in
-                let small = min(g.size.width, g.size.height)
+                let w = g.size.width, h = g.size.height, small = min(w, h)
                 ZStack(alignment: .bottomLeading) {
-                    RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.sectionGradient(section))
-                    Circle().fill(Color.white.opacity(0.12)).frame(width: small * 1.1, height: small * 1.1)
-                        .blur(radius: 18).offset(x: g.size.width * 0.55, y: -g.size.height * 0.45)
+                    Theme.sectionGradient(section)
+                    TileWaves(accent: accent)
+                    // Large faint icon in the corner.
                     Image(systemName: section.icon)
-                        .font(.system(size: small * 0.62, weight: .bold))
-                        .foregroundColor(.white.opacity(0.10))
-                        .rotationEffect(.degrees(-12))
-                        .position(x: g.size.width * 0.78, y: g.size.height * 0.38)
+                        .font(.system(size: small * 0.42, weight: .bold))
+                        .foregroundColor(.white.opacity(0.09))
+                        .rotationEffect(.degrees(-10))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                        .padding(.top, h * 0.08).padding(.trailing, w * 0.06)
+                    // Gloss across the top.
+                    LinearGradient(colors: [Color.white.opacity(0.16), .clear], startPoint: .top, endPoint: .center)
                     VStack(alignment: .leading, spacing: 2) {
                         Image(systemName: section.icon)
-                            .font(.system(size: max(18, small * 0.2), weight: .semibold))
+                            .font(.system(size: max(18, small * 0.18), weight: .semibold))
                             .foregroundColor(.white)
-                            .padding(.bottom, small * 0.08)
-                        Text(title).font(.system(size: max(15, small * 0.15), weight: .bold)).foregroundColor(.white)
-                            .lineLimit(1).minimumScaleFactor(0.7)
-                        Text(detail).font(.system(size: max(11, small * 0.08), weight: .semibold)).foregroundColor(.white.opacity(0.75))
+                            .shadow(color: accent.opacity(0.9), radius: 8)
+                            .padding(.bottom, small * 0.06)
+                        Text(title).font(.system(size: max(15, small * 0.14), weight: .heavy)).foregroundColor(.white)
+                            .lineLimit(1).minimumScaleFactor(0.6)
+                            .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
+                        Text(detail).font(.system(size: max(11, small * 0.075), weight: .semibold)).foregroundColor(.white.opacity(0.8))
                             .lineLimit(1).minimumScaleFactor(0.7)
                     }
                     .padding(max(12, small * 0.1))
                 }
+                .frame(width: w, height: h)
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .stroke(LinearGradient(colors: [Color.white.opacity(0.35), Color.white.opacity(0.04)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
+                    .stroke(LinearGradient(colors: [Color.white.opacity(0.4), Color.white.opacity(0.05), accent.opacity(0.5)],
+                                           startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
             }
         }
         .buttonStyle(CardButtonStyle())
         .shadow(color: .black.opacity(0.35), radius: 10, y: 6)
         .accessibilityLabel("\(title), \(detail)")
+    }
+}
+
+/// Sweeping light streaks along the bottom of a tile, with a soft glow and a bright spark.
+struct TileWaves: View {
+    let accent: Color
+    var body: some View {
+        Canvas { ctx, size in
+            let w = size.width, h = size.height
+            func wave(_ i: Int) -> Path {
+                let k = CGFloat(i)
+                let start = CGPoint(x: -w * 0.05, y: h * (0.98 - k * 0.025))
+                let end = CGPoint(x: w * 1.05, y: h * (0.50 - k * 0.07))
+                var p = Path()
+                p.move(to: start)
+                p.addCurve(to: end,
+                           control1: CGPoint(x: w * 0.40, y: h * (1.02 - k * 0.02)),
+                           control2: CGPoint(x: w * 0.62, y: h * (0.50 - k * 0.10)))
+                return p
+            }
+            let shading = GraphicsContext.Shading.linearGradient(
+                Gradient(colors: [accent.opacity(0), accent.opacity(0.9), .white]),
+                startPoint: CGPoint(x: 0, y: h), endPoint: CGPoint(x: w, y: h * 0.5))
+            // Glow underneath.
+            ctx.drawLayer { glow in
+                glow.addFilter(.blur(radius: 7))
+                for i in 0..<3 { glow.stroke(wave(i), with: shading, lineWidth: 5) }
+            }
+            // Thin bright lines on top.
+            for i in 0..<6 {
+                ctx.opacity = 1 - Double(i) * 0.14
+                ctx.stroke(wave(i), with: shading, lineWidth: max(0.6, 1.6 - CGFloat(i) * 0.2))
+            }
+            ctx.opacity = 1
+            // Spark where the streaks leave the tile.
+            let spark = CGRect(x: w * 0.80, y: h * 0.42, width: w * 0.3, height: w * 0.3)
+            ctx.fill(Path(ellipseIn: spark), with: .radialGradient(Gradient(colors: [Color.white.opacity(0.45), accent.opacity(0.15), .clear]),
+                                                                    center: CGPoint(x: spark.midX, y: spark.midY), startRadius: 0, endRadius: spark.width / 2))
+        }
+        .allowsHitTesting(false)
     }
 }
 
