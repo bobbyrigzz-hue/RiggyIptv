@@ -34,7 +34,7 @@ jobs:
     # machines are scarce, so one Mac job instead of two.
     needs: keys
     if: needs.keys.outputs.ready != 'true'
-    runs-on: ${{ vars.MAC_RUNNER || 'macos-15' }}
+    runs-on: ${{ vars.MAC_RUNNER || 'macos-15-intel' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -102,7 +102,7 @@ jobs:
   testflight:
     needs: keys
     if: needs.keys.outputs.ready == 'true'
-    runs-on: ${{ vars.MAC_RUNNER || 'macos-15' }}
+    runs-on: ${{ vars.MAC_RUNNER || 'macos-15-intel' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
