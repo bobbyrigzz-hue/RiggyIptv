@@ -118,7 +118,9 @@ struct DownloadsView: View {
                         .font(Theme.small).foregroundColor(Theme.dim)
                 }
             }
+            #if os(iOS)
             .scrollContentBackground(.hidden)
+            #endif
         }
     }
 
