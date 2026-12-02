@@ -4,6 +4,10 @@ name: App Store screenshots (iPhone and iPad)
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - "apple/Screenshots/**"
+      - ".github/workflows/screenshots-ios.yml"
 
 permissions:
   contents: read
