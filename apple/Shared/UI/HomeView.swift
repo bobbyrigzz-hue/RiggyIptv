@@ -9,54 +9,66 @@ struct HomeView: View {
     private var recentChannels: [WatchEntry] { model.history.filter { $0.ref.kind == .live } }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Theme.gap * 1.3) {
-                Image("hero_banner")
-                    .resizable()
-                    .aspectRatio(1600 / 290, contentMode: .fit)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.corner))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.corner).stroke(Theme.stroke, lineWidth: 1))
-
-                if model.activePlaylist == nil {
-                    Panel {
-                        Text("Welcome to RiggyIPTV").font(Theme.heading).foregroundColor(.white)
-                        Text("Add the Xtream Codes login or M3U link from your TV provider to get started. You can also send it from your phone.")
-                            .font(Theme.body).foregroundColor(Theme.muted)
-                        Button("Add a playlist") { model.section = .playlists }.buttonStyle(PillButtonStyle(primary: true))
+        GeometryReader { geo in
+            // Wide = iPhone on its side, iPad, Apple TV. Keeps the banner short and puts all four tiles in one row.
+            let wide = Theme.tv || geo.size.width > 600
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.gap * 1.3) {
+                    Group {
+                        if wide && !Theme.tv {
+                            Color.clear.frame(maxWidth: .infinity).frame(height: 140)
+                                .overlay(Image("hero_banner").resizable().scaledToFill(), alignment: .leading)
+                                .clipped()
+                        } else {
+                            Image("hero_banner").resizable().aspectRatio(1600 / 290, contentMode: .fit)
+                        }
                     }
-                }
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.corner))
+                        .overlay(RoundedRectangle(cornerRadius: Theme.corner).stroke(Theme.stroke, lineWidth: 1))
 
-                tiles
+                    if model.activePlaylist == nil {
+                        Panel {
+                            Text("Welcome to RiggyIPTV").font(Theme.heading).foregroundColor(.white)
+                            Text("Add the Xtream Codes login or M3U link from your TV provider to get started. You can also send it from your phone.")
+                                .font(Theme.body).foregroundColor(Theme.muted)
+                            Button("Add a playlist") { model.section = .playlists }.buttonStyle(PillButtonStyle(primary: true))
+                        }
+                    }
 
-                if !continueWatching.isEmpty {
-                    row("Continue watching") {
-                        ForEach(continueWatching.prefix(20)) { e in
-                            EntryCard(entry: e, wide: true) { model.playEntry(e) }
+                    tiles(columns: wide ? 4 : 2)
+
+                    if !continueWatching.isEmpty {
+                        row("Continue watching") {
+                            ForEach(continueWatching.prefix(20)) { e in
+                                EntryCard(entry: e, wide: true) { model.playEntry(e) }
+                            }
+                        }
+                    }
+                    if !recentChannels.isEmpty {
+                        row("Recent channels") {
+                            ForEach(recentChannels.prefix(20)) { e in
+                                EntryCard(entry: e, wide: false) { model.playEntry(e) }
+                            }
+                        }
+                    }
+                    if !model.favourites.isEmpty {
+                        row("Favourites") {
+                            ForEach(model.favourites.prefix(20)) { f in
+                                FavouriteCard(fav: f)
+                            }
                         }
                     }
                 }
-                if !recentChannels.isEmpty {
-                    row("Recent channels") {
-                        ForEach(recentChannels.prefix(20)) { e in
-                            EntryCard(entry: e, wide: false) { model.playEntry(e) }
-                        }
-                    }
-                }
-                if !model.favourites.isEmpty {
-                    row("Favourites") {
-                        ForEach(model.favourites.prefix(20)) { f in
-                            FavouriteCard(fav: f)
-                        }
-                    }
-                }
+                .padding(Theme.pad)
+                .frame(maxWidth: Theme.tv ? .infinity : 1100)
+                .frame(maxWidth: .infinity)
             }
-            .padding(Theme.pad)
         }
     }
 
-    private var tiles: some View {
+    private func tiles(columns n: Int) -> some View {
         let items: [(AppSection, String)] = [(.live, "tile_live"), (.movies, "tile_movies"), (.series, "tile_series"), (.guide, "tile_guide")]
-        let columns = Array(repeating: GridItem(.flexible(), spacing: Theme.gap), count: Theme.tv ? 4 : 2)
+        let columns = Array(repeating: GridItem(.flexible(), spacing: Theme.gap), count: n)
         return LazyVGrid(columns: columns, spacing: Theme.gap) {
             ForEach(items.indices, id: \.self) { i in
                 let s = items[i].0

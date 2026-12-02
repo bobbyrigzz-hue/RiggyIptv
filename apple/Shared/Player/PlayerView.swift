@@ -89,18 +89,21 @@ struct PlayerView: View {
         .preferredColorScheme(.dark)
         #if os(iOS)
         .statusBarHidden(true)
+        .persistentSystemOverlays(controlsVisible ? .automatic : .hidden)
         #endif
     }
 
     // MARK: controls
 
     private var controls: some View {
+        // Top and bottom bars run edge to edge behind a soft gradient; their contents stay inside the
+        // safe area, so nothing sits under the Dynamic Island or the rounded corners on its side.
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(c.current?.title ?? "").font(Theme.title).foregroundColor(.white).lineLimit(1)
                     if let sub = c.current?.subtitle, !sub.isEmpty {
-                        Text(sub).font(Theme.body).foregroundColor(Theme.muted).lineLimit(1)
+                        Text(sub).font(Theme.small).foregroundColor(Theme.muted).lineLimit(1)
                     }
                     if c.isLive, let ref = c.current?.ref, let ch = model.channel(for: ref) {
                         let (now, next) = model.nowNext(ch)
@@ -108,44 +111,47 @@ struct PlayerView: View {
                         if let next { Text("Next \(Fmt.clock(next.start, use24h: model.settings.use24h)): \(next.title)").font(Theme.small).foregroundColor(Theme.dim).lineLimit(1) }
                     }
                 }
-                Spacer()
+                Spacer(minLength: 12)
                 #if os(iOS)
                 Button(action: close) {
-                    Image(systemName: "xmark").font(.title2.weight(.semibold)).foregroundColor(.white)
-                        .frame(width: 44, height: 44).background(Circle().fill(Color.black.opacity(0.5)))
+                    Image(systemName: "xmark").font(.system(size: 17, weight: .bold)).foregroundColor(.white)
+                        .frame(width: 40, height: 40).background(Circle().fill(.ultraThinMaterial))
                 }
+                .accessibilityLabel("Close")
                 #endif
             }
-            .padding(Theme.tv ? 60 : 20)
-            .background(LinearGradient(colors: [Color.black.opacity(0.85), .clear], startPoint: .top, endPoint: .bottom))
+            .padding(.horizontal, Theme.tv ? 60 : 20)
+            .padding(.top, Theme.tv ? 50 : 12)
+            .padding(.bottom, Theme.tv ? 40 : 28)
+            .frame(maxWidth: .infinity)
+            .background(LinearGradient(colors: [Color.black.opacity(0.8), .clear], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
 
-            Spacer()
+            Spacer(minLength: 0)
 
-            VStack(spacing: 14) {
+            VStack(spacing: Theme.tv ? 18 : 10) {
                 if c.canSeek {
-                    #if os(iOS)
-                    Slider(value: Binding(
-                        get: { c.durationMs > 0 ? Double(c.positionMs) / Double(c.durationMs) : 0 },
-                        set: { c.seek(toFraction: $0) }
-                    )).tint(Theme.blue)
-                    #else
-                    ProgressView(value: c.durationMs > 0 ? Double(c.positionMs) / Double(c.durationMs) : 0).tint(Theme.blue)
-                    #endif
-                    HStack {
-                        Text(Fmt.duration(c.positionMs))
-                        Spacer()
-                        Text("-" + Fmt.duration(max(0, c.durationMs - c.positionMs)))
+                    HStack(spacing: 12) {
+                        Text(Fmt.duration(c.positionMs)).monospacedDigit()
+                        #if os(iOS)
+                        Slider(value: Binding(
+                            get: { c.durationMs > 0 ? Double(c.positionMs) / Double(c.durationMs) : 0 },
+                            set: { c.seek(toFraction: $0) }
+                        )).tint(Theme.blueBright)
+                        #else
+                        ProgressView(value: c.durationMs > 0 ? Double(c.positionMs) / Double(c.durationMs) : 0).tint(Theme.blueBright)
+                        #endif
+                        Text("-" + Fmt.duration(max(0, c.durationMs - c.positionMs))).monospacedDigit()
                     }
-                    .font(Theme.small).foregroundColor(Theme.muted)
+                    .font(Theme.small.weight(.semibold)).foregroundColor(.white)
                 }
-                HStack(spacing: Theme.tv ? 30 : 22) {
+                HStack(spacing: Theme.tv ? 34 : 26) {
                     if c.items.count > 1 {
                         controlButton(c.isLive ? "chevron.up" : "backward.end.fill", c.isLive ? "Previous channel" : "Previous") { c.previous(); showControls() }
                     }
                     if c.canSeek {
                         controlButton("gobackward.10", "Back 10 seconds") { c.seek(bySeconds: -10); showControls() }
                     }
-                    controlButton(c.playing ? "pause.fill" : "play.fill", c.playing ? "Pause" : "Play") { c.togglePause(); showControls() }
+                    controlButton(c.playing ? "pause.fill" : "play.fill", c.playing ? "Pause" : "Play", big: true) { c.togglePause(); showControls() }
                     if c.canSeek {
                         controlButton("goforward.30", "Forward 30 seconds") { c.seek(bySeconds: 30); showControls() }
                     }
@@ -161,16 +167,21 @@ struct PlayerView: View {
                     .font(Theme.small).foregroundColor(Theme.dim)
                 #endif
             }
-            .padding(Theme.tv ? 60 : 20)
-            .background(LinearGradient(colors: [.clear, Color.black.opacity(0.85)], startPoint: .top, endPoint: .bottom))
+            .padding(.horizontal, Theme.tv ? 60 : 24)
+            .padding(.top, Theme.tv ? 40 : 30)
+            .padding(.bottom, Theme.tv ? 50 : 10)
+            .frame(maxWidth: Theme.tv ? .infinity : 760)
+            .frame(maxWidth: .infinity)
+            .background(LinearGradient(colors: [.clear, Color.black.opacity(0.8)], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
         }
     }
 
-    private func controlButton(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+    private func controlButton(_ icon: String, _ label: String, big: Bool = false, action: @escaping () -> Void) -> some View {
+        let size: CGFloat = Theme.tv ? (big ? 110 : 90) : (big ? 64 : 46)
+        return Button(action: action) {
             Image(systemName: icon)
-                .font(.system(size: Theme.tv ? 34 : 24, weight: .semibold))
-                .frame(width: Theme.tv ? 90 : 52, height: Theme.tv ? 90 : 52)
+                .font(.system(size: Theme.tv ? (big ? 44 : 34) : (big ? 28 : 19), weight: .semibold))
+                .frame(width: size, height: size)
         }
         .buttonStyle(RoundIconButtonStyle())
         .accessibilityLabel(label)
