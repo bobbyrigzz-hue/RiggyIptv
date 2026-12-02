@@ -44,6 +44,7 @@ struct RiggyApp: App {
 
 struct RootView: View {
     @EnvironmentObject var model: AppModel
+    @State private var showIntro = true
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -53,6 +54,13 @@ struct RootView: View {
             PhoneShell()
             #endif
             ToastView()
+            #if os(iOS)
+            if showIntro {
+                SplashView { showIntro = false }
+                    .transition(.opacity)
+                    .zIndex(10)
+            }
+            #endif
         }
         .screenBackground()
         .fullScreenCover(item: $model.player) { req in
@@ -190,7 +198,9 @@ struct PhoneShell: View {
                     SectionScreen(section: s)
                         .navigationTitle(s.title)
                         .navigationBarTitleDisplayMode(verticalSize == .compact ? .inline : .large)
-                        .toolbar { ToolbarItem(placement: .navigationBarTrailing) { VpnPill() } }
+                        .toolbar { ToolbarItem(placement: .navigationBarTrailing) { if s != .home { VpnPill() } } }
+                        // Home fills the whole screen itself (banner, tiles, quick access), so it has no title bar.
+                        .toolbar(s == .home ? .hidden : .automatic, for: .navigationBar)
                         .screenBackground()
                 }
                 .tabItem { Label(s.title, systemImage: s.icon) }

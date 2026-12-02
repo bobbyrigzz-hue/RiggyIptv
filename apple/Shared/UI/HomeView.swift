@@ -9,14 +9,79 @@ struct HomeView: View {
     private var recentChannels: [WatchEntry] { model.history.filter { $0.ref.kind == .live } }
 
     var body: some View {
+        #if os(iOS)
         GeometryReader { geo in
-            if !Theme.tv && geo.size.width > geo.size.height && geo.size.width > 500 {
-                // iPhone on its side, iPad in landscape: everything on one screen, no scrolling.
-                landscape(geo.size)
+            if geo.size.width > geo.size.height {
+                landscapeHome(geo.size)
             } else {
-                scrolling(wide: Theme.tv || geo.size.width > 600)
+                portraitHome(geo.size)
             }
         }
+        #else
+        scrolling(wide: true)
+        #endif
+    }
+
+    // MARK: iPhone / iPad: one screen, no scrolling
+
+    private var header: some View {
+        banner
+            .overlay(alignment: .topTrailing) { VpnPill().scaleEffect(0.85).padding(6) }
+    }
+
+    private func homeTiles(columns: Int, spacing: CGFloat) -> some View {
+        let items: [(AppSection, String, String)] = [
+            (.live, "Live TV", countText(model.live.value?.channels.count, "channel")),
+            (.movies, "Movies", countText(model.movies.value?.movies.count, "movie")),
+            (.series, "Series", countText(model.series.value?.series.count, "series")),
+            (.guide, "TV Guide", "What's on now"),
+        ]
+        let rows = items.count / columns
+        return VStack(spacing: spacing) {
+            ForEach(0..<rows, id: \.self) { r in
+                HStack(spacing: spacing) {
+                    ForEach(0..<columns, id: \.self) { c in
+                        let it = items[r * columns + c]
+                        HomeTile(section: it.0, title: it.1, detail: it.2) { model.section = it.0 }
+                    }
+                }
+            }
+        }
+    }
+
+    private func countText(_ n: Int?, _ noun: String) -> String {
+        guard let n, n > 0 else { return "Browse" }
+        let plural = noun == "series" ? noun : (n == 1 ? noun : noun + "s")
+        return "\(n.formatted()) \(plural)"
+    }
+
+    private func portraitHome(_ size: CGSize) -> some View {
+        VStack(spacing: 12) {
+            header
+            if model.activePlaylist == nil { welcome }
+            homeTiles(columns: 2, spacing: 12)
+            QuickAccess(vertical: false)
+                .frame(height: 128)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 6)
+        .padding(.bottom, 10)
+        .frame(maxWidth: 820)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func landscapeHome(_ size: CGSize) -> some View {
+        HStack(spacing: 12) {
+            VStack(spacing: 10) {
+                header
+                homeTiles(columns: 2, spacing: 10)
+            }
+            .frame(maxWidth: .infinity)
+            QuickAccess(vertical: true)
+                .frame(width: min(240, size.width * 0.26))
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
     }
 
     private var banner: some View {
@@ -32,59 +97,6 @@ struct HomeView: View {
                 .font(Theme.body).foregroundColor(Theme.muted)
             Button("Add a playlist") { model.section = .playlists }.buttonStyle(PillButtonStyle(primary: true))
         }
-    }
-
-    /// Left: banner and the four tiles. Right: the rows, each sized to share the height that's left.
-    private func landscape(_ size: CGSize) -> some View {
-        let pad: CGFloat = 12
-        let gap: CGFloat = 10
-        let h = size.height - pad * 2
-        // Banner (width / 5.5) plus two rows of tiles (width / 2 * 194 / 420 each) ≈ 0.64 × width.
-        let leftW = min(size.width * 0.46, max(200, (h - gap * 2) / 0.64))
-        let rows = [!continueWatching.isEmpty, !recentChannels.isEmpty, !model.favourites.isEmpty].filter { $0 }.count
-        let rowH = rows > 0 ? (h - CGFloat(rows - 1) * gap) / CGFloat(rows) : h
-        // Each row: heading (20) + picture + one caption line (18).
-        let picH = max(30, rowH - 46)
-        return HStack(alignment: .top, spacing: 16) {
-            VStack(spacing: gap) {
-                banner
-                tiles(columns: 2, spacing: gap)
-            }
-            .frame(width: leftW)
-
-            VStack(alignment: .leading, spacing: gap) {
-                if model.activePlaylist == nil { welcome }
-                if !continueWatching.isEmpty {
-                    row("Continue watching", compact: true) {
-                        ForEach(continueWatching.prefix(20)) { e in
-                            EntryCard(entry: e, wide: true, height: picH, compact: true) { model.playEntry(e) }
-                        }
-                    }
-                    .frame(height: rowH, alignment: .top)
-                }
-                if !recentChannels.isEmpty {
-                    row("Recent channels", compact: true) {
-                        ForEach(recentChannels.prefix(20)) { e in
-                            EntryCard(entry: e, wide: false, height: picH, compact: true) { model.playEntry(e) }
-                        }
-                    }
-                    .frame(height: rowH, alignment: .top)
-                }
-                if !model.favourites.isEmpty {
-                    row("Favourites", compact: true) {
-                        ForEach(model.favourites.prefix(20)) { f in FavouriteCard(fav: f, height: picH) }
-                    }
-                    .frame(height: rowH, alignment: .top)
-                }
-                if rows == 0 && model.activePlaylist != nil {
-                    Text("Channels, movies and episodes you watch will appear here.")
-                        .font(Theme.body).foregroundColor(Theme.muted)
-                }
-                Spacer(minLength: 0)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(pad)
     }
 
     private func scrolling(wide: Bool) -> some View {
@@ -211,5 +223,168 @@ struct FavouriteCard: View {
             Button { model.playEntry(WatchEntry(ref: fav.ref, title: fav.title, subtitle: fav.group, image: fav.image)) } label: { label }
                 .buttonStyle(CardButtonStyle())
         }
+    }
+}
+
+// MARK: home tiles and quick access
+
+/// A section tile drawn in code, so it looks sharp at any size: gradient, glow, big icon and a count.
+struct HomeTile: View {
+    let section: AppSection
+    let title: String
+    let detail: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            GeometryReader { g in
+                let small = min(g.size.width, g.size.height)
+                ZStack(alignment: .bottomLeading) {
+                    RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.sectionGradient(section))
+                    Circle().fill(Color.white.opacity(0.12)).frame(width: small * 1.1, height: small * 1.1)
+                        .blur(radius: 18).offset(x: g.size.width * 0.55, y: -g.size.height * 0.45)
+                    Image(systemName: section.icon)
+                        .font(.system(size: small * 0.62, weight: .bold))
+                        .foregroundColor(.white.opacity(0.10))
+                        .rotationEffect(.degrees(-12))
+                        .position(x: g.size.width * 0.78, y: g.size.height * 0.38)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Image(systemName: section.icon)
+                            .font(.system(size: max(18, small * 0.2), weight: .semibold))
+                            .foregroundColor(.white)
+                            .padding(.bottom, small * 0.08)
+                        Text(title).font(.system(size: max(15, small * 0.15), weight: .bold)).foregroundColor(.white)
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                        Text(detail).font(.system(size: max(11, small * 0.08), weight: .semibold)).foregroundColor(.white.opacity(0.75))
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                    }
+                    .padding(max(12, small * 0.1))
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .stroke(LinearGradient(colors: [Color.white.opacity(0.35), Color.white.opacity(0.04)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
+            }
+        }
+        .buttonStyle(CardButtonStyle())
+        .shadow(color: .black.opacity(0.35), radius: 10, y: 6)
+        .accessibilityLabel("\(title), \(detail)")
+    }
+}
+
+/// One small panel for Continue watching, recent channels and favourites, switched with tabs.
+struct QuickAccess: View {
+    @EnvironmentObject var model: AppModel
+    let vertical: Bool
+    @State private var tab = 0
+
+    private struct Item: Identifiable {
+        let id: String
+        let title: String
+        let subtitle: String
+        let image: String
+        let poster: Bool
+        let progress: Double
+        let destination: AnyView?
+        let action: () -> Void
+    }
+
+    private var tabs: [(String, [Item])] {
+        let cont = model.history
+            .filter { ($0.ref.kind == .movie || $0.ref.kind == .episode) && $0.progress > 0.01 && $0.progress < 0.95 }
+            .prefix(20).map { e in Item(id: e.id, title: e.title, subtitle: e.subtitle, image: e.image, poster: false, progress: e.progress, destination: nil) { model.playEntry(e) } }
+        let chans = model.history.filter { $0.ref.kind == .live }
+            .prefix(20).map { e in Item(id: e.id, title: e.title, subtitle: e.subtitle, image: e.image, poster: false, progress: 0, destination: nil) { model.playEntry(e) } }
+        let favs = model.favourites.prefix(20).map { f -> Item in
+            var dest: AnyView?
+            if f.ref.kind == .movie { dest = AnyView(MovieDetailView(movie: Movie(ref: f.ref, name: f.title, group: f.group, poster: f.image))) }
+            if f.ref.kind == .series { dest = AnyView(SeriesDetailView(series: Series(ref: f.ref, name: f.title, group: f.group, poster: f.image))) }
+            return Item(id: f.id, title: f.title, subtitle: f.group, image: f.image, poster: f.ref.kind != .live, progress: 0, destination: dest) {
+                model.playEntry(WatchEntry(ref: f.ref, title: f.title, subtitle: f.group, image: f.image))
+            }
+        }
+        return [("Continue", Array(cont)), ("Channels", Array(chans)), ("Favourites", Array(favs))]
+    }
+
+    var body: some View {
+        let all = tabs
+        let shown = all.indices.filter { !all[$0].1.isEmpty }
+        let current = shown.contains(tab) ? tab : (shown.first ?? 0)
+        VStack(alignment: .leading, spacing: 8) {
+            if shown.isEmpty {
+                Text("Your recently watched shows, channels and favourites will appear here.")
+                    .font(.system(size: 13)).foregroundColor(Theme.dim)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                    .multilineTextAlignment(.center)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(shown, id: \.self) { i in
+                            Button { withAnimation(.easeOut(duration: 0.2)) { tab = i } } label: {
+                                Text(all[i].0).font(.system(size: 12, weight: .bold))
+                                    .padding(.horizontal, 10).padding(.vertical, 5)
+                                    .foregroundColor(i == current ? .white : Theme.muted)
+                                    .background(Capsule().fill(i == current ? AnyShapeStyle(Theme.selected) : AnyShapeStyle(Theme.panel2)))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                if vertical {
+                    ScrollView(showsIndicators: false) {
+                        VStack(spacing: 6) { ForEach(all[current].1) { it in link(it) { listRow(it) } } }
+                    }
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(alignment: .top, spacing: 10) { ForEach(all[current].1) { it in link(it) { miniCard(it) } } }
+                    }
+                }
+            }
+        }
+        .padding(10)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.panel.opacity(0.9)))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.stroke, lineWidth: 1))
+    }
+
+    @ViewBuilder
+    private func link<L: View>(_ it: Item, @ViewBuilder label: () -> L) -> some View {
+        if let d = it.destination {
+            NavigationLink { d } label: { label() }.buttonStyle(.plain)
+        } else {
+            Button(action: it.action) { label() }.buttonStyle(.plain)
+        }
+    }
+
+    private func thumb(_ it: Item, width: CGFloat, height: CGFloat) -> some View {
+        ZStack(alignment: .bottomLeading) {
+            RemoteImage(url: it.image, fit: !it.poster && it.progress == 0, placeholder: it.poster ? "film" : "tv")
+                .frame(width: width, height: height)
+                .background(Theme.panel2)
+            if it.progress > 0 {
+                Rectangle().fill(Theme.blueBright).frame(width: width * it.progress, height: 3)
+            }
+        }
+        .frame(width: width, height: height)
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+
+    private func miniCard(_ it: Item) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            thumb(it, width: 104, height: 58)
+            Text(it.title).font(.system(size: 11, weight: .semibold)).foregroundColor(.white).lineLimit(1).frame(width: 104, alignment: .leading)
+        }
+    }
+
+    private func listRow(_ it: Item) -> some View {
+        HStack(spacing: 8) {
+            thumb(it, width: 58, height: 34)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(it.title).font(.system(size: 12, weight: .semibold)).foregroundColor(.white).lineLimit(1)
+                if !it.subtitle.isEmpty { Text(it.subtitle).font(.system(size: 10)).foregroundColor(Theme.dim).lineLimit(1) }
+            }
+            Spacer(minLength: 0)
+        }
+        .contentShape(Rectangle())
     }
 }
