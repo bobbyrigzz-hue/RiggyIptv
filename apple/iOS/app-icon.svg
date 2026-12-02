@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><defs>
+  <radialGradient id="bg" cx="0.3" cy="0.2" r="1.1">
+    <stop offset="0" stop-color="#0E1A3A"/><stop offset="0.55" stop-color="#060B1A"/><stop offset="1" stop-color="#02040A"/>
+  </radialGradient>
+  <linearGradient id="blue" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#7FC4FF"/><stop offset="0.45" stop-color="#2F7BFF"/><stop offset="1" stop-color="#1747D6"/>
+  </linearGradient>
+  <linearGradient id="pill" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0" stop-color="#1E6BFF"/><stop offset="1" stop-color="#3FA0FF"/>
+  </linearGradient>
+  <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="18"/></filter>
+  <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter>
+</defs>
+<defs><linearGradient id="bluebg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3E8DFF"/><stop offset="0.55" stop-color="#1E5BF0"/><stop offset="1" stop-color="#0B2A9E"/></linearGradient>
+<linearGradient id="white" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#D6E6FF"/></linearGradient></defs>
+<rect width="1024" height="1024" fill="url(#bg)"/>
+<g transform="translate(-6 -10)">
+ <g filter="url(#glow)" opacity="0.6">
+  <rect x="280" y="215" width="120" height="560" rx="22" fill="#2F7BFF"/>
+  <path d="M340 275 H560 a130 130 0 0 1 0 260 H340" stroke="#2F7BFF" stroke-width="120" fill="none"/>
+  <path d="M500 540 L700 770" stroke="#2F7BFF" stroke-width="130" stroke-linecap="round"/>
+ </g>
+ <rect x="280" y="215" width="120" height="560" rx="22" fill="url(#blue)"/>
+ <path d="M340 275 H560 a130 130 0 0 1 0 260 H340" stroke="url(#blue)" stroke-width="120" fill="none"/>
+ <path d="M505 545 L695 762" stroke="url(#blue)" stroke-width="124" stroke-linecap="round"/>
+ <path d="M452 352 L452 458 L548 405 Z" fill="#FFFFFF"/>
+</g>
+<text x="512" y="905" text-anchor="middle" font-family="Montserrat" font-weight="800" font-size="78" fill="#FFFFFF" letter-spacing="14">RIGGY<tspan fill="#59A1FF" font-style="italic">IPTV</tspan></text>
+</svg>
