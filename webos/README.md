@@ -62,14 +62,19 @@ It isn't confirmed by LG, but include a 2026 TV in testing if you can.
 1. **Seller account** at <https://seller.lgappstv.com> (individual or company). In late November 2026 a
    developer outside Korea [reported](https://forum.webostv.developer.lge.com/t/seller-lounge-sign-up-returns-404-other-countries-except-korea/28598)
    the sign-up buttons giving a 404 page; LG's reply pointed to `sellerlounge@lge.com`.
-2. **Files:** the `.ipk`, `store-icon-400.png`, `launcher-background-1920x1080.jpg`, and screenshots
-   taken on the TV (one main plus two to five more).
+2. **Files:** the `.ipk`, `store-icon-400.png`, `launcher-background-1920x1080.jpg` and screenshots.
+   Four 1920×1080 screenshots (`screenshot-*.jpg`, captured from the app in desktop Chrome with the test
+   playlist) are on the release page. LG [recommends](https://webostv.developer.lge.com/develop/specifications/app-resolution)
+   a second 1280×720 package for Full HD TVs; this version only builds the 1920×1080 one.
 3. **UX scenario:** use the template in Seller Lounge; the text below fills it.
 4. **Self checklist:** download the current form from
    <https://webostv.developer.lge.com/distribute/app-self-checklist> and fill it with what you saw on a
    real TV. LG rejects old forms and incomplete ones.
-5. **Test playlist for LG's testers:** the app ships with no content, so give LG a working Xtream login
-   or M3U link containing only video you have the right to share. Without it they can't test.
+5. **Test playlist for LG's testers:** the app ships with no content, so give LG this M3U link
+   (two live test streams, two open-movie trailers and a two-episode test series, with our own artwork):
+   <https://raw.githubusercontent.com/bobbyrigzz-hue/RiggyIptv/lg-webos/webos/demo/test.m3u>.
+   The videos are hosted by others (Mux, Apple, W3C) and haven't been played on a TV yet, so check them
+   first. The link points at the `lg-webos` branch; update it here and in LG's form if the branch goes away.
 6. **Privacy policy:** link to [PRIVACY.md](../PRIVACY.md) on GitHub.
 
 ### Store text

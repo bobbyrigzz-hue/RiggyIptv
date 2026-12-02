@@ -1,0 +1,15 @@
+#EXTM3U
+# RiggyIPTV test playlist for store reviewers. Public test videos only.
+# Sintel and Big Buck Bunny are open movies by the Blender Foundation (CC BY 3.0).
+#EXTINF:-1 tvg-logo="https://raw.githubusercontent.com/bobbyrigzz-hue/RiggyIptv/lg-webos/webos/demo/art/channel-1.png" group-title="Test channels",Test Channel 1 - Big Buck Bunny
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-logo="https://raw.githubusercontent.com/bobbyrigzz-hue/RiggyIptv/lg-webos/webos/demo/art/channel-2.png" group-title="Test channels",Test Channel 2 - Apple test stream
+https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_ts/master.m3u8
+#EXTINF:-1 tvg-logo="https://raw.githubusercontent.com/bobbyrigzz-hue/RiggyIptv/lg-webos/webos/demo/art/movie-sintel.png" group-title="Open movies",Sintel Trailer (2010)
+https://media.w3.org/2010/05/sintel/trailer.mp4
+#EXTINF:-1 tvg-logo="https://raw.githubusercontent.com/bobbyrigzz-hue/RiggyIptv/lg-webos/webos/demo/art/movie-bunny.png" group-title="Open movies",Big Buck Bunny Trailer (2008)
+https://media.w3.org/2010/05/bunny/trailer.mp4
+#EXTINF:-1 tvg-logo="https://raw.githubusercontent.com/bobbyrigzz-hue/RiggyIptv/lg-webos/webos/demo/art/series.png" group-title="Test series",Open Movie Trailers S01E01 Sintel
+https://media.w3.org/2010/05/sintel/trailer.mp4#/series/1
+#EXTINF:-1 tvg-logo="https://raw.githubusercontent.com/bobbyrigzz-hue/RiggyIptv/lg-webos/webos/demo/art/series.png" group-title="Test series",Open Movie Trailers S01E02 Big Buck Bunny
+https://media.w3.org/2010/05/bunny/trailer.mp4#/series/2
