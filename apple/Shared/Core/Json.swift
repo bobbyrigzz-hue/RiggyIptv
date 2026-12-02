@@ -1,0 +1,73 @@
+import Foundation
+
+/// Lenient read-only view over parsed JSON. Xtream panels mix strings and numbers freely, so every
+/// accessor converts where it sensibly can and falls back to a default instead of failing.
+struct J {
+    let raw: Any?
+    init(_ raw: Any?) { self.raw = raw }
+
+    static func parse(_ data: Data) throws -> J {
+        do {
+            return J(try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]))
+        } catch {
+            throw UserFacingError("The server sent a reply that couldn't be read.")
+        }
+    }
+
+    static func parse(_ text: String) throws -> J { try parse(Data(text.utf8)) }
+
+    subscript(_ key: String) -> J { J((raw as? [String: Any])?[key]) }
+
+    subscript(_ i: Int) -> J {
+        guard let a = raw as? [Any], i >= 0, i < a.count else { return J(nil) }
+        return J(a[i])
+    }
+
+    var isObject: Bool { raw is [String: Any] }
+    var isArray: Bool { raw is [Any] }
+    var array: [J] { (raw as? [Any])?.map { J($0) } ?? [] }
+    var fields: [(String, J)] {
+        guard let o = raw as? [String: Any] else { return [] }
+        return o.map { ($0.key, J($0.value)) }
+    }
+
+    var str: String {
+        switch raw {
+        case let s as String: return s
+        case let n as NSNumber:
+            if CFGetTypeID(n) == CFBooleanGetTypeID() { return n.boolValue ? "true" : "false" }
+            let d = n.doubleValue
+            if d.isFinite, d == d.rounded(), abs(d) < 1e15 { return String(Int64(d)) }
+            return n.stringValue
+        default: return ""
+        }
+    }
+
+    func double(_ def: Double = 0) -> Double {
+        switch raw {
+        case let n as NSNumber: return n.doubleValue
+        case let s as String: return Double(s.trimmed) ?? def
+        default: return def
+        }
+    }
+
+    func int(_ def: Int = 0) -> Int {
+        switch raw {
+        case let n as NSNumber:
+            let d = n.doubleValue
+            return d.isFinite && abs(d) < 9e15 ? Int(d) : def
+        case let s as String:
+            let t = s.trimmed
+            if let i = Int(t) { return i }
+            if let d = Double(t), d.isFinite, abs(d) < 9e15 { return Int(d) }
+            return def
+        default: return def
+        }
+    }
+}
+
+/// Builds a compact JSON string from a dictionary (used for relay messages and saved identity).
+func jsonString(_ dict: [String: Any]) -> String {
+    guard let data = try? JSONSerialization.data(withJSONObject: dict, options: [.sortedKeys]) else { return "{}" }
+    return String(decoding: data, as: UTF8.self)
+}

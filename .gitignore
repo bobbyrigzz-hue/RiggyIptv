@@ -15,3 +15,11 @@ captures/
 *.keystore
 keystore.properties
 signing-secrets*.txt
+# Apple build output (the Xcode project is generated in CI)
+apple/RiggyIPTV.xcodeproj/
+apple/RiggyIPTV.xcworkspace/
+apple/Pods/
+apple/Podfile.lock
+apple/iOS/Info.plist
+apple/tvOS/Info.plist
+*.p8

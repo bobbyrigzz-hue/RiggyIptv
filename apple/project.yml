@@ -1,0 +1,83 @@
+# XcodeGen spec for the iPhone/iPad and Apple TV apps. The GitHub workflow generates the Xcode project
+# from this file (no .xcodeproj is committed), then CocoaPods adds VLCKit.
+name: RiggyIPTV
+options:
+  bundleIdPrefix: com.riggyiptv
+  deploymentTarget:
+    iOS: "16.0"
+    tvOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Automatic
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    RIGGY_PAIRING_URL: "https://bobbyrigzz-hue.github.io/RiggyIptv/add/"
+    DEAD_CODE_STRIPPING: YES
+targets:
+  RiggyIPTV-iOS:
+    type: application
+    platform: iOS
+    sources:
+      - path: Shared
+      - path: iOS
+    settings:
+      base:
+        PRODUCT_NAME: RiggyIPTV
+        PRODUCT_BUNDLE_IDENTIFIER: com.riggyiptv.app
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SUPPORTS_MACCATALYST: NO
+    info:
+      path: iOS/Info.plist
+      properties:
+        CFBundleDisplayName: RiggyIPTV
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        UILaunchScreen:
+          UIColorName: ""
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UIUserInterfaceStyle: Dark
+        UIBackgroundModes: [audio]
+        ITSAppUsesNonExemptEncryption: false
+        NSLocalNetworkUsageDescription: RiggyIPTV connects to TV servers on your local network when your playlist uses one.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+          NSAllowsArbitraryLoadsForMedia: true
+        RiggyPairingPageURL: $(RIGGY_PAIRING_URL)
+    scheme: {}
+  RiggyIPTV-tvOS:
+    type: application
+    platform: tvOS
+    sources:
+      - path: Shared
+      - path: tvOS
+    settings:
+      base:
+        PRODUCT_NAME: RiggyIPTV
+        PRODUCT_BUNDLE_IDENTIFIER: com.riggyiptv.app
+        TARGETED_DEVICE_FAMILY: "3"
+        ASSETCATALOG_COMPILER_APPICON_NAME: "App Icon & Top Shelf Image"
+    info:
+      path: tvOS/Info.plist
+      properties:
+        CFBundleDisplayName: RiggyIPTV
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen:
+          UIColorName: ""
+        UIUserInterfaceStyle: Dark
+        UIRequiredDeviceCapabilities: [arm64]
+        ITSAppUsesNonExemptEncryption: false
+        NSLocalNetworkUsageDescription: RiggyIPTV connects to TV servers on your local network when your playlist uses one.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+          NSAllowsArbitraryLoadsForMedia: true
+        RiggyPairingPageURL: $(RIGGY_PAIRING_URL)
+    scheme: {}

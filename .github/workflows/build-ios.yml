@@ -1,0 +1,137 @@
+# Builds RiggyIPTV for iPhone/iPad and Apple TV on GitHub's Mac machines (no Mac needed at home).
+#
+# Every push that changes apple/ runs:
+#   1. the core logic checks (playlists, guide, catch-up, phone-pairing encryption),
+#   2. an unsigned build for iPhone and for Apple TV, to prove everything compiles.
+#
+# TestFlight / App Store upload runs too once these repository secrets exist
+# (see docs/APPLE_SETUP.md for how to get them):
+#   APPLE_TEAM_ID            your 10-character Team ID from developer.apple.com
+#   ASC_KEY_ID               App Store Connect API key ID
+#   ASC_ISSUER_ID            App Store Connect API issuer ID
+#   ASC_KEY_P8               the downloaded .p8 key file's text
+# Without them the upload job is skipped.
+
+name: Build RiggyIPTV for iPhone and Apple TV
+
+on:
+  push:
+    paths:
+      - "apple/**"
+      - ".github/workflows/build-ios.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apple-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show Xcode
+        run: xcodebuild -version
+
+      - name: Core logic checks
+        working-directory: apple
+        run: |
+          swiftc -O Shared/Core/*.swift Tests/main.swift -o /tmp/corechecks
+          /tmp/corechecks
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project and add VLCKit
+        working-directory: apple
+        run: |
+          xcodegen generate
+          pod install --repo-update
+
+      - name: Build for iPhone (unsigned)
+        working-directory: apple
+        run: |
+          set -o pipefail
+          xcodebuild -workspace RiggyIPTV.xcworkspace -scheme RiggyIPTV-iOS -configuration Release \
+            -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} build 2>&1 | tee /tmp/ios.log | grep -E "error:|warning: .*(deprecated|will never)|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" /tmp/ios.log
+
+      - name: Build for Apple TV (unsigned)
+        working-directory: apple
+        run: |
+          set -o pipefail
+          xcodebuild -workspace RiggyIPTV.xcworkspace -scheme RiggyIPTV-tvOS -configuration Release \
+            -destination 'generic/platform=tvOS' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} build 2>&1 | tee /tmp/tvos.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" /tmp/tvos.log
+
+      - name: Keep build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apple-build-logs
+          path: /tmp/*.log
+          if-no-files-found: ignore
+
+  testflight:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      HAS_KEYS: ${{ secrets.ASC_KEY_P8 != '' && secrets.APPLE_TEAM_ID != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        if: env.HAS_KEYS == 'true'
+
+      - name: Skip (Apple keys not added yet)
+        if: env.HAS_KEYS != 'true'
+        run: echo "No App Store Connect keys yet; see docs/APPLE_SETUP.md. Skipping TestFlight upload."
+
+      - name: Prepare project
+        if: env.HAS_KEYS == 'true'
+        working-directory: apple
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          pod install --repo-update
+          mkdir -p ~/private_keys
+          printf '%s' "${{ secrets.ASC_KEY_P8 }}" > ~/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
+          cat > /tmp/ExportOptions.plist <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>${{ secrets.APPLE_TEAM_ID }}</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          EOF
+
+      - name: Archive and upload (iPhone)
+        if: env.HAS_KEYS == 'true'
+        working-directory: apple
+        run: |
+          AUTH="-allowProvisioningUpdates -authenticationKeyPath $HOME/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8 -authenticationKeyID ${{ secrets.ASC_KEY_ID }} -authenticationKeyIssuerID ${{ secrets.ASC_ISSUER_ID }}"
+          xcodebuild -workspace RiggyIPTV.xcworkspace -scheme RiggyIPTV-iOS -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath /tmp/ios.xcarchive archive \
+            DEVELOPMENT_TEAM=${{ secrets.APPLE_TEAM_ID }} CURRENT_PROJECT_VERSION=${{ github.run_number }} $AUTH -quiet
+          xcodebuild -exportArchive -archivePath /tmp/ios.xcarchive -exportPath /tmp/ios-export \
+            -exportOptionsPlist /tmp/ExportOptions.plist $AUTH
+
+      - name: Archive and upload (Apple TV)
+        if: env.HAS_KEYS == 'true'
+        working-directory: apple
+        run: |
+          AUTH="-allowProvisioningUpdates -authenticationKeyPath $HOME/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8 -authenticationKeyID ${{ secrets.ASC_KEY_ID }} -authenticationKeyIssuerID ${{ secrets.ASC_ISSUER_ID }}"
+          xcodebuild -workspace RiggyIPTV.xcworkspace -scheme RiggyIPTV-tvOS -configuration Release \
+            -destination 'generic/platform=tvOS' -archivePath /tmp/tvos.xcarchive archive \
+            DEVELOPMENT_TEAM=${{ secrets.APPLE_TEAM_ID }} CURRENT_PROJECT_VERSION=${{ github.run_number }} $AUTH -quiet
+          xcodebuild -exportArchive -archivePath /tmp/tvos.xcarchive -exportPath /tmp/tvos-export \
+            -exportOptionsPlist /tmp/ExportOptions.plist $AUTH

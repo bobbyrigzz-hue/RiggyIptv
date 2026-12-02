@@ -20,6 +20,9 @@ name: Build RiggyIPTV APK
 
 on:
   push:
+    paths-ignore:
+      - "apple/**"
+      - ".github/workflows/build-ios.yml"
   workflow_dispatch:
 
 permissions:

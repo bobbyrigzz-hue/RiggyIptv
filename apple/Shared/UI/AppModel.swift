@@ -1,0 +1,655 @@
+import Foundation
+import SwiftUI
+
+enum Load<T> {
+    case idle, loading, ready(T), failed(String)
+    var value: T? { if case .ready(let v) = self { return v }; return nil }
+    var isLoading: Bool { if case .loading = self { return true }; return false }
+}
+
+enum AppSection: String, CaseIterable, Identifiable {
+    case home, live, guide, movies, series, search, favourites, recent, playlists, vpn, settings
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .home: return "Home"
+        case .live: return "Live TV"
+        case .guide: return "TV Guide"
+        case .movies: return "Movies"
+        case .series: return "Series"
+        case .search: return "Search"
+        case .favourites: return "Favourites"
+        case .recent: return "Recently watched"
+        case .playlists: return "Playlists"
+        case .vpn: return "VPN"
+        case .settings: return "Settings"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .home: return "house.fill"
+        case .live: return "tv.fill"
+        case .guide: return "calendar"
+        case .movies: return "film.fill"
+        case .series: return "play.rectangle.on.rectangle.fill"
+        case .search: return "magnifyingglass"
+        case .favourites: return "heart.fill"
+        case .recent: return "clock.arrow.circlepath"
+        case .playlists: return "list.bullet.rectangle.fill"
+        case .vpn: return "lock.shield.fill"
+        case .settings: return "gearshape.fill"
+        }
+    }
+}
+
+struct PlayItem: Identifiable, Equatable {
+    var ref: MediaRef
+    var title: String
+    var subtitle: String = ""
+    var image: String = ""
+    var parentId: String = ""
+    var id: String { ref.key }
+    var isLive: Bool { ref.kind == .live }
+}
+
+/// What the player is asked to show: a list (channels in a group, episodes of a series) and where to start.
+struct PlayerRequest: Identifiable {
+    let id = UUID()
+    var items: [PlayItem]
+    var index: Int
+    var startAtMs: Int
+}
+
+struct Toast: Identifiable, Equatable {
+    let id = UUID()
+    var text: String
+    var isError: Bool
+}
+
+struct SearchResults {
+    var channels: [Channel] = []
+    var movies: [Movie] = []
+    var series: [Series] = []
+    var isEmpty: Bool { channels.isEmpty && movies.isEmpty && series.isEmpty }
+}
+
+@MainActor
+final class AppModel: ObservableObject {
+    static let all = "All"
+    let repo = Repository()
+
+    @Published var playlists: [Playlist] = []
+    @Published var settings = AppSettings()
+    @Published var history: [WatchEntry] = []
+    @Published var favourites: [Favourite] = []
+
+    @Published var live: Load<LiveLibrary> = .idle
+    @Published var movies: Load<VodLibrary> = .idle
+    @Published var series: Load<SeriesLibrary> = .idle
+    @Published var epg: Load<EpgData> = .idle
+    @Published var epgMatch: [String: String] = [:]
+    @Published var seasons: [String: Load<[Season]>] = [:]
+    @Published var catchupLists: [String: Load<[Programme]>] = [:]
+    @Published var movieInfo: [String: Movie] = [:]
+
+    @Published var player: PlayerRequest?
+    @Published var toast: Toast?
+    @Published var section: AppSection = .home
+
+    @Published var pairing: PairingIdentity
+    @Published var phoneStatus = ""
+    @Published var vpn: VpnState = .unknown
+    @Published var busy = false
+
+    private var pairingSince = ""
+    private var lastPhoneCheck = Date.distantPast
+    private var phoneTask: Task<Void, Never>?
+    private var catalogueTasks: [String: Task<Void, Never>] = [:]
+    private var epgTask: Task<Void, Never>?
+    private var lastHistorySave = Date.distantPast
+
+    init() {
+        playlists = repo.loadPlaylists()
+        settings = repo.loadSettings()
+        history = repo.loadHistory()
+        favourites = repo.loadFavourites()
+        let (id, since) = repo.loadOrCreatePairing()
+        pairing = id
+        pairingSince = since
+        if activePlaylist == nil, let first = playlists.first {
+            settings.activePlaylistId = first.id
+            repo.saveSettings(settings)
+        }
+        if playlists.isEmpty { section = .playlists }
+        refreshVpn()
+        if let p = activePlaylist { loadLive(p) }
+    }
+
+    var activePlaylist: Playlist? { playlists.first { $0.id == settings.activePlaylistId } }
+
+    func show(_ text: String, error: Bool = false) { toast = Toast(text: text, isError: error) }
+
+    private func message(_ e: Error, secrets: [String] = []) -> String {
+        var text = (e as? UserFacingError)?.message ?? (Http.friendly(e) as? UserFacingError)?.message ?? "Something went wrong. Try again."
+        for s in secrets where s.count >= 3 { text = text.replacingOccurrences(of: s, with: "•••") }
+        return text
+    }
+
+    private func secrets(_ p: Playlist?) -> [String] { [p?.password ?? "", p?.username ?? ""] }
+
+    func refreshVpn() { vpn = VpnMonitor.current() }
+
+    // MARK: playlists
+
+    func selectPlaylist(_ p: Playlist) {
+        guard settings.activePlaylistId != p.id else { return }
+        settings.activePlaylistId = p.id
+        repo.saveSettings(settings)
+        clearCatalogues()
+        loadLive(p)
+        show("Now using \(p.name)")
+    }
+
+    func refreshPlaylist(_ p: Playlist) {
+        repo.invalidate(p.id)
+        if p.id == settings.activePlaylistId {
+            clearCatalogues()
+            loadLive(p, refresh: true)
+        }
+        show("Refreshing \(p.name)…")
+    }
+
+    func deletePlaylist(_ p: Playlist) {
+        repo.deletePlaylistData(p)
+        playlists.removeAll { $0.id == p.id }
+        repo.savePlaylists(playlists)
+        history.removeAll { $0.ref.playlistId == p.id }
+        favourites.removeAll { $0.ref.playlistId == p.id }
+        repo.saveHistory(history)
+        repo.saveFavourites(favourites)
+        if settings.activePlaylistId == p.id {
+            settings.activePlaylistId = playlists.first?.id ?? ""
+            repo.saveSettings(settings)
+            clearCatalogues()
+            if let next = activePlaylist { loadLive(next) }
+        }
+        show("Deleted \(p.name)")
+    }
+
+    private func clearCatalogues() {
+        for t in catalogueTasks.values { t.cancel() }
+        catalogueTasks.removeAll()
+        epgTask?.cancel()
+        live = .idle; movies = .idle; series = .idle; epg = .idle
+        epgMatch = [:]; seasons = [:]; catchupLists = [:]; movieInfo = [:]
+    }
+
+    private func upsert(_ p: Playlist, activate: Bool) {
+        if let i = playlists.firstIndex(where: { $0.id == p.id }) { playlists[i] = p } else { playlists.append(p) }
+        repo.savePlaylists(playlists)
+        if activate || activePlaylist == nil {
+            settings.activePlaylistId = p.id
+            repo.saveSettings(settings)
+            clearCatalogues()
+            loadLive(p)
+        }
+    }
+
+    private func newId() -> String { "p\(nowMs())" }
+
+    private func hostName(_ url: String) -> String {
+        url.after("://").before("/").before(":").ifBlank("Playlist")
+    }
+
+    /// Adds or updates an Xtream playlist after checking the login. Returns an error message, or nil on success.
+    func saveXtream(editing: Playlist?, name: String, server: String, username: String, password: String, epgUrl: String) async -> String? {
+        if username.isBlank || password.isBlank { return "Enter the username and password from your provider." }
+        busy = true
+        defer { busy = false }
+        do {
+            let (base, auth) = try await repo.verifyXtream(server: server, username: username.trimmed, password: password)
+            var p = Playlist(id: editing?.id ?? newId(), name: name.trimmed.ifBlank(hostName(base)), type: .xtream, source: base,
+                             username: username.trimmed, password: password, epgUrl: epgUrl.trimmed,
+                             addedAt: editing?.addedAt ?? nowMs(), expiresAt: auth.expiresAt)
+            if editing == nil, let existing = playlists.first(where: { $0.type == .xtream && $0.source == base && $0.username == p.username }) {
+                p.id = existing.id
+                p.addedAt = existing.addedAt
+            }
+            repo.invalidate(p.id)
+            upsert(p, activate: true)
+            show("\(p.name) is ready")
+            section = .home
+            return nil
+        } catch {
+            return message(error, secrets: [password, username])
+        }
+    }
+
+    func saveM3uUrl(editing: Playlist?, name: String, url: String, epgUrl: String) async -> String? {
+        let u = url.trimmed
+        if !XtreamUrls.hasScheme(u) { return "Enter the full playlist link, starting with http:// or https://" }
+        if let link = XtreamUrls.parseGetPhpLink(u) {
+            // An Xtream get.php link works better as an Xtream playlist (movies, series, catch-up).
+            return await saveXtream(editing: editing, name: name, server: link.server, username: link.username, password: link.password, epgUrl: epgUrl)
+        }
+        busy = true
+        defer { busy = false }
+        do {
+            let id = editing?.id ?? newId()
+            let lib = try await repo.fetchM3u(playlistId: id, url: u)
+            let p = Playlist(id: id, name: name.trimmed.ifBlank(hostName(u)), type: .m3uUrl, source: u, epgUrl: epgUrl.trimmed,
+                             addedAt: editing?.addedAt ?? nowMs(), advertisedEpgUrl: lib.epgUrl)
+            upsert(p, activate: true)
+            show("\(p.name) is ready")
+            section = .home
+            return nil
+        } catch {
+            return message(error)
+        }
+    }
+
+    func importM3uFile(_ url: URL, name: String, epgUrl: String) -> String? {
+        let id = newId()
+        do {
+            let lib = try repo.importM3uFile(playlistId: id, from: url)
+            let fileName = url.deletingPathExtension().lastPathComponent
+            let p = Playlist(id: id, name: name.trimmed.ifBlank(fileName.ifBlank("M3U file")), type: .m3uFile, source: "\(id).m3u",
+                             epgUrl: epgUrl.trimmed, addedAt: nowMs(), advertisedEpgUrl: lib.epgUrl)
+            upsert(p, activate: true)
+            show("\(p.name) is ready")
+            section = .home
+            return nil
+        } catch {
+            return message(error)
+        }
+    }
+
+    func saveDetailsOnly(_ p: Playlist, name: String, epgUrl: String) {
+        var q = p
+        q.name = name.trimmed.ifBlank(p.name)
+        q.epgUrl = epgUrl.trimmed
+        upsert(q, activate: false)
+        if q.id == settings.activePlaylistId { epg = .idle; epgMatch = [:] }
+        show("Saved \(q.name)")
+    }
+
+    // MARK: catalogues
+
+    private func run(_ key: String, _ work: @escaping () async -> Void) {
+        catalogueTasks[key]?.cancel()
+        catalogueTasks[key] = Task { await work() }
+    }
+
+    func loadLive(_ p: Playlist, refresh: Bool = false) {
+        live = .loading
+        let format = settings.liveFormat
+        run("live") { [weak self] in
+            guard let self else { return }
+            do {
+                let lib = try await self.repo.live(p, format: format)
+                if Task.isCancelled { return }
+                self.live = .ready(lib)
+                if let a = self.repo.cachedAuth(p.id), a.expiresAt != p.expiresAt,
+                   let i = self.playlists.firstIndex(where: { $0.id == p.id }) {
+                    self.playlists[i].expiresAt = a.expiresAt
+                    self.repo.savePlaylists(self.playlists)
+                }
+                self.ensureEpg(force: refresh)
+            } catch {
+                if Task.isCancelled || error is CancellationError { return }
+                self.live = .failed(self.message(error, secrets: self.secrets(p)))
+            }
+        }
+    }
+
+    func retryLive() { if let p = activePlaylist { repo.invalidate(p.id); loadLive(p, refresh: true) } }
+
+    func ensureMovies(force: Bool = false) {
+        guard let p = activePlaylist else { return }
+        if !force, movies.value != nil || movies.isLoading { return }
+        movies = .loading
+        run("movies") { [weak self] in
+            guard let self else { return }
+            do {
+                let lib = try await self.repo.movies(p)
+                if !Task.isCancelled { self.movies = .ready(lib) }
+            } catch {
+                if !Task.isCancelled && !(error is CancellationError) { self.movies = .failed(self.message(error, secrets: self.secrets(p))) }
+            }
+        }
+    }
+
+    func ensureSeries(force: Bool = false) {
+        guard let p = activePlaylist else { return }
+        if !force, series.value != nil || series.isLoading { return }
+        series = .loading
+        run("series") { [weak self] in
+            guard let self else { return }
+            do {
+                let lib = try await self.repo.series(p)
+                if !Task.isCancelled { self.series = .ready(lib) }
+            } catch {
+                if !Task.isCancelled && !(error is CancellationError) { self.series = .failed(self.message(error, secrets: self.secrets(p))) }
+            }
+        }
+    }
+
+    func ensureSeasons(_ s: Series, force: Bool = false) {
+        guard let p = playlists.first(where: { $0.id == s.ref.playlistId }) else { return }
+        let key = s.id
+        if !force, let cur = seasons[key], cur.value != nil || cur.isLoading { return }
+        seasons[key] = .loading
+        Task {
+            do { seasons[key] = .ready(try await repo.seasons(p, s)) }
+            catch { seasons[key] = .failed(message(error, secrets: secrets(p))) }
+        }
+    }
+
+    func ensureMovieInfo(_ m: Movie) {
+        guard movieInfo[m.id] == nil, let p = playlists.first(where: { $0.id == m.ref.playlistId }) else { return }
+        movieInfo[m.id] = m
+        Task { movieInfo[m.id] = await repo.movieDetails(p, m) }
+    }
+
+    func ensureEpg(force: Bool = false) {
+        guard let p = activePlaylist, let lib = live.value else { return }
+        if !force, epg.value != nil || epg.isLoading { return }
+        epg = .loading
+        epgTask?.cancel()
+        let channels = lib.channels
+        let repo = self.repo
+        epgTask = Task { [weak self] in
+            do {
+                let flag = CancelFlag()
+                let data = try await withTaskCancellationHandler {
+                    try await Task.detached(priority: .utility) {
+                        try await repo.epg(p, channels: channels, isActive: { !flag.isSet })
+                    }.value
+                } onCancel: { flag.set() }
+                let match = EpgMatcher.match(channels, data)
+                guard let self, !Task.isCancelled else { return }
+                self.epg = .ready(data)
+                self.epgMatch = match
+            } catch {
+                guard let self, !Task.isCancelled, !(error is CancellationError) else { return }
+                self.epg = .failed(self.message(error, secrets: self.secrets(p)))
+            }
+        }
+    }
+
+    func programmes(for ch: Channel) -> [Programme] {
+        guard let data = epg.value, let id = epgMatch[ch.id] else { return [] }
+        return data.programmes[id] ?? []
+    }
+
+    func nowNext(_ ch: Channel, now: Int = nowMs()) -> (Programme?, Programme?) {
+        EpgMatcher.nowNext(programmes(for: ch), now: now)
+    }
+
+    // MARK: catch-up
+
+    /// Past programmes for a catch-up channel: from the provider (Xtream) or from the TV guide (M3U).
+    func catchup(for ch: Channel) -> Load<[Programme]> {
+        guard let p = playlists.first(where: { $0.id == ch.ref.playlistId }) else { return .failed("This channel's playlist was deleted.") }
+        if p.type == .xtream { return catchupLists[ch.id] ?? .loading }
+        switch epg {
+        case .ready: return .ready(programmes(for: ch))
+        case .failed(let m): return .failed("Catch-up for this playlist uses the TV guide, which couldn't be loaded. \(m)")
+        default: return .loading
+        }
+    }
+
+    func ensureCatchup(_ ch: Channel, force: Bool = false) {
+        guard let p = playlists.first(where: { $0.id == ch.ref.playlistId }) else { return }
+        if p.type != .xtream { ensureEpg(force: force); return }
+        let key = ch.id
+        if !force, let cur = catchupLists[key], cur.value != nil || cur.isLoading { return }
+        catchupLists[key] = .loading
+        Task {
+            do { catchupLists[key] = .ready(try await repo.catchupListings(p, ch)) }
+            catch { catchupLists[key] = .failed(message(error, secrets: secrets(p))) }
+        }
+    }
+
+    func playCatchup(_ ch: Channel, _ prog: Programme) {
+        guard let p = playlists.first(where: { $0.id == ch.ref.playlistId }) else { return show("This channel's playlist was deleted.", error: true) }
+        let ref: MediaRef
+        if p.type == .xtream {
+            let computed = Catchup.xtreamStart(for: prog.start, timeZoneId: repo.serverTimezone(p))
+            let start = prog.serverStart.ifBlank(computed)
+            ref = MediaRef(playlistId: p.id, kind: .catchup, id: "\(ch.ref.id)|\(start)|\(Catchup.durationMinutes(prog))|\(computed)", ext: "ts")
+        } else {
+            let url = Catchup.m3uUrl(channelUrl: ch.ref.directUrl, type: ch.catchupType, source: ch.catchupSource,
+                                     start: prog.start, stop: prog.stop, now: nowMs())
+            ref = MediaRef(playlistId: p.id, kind: .catchup, id: "\(ch.ref.id)|\(prog.start)", directUrl: url,
+                           userAgent: ch.ref.userAgent, referrer: ch.ref.referrer)
+        }
+        let item = PlayItem(ref: ref, title: prog.title, subtitle: "\(ch.name)  ·  \(Fmt.dayTime(prog.start, use24h: settings.use24h))", image: ch.logo)
+        open([item], index: 0, startAt: resumePosition(item))
+    }
+
+    // MARK: phone pairing
+
+    var pairingLink: String { Pairing.link(pageUrl: AppInfo.pairingPageUrl, pairing) }
+
+    func checkPhonePlaylists(force: Bool = false) {
+        if phoneTask != nil { return }
+        if !force && Date().timeIntervalSince(lastPhoneCheck) < 8 { return }
+        lastPhoneCheck = Date()
+        let id = pairing
+        phoneTask = Task { [weak self] in
+            guard let self else { return }
+            defer { self.phoneTask = nil }
+            do {
+                let messages = try await PairingRelay.poll(topic: id.topic, since: self.pairingSince)
+                for m in messages {
+                    if let text = try? Pairing.decrypt(id, message: m.text), let r = try? Pairing.parsePlaylist(text) {
+                        await self.importFromPhone(r)
+                    }
+                    self.pairingSince = m.id
+                    self.repo.savePairing(id, since: m.id)
+                }
+                self.phoneStatus = "Last checked \(Fmt.clock(nowMs(), use24h: self.settings.use24h))"
+            } catch {
+                self.phoneStatus = "Couldn't check for playlists from your phone: \(self.message(error))"
+            }
+        }
+    }
+
+    private func importFromPhone(_ r: RemotePlaylist) async {
+        do {
+            let link = r.type == "m3u" ? XtreamUrls.parseGetPhpLink(r.url) : nil
+            var built: Playlist
+            if r.type == "xtream" || link != nil {
+                let user = link?.username ?? r.username
+                let pass = link?.password ?? r.password
+                let (base, auth) = try await repo.verifyXtream(server: link?.server ?? r.server, username: user, password: pass)
+                built = Playlist(id: newId(), name: r.name.ifBlank(hostName(base)), type: .xtream, source: base, username: user,
+                                 password: pass, epgUrl: r.epgUrl, addedAt: nowMs(), expiresAt: auth.expiresAt)
+            } else {
+                let id = newId()
+                let lib = try await repo.fetchM3u(playlistId: id, url: r.url)
+                built = Playlist(id: id, name: r.name.ifBlank(hostName(r.url)), type: .m3uUrl, source: r.url, epgUrl: r.epgUrl,
+                                 addedAt: nowMs(), advertisedEpgUrl: lib.epgUrl)
+            }
+            // The same login sent twice updates the existing playlist instead of adding a copy.
+            if let existing = playlists.first(where: { $0.type == built.type && $0.source == built.source && $0.username == built.username }) {
+                built.id = existing.id
+                built.addedAt = existing.addedAt
+            }
+            let first = activePlaylist == nil
+            upsert(built, activate: first)
+            if first {
+                section = .home
+                show("Added \(built.name) from your phone")
+            } else {
+                show("Added \(built.name) from your phone. Choose it in Playlists to use it.")
+            }
+        } catch {
+            show("A playlist sent from a phone couldn't be added: \(message(error, secrets: [r.password, r.username]))", error: true)
+        }
+    }
+
+    /// Makes a new QR code / link; the old one stops working.
+    func resetPhoneLink() {
+        pairing = Pairing.generate()
+        pairingSince = ""
+        repo.savePairing(pairing, since: "")
+        show("New phone link created. The old QR code no longer works.")
+    }
+
+    // MARK: settings & library
+
+    func setLiveFormat(_ f: LiveFormat) {
+        settings.liveFormat = f
+        repo.saveSettings(settings)
+        if let p = activePlaylist { loadLive(p) }
+    }
+
+    func setUse24h(_ v: Bool) { settings.use24h = v; repo.saveSettings(settings) }
+    func clearHistory() { history = []; repo.saveHistory(history); show("Watch history cleared") }
+    func clearFavourites() { favourites = []; repo.saveFavourites(favourites); show("Favourites cleared") }
+
+    func eraseEverything() {
+        player = nil
+        repo.eraseEverything()
+        playlists = []; history = []; favourites = []; settings = AppSettings()
+        clearCatalogues()
+        pairing = Pairing.generate()
+        pairingSince = ""
+        repo.savePairing(pairing, since: "")
+        section = .playlists
+        show("Everything was erased from this device")
+    }
+
+    func isFavourite(_ ref: MediaRef) -> Bool { favourites.contains { $0.ref.key == ref.key } }
+
+    func toggleFavourite(_ ref: MediaRef, title: String, image: String, group: String) {
+        if isFavourite(ref) {
+            favourites.removeAll { $0.ref.key == ref.key }
+            show("Removed from favourites")
+        } else {
+            favourites.append(Favourite(ref: ref, title: title, image: image, group: group, addedAt: nowMs()))
+            show("Added to favourites")
+        }
+        repo.saveFavourites(favourites)
+    }
+
+    func toggleFavourite(_ c: Channel) { toggleFavourite(c.ref, title: c.name, image: c.logo, group: c.group) }
+    func toggleFavourite(_ m: Movie) { toggleFavourite(m.ref, title: m.name, image: m.poster, group: m.group) }
+    func toggleFavourite(_ s: Series) { toggleFavourite(s.ref, title: s.name, image: s.poster, group: s.group) }
+
+    func search(_ q: String) -> SearchResults {
+        let words = Fmt.fold(q).split(separator: " ").map(String.init)
+        if words.isEmpty { return SearchResults() }
+        func hit(_ name: String) -> Bool { let t = Fmt.fold(name); return words.allSatisfy { t.contains($0) } }
+        return SearchResults(
+            channels: Array((live.value?.channels ?? []).lazy.filter { hit($0.name) }.prefix(60)),
+            movies: Array((movies.value?.movies ?? []).lazy.filter { hit($0.name) }.prefix(60)),
+            series: Array((series.value?.series ?? []).lazy.filter { hit($0.name) }.prefix(60))
+        )
+    }
+
+    func channel(for ref: MediaRef) -> Channel? { live.value?.channels.first { $0.ref.key == ref.key } }
+
+    // MARK: playback
+
+    func open(_ items: [PlayItem], index: Int, startAt: Int) {
+        guard !items.isEmpty else { return }
+        player = PlayerRequest(items: items, index: max(0, min(index, items.count - 1)), startAtMs: startAt)
+    }
+
+    func closePlayer() { player = nil; repo.saveHistory(history) }
+
+    private func item(_ c: Channel) -> PlayItem { PlayItem(ref: c.ref, title: c.name, subtitle: c.group, image: c.logo) }
+
+    func playChannel(_ c: Channel, context: [Channel]) {
+        let list = context.isEmpty ? [c] : context
+        let idx = list.firstIndex { $0.id == c.id } ?? 0
+        open(list.map(item), index: idx, startAt: 0)
+    }
+
+    func playMovie(_ m: Movie) {
+        let it = PlayItem(ref: m.ref, title: m.name, subtitle: [m.year, m.group].filter { !$0.isBlank }.joined(separator: "  ·  "), image: m.poster)
+        open([it], index: 0, startAt: resumePosition(it))
+    }
+
+    func playEpisode(_ s: Series, all: [Season], _ ep: Episode) {
+        let items = all.flatMap { season in
+            season.episodes.map { e in
+                PlayItem(ref: e.ref, title: e.title, subtitle: "\(s.name)  ·  S\(season.number) E\(e.number)",
+                         image: e.image.ifBlank(s.poster), parentId: s.id)
+            }
+        }
+        let idx = items.firstIndex { $0.ref.key == ep.ref.key } ?? 0
+        open(items, index: idx, startAt: items.isEmpty ? 0 : resumePosition(items[idx]))
+    }
+
+    func playEntry(_ e: WatchEntry) {
+        if e.ref.kind == .live, let lib = live.value, let c = lib.channels.first(where: { $0.ref.key == e.ref.key }) {
+            playChannel(c, context: lib.channels.filter { $0.group == c.group })
+            return
+        }
+        let it = PlayItem(ref: e.ref, title: e.title, subtitle: e.subtitle, image: e.image, parentId: e.parentId)
+        open([it], index: 0, startAt: resumePosition(it))
+    }
+
+    func resolveUrls(_ item: PlayItem) throws -> [String] {
+        guard let p = playlists.first(where: { $0.id == item.ref.playlistId }) else {
+            throw UserFacingError("The playlist for this item was deleted.")
+        }
+        return try repo.streamUrls(p, item.ref, format: settings.liveFormat)
+    }
+
+    func resumePosition(_ item: PlayItem) -> Int {
+        guard !item.isLive, let e = history.first(where: { $0.ref.key == item.ref.key }), e.durationMs > 0 else { return 0 }
+        if e.positionMs < 30_000 || e.positionMs > e.durationMs * 95 / 100 { return 0 }
+        return e.positionMs
+    }
+
+    func onStarted(_ item: PlayItem) {
+        let existing = history.first { $0.ref.key == item.ref.key }
+        let entry = WatchEntry(ref: item.ref, title: item.title, subtitle: item.subtitle, image: item.image,
+                               positionMs: existing?.positionMs ?? 0, durationMs: existing?.durationMs ?? 0,
+                               updatedAt: nowMs(), parentId: item.parentId)
+        history = Array(([entry] + history.filter { $0.ref.key != item.ref.key }).prefix(150))
+        repo.saveHistory(history)
+        lastHistorySave = Date()
+    }
+
+    func onProgress(_ item: PlayItem, positionMs: Int, durationMs: Int, final: Bool) {
+        guard let i = history.firstIndex(where: { $0.ref.key == item.ref.key }) else { return }
+        history[i].positionMs = positionMs
+        history[i].durationMs = durationMs
+        history[i].updatedAt = nowMs()
+        if final || Date().timeIntervalSince(lastHistorySave) > 30 {
+            repo.saveHistory(history)
+            lastHistorySave = Date()
+        }
+    }
+}
+
+enum Fmt {
+    static func clock(_ ms: Int, use24h: Bool) -> String { format(ms, use24h ? "HH:mm" : "h:mm a") }
+    static func dayTime(_ ms: Int, use24h: Bool) -> String { format(ms, use24h ? "EEE d MMM, HH:mm" : "EEE d MMM, h:mm a") }
+    static func day(_ ms: Int) -> String { format(ms, "EEE d MMM") }
+
+    static func format(_ ms: Int, _ pattern: String) -> String {
+        let f = DateFormatter()
+        f.dateFormat = pattern
+        return f.string(from: Date(timeIntervalSince1970: Double(ms) / 1000))
+    }
+
+    static func duration(_ ms: Int) -> String {
+        let s = max(0, ms / 1000)
+        let h = s / 3600, m = (s % 3600) / 60, sec = s % 60
+        return h > 0 ? String(format: "%d:%02d:%02d", h, m, sec) : String(format: "%d:%02d", m, sec)
+    }
+
+    /// Lower-case, accents removed, for search.
+    static func fold(_ s: String) -> String {
+        s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).lowercased()
+    }
+}

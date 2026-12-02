@@ -1,0 +1,280 @@
+import Foundation
+
+/// Playlists, catalogues, guide and stream addresses. Network work runs off the main thread.
+final class Repository {
+    let store = SecureStore()
+    private let lock = NSLock()
+    private var m3uCache: [String: M3uLibrary] = [:]
+    private var authCache: [String: XtreamAuth] = [:]
+
+    private let encoder = JSONEncoder()
+    private let decoder = JSONDecoder()
+
+    private func locked<T>(_ f: () -> T) -> T { lock.lock(); defer { lock.unlock() }; return f() }
+
+    // MARK: saved data
+
+    private func load<T: Decodable>(_ key: String, _ def: T) -> T {
+        guard let text = store.read(key), let v = try? decoder.decode(T.self, from: Data(text.utf8)) else { return def }
+        return v
+    }
+
+    private func save<T: Encodable>(_ key: String, _ value: T) {
+        guard let d = try? encoder.encode(value) else { return }
+        store.write(key, String(decoding: d, as: UTF8.self))
+    }
+
+    func loadPlaylists() -> [Playlist] { load("playlists", []) }
+    func loadHistory() -> [WatchEntry] { load("history", []) }
+    func loadFavourites() -> [Favourite] { load("favourites", []) }
+    func loadSettings() -> AppSettings { load("settings", AppSettings()) }
+    func savePlaylists(_ v: [Playlist]) { save("playlists", v) }
+    func saveHistory(_ v: [WatchEntry]) { save("history", v) }
+    func saveFavourites(_ v: [Favourite]) { save("favourites", v) }
+    func saveSettings(_ v: AppSettings) { save("settings", v) }
+
+    func loadOrCreatePairing() -> (PairingIdentity, String) {
+        if let text = store.read("pairing"), let p = Pairing.identityFromJson(text) { return p }
+        let id = Pairing.generate()
+        savePairing(id, since: "")
+        return (id, "")
+    }
+
+    func savePairing(_ id: PairingIdentity, since: String) { store.write("pairing", Pairing.identityToJson(id, since: since)) }
+
+    func eraseEverything() {
+        store.wipe()
+        try? FileManager.default.removeItem(at: playlistDir())
+        locked { m3uCache.removeAll(); authCache.removeAll() }
+    }
+
+    // MARK: adding playlists
+
+    /// Logs in to an Xtream server. Without http/https, HTTPS is tried first and plain HTTP if HTTPS fails.
+    func verifyXtream(server: String, username: String, password: String) async throws -> (String, XtreamAuth) {
+        let t = server.trimmed
+        if t.isEmpty { throw UserFacingError("Enter the server address from your provider.") }
+        let candidates = XtreamUrls.hasScheme(t) ? [t] : ["https://\(t)", "http://\(t)"]
+        var last: Error = UserFacingError("Couldn't connect to the server.")
+        for c in candidates {
+            let account = XtreamAccount(server: c, username: username, password: password)
+            do {
+                let text = try await Http.text(account.apiUrl())
+                return (account.base, try XtreamParser.parseAuth(try J.parse(text)))
+            } catch let e as UserFacingError where e.message.hasPrefix("Login refused") || e.message.contains("expired") || e.message.contains("disabled") {
+                throw e
+            } catch {
+                last = error
+            }
+        }
+        throw last
+    }
+
+    func fetchM3u(playlistId: String, url: String) async throws -> M3uLibrary {
+        let text = try await Http.text(url, timeout: 90)
+        let result = M3uParser.parse(text)
+        if result.entries.isEmpty {
+            throw UserFacingError("No channels or videos were found at that address. Check that it's an M3U playlist link.")
+        }
+        let lib = M3uParser.toLibrary(playlistId: playlistId, result: result)
+        locked { m3uCache[playlistId] = lib }
+        return lib
+    }
+
+    /// Copies a picked M3U file into private app storage so it keeps working if the original is moved.
+    func importM3uFile(playlistId: String, from url: URL) throws -> M3uLibrary {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let target = playlistDir().appendingPathComponent("\(playlistId).m3u")
+        guard let data = try? Data(contentsOf: url) else { throw UserFacingError("The selected file couldn't be opened.") }
+        try data.write(to: target, options: .completeFileProtection)
+        let lib = try parseLocal(playlistId: playlistId, file: target)
+        if lib.live.channels.isEmpty && lib.movies.movies.isEmpty && lib.series.series.isEmpty {
+            try? FileManager.default.removeItem(at: target)
+            throw UserFacingError("That file doesn't contain any M3U entries.")
+        }
+        return lib
+    }
+
+    private func parseLocal(playlistId: String, file: URL) throws -> M3uLibrary {
+        guard let data = try? Data(contentsOf: file) else {
+            throw UserFacingError("This playlist's file is missing. Delete the playlist and import the file again.")
+        }
+        let lib = M3uParser.toLibrary(playlistId: playlistId, result: M3uParser.parse(String(decoding: data, as: UTF8.self)))
+        locked { m3uCache[playlistId] = lib }
+        return lib
+    }
+
+    func deletePlaylistData(_ p: Playlist) {
+        try? FileManager.default.removeItem(at: playlistDir().appendingPathComponent("\(p.id).m3u"))
+        invalidate(p.id)
+    }
+
+    func invalidate(_ playlistId: String) {
+        locked { m3uCache[playlistId] = nil; authCache[playlistId] = nil }
+    }
+
+    private func playlistDir() -> URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let dir = base.appendingPathComponent("playlists", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    // MARK: catalogues
+
+    private func m3u(_ p: Playlist) async throws -> M3uLibrary {
+        if let c = locked({ m3uCache[p.id] }) { return c }
+        if p.type == .m3uFile { return try parseLocal(playlistId: p.id, file: playlistDir().appendingPathComponent(p.source)) }
+        return try await fetchM3u(playlistId: p.id, url: p.source)
+    }
+
+    private func account(_ p: Playlist) -> XtreamAccount { XtreamAccount(server: p.source, username: p.username, password: p.password) }
+
+    func auth(_ p: Playlist) async throws -> XtreamAuth {
+        if let a = locked({ authCache[p.id] }) { return a }
+        let a = try XtreamParser.parseAuth(try J.parse(try await Http.text(account(p).apiUrl())))
+        locked { authCache[p.id] = a }
+        return a
+    }
+
+    func cachedAuth(_ playlistId: String) -> XtreamAuth? { locked { authCache[playlistId] } }
+
+    private func list(_ url: String) async throws -> [J] {
+        let data = try await Http.data(url, timeout: 120)
+        return (try? J.parse(data))?.array ?? []
+    }
+
+    private func categories(_ p: Playlist, _ action: String) async -> [String: String] {
+        guard let d = try? await Http.data(account(p).apiUrl(action)), let j = try? J.parse(d) else { return [:] }
+        return XtreamParser.parseCategories(j)
+    }
+
+    func live(_ p: Playlist, format: LiveFormat) async throws -> LiveLibrary {
+        guard p.type == .xtream else { return try await m3u(p).live }
+        let a = try await auth(p)
+        let ext = XtreamUrls.chooseLiveExt(format, allowed: a.allowedFormats)
+        let cats = await categories(p, "get_live_categories")
+        let channels = try await list(account(p).apiUrl("get_live_streams"))
+            .compactMap { XtreamParser.parseLive($0, playlistId: p.id, cats: cats, ext: ext) }.distinctBy { $0.id }
+        return LiveLibrary(channels: channels, groups: orderedGroups(channels.map(\.group)))
+    }
+
+    func movies(_ p: Playlist) async throws -> VodLibrary {
+        guard p.type == .xtream else { return try await m3u(p).movies }
+        _ = try await auth(p)
+        let cats = await categories(p, "get_vod_categories")
+        let items = try await list(account(p).apiUrl("get_vod_streams"))
+            .compactMap { XtreamParser.parseMovie($0, playlistId: p.id, cats: cats) }.distinctBy { $0.id }
+        return VodLibrary(movies: items, groups: orderedGroups(items.map(\.group)))
+    }
+
+    func series(_ p: Playlist) async throws -> SeriesLibrary {
+        guard p.type == .xtream else { return try await m3u(p).series }
+        _ = try await auth(p)
+        let cats = await categories(p, "get_series_categories")
+        let items = try await list(account(p).apiUrl("get_series"))
+            .compactMap { XtreamParser.parseSeries($0, playlistId: p.id, cats: cats) }.distinctBy { $0.id }
+        return SeriesLibrary(series: items, groups: orderedGroups(items.map(\.group)))
+    }
+
+    func seasons(_ p: Playlist, _ s: Series) async throws -> [Season] {
+        guard p.type == .xtream else { return try await m3u(p).seasons[s.ref.id] ?? [] }
+        let j = try J.parse(try await Http.data(account(p).apiUrl("get_series_info", extra: "&series_id=\(s.ref.id)")))
+        return XtreamParser.parseSeriesInfo(j, playlistId: p.id)
+    }
+
+    /// Latest movie details (plot, year) for Xtream; returns the input if the provider has none.
+    func movieDetails(_ p: Playlist, _ m: Movie) async -> Movie {
+        guard p.type == .xtream,
+              let d = try? await Http.data(account(p).apiUrl("get_vod_info", extra: "&vod_id=\(m.ref.id)")),
+              let j = try? J.parse(d) else { return m }
+        let info = j["info"]
+        var out = m
+        out.plot = info["plot"].str.ifBlank(info["description"].str).ifBlank(m.plot)
+        out.year = m.year.ifBlank(info["releasedate"].str.take(4))
+        out.poster = m.poster.ifBlank(info["movie_image"].str)
+        return out
+    }
+
+    func epgUrl(for p: Playlist) -> String {
+        if !p.epgUrl.isBlank { return p.epgUrl }
+        if p.type == .xtream { return account(p).xmltvUrl() }
+        let advertised = locked { m3uCache[p.id]?.epgUrl } ?? ""
+        return advertised.ifBlank(p.advertisedEpgUrl)
+    }
+
+    func epg(_ p: Playlist, channels: [Channel], isActive: @escaping () -> Bool) async throws -> EpgData {
+        let url = epgUrl(for: p)
+        if url.isBlank { throw UserFacingError("No TV guide address is set for this playlist. Add an XMLTV address in Playlists.") }
+        let file = try await Http.download(url, timeout: 180)
+        defer { try? FileManager.default.removeItem(at: file) }
+        var xml = file
+        var unzipped: URL?
+        if Gzip.isGzip(file) {
+            let dst = FileManager.default.temporaryDirectory.appendingPathComponent("epg-\(UUID().uuidString).xml")
+            try Gzip.gunzip(file, to: dst)
+            xml = dst
+            unzipped = dst
+        }
+        defer { if let u = unzipped { try? FileManager.default.removeItem(at: u) } }
+        // M3U catch-up programmes come from the guide, so keep past days for those playlists.
+        let catchupDays = p.type == .xtream ? 0 : min(7, channels.map(\.catchupDays).max() ?? 0)
+        let keepBefore = catchupDays > 0 ? catchupDays * Catchup.dayMs : 3 * 3_600_000
+        let parser = XmltvParser(now: nowMs(), keepBeforeMs: keepBefore, wanted: EpgMatcher.wantedPredicate(channels), isActive: isActive)
+        return try parser.parse(fileAt: xml)
+    }
+
+    /// The provider's past programme list for one Xtream channel, with recording flags.
+    func catchupListings(_ p: Playlist, _ ch: Channel) async throws -> [Programme] {
+        _ = try await auth(p)
+        let j = try J.parse(try await Http.data(account(p).apiUrl("get_simple_data_table", extra: "&stream_id=\(ch.ref.id)")))
+        return XtreamParser.parseEpgTable(j, channelId: ch.epgId.ifBlank(ch.ref.id))
+    }
+
+    func serverTimezone(_ p: Playlist) -> String { cachedAuth(p.id)?.serverTimezone ?? "" }
+
+    /// All addresses worth trying for `ref`, best first. Catch-up differs between Xtream panels, so the
+    /// common variants are returned and the player moves on to the next one if a variant fails.
+    func streamUrls(_ p: Playlist, _ ref: MediaRef, format: LiveFormat) throws -> [String] {
+        guard ref.kind == .catchup, ref.directUrl.isEmpty, p.type == .xtream else { return [try streamUrl(p, ref, format: format)] }
+        // id = "<stream id>|<start from provider list>|<minutes>[|<start computed in provider time zone>]"
+        let parts = ref.id.components(separatedBy: "|")
+        guard parts.count >= 3 else { throw UserFacingError("This catch-up programme can't be played.") }
+        let id = parts[0]
+        let minutes = Int(parts[2]) ?? 60
+        var starts: [String] = []
+        for s in [parts[1], parts.count > 3 ? parts[3] : ""] where !s.isBlank && !starts.contains(s) { starts.append(s) }
+        let a = account(p)
+        let preferred = XtreamUrls.chooseLiveExt(format, allowed: cachedAuth(p.id)?.allowedFormats ?? [])
+        // Apple TV and iPhone play HLS most reliably, so HLS is always tried early.
+        let exts = preferred == "m3u8" ? ["m3u8", "ts"] : ["ts", "m3u8"]
+        var urls: [String] = []
+        for ext in exts { for s in starts { urls.append(a.timeshiftUrl(id, start: s, minutes: minutes, ext: ext)) } }
+        for s in starts { urls.append(a.timeshiftPhpUrl(id, start: s, minutes: minutes)) }
+        var seen = Set<String>()
+        return urls.filter { seen.insert($0).inserted }
+    }
+
+    /// Builds the playable URL for a reference. Xtream URLs are rebuilt from saved credentials every time.
+    func streamUrl(_ p: Playlist, _ ref: MediaRef, format: LiveFormat) throws -> String {
+        if !ref.directUrl.isEmpty { return ref.directUrl }
+        guard p.type == .xtream else { throw UserFacingError("This item is no longer in the playlist. Refresh the playlist and try again.") }
+        let a = account(p)
+        switch ref.kind {
+        case .live:
+            let ext: String
+            if let known = cachedAuth(p.id) { ext = XtreamUrls.chooseLiveExt(format, allowed: known.allowedFormats) }
+            else if format == .auto && !ref.ext.isEmpty { ext = ref.ext }
+            else { ext = XtreamUrls.chooseLiveExt(format, allowed: []) }
+            return a.liveUrl(ref.id, ext: ext)
+        case .movie: return a.movieUrl(ref.id, ext: ref.ext)
+        case .episode: return a.episodeUrl(ref.id, ext: ref.ext)
+        case .series: throw UserFacingError("Choose an episode to play.")
+        case .catchup:
+            let parts = ref.id.components(separatedBy: "|")
+            guard parts.count >= 3 else { throw UserFacingError("This catch-up programme can't be played.") }
+            return a.timeshiftUrl(parts[0], start: parts[1], minutes: Int(parts[2]) ?? 60, ext: ref.ext.ifBlank("ts"))
+        }
+    }
+}

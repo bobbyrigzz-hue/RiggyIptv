@@ -1,0 +1,101 @@
+import Foundation
+
+/// Catch-up (timeshift) rules and URL building for Xtream Codes and M3U playlists.
+enum Catchup {
+    static let dayMs = 86_400_000
+
+    private static let serverStartRx = Rx("^(\\d{4}-\\d{2}-\\d{2})[ T](\\d{2}):(\\d{2})")
+    private static let xtreamLiveRx = Rx("^(https?://[^/]+(?:/[^/]+)*?)/(?:live/)?([^/]+)/([^/]+)/(\\d+)(?:\\.\\w+)?(\\?.*)?$")
+    private static let placeholderRx = Rx("\\$?\\{([A-Za-z]+)(?::(\\d+))?\\}")
+
+    /// "2024-01-01 20:00:00" (provider clock) -> "2024-01-01:20-00". Returns "" if unrecognised.
+    static func xtreamStartFromServer(_ s: String) -> String {
+        guard let m = serverStartRx.first(s.trimmed) else { return "" }
+        return "\(m[1]):\(m[2])-\(m[3])"
+    }
+
+    private static func format(_ ms: Int, _ pattern: String, _ tz: TimeZone) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = tz
+        f.dateFormat = pattern
+        return f.string(from: Date(timeIntervalSince1970: Double(ms) / 1000))
+    }
+
+    /// Formats a time for an Xtream timeshift URL in the provider's time zone (device zone if unknown).
+    static func xtreamStart(for ms: Int, timeZoneId: String) -> String {
+        let tz = timeZoneId.isBlank ? TimeZone.current : (TimeZone(identifier: timeZoneId) ?? TimeZone.current)
+        return format(ms, "yyyy-MM-dd:HH-mm", tz)
+    }
+
+    static func durationMinutes(_ p: Programme) -> Int { max(1, (p.stop - p.start + 59_999) / 60_000) }
+
+    /// Whether `p` can be watched on a channel keeping `days` of catch-up.
+    static func isWatchable(_ p: Programme, days: Int, now: Int, trustArchiveFlag: Bool) -> Bool {
+        if days <= 0 || p.start > now { return false }
+        if p.start < now - days * dayMs { return false }
+        if trustArchiveFlag && p.stop <= now { return p.hasArchive }
+        return true
+    }
+
+    /// Builds an M3U catch-up URL from the channel URL and its catchup / catchup-source attributes.
+    static func m3uUrl(channelUrl: String, type: String, source: String, start: Int, stop: Int, now: Int) -> String {
+        let t = type.trimmed.lowercased()
+        let startSec = start / 1000, stopSec = stop / 1000, nowSec = now / 1000
+        let durSec = max(60, stopSec - startSec)
+        let utc = TimeZone(identifier: "UTC")!
+
+        func fill(_ template: String) -> String {
+            placeholderRx.replace(template) { g in
+                let div = max(1, Int(g[2]) ?? 1)
+                switch g[1] {
+                case "utc", "start": return String(startSec)
+                case "utcend", "end": return String(stopSec)
+                case "lutc", "now", "timestamp": return String(nowSec)
+                case "duration": return String(durSec / div)
+                case "offset": return String((nowSec - startSec) / div)
+                case "Y": return format(start, "yyyy", utc)
+                case "m": return format(start, "MM", utc)
+                case "d": return format(start, "dd", utc)
+                case "H": return format(start, "HH", utc)
+                case "M": return format(start, "mm", utc)
+                case "S": return format(start, "ss", utc)
+                default: return g[0]
+                }
+            }
+        }
+
+        if t == "xc", let m = xtreamLiveRx.first(channelUrl) {
+            let startStr = format(start, "yyyy-MM-dd:HH-mm", utc)
+            return "\(m[1])/timeshift/\(m[2])/\(m[3])/\((durSec + 59) / 60)/\(startStr)/\(m[4]).ts"
+        }
+        if ["flussonic", "flussonic-hls", "flussonic-ts", "fs"].contains(t) {
+            let base = channelUrl.before("?")
+            let q = channelUrl.after("?", missing: "")
+            let query = q.isEmpty ? "" : "?\(q)"
+            let dir = base.beforeLast("/")
+            let file = base.afterLast("/")
+            if file.hasSuffix(".m3u8") {
+                let stem = String(file.dropLast(5)).ifBlank("index")
+                return "\(dir)/\(stem)-\(startSec)-\(durSec).m3u8\(query)"
+            }
+            return "\(dir)/timeshift_abs-\(startSec).ts\(query)"
+        }
+        if !source.isBlank {
+            let filled = fill(source)
+            return (t == "append" || !XtreamUrls.hasScheme(filled)) ? channelUrl + filled : filled
+        }
+        let sep = channelUrl.contains("?") ? "&" : "?"
+        return "\(channelUrl)\(sep)utc=\(startSec)&lutc=\(nowSec)"
+    }
+}
+
+/// Xtream sends programme titles and descriptions base64-encoded; some panels send plain text.
+enum Base64Text {
+    static func decodeIfEncoded(_ s: String) -> String {
+        if s.isBlank || s.trimmed.contains(" ") { return s }
+        guard let data = Base64Url.decode(s), let text = String(data: data, encoding: .utf8), !text.isEmpty else { return s }
+        if text.unicodeScalars.contains(where: { $0.value < 32 && $0 != "\n" && $0 != "\r" && $0 != "\t" }) { return s }
+        return text
+    }
+}

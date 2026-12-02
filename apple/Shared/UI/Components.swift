@@ -1,0 +1,274 @@
+import SwiftUI
+
+// MARK: button styles (focus effects on Apple TV, press effects on iPhone)
+
+/// List rows and rail items: blue pill when focused (Apple TV) or pressed (iPhone).
+struct RowButtonStyle: ButtonStyle {
+    var selected = false
+    func makeBody(configuration: Configuration) -> some View { Body(configuration: configuration, selected: selected) }
+
+    private struct Body: View {
+        let configuration: Configuration
+        let selected: Bool
+        @Environment(\.isFocused) private var focused
+
+        var body: some View {
+            configuration.label
+                .foregroundColor(.white)
+                .padding(.horizontal, Theme.tv ? 20 : 12)
+                .padding(.vertical, Theme.tv ? 12 : 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: Theme.corner)
+                        .fill(focused ? AnyShapeStyle(Theme.selected) : selected ? AnyShapeStyle(Theme.panel2) : AnyShapeStyle(Color.clear))
+                )
+                .overlay(RoundedRectangle(cornerRadius: Theme.corner).stroke(focused ? Color.white.opacity(0.9) : .clear, lineWidth: 2))
+                .scaleEffect(focused ? 1.02 : configuration.isPressed ? 0.98 : 1)
+                .opacity(configuration.isPressed && !Theme.tv ? 0.7 : 1)
+                .animation(.easeOut(duration: 0.15), value: focused)
+        }
+    }
+}
+
+/// Posters, tiles and cards: grow with a white outline when focused.
+struct CardButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { Body(configuration: configuration) }
+
+    private struct Body: View {
+        let configuration: Configuration
+        @Environment(\.isFocused) private var focused
+
+        var body: some View {
+            configuration.label
+                .overlay(RoundedRectangle(cornerRadius: Theme.corner).stroke(focused ? Color.white : .clear, lineWidth: Theme.tv ? 4 : 0))
+                .shadow(color: focused ? Theme.blue.opacity(0.6) : .clear, radius: 18)
+                .scaleEffect(focused ? 1.07 : configuration.isPressed ? 0.97 : 1)
+                .animation(.easeOut(duration: 0.15), value: focused)
+        }
+    }
+}
+
+struct PillButtonStyle: ButtonStyle {
+    var primary = false
+    var destructive = false
+    func makeBody(configuration: Configuration) -> some View { Body(configuration: configuration, primary: primary, destructive: destructive) }
+
+    private struct Body: View {
+        let configuration: Configuration
+        let primary: Bool
+        let destructive: Bool
+        @Environment(\.isFocused) private var focused
+        @Environment(\.isEnabled) private var enabled
+
+        var body: some View {
+            configuration.label
+                .font(Theme.bodyBold)
+                .foregroundColor(focused ? Theme.bgDeep : .white)
+                .padding(.horizontal, Theme.tv ? 34 : 18)
+                .padding(.vertical, Theme.tv ? 16 : 10)
+                .background(Capsule().fill(
+                    focused ? AnyShapeStyle(Color.white)
+                        : destructive ? AnyShapeStyle(Theme.red.opacity(0.85))
+                        : primary ? AnyShapeStyle(Theme.selected) : AnyShapeStyle(Theme.panel2)))
+                .overlay(Capsule().stroke(Theme.stroke, lineWidth: primary || focused ? 0 : 1))
+                .scaleEffect(focused ? 1.06 : configuration.isPressed ? 0.96 : 1)
+                .opacity(enabled ? 1 : 0.45)
+                .animation(.easeOut(duration: 0.15), value: focused)
+        }
+    }
+}
+
+struct RoundIconButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { Body(configuration: configuration) }
+    private struct Body: View {
+        let configuration: Configuration
+        @Environment(\.isFocused) private var focused
+        var body: some View {
+            configuration.label
+                .foregroundColor(focused ? Theme.bgDeep : .white)
+                .background(Circle().fill(focused ? Color.white : Color.black.opacity(0.55)))
+                .overlay(Circle().stroke(Color.white.opacity(0.25), lineWidth: 1))
+                .scaleEffect(focused ? 1.12 : configuration.isPressed ? 0.92 : 1)
+                .animation(.easeOut(duration: 0.15), value: focused)
+        }
+    }
+}
+
+struct InvisibleButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.label }
+}
+
+// MARK: building blocks
+
+struct RemoteImage: View {
+    let url: String
+    var fit = false
+    var placeholder = "photo"
+
+    var body: some View {
+        if let u = URL(string: url), XtreamUrls.hasScheme(url) {
+            AsyncImage(url: u) { phase in
+                if let img = phase.image {
+                    if fit { img.resizable().scaledToFit() } else { img.resizable().scaledToFill() }
+                } else {
+                    fallback
+                }
+            }
+        } else {
+            fallback
+        }
+    }
+
+    private var fallback: some View {
+        ZStack {
+            Theme.panel2
+            Image(systemName: placeholder).font(.system(size: Theme.tv ? 34 : 18)).foregroundColor(Theme.dim)
+        }
+    }
+}
+
+struct ChannelLogo: View {
+    let url: String
+    var body: some View {
+        RemoteImage(url: url, fit: true, placeholder: "tv")
+            .padding(4)
+            .frame(width: Theme.logoSize, height: Theme.logoSize)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Theme.panel2))
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+struct ScreenTitle: View {
+    let title: String
+    var subtitle: String? = nil
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(Theme.title).foregroundColor(.white)
+            if let subtitle { Text(subtitle).font(Theme.small).foregroundColor(Theme.dim) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct Panel<Content: View>: View {
+    @ViewBuilder var content: Content
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.tv ? 14 : 8) { content }
+            .padding(Theme.tv ? 28 : 16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: Theme.corner).fill(Theme.panel))
+            .overlay(RoundedRectangle(cornerRadius: Theme.corner).stroke(Theme.stroke, lineWidth: 1))
+    }
+}
+
+/// Lets the Apple TV remote scroll to read-only text by making the panel focusable.
+struct ReadablePanel<Content: View>: View {
+    let content: Content
+    @FocusState private var focused: Bool
+    init(@ViewBuilder content: () -> Content) { self.content = content() }
+    var body: some View {
+        Panel { content }
+            #if os(tvOS)
+            .focusable(true)
+            .focused($focused)
+            .overlay(RoundedRectangle(cornerRadius: Theme.corner).stroke(focused ? Theme.blueBright : .clear, lineWidth: 3))
+            #endif
+    }
+}
+
+struct Badge: View {
+    let text: String
+    var color: Color = Theme.blue
+    var body: some View {
+        Text(text).font(Theme.tiny).foregroundColor(.white)
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background(Capsule().fill(color))
+    }
+}
+
+struct LoadingView: View {
+    var text = "Loading…"
+    var body: some View {
+        VStack(spacing: 16) {
+            ProgressView().tint(.white).scaleEffect(Theme.tv ? 1.6 : 1.1)
+            Text(text).font(Theme.body).foregroundColor(Theme.muted)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+struct MessageView: View {
+    let icon: String
+    let title: String
+    var text: String = ""
+    var actionTitle: String? = nil
+    var action: (() -> Void)? = nil
+
+    var body: some View {
+        VStack(spacing: 18) {
+            Image(systemName: icon).font(.system(size: Theme.tv ? 60 : 40)).foregroundColor(Theme.blueBright)
+            Text(title).font(Theme.heading).foregroundColor(.white).multilineTextAlignment(.center)
+            if !text.isEmpty {
+                Text(text).font(Theme.body).foregroundColor(Theme.muted).multilineTextAlignment(.center).frame(maxWidth: 720)
+            }
+            if let actionTitle, let action {
+                Button(actionTitle, action: action).buttonStyle(PillButtonStyle(primary: true))
+            }
+        }
+        .padding(Theme.pad)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// Shows loading / error / content for a `Load` value.
+struct LoadSwitch<T, Content: View>: View {
+    let load: Load<T>
+    var loadingText = "Loading…"
+    let retry: () -> Void
+    @ViewBuilder let content: (T) -> Content
+
+    var body: some View {
+        switch load {
+        case .ready(let v): content(v)
+        case .failed(let m): MessageView(icon: "exclamationmark.triangle.fill", title: "Couldn't load", text: m, actionTitle: "Try again", action: retry)
+        case .idle, .loading: LoadingView(text: loadingText)
+        }
+    }
+}
+
+struct NoPlaylistView: View {
+    @EnvironmentObject var model: AppModel
+    var body: some View {
+        MessageView(icon: "list.bullet.rectangle", title: "Add a playlist to start",
+                    text: "RiggyIPTV is a player: add the Xtream Codes login or M3U link from your TV provider.",
+                    actionTitle: "Add a playlist") { model.section = .playlists }
+    }
+}
+
+/// Group chooser used by Live TV, Movies and Series.
+struct GroupList: View {
+    let groups: [String]
+    @Binding var selected: String
+    var extra: [String] = []
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: Theme.tv ? 8 : 4) {
+                ForEach(extra + [AppModel.all] + groups, id: \.self) { g in
+                    Button { selected = g } label: {
+                        Text(g).font(Theme.body).lineLimit(1)
+                    }
+                    .buttonStyle(RowButtonStyle(selected: g == selected))
+                }
+            }
+            .padding(.vertical, 8)
+        }
+    }
+}
+
+extension View {
+    /// Standard screen background.
+    func screenBackground() -> some View {
+        background(Theme.background.ignoresSafeArea())
+    }
+}
