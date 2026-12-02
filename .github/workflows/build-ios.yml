@@ -30,7 +30,11 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-15
+    # Skipped when the TestFlight job runs: that job builds both apps anyway, and GitHub's Mac
+    # machines are scarce, so one Mac job instead of two.
+    needs: keys
+    if: needs.keys.outputs.ready != 'true'
+    runs-on: ${{ vars.MAC_RUNNER || 'macos-15' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -96,9 +100,9 @@ jobs:
           else echo "ready=false" >> "$GITHUB_OUTPUT"; echo "No App Store Connect keys yet (see docs/APPLE_SETUP.md); TestFlight upload skipped."; fi
 
   testflight:
-    needs: [build, keys]
+    needs: keys
     if: needs.keys.outputs.ready == 'true'
-    runs-on: macos-15
+    runs-on: ${{ vars.MAC_RUNNER || 'macos-15' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
