@@ -79,6 +79,48 @@ struct Channel: Identifiable, Hashable {
     var hasCatchup: Bool { catchupDays > 0 }
 }
 
+/// Extra details providers send with a movie or series: used for the richer detail pages.
+struct MediaExtras: Hashable {
+    var genre = ""
+    var cast = ""
+    var director = ""
+    var runtime = ""
+    var country = ""
+    var ageRating = ""
+    var released = ""
+    var backdrop = ""
+    /// YouTube video id or full address of a trailer.
+    var trailer = ""
+
+    var trailerUrl: URL? {
+        let t = trailer.trimmed
+        if t.isEmpty { return nil }
+        if t.lowercased().hasPrefix("http") { return URL(string: t) }
+        return URL(string: "https://www.youtube.com/watch?v=\(t)")
+    }
+
+    /// Reads the usual Xtream fields from a get_vod_info / get_series_info "info" block.
+    static func from(_ info: J) -> MediaExtras {
+        var e = MediaExtras()
+        e.genre = info["genre"].str.trimmed
+        e.cast = info["cast"].str.ifBlank(info["actors"].str).trimmed
+        e.director = info["director"].str.trimmed
+        let secs = info["duration_secs"].int(0)
+        if secs > 0 {
+            e.runtime = secs >= 3600 ? "\(secs / 3600)h \((secs % 3600) / 60)m" : "\(secs / 60) min"
+        } else {
+            e.runtime = info["duration"].str.trimmed.ifBlank(info["episode_run_time"].str.trimmed.isEmpty ? "" : "\(info["episode_run_time"].str.trimmed) min")
+        }
+        e.country = info["country"].str.trimmed
+        e.ageRating = info["mpaa_rating"].str.ifBlank(info["age"].str).trimmed
+        e.released = info["releasedate"].str.ifBlank(info["releaseDate"].str).ifBlank(info["release_date"].str).trimmed
+        let bd = info["backdrop_path"]
+        e.backdrop = (bd.isArray ? (bd.array.first?.str ?? "") : bd.str).trimmed
+        e.trailer = info["youtube_trailer"].str.ifBlank(info["trailer"].str).trimmed
+        return e
+    }
+}
+
 struct Movie: Identifiable, Hashable {
     var ref: MediaRef
     var name: String
@@ -87,6 +129,7 @@ struct Movie: Identifiable, Hashable {
     var rating: String = ""
     var year: String = ""
     var plot: String = ""
+    var extras = MediaExtras()
     var id: String { ref.key }
 }
 
@@ -163,6 +206,45 @@ struct AppSettings: Codable, Equatable {
     var activePlaylistId: String = ""
     var liveFormat: LiveFormat = .auto
     var use24h: Bool = true
+    /// Play the next episode automatically when one ends.
+    var autoplayNext: Bool = true
+    /// Categories the user hid, as "playlistId|kind|group".
+    var hiddenGroups: [String] = []
+    /// Categories behind the parental PIN, as "playlistId|kind|group".
+    var lockedGroups: [String] = []
+    /// Also lock categories whose names look adult (XXX, 18+, Adult…) once a PIN is set.
+    var lockAdult: Bool = true
+    /// Salted hash of the parental PIN; empty when no PIN is set.
+    var pinHash: String = ""
+}
+
+extension AppSettings {
+    /// Settings saved by older versions lack the newer fields; fill those with defaults.
+    init(from decoder: Decoder) throws {
+        self.init()
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        activePlaylistId = try c.decodeIfPresent(String.self, forKey: .activePlaylistId) ?? activePlaylistId
+        liveFormat = (try? c.decodeIfPresent(LiveFormat.self, forKey: .liveFormat)) ?? liveFormat
+        use24h = try c.decodeIfPresent(Bool.self, forKey: .use24h) ?? use24h
+        autoplayNext = try c.decodeIfPresent(Bool.self, forKey: .autoplayNext) ?? autoplayNext
+        hiddenGroups = try c.decodeIfPresent([String].self, forKey: .hiddenGroups) ?? []
+        lockedGroups = try c.decodeIfPresent([String].self, forKey: .lockedGroups) ?? []
+        lockAdult = try c.decodeIfPresent(Bool.self, forKey: .lockAdult) ?? lockAdult
+        pinHash = try c.decodeIfPresent(String.self, forKey: .pinHash) ?? ""
+    }
+}
+
+/// Which list a category belongs to.
+enum CategoryKind: String, CaseIterable, Identifiable {
+    case live, movie, series
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .live: return "Live TV"
+        case .movie: return "Movies"
+        case .series: return "Series"
+        }
+    }
 }
 
 struct LiveLibrary { var channels: [Channel]; var groups: [String] }

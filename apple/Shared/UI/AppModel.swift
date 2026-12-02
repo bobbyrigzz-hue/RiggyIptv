@@ -83,18 +83,38 @@ final class AppModel: ObservableObject {
     let repo = Repository()
 
     @Published var playlists: [Playlist] = []
-    @Published var settings = AppSettings()
+    @Published var settings = AppSettings() {
+        didSet {
+            if oldValue.hiddenGroups != settings.hiddenGroups || oldValue.lockedGroups != settings.lockedGroups
+                || oldValue.lockAdult != settings.lockAdult || oldValue.pinHash != settings.pinHash
+                || oldValue.activePlaylistId != settings.activePlaylistId { refilter() }
+        }
+    }
     @Published var history: [WatchEntry] = []
     @Published var favourites: [Favourite] = []
 
-    @Published var live: Load<LiveLibrary> = .idle
-    @Published var movies: Load<VodLibrary> = .idle
-    @Published var series: Load<SeriesLibrary> = .idle
+    /// Full catalogues from the provider.
+    @Published var live: Load<LiveLibrary> = .idle { didSet { indexGroups(); refilter(); openPendingChannel() } }
+    @Published var movies: Load<VodLibrary> = .idle { didSet { indexGroups(); refilter() } }
+    @Published var series: Load<SeriesLibrary> = .idle { didSet { indexGroups(); refilter() } }
+    /// The same catalogues without hidden categories, and without locked ones while the PIN hasn't been entered.
+    @Published var liveShown: Load<LiveLibrary> = .idle
+    @Published var moviesShown: Load<VodLibrary> = .idle
+    @Published var seriesShown: Load<SeriesLibrary> = .idle
+    /// True once the parental PIN was entered; locks again when the app goes to the background.
+    @Published var parentalUnlocked = false { didSet { if oldValue != parentalUnlocked { refilter() } } }
+    @Published var pinPrompt: PinPrompt?
+    /// Ids of programme reminders waiting to go off.
+    @Published var reminders: Set<String> = []
+    /// Item key -> category, for checking history and favourites against locked categories.
+    var groupIndex: [String: String] = [:]
+    var pendingChannelKey: String?
     @Published var epg: Load<EpgData> = .idle
     @Published var epgMatch: [String: String] = [:]
     @Published var seasons: [String: Load<[Season]>] = [:]
     @Published var catchupLists: [String: Load<[Programme]>] = [:]
     @Published var movieInfo: [String: Movie] = [:]
+    @Published var seriesExtras: [String: MediaExtras] = [:]
 
     @Published var player: PlayerRequest?
     @Published var toast: Toast?
@@ -344,7 +364,11 @@ final class AppModel: ObservableObject {
         if !force, let cur = seasons[key], cur.value != nil || cur.isLoading { return }
         seasons[key] = .loading
         Task {
-            do { seasons[key] = .ready(try await repo.seasons(p, s)) }
+            do {
+                let (list, extras) = try await repo.seriesInfo(p, s)
+                seasons[key] = .ready(list)
+                seriesExtras[key] = extras
+            }
             catch { seasons[key] = .failed(message(error, secrets: secrets(p))) }
         }
     }
@@ -416,7 +440,13 @@ final class AppModel: ObservableObject {
     }
 
     func playCatchup(_ ch: Channel, _ prog: Programme) {
-        guard let p = playlists.first(where: { $0.id == ch.ref.playlistId }) else { return show("This channel's playlist was deleted.", error: true) }
+        guard let item = catchupItem(ch, prog) else { return show("This channel's playlist was deleted.", error: true) }
+        open([item], index: 0, startAt: resumePosition(item))
+    }
+
+    /// The playable item for a past (or on-now) programme on a catch-up channel.
+    func catchupItem(_ ch: Channel, _ prog: Programme, subtitle: String? = nil) -> PlayItem? {
+        guard let p = playlists.first(where: { $0.id == ch.ref.playlistId }) else { return nil }
         let ref: MediaRef
         if p.type == .xtream {
             let computed = Catchup.xtreamStart(for: prog.start, timeZoneId: repo.serverTimezone(p))
@@ -428,8 +458,7 @@ final class AppModel: ObservableObject {
             ref = MediaRef(playlistId: p.id, kind: .catchup, id: "\(ch.ref.id)|\(prog.start)", directUrl: url,
                            userAgent: ch.ref.userAgent, referrer: ch.ref.referrer)
         }
-        let item = PlayItem(ref: ref, title: prog.title, subtitle: "\(ch.name)  ·  \(Fmt.dayTime(prog.start, use24h: settings.use24h))", image: ch.logo)
-        open([item], index: 0, startAt: resumePosition(item))
+        return PlayItem(ref: ref, title: prog.title, subtitle: subtitle ?? "\(ch.name)  ·  \(Fmt.dayTime(prog.start, use24h: settings.use24h))", image: ch.logo)
     }
 
     // MARK: phone pairing
@@ -511,6 +540,7 @@ final class AppModel: ObservableObject {
     }
 
     func setUse24h(_ v: Bool) { settings.use24h = v; repo.saveSettings(settings) }
+    func setAutoplayNext(_ v: Bool) { settings.autoplayNext = v; repo.saveSettings(settings) }
     func clearHistory() { history = []; repo.saveHistory(history); show("Watch history cleared") }
     func clearFavourites() { favourites = []; repo.saveFavourites(favourites); show("Favourites cleared") }
 
@@ -548,9 +578,9 @@ final class AppModel: ObservableObject {
         if words.isEmpty { return SearchResults() }
         func hit(_ name: String) -> Bool { let t = Fmt.fold(name); return words.allSatisfy { t.contains($0) } }
         return SearchResults(
-            channels: Array((live.value?.channels ?? []).lazy.filter { hit($0.name) }.prefix(60)),
-            movies: Array((movies.value?.movies ?? []).lazy.filter { hit($0.name) }.prefix(60)),
-            series: Array((series.value?.series ?? []).lazy.filter { hit($0.name) }.prefix(60))
+            channels: Array((liveShown.value?.channels ?? []).lazy.filter { hit($0.name) }.prefix(60)),
+            movies: Array((moviesShown.value?.movies ?? []).lazy.filter { hit($0.name) }.prefix(60)),
+            series: Array((seriesShown.value?.series ?? []).lazy.filter { hit($0.name) }.prefix(60))
         )
     }
 
@@ -560,7 +590,15 @@ final class AppModel: ObservableObject {
 
     func open(_ items: [PlayItem], index: Int, startAt: Int) {
         guard !items.isEmpty else { return }
-        player = PlayerRequest(items: items, index: max(0, min(index, items.count - 1)), startAtMs: startAt)
+        let i = max(0, min(index, items.count - 1))
+        if isRestricted(items[i].ref, parentId: items[i].parentId) {
+            requestUnlock { [weak self] in self?.player = PlayerRequest(items: items, index: i, startAtMs: startAt) }
+            return
+        }
+        // Channel lists skip locked channels so changing channel can't reach them.
+        let allowed = items.enumerated().filter { $0.offset == i || !isRestricted($0.element.ref, parentId: $0.element.parentId) }
+        let newIndex = allowed.firstIndex { $0.offset == i } ?? 0
+        player = PlayerRequest(items: allowed.map { $0.element }, index: newIndex, startAtMs: startAt)
     }
 
     func closePlayer() { player = nil; repo.saveHistory(history) }

@@ -95,6 +95,30 @@ struct SettingsView: View {
                 }
 
                 Panel {
+                    Text("Playback").font(Theme.heading).foregroundColor(.white)
+                    Toggle(isOn: Binding(get: { model.settings.autoplayNext }, set: { model.setAutoplayNext($0) })) {
+                        Text("Play the next episode automatically").font(Theme.body).foregroundColor(.white)
+                    }
+                    .tint(Theme.blue)
+                }
+
+                NavigationLink { CategoryManagerView().screenBackground() } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "lock.shield.fill").font(.system(size: 22)).foregroundColor(Theme.amber)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Categories & parental PIN").font(Theme.heading).foregroundColor(.white)
+                            Text("Hide categories you don't use, lock adult ones behind a PIN").font(Theme.small).foregroundColor(Theme.dim)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").foregroundColor(Theme.dim)
+                    }
+                    .padding(16)
+                    .background(RoundedRectangle(cornerRadius: Theme.corner).fill(Theme.panel))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.corner).stroke(Theme.stroke, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+
+                Panel {
                     Text("Library").font(Theme.heading).foregroundColor(.white)
                     HStack(spacing: 10) {
                         Button("Clear watch history") { model.clearHistory() }.buttonStyle(PillButtonStyle())

@@ -26,6 +26,7 @@ struct VideoSurface: UIViewRepresentable {
 struct AVSurface: UIViewRepresentable {
     let player: AVPlayer
     let pip: PipState
+    var fill = false
 
     final class LayerView: UIView {
         override class var layerClass: AnyClass { AVPlayerLayer.self }
@@ -43,6 +44,8 @@ struct AVSurface: UIViewRepresentable {
 
     func updateUIView(_ uiView: LayerView, context: Context) {
         if uiView.playerLayer.player !== player { uiView.playerLayer.player = player }
+        let gravity: AVLayerVideoGravity = fill ? .resizeAspectFill : .resizeAspect
+        if uiView.playerLayer.videoGravity != gravity { uiView.playerLayer.videoGravity = gravity }
     }
 }
 #endif
@@ -65,9 +68,16 @@ struct PlayerView: View {
         ZStack {
             Color.black.ignoresSafeArea()
             #if os(iOS)
+            VolumeHost().frame(width: 1, height: 1).allowsHitTesting(false)
             // Both surfaces stay in place: VLC keeps its drawable, and picture in picture stays ready.
-            VideoSurface(player: c.vlc).ignoresSafeArea()
-            AVSurface(player: c.av, pip: c.pip).ignoresSafeArea().opacity(c.usingAV ? 1 : 0).allowsHitTesting(false)
+            GeometryReader { g in
+                VideoSurface(player: c.vlc)
+                    .frame(width: g.size.width, height: g.size.height)
+                    .scaleEffect(vlcFillScale(g.size))
+            }
+            .ignoresSafeArea()
+            .clipped()
+            AVSurface(player: c.av, pip: c.pip, fill: c.fill).ignoresSafeArea().opacity(c.usingAV ? 1 : 0).allowsHitTesting(false)
             #else
             VideoSurface(player: c.vlc).ignoresSafeArea()
             #endif
@@ -81,16 +91,26 @@ struct PlayerView: View {
                 .onMoveCommand(perform: handleMove)
                 .onPlayPauseCommand { c.togglePause(); showControls() }
             #else
-            Color.clear.contentShape(Rectangle())
-                .onTapGesture { controlsVisible ? hideControls() : showControls() }
+            PlayerGestureLayer(c: c) { controlsVisible ? hideControls() : showControls() }
+                .ignoresSafeArea()
             #endif
 
             if c.buffering && c.error == nil {
-                ProgressView().progressViewStyle(.circular).tint(.white).scaleEffect(Theme.tv ? 2 : 1.4)
+                VStack(spacing: 12) {
+                    ProgressView().progressViewStyle(.circular).tint(.white).scaleEffect(Theme.tv ? 2 : 1.4)
+                    if c.reconnecting {
+                        Text("Reconnecting…").font(Theme.small.weight(.semibold)).foregroundColor(.white)
+                            .padding(.horizontal, 12).padding(.vertical, 6)
+                            .background(Capsule().fill(Color.black.opacity(0.6)))
+                    }
+                }
+                .allowsHitTesting(false)
             }
 
             if let err = c.error { errorPanel(err) }
             else if controlsVisible { controls.transition(.opacity) }
+
+            if let s = c.upNextSeconds, c.error == nil { upNextCard(s) }
 
             if let n = c.notice {
                 VStack {
@@ -108,6 +128,7 @@ struct PlayerView: View {
         }
         .onAppear {
             setIdleTimer(disabled: true)
+            c.onSleep = { close() }
             c.start()
             scheduleHide()
         }
@@ -150,6 +171,20 @@ struct PlayerView: View {
                 }
                 Spacer(minLength: 12)
                 #if os(iOS)
+                if let s = c.sleepAt {
+                    Label(Fmt.clock(Int(s.timeIntervalSince1970 * 1000), use24h: model.settings.use24h), systemImage: "moon.fill")
+                        .font(Theme.small.weight(.semibold)).foregroundColor(.white)
+                        .padding(.horizontal, 10).frame(height: 40)
+                        .background(Capsule().fill(.ultraThinMaterial))
+                }
+                if c.usingAV {
+                    AirPlayButton()
+                        .frame(width: 40, height: 40)
+                        .background(Circle().fill(.ultraThinMaterial))
+                        .accessibilityLabel("AirPlay")
+                }
+                tracksMenu
+                moreMenu
                 if c.usingAV && c.pip.possible {
                     Button { c.pip.start() } label: {
                         Image(systemName: "pip.enter").font(.system(size: 17, weight: .bold)).foregroundColor(.white)
@@ -206,6 +241,22 @@ struct PlayerView: View {
                         controlButton(model.isFavourite(ch.ref) ? "heart.fill" : "heart", "Favourite") { model.toggleFavourite(ch); showControls() }
                     }
                 }
+                if c.behindLive || (c.isLive && c.canStartOver) {
+                    HStack(spacing: 12) {
+                        if c.isLive && c.canStartOver {
+                            Button { c.startOver(); showControls() } label: {
+                                Label("Start over", systemImage: "arrow.uturn.backward")
+                            }
+                            .buttonStyle(PillButtonStyle())
+                        }
+                        if c.behindLive {
+                            Button { c.goLive(); showControls() } label: {
+                                Label("Go live", systemImage: "dot.radiowaves.left.and.right")
+                            }
+                            .buttonStyle(PillButtonStyle(primary: true))
+                        }
+                    }
+                }
                 #if os(tvOS)
                 Text(c.isLive ? "Up / Down: change channel   ·   Back: hide controls" : "Left / Right: skip   ·   Back: hide controls")
                     .font(Theme.small).foregroundColor(Theme.dim)
@@ -218,6 +269,108 @@ struct PlayerView: View {
             .frame(maxWidth: .infinity)
             .background(LinearGradient(colors: [.clear, Color.black.opacity(0.8)], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
         }
+    }
+
+    // MARK: menus (iPhone and iPad)
+
+    #if os(iOS)
+    private func checkLabel(_ text: String, _ on: Bool) -> some View {
+        Group { if on { Label(text, systemImage: "checkmark") } else { Text(text) } }
+    }
+
+    private var tracksMenu: some View {
+        Menu {
+            Section("Audio") {
+                if c.audioTracks.isEmpty {
+                    Text("Only one audio track")
+                } else {
+                    ForEach(c.audioTracks) { t in
+                        Button { c.selectAudio(t.id) } label: { checkLabel(t.name, t.id == c.currentAudio) }
+                    }
+                }
+            }
+            Section("Subtitles") {
+                Button { c.selectSubtitle(-1) } label: { checkLabel("Off", c.currentSubtitle < 0) }
+                ForEach(c.subtitleTracks) { t in
+                    Button { c.selectSubtitle(t.id) } label: { checkLabel(t.name, t.id == c.currentSubtitle) }
+                }
+                if c.subtitleTracks.isEmpty { Text("None in this stream") }
+            }
+        } label: {
+            Image(systemName: "captions.bubble").font(.system(size: 17, weight: .bold)).foregroundColor(.white)
+                .frame(width: 40, height: 40).background(Circle().fill(.ultraThinMaterial))
+        }
+        .accessibilityLabel("Audio and subtitles")
+        .simultaneousGesture(TapGesture().onEnded { hideTask?.cancel() })
+    }
+
+    private var moreMenu: some View {
+        Menu {
+            Button { c.fill.toggle() } label: {
+                Label(c.fill ? "Show whole picture" : "Fill the screen",
+                      systemImage: c.fill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+            }
+            if c.canSeek {
+                Menu {
+                    ForEach([Float(0.5), 0.75, 1, 1.25, 1.5, 2], id: \.self) { r in
+                        Button { c.setRate(r) } label: { checkLabel(r == 1 ? "Normal" : "\(r.formatted())×", r == c.rate) }
+                    }
+                } label: { Label("Speed", systemImage: "speedometer") }
+            }
+            Menu {
+                Button { c.setSleep(at: nil) } label: { checkLabel("Off", c.sleepAt == nil) }
+                ForEach([15, 30, 45, 60, 90, 120], id: \.self) { m in
+                    Button("\(m) minutes") { c.setSleep(at: Date().addingTimeInterval(Double(m) * 60)) }
+                }
+                if c.isLive, let ref = c.current?.ref, let ch = model.channel(for: ref), let now = model.nowNext(ch).0 {
+                    Button("When “\(now.title)” ends") { c.setSleep(at: Date(timeIntervalSince1970: Double(now.stop) / 1000)) }
+                }
+                if c.current?.ref.kind == .movie || c.current?.ref.kind == .episode, c.durationMs > 0 {
+                    Button("At the end of this") {
+                        c.setSleep(at: Date().addingTimeInterval(Double(max(0, c.durationMs - c.positionMs)) / 1000 / Double(c.rate)))
+                    }
+                }
+            } label: { Label("Sleep timer", systemImage: "moon.zzz") }
+        } label: {
+            Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)).foregroundColor(.white)
+                .frame(width: 40, height: 40).background(Circle().fill(.ultraThinMaterial))
+        }
+        .accessibilityLabel("More options")
+        .simultaneousGesture(TapGesture().onEnded { hideTask?.cancel() })
+    }
+    #endif
+
+    private func upNextCard(_ seconds: Int) -> some View {
+        VStack {
+            Spacer()
+            HStack {
+                Spacer()
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Next episode in \(seconds)").font(Theme.bodyBold).foregroundColor(.white)
+                    if c.items.indices.contains(c.index + 1) {
+                        Text(c.items[c.index + 1].title).font(Theme.small).foregroundColor(Theme.muted).lineLimit(1)
+                    }
+                    HStack(spacing: 10) {
+                        Button("Play now") { c.next() }.buttonStyle(PillButtonStyle(primary: true))
+                        Button("Cancel") { c.cancelUpNext() }.buttonStyle(PillButtonStyle())
+                    }
+                }
+                .padding(16)
+                .frame(maxWidth: 320, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 18).fill(.ultraThinMaterial))
+                .padding(.trailing, 24)
+                .padding(.bottom, controlsVisible ? 150 : 40)
+            }
+        }
+    }
+
+    /// How much to enlarge VLC's picture so it fills the screen (VLC fits it by default).
+    private func vlcFillScale(_ s: CGSize) -> CGFloat {
+        let v = c.videoSize
+        guard c.fill, !c.usingAV, v.width > 0, v.height > 0, s.width > 0, s.height > 0 else { return 1 }
+        let fit = min(s.width / v.width, s.height / v.height)
+        let fw = v.width * fit, fh = v.height * fit
+        return max(s.width / fw, s.height / fh)
     }
 
     private func controlButton(_ icon: String, _ label: String, big: Bool = false, action: @escaping () -> Void) -> some View {

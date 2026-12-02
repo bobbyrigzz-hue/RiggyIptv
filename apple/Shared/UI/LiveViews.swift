@@ -26,6 +26,7 @@ struct GroupedLayout<Content: View>: View {
                                 .background(Capsule().fill(g == selected ? AnyShapeStyle(Theme.selected) : AnyShapeStyle(Theme.panel2)))
                         }
                     }
+                    ParentalChip()
                 }
                 .padding(.horizontal, Theme.pad)
             }
@@ -44,7 +45,7 @@ struct LiveView: View {
         if model.activePlaylist == nil {
             NoPlaylistView()
         } else {
-            LoadSwitch(load: model.live, loadingText: "Loading channels…", retry: model.retryLive) { lib in
+            LoadSwitch(load: model.liveShown, loadingText: "Loading channels…", retry: model.retryLive) { lib in
                 let channels = filtered(lib)
                 GroupedLayout(groups: lib.groups, selected: $group, extra: [favouritesGroup]) {
                     if channels.isEmpty {
@@ -139,7 +140,7 @@ struct GuideView: View {
         if model.activePlaylist == nil {
             NoPlaylistView()
         } else {
-            LoadSwitch(load: model.live, loadingText: "Loading channels…", retry: model.retryLive) { lib in
+            LoadSwitch(load: model.liveShown, loadingText: "Loading channels…", retry: model.retryLive) { lib in
                 let channels = group == AppModel.all ? lib.channels : lib.channels.filter { $0.group == group }
                 GroupedLayout(groups: lib.groups, selected: $group) {
                     VStack(alignment: .leading, spacing: 8) {
@@ -234,6 +235,7 @@ struct ScheduleView: View {
             }
             .onAppear {
                 if let cur = list.first(where: { $0.isOn(at: now) }) { proxy.scrollTo(cur.id, anchor: .center) }
+                model.refreshReminders()
             }
         }
     }
@@ -242,6 +244,8 @@ struct ScheduleView: View {
         let isNow = p.isOn(at: now)
         let past = p.stop <= now
         let canCatchup = channel.hasCatchup && Catchup.isWatchable(p, days: channel.catchupDays, now: now, trustArchiveFlag: false)
+        let future = p.start > now
+        HStack(spacing: 8) {
         Button {
             if isNow { model.playChannel(channel, context: [channel]) }
             else if canCatchup { model.playCatchup(channel, p) }
@@ -264,6 +268,20 @@ struct ScheduleView: View {
         }
         .buttonStyle(RowButtonStyle(selected: isNow))
         .disabled(!(isNow || canCatchup))
+        #if os(iOS)
+        if future {
+            let on = model.hasReminder(channel, p)
+            Button { model.toggleReminder(channel, p) } label: {
+                Image(systemName: on ? "bell.fill" : "bell")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundColor(on ? Theme.amber : .white)
+                    .frame(width: 40, height: 40)
+            }
+            .buttonStyle(RoundIconButtonStyle())
+            .accessibilityLabel(on ? "Remove reminder" : "Remind me")
+        }
+        #endif
+        }
     }
 }
 

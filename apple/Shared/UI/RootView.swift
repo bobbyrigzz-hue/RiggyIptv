@@ -2,11 +2,30 @@ import SwiftUI
 #if os(iOS)
 import AVFoundation
 import UIKit
+import UserNotifications
 
-final class AppDelegate: NSObject, UIApplicationDelegate {
+final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    /// Channel to open after a reminder was tapped (the app may still be starting).
+    static var pendingChannelKey: String?
+
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         _ = DownloadManager.shared   // reconnect to downloads that ran while the app was closed
+        UNUserNotificationCenter.current().delegate = self
         return true
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .sound])
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        if let key = response.notification.request.content.userInfo["channel"] as? String {
+            AppDelegate.pendingChannelKey = key
+            DispatchQueue.main.async { NotificationCenter.default.post(name: .riggyOpenChannel, object: nil) }
+        }
+        completionHandler()
     }
 
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
@@ -37,7 +56,9 @@ struct RiggyApp: App {
                 .tint(Theme.blueBright)
         }
         .onChange(of: phase) { p in
-            if p == .active { model.refreshVpn() }
+            if p == .active { model.refreshVpn(); model.refreshReminders() }
+            // Locked categories lock again when the app is left (but not while something is playing in picture in picture).
+            if p == .background && model.player == nil { model.lockAgain() }
         }
     }
 }
@@ -67,7 +88,22 @@ struct RootView: View {
             PlayerView(request: req, model: model) { model.closePlayer() }
                 .environmentObject(model)
         }
+        .sheet(item: $model.pinPrompt) { prompt in
+            PinSheet(prompt: prompt).environmentObject(model)
+        }
+        #if os(iOS)
+        .onReceive(NotificationCenter.default.publisher(for: .riggyOpenChannel)) { _ in openReminderChannel() }
+        .onAppear { openReminderChannel() }
+        #endif
     }
+
+    #if os(iOS)
+    private func openReminderChannel() {
+        guard let key = AppDelegate.pendingChannelKey else { return }
+        AppDelegate.pendingChannelKey = nil
+        model.openChannel(key: key)
+    }
+    #endif
 }
 
 struct ToastView: View {

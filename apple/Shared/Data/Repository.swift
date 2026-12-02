@@ -178,10 +178,13 @@ final class Repository {
         return SeriesLibrary(series: items, groups: orderedGroups(items.map(\.group)))
     }
 
-    func seasons(_ p: Playlist, _ s: Series) async throws -> [Season] {
-        guard p.type == .xtream else { return try await m3u(p).seasons[s.ref.id] ?? [] }
+    func seasons(_ p: Playlist, _ s: Series) async throws -> [Season] { try await seriesInfo(p, s).0 }
+
+    /// Episodes plus the series' extra details (cast, genre, backdrop, trailer) when the provider has them.
+    func seriesInfo(_ p: Playlist, _ s: Series) async throws -> ([Season], MediaExtras) {
+        guard p.type == .xtream else { return (try await m3u(p).seasons[s.ref.id] ?? [], MediaExtras()) }
         let j = try J.parse(try await Http.data(account(p).apiUrl("get_series_info", extra: "&series_id=\(s.ref.id)")))
-        return XtreamParser.parseSeriesInfo(j, playlistId: p.id)
+        return (XtreamParser.parseSeriesInfo(j, playlistId: p.id), MediaExtras.from(j["info"]))
     }
 
     /// Latest movie details (plot, year) for Xtream; returns the input if the provider has none.
@@ -194,6 +197,8 @@ final class Repository {
         out.plot = info["plot"].str.ifBlank(info["description"].str).ifBlank(m.plot)
         out.year = m.year.ifBlank(info["releasedate"].str.take(4))
         out.poster = m.poster.ifBlank(info["movie_image"].str)
+        out.rating = m.rating.ifBlank(info["rating"].str.trimmed == "0" ? "" : info["rating"].str.trimmed)
+        out.extras = MediaExtras.from(info)
         return out
     }
 

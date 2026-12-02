@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import AVFoundation
 import Combine
+import Network
 #if os(iOS)
 import AVKit
 #endif
@@ -17,6 +18,12 @@ import MobileVLCKit
 /// On iPhone and iPad, HLS and MP4 addresses play with Apple's player first instead, because only it
 /// can keep playing in a floating window (picture in picture) over other apps. If it can't play an
 /// address, VLC tries the same address next.
+/// An audio or subtitle track the viewer can pick.
+struct TrackOption: Identifiable, Equatable {
+    let id: Int
+    let name: String
+}
+
 @MainActor
 final class PlayerController: ObservableObject {
     let vlc = VLCMediaPlayer()
@@ -34,6 +41,38 @@ final class PlayerController: ObservableObject {
     @Published private(set) var positionMs = 0
     @Published private(set) var durationMs = 0
     @Published var notice: String?
+
+    @Published private(set) var audioTracks: [TrackOption] = []
+    @Published private(set) var subtitleTracks: [TrackOption] = []
+    @Published private(set) var currentAudio = -1
+    @Published private(set) var currentSubtitle = -1
+    @Published private(set) var rate: Float = 1
+    /// Zoom the picture to fill the screen (cropping the edges) instead of fitting it.
+    @Published var fill = false
+    @Published private(set) var videoSize: CGSize = .zero
+    @Published private(set) var sleepAt: Date?
+    /// Seconds until the next episode starts, shown near the end of an episode.
+    @Published private(set) var upNextSeconds: Int?
+    @Published private(set) var reconnecting = false
+    /// Set while watching a live channel from earlier (paused or started over); "Go live" returns.
+    @Published private(set) var behindLive = false
+    /// Called when the sleep timer stops playback.
+    var onSleep: (() -> Void)?
+
+    private var upNextCancelled = false
+    private var reconnects = 0
+    private var lastReconnectAt = Date.distantPast
+    private var quietResume = false
+    private var userPaused = false
+    private var lastPosValue = -1
+    private var lastPosAt = Date()
+    private var liveReturn: (items: [PlayItem], index: Int)?
+    private var livePausedAt: Int?
+    private var tickCount = 0
+    private var avAudioGroup: AVMediaSelectionGroup?
+    private var avTextGroup: AVMediaSelectionGroup?
+    private let netMonitor = NWPathMonitor()
+    private var online = true
 
     private weak var model: AppModel?
     private var candidates: [String] = []
@@ -81,7 +120,13 @@ final class PlayerController: ObservableObject {
         pipChanges = pip.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
     }
 
+    private var monitorStarted = false
+
     func start() {
+        if !monitorStarted {
+            monitorStarted = true
+            startMonitor()
+        }
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
@@ -89,7 +134,16 @@ final class PlayerController: ObservableObject {
         load()
     }
 
+    private func startMonitor() {
+        netMonitor.pathUpdateHandler = { [weak self] path in
+            let ok = path.status == .satisfied
+            Task { @MainActor in self?.networkChanged(ok) }
+        }
+        netMonitor.start(queue: DispatchQueue(label: "riggy.player.network"))
+    }
+
     func stop() {
+        netMonitor.cancel()
         reportProgress(final: true)
         timer?.invalidate()
         timer = nil
@@ -122,14 +176,223 @@ final class PlayerController: ObservableObject {
         load()
     }
 
-    func next() { if index + 1 < items.count { go(to: index + 1) } else if isLive && items.count > 1 { go(to: 0) } }
-    func previous() { if index > 0 { go(to: index - 1) } else if isLive && items.count > 1 { go(to: items.count - 1) } }
+    func next() {
+        if index + 1 < items.count { go(to: index + 1) } else if isLive && items.count > 1 { go(to: 0) }
+        if isLive { notice = current?.title }
+    }
+    func previous() {
+        if index > 0 { go(to: index - 1) } else if isLive && items.count > 1 { go(to: items.count - 1) }
+        if isLive { notice = current?.title }
+    }
+
+    private var enginePlaying: Bool { usingAV ? av.timeControlStatus != .paused : vlc.isPlaying }
 
     func togglePause() {
-        if usingAV {
-            if av.timeControlStatus == .paused { av.play() } else { av.pause() }
+        if enginePlaying {
+            userPaused = true
+            if isLive { livePausedAt = nowMs() }
+            if usingAV { av.pause() } else { vlc.pause() }
         } else {
-            if vlc.isPlaying { vlc.pause() } else { vlc.play() }
+            userPaused = false
+            lastPosAt = Date()
+            // Paused a live channel for a while: carry on from the paused moment using catch-up, if it has it.
+            if isLive, let at = livePausedAt, nowMs() - at > 30_000, playFromEarlier(at) {
+                livePausedAt = nil
+                return
+            }
+            livePausedAt = nil
+            if usingAV { av.play() } else { vlc.play() }
+        }
+    }
+
+    // MARK: live from earlier (catch-up)
+
+    private var currentChannel: Channel? {
+        guard let item = current, item.isLive else { return nil }
+        return model?.channel(for: item.ref)
+    }
+
+    /// True when the current channel can be watched from the start of the programme on now.
+    var canStartOver: Bool {
+        guard let ch = currentChannel, ch.hasCatchup, let model else { return false }
+        return model.nowNext(ch).0 != nil
+    }
+
+    func startOver() {
+        guard let ch = currentChannel, let model, let prog = model.nowNext(ch).0,
+              let item = model.catchupItem(ch, prog, subtitle: "\(ch.name)  ·  From the start") else { return }
+        switchToEarlier(item)
+        notice = "Watching from the start"
+    }
+
+    /// Plays the current channel from `startMs` onwards. Returns false when the channel has no catch-up.
+    private func playFromEarlier(_ startMs: Int) -> Bool {
+        guard let ch = currentChannel, ch.hasCatchup, let model else { return false }
+        let start = startMs / 60_000 * 60_000
+        let now = nowMs()
+        let onNow = model.nowNext(ch).0
+        let stop = max(onNow?.stop ?? 0, now) + 60 * 60_000
+        let prog = Programme(channelId: ch.epgId, start: start, stop: stop, title: ch.name)
+        guard let item = model.catchupItem(ch, prog, subtitle: "Paused at \(Fmt.clock(start, use24h: model.settings.use24h))  ·  Behind live") else { return false }
+        switchToEarlier(item)
+        return true
+    }
+
+    private func switchToEarlier(_ item: PlayItem) {
+        if liveReturn == nil { liveReturn = (items, index) }
+        reportProgress(final: true)
+        lastLiveStop = Date()
+        items = [item]
+        index = 0
+        pendingSeekMs = 0
+        behindLive = true
+        load()
+    }
+
+    func goLive() {
+        guard let back = liveReturn else { return }
+        liveReturn = nil
+        behindLive = false
+        items = back.items
+        index = back.index
+        pendingSeekMs = 0
+        load()
+        notice = "Back to live"
+    }
+
+    // MARK: tracks, speed, sleep
+
+    func selectAudio(_ id: Int) {
+        if usingAV {
+            guard let g = avAudioGroup, g.options.indices.contains(id), let it = av.currentItem else { return }
+            it.select(g.options[id], in: g)
+        } else {
+            vlc.currentAudioTrackIndex = Int32(id)
+        }
+        currentAudio = id
+    }
+
+    func selectSubtitle(_ id: Int) {
+        if usingAV {
+            guard let g = avTextGroup, let it = av.currentItem else { return }
+            if id < 0 { it.select(nil, in: g) }
+            else if g.options.indices.contains(id) { it.select(g.options[id], in: g) }
+        } else {
+            vlc.currentVideoSubTitleIndex = Int32(id)
+        }
+        currentSubtitle = id
+    }
+
+    func setRate(_ r: Float) {
+        rate = r
+        if usingAV {
+            av.defaultRate = r
+            if av.rate != 0 { av.rate = r }
+        } else {
+            vlc.rate = r
+        }
+        notice = r == 1 ? "Normal speed" : "Speed \(r.formatted())×"
+    }
+
+    func setSleep(at date: Date?) {
+        sleepAt = date
+        if let date {
+            let mins = max(1, Int(date.timeIntervalSinceNow / 60 + 0.5))
+            notice = "Sleep timer: \(mins) min"
+        } else {
+            notice = "Sleep timer off"
+        }
+    }
+
+    func cancelUpNext() { upNextCancelled = true; upNextSeconds = nil }
+
+    private func refreshVlcTracks() {
+        let aNames: [Any] = vlc.audioTrackNames ?? []
+        let aIdx: [Any] = vlc.audioTrackIndexes ?? []
+        var audio: [TrackOption] = []
+        for (i, n) in zip(aIdx, aNames) {
+            guard let id = (i as? NSNumber)?.intValue, id >= 0 else { continue }
+            audio.append(TrackOption(id: id, name: (n as? String).map { $0.isBlank ? "Track \(audio.count + 1)" : $0 } ?? "Track \(audio.count + 1)"))
+        }
+        let sNames: [Any] = vlc.videoSubTitlesNames ?? []
+        let sIdx: [Any] = vlc.videoSubTitlesIndexes ?? []
+        var subs: [TrackOption] = []
+        for (i, n) in zip(sIdx, sNames) {
+            guard let id = (i as? NSNumber)?.intValue, id >= 0 else { continue }
+            subs.append(TrackOption(id: id, name: (n as? String).map { $0.isBlank ? "Subtitles \(subs.count + 1)" : $0 } ?? "Subtitles \(subs.count + 1)"))
+        }
+        if audio != audioTracks { audioTracks = audio }
+        if subs != subtitleTracks { subtitleTracks = subs }
+        let ca = Int(vlc.currentAudioTrackIndex), cs = Int(vlc.currentVideoSubTitleIndex)
+        if ca != currentAudio { currentAudio = ca }
+        if cs != currentSubtitle { currentSubtitle = cs }
+        let size = vlc.videoSize
+        if size != videoSize { videoSize = size }
+    }
+
+    private func loadAVTracks(_ item: AVPlayerItem) {
+        Task { [weak self] in
+            let asset = item.asset
+            let audio = try? await asset.loadMediaSelectionGroup(for: .audible)
+            let text = try? await asset.loadMediaSelectionGroup(for: .legible)
+            guard let self, self.av.currentItem === item else { return }
+            self.avAudioGroup = audio ?? nil
+            self.avTextGroup = text ?? nil
+            self.audioTracks = (audio ?? nil)?.options.enumerated().map { TrackOption(id: $0.offset, name: $0.element.displayName) } ?? []
+            self.subtitleTracks = (text ?? nil)?.options.enumerated().map { TrackOption(id: $0.offset, name: $0.element.displayName) } ?? []
+            if let g = audio ?? nil, let sel = item.currentMediaSelection.selectedMediaOption(in: g) {
+                self.currentAudio = g.options.firstIndex(of: sel) ?? -1
+            }
+            if let g = text ?? nil, let sel = item.currentMediaSelection.selectedMediaOption(in: g) {
+                self.currentSubtitle = g.options.firstIndex(of: sel) ?? -1
+            } else {
+                self.currentSubtitle = -1
+            }
+        }
+    }
+
+    // MARK: reconnecting
+
+    private func networkChanged(_ ok: Bool) {
+        let cameBack = ok && !online
+        online = ok
+        if cameBack && error != nil {
+            reconnects = 0
+            notice = "Back online"
+            retry()
+        }
+    }
+
+    /// The stream dropped after it had been playing: quietly reopen it (from the same point for videos).
+    private func reconnect() {
+        guard current != nil else { return }
+        if reconnects >= 5 {
+            reconnects = 0
+            reconnecting = false
+            fail(online
+                 ? (isLive ? "The channel stopped and couldn't be reopened. It may be offline right now." : "The video stopped and couldn't be reopened.")
+                 : "You're offline. Playback will carry on by itself when the internet is back.")
+            return
+        }
+        reconnects += 1
+        lastReconnectAt = Date()
+        let resumeAt = isLive ? 0 : positionMs
+        let delay = [1.0, 2, 3, 5, 8][min(reconnects - 1, 4)]
+        loadTask?.cancel()
+        waiting = true
+        stopEngines()
+        buffering = true
+        reconnecting = true
+        loadTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            guard !Task.isCancelled, let self else { return }
+            self.startedReported = false
+            self.pendingSeekMs = resumeAt
+            self.quietResume = true
+            self.lastPosValue = -1
+            self.lastPosAt = Date()
+            self.openedAt = Date()
+            self.playCandidate()
         }
     }
 
@@ -169,6 +432,22 @@ final class PlayerController: ObservableObject {
         durationMs = 0
         startedReported = false
         retriedThisCandidate = false
+        upNextCancelled = false
+        upNextSeconds = nil
+        reconnecting = false
+        reconnects = 0
+        quietResume = false
+        userPaused = false
+        lastPosValue = -1
+        lastPosAt = Date()
+        audioTracks = []
+        subtitleTracks = []
+        currentAudio = -1
+        currentSubtitle = -1
+        avAudioGroup = nil
+        avTextGroup = nil
+        videoSize = .zero
+        if item.isLive || item.ref.kind == .catchup { rate = 1 }
         do {
             candidates = try model.resolveUrls(item)
         } catch {
@@ -210,6 +489,7 @@ final class PlayerController: ObservableObject {
         vlc.media = media
         openedAt = Date()
         vlc.play()
+        if rate != 1 { vlc.rate = rate }
     }
 
     private func playWithAV(_ url: URL, item: PlayItem) {
@@ -229,6 +509,7 @@ final class PlayerController: ObservableObject {
         usingAV = true
         av.replaceCurrentItem(with: playerItem)
         openedAt = Date()
+        av.defaultRate = rate
         av.play()
     }
 
@@ -242,6 +523,7 @@ final class PlayerController: ObservableObject {
     }
 
     private func tryNextCandidate() {
+        if reconnecting { reconnect(); return }
         let isCatchup = current?.ref.kind == .catchup
         if isCatchup && !retriedThisCandidate {
             // Catch-up servers often answer "busy" right after a stream stops; retry once after a pause.
@@ -260,6 +542,9 @@ final class PlayerController: ObservableObject {
         if candidateIndex < candidates.count {
             stopEngines()
             playCandidate()
+        } else if behindLive && liveReturn != nil {
+            goLive()
+            notice = "This channel can't be rewound right now. Back to live."
         } else {
             let live = isLive || isCatchup
             fail(live
@@ -270,6 +555,8 @@ final class PlayerController: ObservableObject {
 
     private func fail(_ message: String) {
         waiting = false
+        reconnecting = false
+        upNextSeconds = nil
         stopEngines()
         buffering = false
         playing = false
@@ -279,11 +566,18 @@ final class PlayerController: ObservableObject {
     // MARK: state polling
 
     private func tick() {
+        if let s = sleepAt, Date() >= s {
+            sleepAt = nil
+            stop()
+            onSleep?()
+            return
+        }
         guard error == nil, current != nil, !waiting else { return }
-        if usingAV { tickAV(); return }
+        tickCount += 1
+        if usingAV { tickAV(); afterTick(); return }
         switch vlc.state {
         case .error:
-            tryNextCandidate()
+            if startedReported { reconnect() } else { tryNextCandidate() }
             return
         case .ended, .stopped:
             if !startedReported {
@@ -291,7 +585,7 @@ final class PlayerController: ObservableObject {
                 if Date().timeIntervalSince(openedAt) > 1 { tryNextCandidate() }
                 return
             }
-            if vlc.state == .ended { finished() }
+            endedAfterPlaying()
             return
         case .opening, .buffering:
             buffering = !vlc.isPlaying || (vlc.time.intValue <= 0 && !startedReported)
@@ -314,21 +608,76 @@ final class PlayerController: ObservableObject {
             if let item = current { model?.onStarted(item) }
             if pendingSeekMs > 0 {
                 vlc.time = VLCTime(int: Int32(pendingSeekMs))
-                notice = "Resumed from \(Fmt.duration(pendingSeekMs))"
+                if !quietResume { notice = "Resumed from \(Fmt.duration(pendingSeekMs))" }
                 pendingSeekMs = 0
             }
+            startedAgain()
+        }
+        if startedReported && tickCount % 4 == 0 {
+            refreshVlcTracks()
+            if rate != 1 && abs(vlc.rate - rate) > 0.01 && vlc.isPlaying { vlc.rate = rate }
         }
         // Nothing after a long wait: move on to the next address.
-        if !startedReported && Date().timeIntervalSince(openedAt) > 25 { tryNextCandidate() }
+        if !startedReported && Date().timeIntervalSince(openedAt) > 25 { tryNextCandidate(); return }
         if startedReported && Date().timeIntervalSince(lastProgressReport) > 10 { reportProgress(final: false) }
+        afterTick()
+    }
+
+    private func startedAgain() {
+        if quietResume {
+            quietResume = false
+            if reconnecting { notice = "Reconnected" }
+        }
+        reconnecting = false
+    }
+
+    /// Checks shared by both engines: frozen picture, settled reconnects, the next-episode countdown.
+    private func afterTick() {
+        guard startedReported, error == nil, !waiting else { return }
+        if Date().timeIntervalSince(lastReconnectAt) > 45 { reconnects = 0 }
+        // Paused (by the viewer, the lock screen or the floating window): nothing is frozen.
+        if userPaused || (!playing && !buffering) {
+            lastPosAt = Date()
+        } else if positionMs != lastPosValue {
+            lastPosValue = positionMs
+            lastPosAt = Date()
+        } else if Date().timeIntervalSince(lastPosAt) > 20 {
+            // The picture has been frozen for 20 seconds: reopen the stream.
+            lastPosAt = Date()
+            reconnect()
+            return
+        }
+        updateUpNext()
+    }
+
+    private var hasNextEpisode: Bool { current?.ref.kind == .episode && index + 1 < items.count }
+
+    private func updateUpNext() {
+        guard hasNextEpisode, model?.settings.autoplayNext ?? true, !upNextCancelled, durationMs > 120_000 else {
+            if upNextSeconds != nil { upNextSeconds = nil }
+            return
+        }
+        let left = (durationMs - positionMs) / 1000
+        let show: Int? = left >= 0 && left <= 15 ? left : nil
+        if show != upNextSeconds { upNextSeconds = show }
+    }
+
+    /// The stream ended after it had played. Live channels reopen; videos finish only near their end.
+    private func endedAfterPlaying() {
+        if isLive { reconnect(); return }
+        if durationMs > 0 && positionMs < durationMs - 30_000 && current?.ref.kind != .catchup {
+            reconnect()
+        } else {
+            finished()
+        }
     }
 
     private func tickAV() {
         guard let it = av.currentItem else { return }
-        if it.status == .failed { avFailed(); return }
+        if it.status == .failed { if startedReported { reconnect() } else { avFailed() }; return }
         if avEnded {
             avEnded = false
-            if startedReported { finished() } else { avFailed() }
+            if startedReported { endedAfterPlaying() } else { avFailed() }
             return
         }
         let status = av.timeControlStatus
@@ -345,12 +694,14 @@ final class PlayerController: ObservableObject {
             if let item = current { model?.onStarted(item) }
             if pendingSeekMs > 0 {
                 av.seek(to: CMTime(value: CMTimeValue(pendingSeekMs), timescale: 1000))
-                notice = "Resumed from \(Fmt.duration(pendingSeekMs))"
+                if !quietResume { notice = "Resumed from \(Fmt.duration(pendingSeekMs))" }
                 pendingSeekMs = 0
             }
+            startedAgain()
+            loadAVTracks(it)
         }
         // Nothing after a while: let VLC try the same address.
-        if !startedReported && Date().timeIntervalSince(openedAt) > 15 { avFailed(); return }
+        if !startedReported && Date().timeIntervalSince(openedAt) > 15 { if reconnecting { reconnect() } else { avFailed() }; return }
         if startedReported && Date().timeIntervalSince(lastProgressReport) > 10 { reportProgress(final: false) }
     }
 
@@ -362,7 +713,8 @@ final class PlayerController: ObservableObject {
 
     private func finished() {
         reportProgress(final: true)
-        if let item = current, item.ref.kind == .episode, index + 1 < items.count {
+        upNextSeconds = nil
+        if hasNextEpisode && (model?.settings.autoplayNext ?? true) && !upNextCancelled {
             go(to: index + 1)
             notice = "Playing the next episode"
         } else if isLive {

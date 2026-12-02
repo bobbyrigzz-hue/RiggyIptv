@@ -32,7 +32,7 @@ struct MoviesView: View {
         if model.activePlaylist == nil {
             NoPlaylistView()
         } else {
-            LoadSwitch(load: model.movies, loadingText: "Loading movies…", retry: { model.ensureMovies(force: true) }) { lib in
+            LoadSwitch(load: model.moviesShown, loadingText: "Loading movies…", retry: { model.ensureMovies(force: true) }) { lib in
                 let items = group == AppModel.all ? lib.movies : lib.movies.filter { $0.group == group }
                 GroupedLayout(groups: lib.groups, selected: $group) {
                     if items.isEmpty {
@@ -66,15 +66,40 @@ struct MovieDetailView: View {
         let entry = model.history.first { $0.ref.key == movie.ref.key }
         let resume = model.resumePosition(PlayItem(ref: m.ref, title: m.name))
         ScrollView {
+          VStack(alignment: .leading, spacing: 0) {
+            BackdropHero(image: m.extras.backdrop.ifBlank(m.poster), blurred: m.extras.backdrop.isBlank)
             detailLayout(poster: m.poster) {
-                Text(m.name).font(Theme.hero).foregroundColor(.white)
-                HStack(spacing: 12) {
-                    if !m.year.isEmpty { Badge(text: m.year, color: Theme.panel2) }
-                    if !m.rating.isEmpty { Badge(text: "★ \(m.rating)", color: Theme.amber) }
-                    Badge(text: m.group, color: Theme.panel2)
+                Text(m.name).font(Theme.hero).foregroundColor(.white).fixedSize(horizontal: false, vertical: true)
+                FactBadges(year: m.year, rating: m.rating, extras: m.extras, group: m.group)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Theme.gap) { movieButtons(m, resume: resume) }
+                    VStack(alignment: .leading, spacing: 10) { movieButtons(m, resume: resume) }
+                }
+                #if os(iOS)
+                DownloadButton(item: PlayItem(ref: m.ref, title: m.name, subtitle: [m.year, m.group].filter { !$0.isBlank }.joined(separator: "  ·  "), image: m.poster))
+                #endif
+                if let e = entry, e.progress > 0 {
+                    ProgressView(value: e.progress).tint(Theme.blue).frame(maxWidth: 400)
                 }
                 Text(m.plot.ifBlank("No description from your provider.")).font(Theme.body).foregroundColor(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
+                CreditsBlock(extras: m.extras)
+            }
+            .padding(.top, -70)
+            MoreLikeThis(items: similar(m))
+          }
+        }
+        .ignoresSafeArea(edges: .top)
+        .onAppear { model.ensureMovieInfo(movie) }
+    }
+
+    private func similar(_ m: Movie) -> [(String, String, String, AnyView)] {
+        let all = model.moviesShown.value?.movies ?? []
+        return Array(all.filter { $0.group == m.group && $0.id != m.id }.prefix(14))
+            .map { ($0.id, $0.name, $0.poster, AnyView(MovieDetailView(movie: $0))) }
+    }
+
+    @ViewBuilder private func movieButtons(_ m: Movie, resume: Int) -> some View {
                 HStack(spacing: Theme.gap) {
                     if resume > 0 {
                         Button("Resume from \(Fmt.duration(resume))") { model.playMovie(m) }.buttonStyle(PillButtonStyle(primary: true))
@@ -83,18 +108,109 @@ struct MovieDetailView: View {
                     } else {
                         Button("Play") { model.playMovie(m) }.buttonStyle(PillButtonStyle(primary: true))
                     }
-                    Button(model.isFavourite(m.ref) ? "Remove favourite" : "Add to favourites") { model.toggleFavourite(m) }
-                        .buttonStyle(PillButtonStyle())
                 }
-                #if os(iOS)
-                DownloadButton(item: PlayItem(ref: m.ref, title: m.name, subtitle: [m.year, m.group].filter { !$0.isBlank }.joined(separator: "  ·  "), image: m.poster))
-                #endif
-                if let e = entry, e.progress > 0 {
-                    ProgressView(value: e.progress).tint(Theme.blue).frame(maxWidth: 400)
+                HStack(spacing: Theme.gap) {
+                    TrailerButton(extras: m.extras)
+                    Button { model.toggleFavourite(m) } label: {
+                        Label(model.isFavourite(m.ref) ? "Saved" : "Favourite", systemImage: model.isFavourite(m.ref) ? "heart.fill" : "heart")
+                    }
+                    .buttonStyle(PillButtonStyle())
                 }
+    }
+}
+
+/// Wide artwork across the top of a detail page, fading into the background.
+struct BackdropHero: View {
+    let image: String
+    var blurred = false
+    var body: some View {
+        Color.clear
+            .frame(maxWidth: .infinity)
+            .frame(height: Theme.tv ? 420 : 260)
+            .overlay(RemoteImage(url: image, placeholder: "film").blur(radius: blurred ? 18 : 0))
+            .clipped()
+            .overlay(LinearGradient(colors: [Color.black.opacity(0.35), .clear, Theme.bg.opacity(0.85), Theme.bg],
+                                    startPoint: .top, endPoint: .bottom))
+            .allowsHitTesting(false)
+    }
+}
+
+/// Year, rating, runtime, age rating and genres as small badges.
+struct FactBadges: View {
+    let year: String
+    let rating: String
+    let extras: MediaExtras
+    var group: String = ""
+    var body: some View {
+        let genres = extras.genre.split(whereSeparator: { $0 == "," || $0 == "/" })
+            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.prefix(3)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                if !rating.isBlank { Badge(text: "★ \(rating)", color: Theme.amber) }
+                if !year.isBlank { Badge(text: year, color: Theme.panel2) }
+                if !extras.runtime.isBlank { Badge(text: extras.runtime, color: Theme.panel2) }
+                if !extras.ageRating.isBlank { Badge(text: extras.ageRating, color: Theme.red.opacity(0.8)) }
+                ForEach(Array(genres), id: \.self) { g in Badge(text: g, color: Theme.purple.opacity(0.75)) }
+                if genres.isEmpty && !group.isBlank { Badge(text: group, color: Theme.panel2) }
             }
         }
-        .onAppear { model.ensureMovieInfo(movie) }
+    }
+}
+
+/// Director, cast, country and release date, when the provider sent them.
+struct CreditsBlock: View {
+    let extras: MediaExtras
+    var body: some View {
+        let rows = [("Director", extras.director), ("Cast", extras.cast), ("Country", extras.country), ("Released", extras.released)]
+            .filter { !$0.1.isBlank }
+        if !rows.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(rows, id: \.0) { r in
+                    HStack(alignment: .top, spacing: 10) {
+                        Text(r.0).font(Theme.small.weight(.semibold)).foregroundColor(Theme.dim).frame(width: Theme.tv ? 160 : 72, alignment: .leading)
+                        Text(r.1).font(Theme.small).foregroundColor(Theme.muted).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: 700, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: Theme.corner).fill(Theme.panel.opacity(0.8)))
+        }
+    }
+}
+
+/// Opens the trailer on YouTube (iPhone and iPad).
+struct TrailerButton: View {
+    let extras: MediaExtras
+    var body: some View {
+        #if os(iOS)
+        if let url = extras.trailerUrl {
+            Link(destination: url) { Label("Trailer", systemImage: "play.rectangle.fill") }
+                .buttonStyle(PillButtonStyle())
+        }
+        #endif
+    }
+}
+
+/// A row of posters from the same category.
+struct MoreLikeThis: View {
+    let items: [(String, String, String, AnyView)]
+    var body: some View {
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("More like this").font(Theme.heading).foregroundColor(.white).padding(.horizontal, Theme.pad)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: Theme.gap) {
+                        ForEach(items.indices, id: \.self) { i in
+                            NavigationLink { items[i].3 } label: { PosterCard(title: items[i].1, image: items[i].2) }
+                                .buttonStyle(CardButtonStyle())
+                        }
+                    }
+                    .padding(.horizontal, Theme.pad).padding(.vertical, Theme.tv ? 24 : 4)
+                }
+            }
+            .padding(.bottom, Theme.pad)
+        }
     }
 }
 
@@ -124,7 +240,7 @@ struct SeriesListView: View {
         if model.activePlaylist == nil {
             NoPlaylistView()
         } else {
-            LoadSwitch(load: model.series, loadingText: "Loading series…", retry: { model.ensureSeries(force: true) }) { lib in
+            LoadSwitch(load: model.seriesShown, loadingText: "Loading series…", retry: { model.ensureSeries(force: true) }) { lib in
                 let items = group == AppModel.all ? lib.series : lib.series.filter { $0.group == group }
                 GroupedLayout(groups: lib.groups, selected: $group) {
                     if items.isEmpty {
@@ -158,18 +274,24 @@ struct SeriesDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.gap) {
+                let extras = model.seriesExtras[series.id] ?? MediaExtras()
+                BackdropHero(image: extras.backdrop.ifBlank(series.poster), blurred: extras.backdrop.isBlank)
                 detailLayout(poster: series.poster) {
-                    Text(series.name).font(Theme.hero).foregroundColor(.white)
-                    HStack(spacing: 12) {
-                        if !series.year.isEmpty { Badge(text: series.year, color: Theme.panel2) }
-                        if !series.rating.isEmpty { Badge(text: "★ \(series.rating)", color: Theme.amber) }
-                    }
+                    Text(series.name).font(Theme.hero).foregroundColor(.white).fixedSize(horizontal: false, vertical: true)
+                    FactBadges(year: series.year, rating: series.rating, extras: extras, group: series.group)
                     if !series.plot.isEmpty {
                         Text(series.plot).font(Theme.body).foregroundColor(Theme.muted).lineLimit(6)
                     }
-                    Button(model.isFavourite(series.ref) ? "Remove favourite" : "Add to favourites") { model.toggleFavourite(series) }
+                    HStack(spacing: Theme.gap) {
+                        TrailerButton(extras: extras)
+                        Button { model.toggleFavourite(series) } label: {
+                            Label(model.isFavourite(series.ref) ? "Saved" : "Favourite", systemImage: model.isFavourite(series.ref) ? "heart.fill" : "heart")
+                        }
                         .buttonStyle(PillButtonStyle())
+                    }
+                    CreditsBlock(extras: extras)
                 }
+                .padding(.top, -70)
                 LoadSwitch(load: model.seasons[series.id] ?? .loading, loadingText: "Loading episodes…", retry: { model.ensureSeasons(series, force: true) }) { seasons in
                     if seasons.isEmpty {
                         MessageView(icon: "play.rectangle", title: "No episodes", text: "Your provider didn't list any episodes for this series.")
@@ -194,6 +316,7 @@ struct SeriesDetailView: View {
                 .frame(minHeight: 200)
             }
         }
+        .ignoresSafeArea(edges: .top)
         .onAppear { model.ensureSeasons(series) }
     }
 
@@ -301,17 +424,17 @@ struct SearchView: View {
 struct FavouritesView: View {
     @EnvironmentObject var model: AppModel
     var body: some View {
-        if model.favourites.isEmpty {
+        if model.visibleFavourites.isEmpty {
             MessageView(icon: "heart", title: "No favourites yet", text: "Use the heart button on channels, movies and series to keep them here.")
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.gap) {
                     HStack {
-                        ScreenTitle(title: "Favourites", subtitle: "\(model.favourites.count) saved")
+                        ScreenTitle(title: "Favourites", subtitle: "\(model.visibleFavourites.count) saved")
                         Button("Clear all") { model.clearFavourites() }.buttonStyle(PillButtonStyle())
                     }
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: Theme.tv ? 200 : 110), spacing: Theme.gap, alignment: .top)], spacing: Theme.gap) {
-                        ForEach(model.favourites) { f in FavouriteCard(fav: f) }
+                        ForEach(model.visibleFavourites) { f in FavouriteCard(fav: f) }
                     }
                     .padding(.vertical, Theme.tv ? 20 : 0)
                 }
@@ -324,7 +447,7 @@ struct FavouritesView: View {
 struct RecentView: View {
     @EnvironmentObject var model: AppModel
     var body: some View {
-        if model.history.isEmpty {
+        if model.visibleHistory.isEmpty {
             MessageView(icon: "clock", title: "Nothing watched yet", text: "Channels, movies and episodes you watch appear here.")
         } else {
             ScrollView {
@@ -334,7 +457,7 @@ struct RecentView: View {
                         Button("Clear history") { model.clearHistory() }.buttonStyle(PillButtonStyle())
                     }
                     LazyVStack(spacing: Theme.tv ? 8 : 4) {
-                        ForEach(model.history) { e in
+                        ForEach(model.visibleHistory) { e in
                             Button { model.playEntry(e) } label: {
                                 HStack(spacing: Theme.gap) {
                                     ChannelLogo(url: e.image)

@@ -4,9 +4,9 @@ struct HomeView: View {
     @EnvironmentObject var model: AppModel
 
     private var continueWatching: [WatchEntry] {
-        model.history.filter { $0.ref.kind == .movie || $0.ref.kind == .episode }.filter { $0.progress > 0.01 && $0.progress < 0.95 }
+        model.visibleHistory.filter { $0.ref.kind == .movie || $0.ref.kind == .episode }.filter { $0.progress > 0.01 && $0.progress < 0.95 }
     }
-    private var recentChannels: [WatchEntry] { model.history.filter { $0.ref.kind == .live } }
+    private var recentChannels: [WatchEntry] { model.visibleHistory.filter { $0.ref.kind == .live } }
 
     var body: some View {
         #if os(iOS)
@@ -31,9 +31,9 @@ struct HomeView: View {
 
     private func homeTiles(columns: Int, spacing: CGFloat) -> some View {
         let items: [(AppSection, String, String)] = [
-            (.live, "Live TV", countText(model.live.value?.channels.count, "channel")),
-            (.movies, "Movies", countText(model.movies.value?.movies.count, "movie")),
-            (.series, "Series", countText(model.series.value?.series.count, "series")),
+            (.live, "Live TV", countText(model.liveShown.value?.channels.count, "channel")),
+            (.movies, "Movies", countText(model.moviesShown.value?.movies.count, "movie")),
+            (.series, "Series", countText(model.seriesShown.value?.series.count, "series")),
             (.guide, "TV Guide", "What's on now"),
         ]
         let rows = items.count / columns
@@ -119,9 +119,9 @@ struct HomeView: View {
                         }
                     }
                 }
-                if !model.favourites.isEmpty {
+                if !model.visibleFavourites.isEmpty {
                     row("Favourites") {
-                        ForEach(model.favourites.prefix(20)) { f in FavouriteCard(fav: f) }
+                        ForEach(model.visibleFavourites.prefix(20)) { f in FavouriteCard(fav: f) }
                     }
                 }
             }
@@ -347,12 +347,12 @@ struct QuickAccess: View {
     }
 
     private var tabs: [(String, [Item])] {
-        let cont = model.history
+        let cont = model.visibleHistory
             .filter { ($0.ref.kind == .movie || $0.ref.kind == .episode) && $0.progress > 0.01 && $0.progress < 0.95 }
             .prefix(20).map { e in Item(id: e.id, title: e.title, subtitle: e.subtitle, image: e.image, poster: false, progress: e.progress, destination: nil) { model.playEntry(e) } }
-        let chans = model.history.filter { $0.ref.kind == .live }
+        let chans = model.visibleHistory.filter { $0.ref.kind == .live }
             .prefix(20).map { e in Item(id: e.id, title: e.title, subtitle: e.subtitle, image: e.image, poster: false, progress: 0, destination: nil) { model.playEntry(e) } }
-        let favs = model.favourites.prefix(20).map { f -> Item in
+        let favs = model.visibleFavourites.prefix(20).map { f -> Item in
             var dest: AnyView?
             if f.ref.kind == .movie { dest = AnyView(MovieDetailView(movie: Movie(ref: f.ref, name: f.title, group: f.group, poster: f.image))) }
             if f.ref.kind == .series { dest = AnyView(SeriesDetailView(series: Series(ref: f.ref, name: f.title, group: f.group, poster: f.image))) }
