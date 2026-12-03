@@ -502,14 +502,14 @@ final class PlayerController: ObservableObject {
         }
         let media = VLCMedia(url: url)
         vlcCodecChecked = false
-        if vlcSoftware || Self.needsSoftware(item.ref.key) {
-            vlcSoftware = true
-            media.addOption(":codec=avcodec,none")
-            media.addOption(":avcodec-hw=none")
-        }
+        // The phone's hardware decoder shows HEVC/UHD IPTV streams as a grey picture in VLC,
+        // so VLC always decodes in software (what VLC for iPhone does with hardware decoding off).
+        vlcSoftware = true
+        media.addOption(":codec=avcodec,all")
+        media.addOption(":avcodec-hw=none")
+        media.addOption(":avcodec-threads=0")
         media.addOption(":network-caching=\(item.isLive ? 2000 : 3000)")
-        // Many providers only accept well-known players, so streams go out as VLC rather than as RiggyIPTV.
-        media.addOption(":http-user-agent=\(item.ref.userAgent.ifBlank(DownloadManager.playerUserAgent))")
+        media.addOption(":http-user-agent=\(item.ref.userAgent.ifBlank(Http.userAgent))")
         if !item.ref.referrer.isBlank { media.addOption(":http-referrer=\(item.ref.referrer)") }
         media.addOption(":http-reconnect")
         vlc.media = media
@@ -523,10 +523,7 @@ final class PlayerController: ObservableObject {
         if let o = avEndObserver { NotificationCenter.default.removeObserver(o); avEndObserver = nil }
         var options: [String: Any] = [:]
         if !url.isFileURL {
-            // Without a User-Agent of our own, Apple's player identifies itself as AppleCoreMedia,
-            // which providers accept.
-            var headers: [String: String] = [:]
-            if !item.ref.userAgent.isBlank { headers["User-Agent"] = item.ref.userAgent }
+            var headers = ["User-Agent": item.ref.userAgent.ifBlank(Http.userAgent)]
             if !item.ref.referrer.isBlank { headers["Referer"] = item.ref.referrer }
             options["AVURLAssetHTTPHeaderFieldsKey"] = headers
         }
@@ -671,7 +668,7 @@ final class PlayerController: ObservableObject {
     }
 
     private func fail(_ message: String) {
-        errorDetail = attemptLog.suffix(6).joined(separator: " · ")
+        errorDetail = (attemptLog.suffix(6) + ["build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?")"]).joined(separator: " · ")
         waiting = false
         reconnecting = false
         upNextSeconds = nil

@@ -135,7 +135,7 @@ final class DownloadManager: NSObject, ObservableObject {
         }
         if let running = tasks[item.ref.key] { running.cancel() }
         var request = URLRequest(url: url)
-        request.setValue(item.ref.userAgent.ifBlank(Self.playerUserAgent), forHTTPHeaderField: "User-Agent")
+        request.setValue(item.ref.userAgent.ifBlank(Http.userAgent), forHTTPHeaderField: "User-Agent")
         if !item.ref.referrer.isBlank { request.setValue(item.ref.referrer, forHTTPHeaderField: "Referer") }
 
         var rec = record(item.ref) ?? DownloadRecord(ref: item.ref, title: item.title, subtitle: item.subtitle,
