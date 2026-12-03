@@ -69,6 +69,8 @@ final class PlayerController: ObservableObject {
     private var liveReturn: (items: [PlayItem], index: Int)?
     private var livePausedAt: Int?
     private var tickCount = 0
+    private var avStartedAt = Date()
+    private var avVideoChecked = false
     private var avAudioGroup: AVMediaSelectionGroup?
     private var avTextGroup: AVMediaSelectionGroup?
     private let netMonitor = NWPathMonitor()
@@ -507,6 +509,7 @@ final class PlayerController: ObservableObject {
             Task { @MainActor in self?.avEnded = true }
         }
         usingAV = true
+        avVideoChecked = false
         av.replaceCurrentItem(with: playerItem)
         openedAt = Date()
         av.defaultRate = rate
@@ -699,6 +702,19 @@ final class PlayerController: ObservableObject {
             }
             startedAgain()
             loadAVTracks(it)
+            avStartedAt = Date()
+        }
+        // Playing but no picture after a few seconds: usually HEVC (H.265) packed in a way Apple's player
+        // can't show. Hand the same address to VLC, which can.
+        if startedReported && !avVideoChecked && Date().timeIntervalSince(avStartedAt) > 5 {
+            avVideoChecked = true
+            if it.presentationSize == .zero {
+                if !isLive && positionMs > 0 { pendingSeekMs = positionMs }
+                startedReported = false
+                quietResume = true
+                avFailed()
+                return
+            }
         }
         // Nothing after a while: let VLC try the same address.
         if !startedReported && Date().timeIntervalSince(openedAt) > 15 { if reconnecting { reconnect() } else { avFailed() }; return }
