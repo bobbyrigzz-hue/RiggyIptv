@@ -6,7 +6,7 @@
   const core = R.core, ui = R.ui, data = R.data, player = R.player;
   const h = ui.h;
 
-  R.version = '1.0.0';
+  R.version = '1.0.1';
   R.keys = { BACK: 461 };
 
   const RAIL = [['home', 'Home'], ['live', 'Live TV'], ['movies', 'Movies'], ['series', 'Series'], ['favourites', 'Favourites'],
