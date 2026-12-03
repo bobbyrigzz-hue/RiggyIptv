@@ -49,7 +49,6 @@ targets:
         NSLocalNetworkUsageDescription: RiggyIPTV connects to TV servers on your local network when your playlist uses one.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
-          NSAllowsArbitraryLoadsForMedia: true
         RiggyPairingPageURL: $(RIGGY_PAIRING_URL)
     scheme: {}
   RiggyIPTV-tvOS:
@@ -78,6 +77,5 @@ targets:
         NSLocalNetworkUsageDescription: RiggyIPTV connects to TV servers on your local network when your playlist uses one.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
-          NSAllowsArbitraryLoadsForMedia: true
         RiggyPairingPageURL: $(RIGGY_PAIRING_URL)
     scheme: {}

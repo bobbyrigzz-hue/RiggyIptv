@@ -86,7 +86,7 @@ enum Http {
              .serverCertificateNotYetValid, .serverCertificateHasUnknownRoot, .clientCertificateRejected:
             return UserFacingError("A secure connection to the server failed. If your provider gave an http:// address, use that.")
         case .appTransportSecurityRequiresSecureConnection:
-            return UserFacingError("This address needs a secure (https) connection.")
+            return UserFacingError("This server only works over a secure (https) connection on iPhone. Ask your provider for an https address.")
         default: return UserFacingError("Connection problem (\(u.code.rawValue)). Try again in a moment.")
         }
     }
