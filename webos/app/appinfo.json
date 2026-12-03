@@ -1,6 +1,6 @@
 {
   "id": "com.riggyiptv.app",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "vendor": "RiggyIPTV",
   "type": "web",
   "main": "index.html",
@@ -9,7 +9,7 @@
   "icon": "img/icon-80.png",
   "largeIcon": "img/icon-130.png",
   "bgColor": "#070c18",
-  "iconColor": "#0f1f52",
+  "iconColor": "#0E1A3A",
   "splashBackground": "img/splash.png",
   "resolution": "1920x1080",
   "disableBackHistoryAPI": true
