@@ -10,7 +10,7 @@ on:
       - ".github/workflows/screenshots-ios.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   shots:
@@ -59,6 +59,18 @@ jobs:
 
       - name: Take screenshots
         run: python3 apple/Screenshots/shoot.py /tmp/dd/Build/Products/Debug-iphonesimulator/RiggyIPTV.app http://127.0.0.1:8765 /tmp/shots
+
+      - name: Publish the screenshots as a release (easy to download from a phone)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd /tmp/shots
+          zip -q -r RiggyIPTV-app-store-screenshots.zip *.png
+          tag=app-store-screenshots
+          gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          gh release create "$tag" *.png RiggyIPTV-app-store-screenshots.zip --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease --title "App Store screenshots" \
+            --notes "iPhone 6.9-inch and iPad 13-inch screenshots made with the demo playlist (made-up content)."
 
       - uses: actions/upload-artifact@v4
         if: always()
