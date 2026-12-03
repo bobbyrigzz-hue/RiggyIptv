@@ -509,7 +509,7 @@ final class PlayerController: ObservableObject {
         }
         media.addOption(":network-caching=\(item.isLive ? 2000 : 3000)")
         // Many providers only accept well-known players, so streams go out as VLC rather than as RiggyIPTV.
-        media.addOption(":http-user-agent=\(item.ref.userAgent.ifBlank(Downloads.playerUserAgent))")
+        media.addOption(":http-user-agent=\(item.ref.userAgent.ifBlank(DownloadManager.playerUserAgent))")
         if !item.ref.referrer.isBlank { media.addOption(":http-referrer=\(item.ref.referrer)") }
         media.addOption(":http-reconnect")
         vlc.media = media
