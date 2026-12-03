@@ -38,6 +38,10 @@ final class PlayerController: ObservableObject {
     @Published private(set) var buffering = true
     @Published private(set) var playing = false
     @Published private(set) var error: String?
+    /// What was tried before the error, shown in small print so problems can be diagnosed.
+    @Published private(set) var errorDetail = ""
+    private var attemptLog: [String] = []
+    private var liveRetried = false
     @Published private(set) var positionMs = 0
     @Published private(set) var durationMs = 0
     @Published var notice: String?
@@ -461,6 +465,9 @@ final class PlayerController: ObservableObject {
             return
         }
         candidateIndex = 0
+        attemptLog = []
+        errorDetail = ""
+        liveRetried = false
         waiting = true
         // Providers often allow one connection at a time: give the previous live stream a moment to close.
         let wait = item.ref.kind == .catchup && Date().timeIntervalSince(lastLiveStop) < 5 ? 1.5 : 0
@@ -522,6 +529,8 @@ final class PlayerController: ObservableObject {
 
     /// Apple's player couldn't play this address: let VLC try the same one.
     private func avFailed() {
+        let reason = av.currentItem?.error.map { ($0 as NSError).localizedDescription } ?? (startedReported ? "no picture" : "no response")
+        logAttempt("Apple player", reason)
         avRejected.insert(candidateIndex)
         av.pause()
         av.replaceCurrentItem(with: nil)
@@ -581,8 +590,28 @@ final class PlayerController: ObservableObject {
             }
             return
         }
+        if !usingAV { logAttempt("VLC", vlc.state == .error ? "error" : "no response") }
         candidateIndex += 1
         retriedThisCandidate = false
+        if candidateIndex >= candidates.count && isLive && !liveRetried && !behindLive {
+            // Providers often refuse a new stream for a few seconds after the last one stopped
+            // (one-device accounts, fast channel changes). Try the whole list once more before giving up.
+            liveRetried = true
+            candidateIndex = 0
+            avRejected = []
+            reconnecting = false
+            waiting = true
+            stopEngines()
+            buffering = true
+            loadTask?.cancel()
+            loadTask = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                guard !Task.isCancelled, let self else { return }
+                self.openedAt = Date()
+                self.playCandidate()
+            }
+            return
+        }
         if candidateIndex < candidates.count {
             if isLive { waitThenPlay() } else { stopEngines(); playCandidate() }
         } else if behindLive && liveReturn != nil {
@@ -596,7 +625,15 @@ final class PlayerController: ObservableObject {
         }
     }
 
+    private func logAttempt(_ engine: String, _ result: String) {
+        guard candidates.indices.contains(candidateIndex) else { return }
+        let address = candidates[candidateIndex].lowercased().before("?")
+        let kind = address.hasSuffix(".m3u8") ? "HLS" : address.hasSuffix(".ts") ? "TS" : (URL(string: address)?.pathExtension.uppercased()).map { $0.isEmpty ? "stream" : $0 } ?? "stream"
+        attemptLog.append("\(kind) in \(engine): \(result)")
+    }
+
     private func fail(_ message: String) {
+        errorDetail = attemptLog.suffix(6).joined(separator: " · ")
         waiting = false
         reconnecting = false
         upNextSeconds = nil
