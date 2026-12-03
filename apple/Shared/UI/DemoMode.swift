@@ -84,6 +84,8 @@ struct DemoScreenRunner: ViewModifier {
             }
             .task {
                 guard let screen = DemoMode.screen else { return }
+                let marker = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("demo-ready")
+                try? FileManager.default.removeItem(at: marker)
                 await model.runDemo()
                 try? await Task.sleep(nanoseconds: 500_000_000)
                 switch screen {
@@ -95,11 +97,21 @@ struct DemoScreenRunner: ViewModifier {
                 case "show":
                     if let s = model.series.value?.series.first { model.ensureSeasons(s); show = s }
                 case "player":
+                    #if os(iOS)
+                    // On iPhone the player is shown sideways, as people watch it.
+                    if UIDevice.current.userInterfaceIdiom == .phone,
+                       let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene {
+                        scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
+                    }
+                    #endif
                     if let lib = model.live.value, let c = lib.channels.first {
                         model.playChannel(c, context: lib.channels)
                     }
                 default: model.section = .home
                 }
+                // Give pictures and video time to appear, then tell the screenshot script it can shoot.
+                try? await Task.sleep(nanoseconds: screen == "player" ? 14_000_000_000 : 6_000_000_000)
+                try? Data(screen.utf8).write(to: marker)
             }
     }
 }
