@@ -452,6 +452,10 @@ final class PlayerController: ObservableObject {
         if item.isLive || item.ref.kind == .catchup { rate = 1 }
         do {
             candidates = try model.resolveUrls(item)
+            // Channels that needed VLC before (e.g. HEVC) start with their .ts address straight away.
+            if item.isLive && Self.isTsOnly(item.ref.key) {
+                candidates = candidates.filter { !Self.isHls($0) } + candidates.filter { Self.isHls($0) }
+            }
         } catch {
             fail((error as? UserFacingError)?.message ?? "This item can't be played.")
             return
@@ -522,7 +526,44 @@ final class PlayerController: ObservableObject {
         av.pause()
         av.replaceCurrentItem(with: nil)
         usingAV = false
+        // Live HLS that Apple's player can't show (often HEVC): VLC plays the MPEG-TS version far better
+        // than the same HLS address, so go straight to the .ts one, and remember it for this channel.
+        if isLive, candidates.indices.contains(candidateIndex), Self.isHls(candidates[candidateIndex]),
+           let tsIndex = candidates.indices.first(where: { $0 > candidateIndex && !Self.isHls(candidates[$0]) }) {
+            if let key = current?.ref.key { Self.rememberTsOnly(key) }
+            candidateIndex = tsIndex
+            retriedThisCandidate = false
+            waitThenPlay()
+            return
+        }
         playCandidate()
+    }
+
+    /// Gives the provider a moment to free the previous connection (many accounts allow only one at a time).
+    private func waitThenPlay() {
+        waiting = true
+        stopEngines()
+        buffering = true
+        loadTask?.cancel()
+        loadTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            guard !Task.isCancelled, let self else { return }
+            self.openedAt = Date()
+            self.playCandidate()
+        }
+    }
+
+    private static func isHls(_ address: String) -> Bool { address.lowercased().before("?").hasSuffix(".m3u8") }
+
+    private static let tsOnlyKey = "riggy.tsOnlyChannels"
+    private static func rememberTsOnly(_ key: String) {
+        var list = UserDefaults.standard.stringArray(forKey: tsOnlyKey) ?? []
+        guard !list.contains(key) else { return }
+        list.append(key)
+        UserDefaults.standard.set(Array(list.suffix(500)), forKey: tsOnlyKey)
+    }
+    private static func isTsOnly(_ key: String) -> Bool {
+        (UserDefaults.standard.stringArray(forKey: tsOnlyKey) ?? []).contains(key)
     }
 
     private func tryNextCandidate() {
@@ -543,8 +584,7 @@ final class PlayerController: ObservableObject {
         candidateIndex += 1
         retriedThisCandidate = false
         if candidateIndex < candidates.count {
-            stopEngines()
-            playCandidate()
+            if isLive { waitThenPlay() } else { stopEngines(); playCandidate() }
         } else if behindLive && liveReturn != nil {
             goLive()
             notice = "This channel can't be rewound right now. Back to live."
