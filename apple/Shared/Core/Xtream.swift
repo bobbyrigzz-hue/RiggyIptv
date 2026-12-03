@@ -83,9 +83,10 @@ enum XtreamUrls {
         case .ts: return "ts"
         case .hls: return "m3u8"
         case .auto:
+            // HLS first: Apple's player handles it, which gives picture in picture and AirPlay.
             let a = allowed.map { $0.lowercased() }
-            if a.isEmpty || a.contains("ts") { return "ts" }
-            if a.contains("m3u8") { return "m3u8" }
+            if a.isEmpty || a.contains("m3u8") { return "m3u8" }
+            if a.contains("ts") { return "ts" }
             return a[0]
         }
     }
