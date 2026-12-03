@@ -75,6 +75,11 @@ final class PlayerController: ObservableObject {
     private var tickCount = 0
     private var avStartedAt = Date()
     private var avVideoChecked = false
+    /// HEVC from IPTV providers often shows as a grey picture with the phone's hardware decoder,
+    /// so once a channel turns out to be HEVC it's played with VLC's software decoder instead.
+    private var vlcSoftware = false
+    private var vlcCodecChecked = false
+    private static let softwareKey = "riggy.softwareDecodeChannels"
     private var avAudioGroup: AVMediaSelectionGroup?
     private var avTextGroup: AVMediaSelectionGroup?
     private let netMonitor = NWPathMonitor()
@@ -429,6 +434,7 @@ final class PlayerController: ObservableObject {
         guard let item = current, let model else { return }
         loadTask?.cancel()
         stopEngines()
+        vlcSoftware = false
         avRejected = []
         error = nil
         notice = nil
@@ -495,6 +501,12 @@ final class PlayerController: ObservableObject {
             usingAV = false
         }
         let media = VLCMedia(url: url)
+        vlcCodecChecked = false
+        if vlcSoftware || Self.needsSoftware(item.ref.key) {
+            vlcSoftware = true
+            media.addOption(":codec=avcodec,none")
+            media.addOption(":avcodec-hw=none")
+        }
         media.addOption(":network-caching=\(item.isLive ? 2000 : 3000)")
         // Many providers only accept well-known players, so streams go out as VLC rather than as RiggyIPTV.
         media.addOption(":http-user-agent=\(item.ref.userAgent.ifBlank(Downloads.playerUserAgent))")
@@ -569,6 +581,28 @@ final class PlayerController: ObservableObject {
     private static func isHls(_ address: String) -> Bool { address.lowercased().before("?").hasSuffix(".m3u8") }
 
     private static let tsOnlyKey = "riggy.tsOnlyChannels"
+    private func vlcIsHevc() -> Bool {
+        guard let tracks = vlc.media?.tracksInformation as? [[String: Any]] else { return false }
+        let hevc = ["hevc", "h265", "hvc1", "hev1"].map { name -> UInt32 in
+            let b = Array(name.utf8).map(UInt32.init)
+            return b[0] | b[1] << 8 | b[2] << 16 | b[3] << 24
+        }
+        for t in tracks where (t[VLCMediaTracksInformationType] as? String) == VLCMediaTracksInformationTypeVideo {
+            vlcCodecChecked = true
+            if let c = (t[VLCMediaTracksInformationCodec] as? NSNumber)?.uint32Value, hevc.contains(c) { return true }
+        }
+        return false
+    }
+    private static func rememberSoftware(_ key: String) {
+        var list = UserDefaults.standard.stringArray(forKey: softwareKey) ?? []
+        guard !list.contains(key) else { return }
+        list.append(key)
+        UserDefaults.standard.set(Array(list.suffix(500)), forKey: softwareKey)
+    }
+    private static func needsSoftware(_ key: String) -> Bool {
+        (UserDefaults.standard.stringArray(forKey: softwareKey) ?? []).contains(key)
+    }
+
     private static func rememberTsOnly(_ key: String) {
         var list = UserDefaults.standard.stringArray(forKey: tsOnlyKey) ?? []
         guard !list.contains(key) else { return }
@@ -696,6 +730,19 @@ final class PlayerController: ObservableObject {
                 pendingSeekMs = 0
             }
             startedAgain()
+        }
+        if startedReported && !vlcCodecChecked && !vlcSoftware && tickCount % 4 == 0, let item = current, vlcIsHevc() {
+            vlcCodecChecked = true
+            vlcSoftware = true
+            Self.rememberSoftware(item.ref.key)
+            if !item.isLive { pendingSeekMs = Int(vlc.time.intValue) }
+            startedReported = false
+            quietResume = true
+            buffering = true
+            vlc.stop()
+            openedAt = Date()
+            playCandidate()
+            return
         }
         if startedReported && tickCount % 4 == 0 {
             refreshVlcTracks()
