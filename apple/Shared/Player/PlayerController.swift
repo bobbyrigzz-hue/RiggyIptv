@@ -496,7 +496,8 @@ final class PlayerController: ObservableObject {
         }
         let media = VLCMedia(url: url)
         media.addOption(":network-caching=\(item.isLive ? 2000 : 3000)")
-        media.addOption(":http-user-agent=\(item.ref.userAgent.ifBlank(Http.userAgent))")
+        // Many providers only accept well-known players, so streams go out as VLC rather than as RiggyIPTV.
+        media.addOption(":http-user-agent=\(item.ref.userAgent.ifBlank(Downloads.playerUserAgent))")
         if !item.ref.referrer.isBlank { media.addOption(":http-referrer=\(item.ref.referrer)") }
         media.addOption(":http-reconnect")
         vlc.media = media
@@ -510,7 +511,10 @@ final class PlayerController: ObservableObject {
         if let o = avEndObserver { NotificationCenter.default.removeObserver(o); avEndObserver = nil }
         var options: [String: Any] = [:]
         if !url.isFileURL {
-            var headers = ["User-Agent": item.ref.userAgent.ifBlank(Http.userAgent)]
+            // Without a User-Agent of our own, Apple's player identifies itself as AppleCoreMedia,
+            // which providers accept.
+            var headers: [String: String] = [:]
+            if !item.ref.userAgent.isBlank { headers["User-Agent"] = item.ref.userAgent }
             if !item.ref.referrer.isBlank { headers["Referer"] = item.ref.referrer }
             options["AVURLAssetHTTPHeaderFieldsKey"] = headers
         }
