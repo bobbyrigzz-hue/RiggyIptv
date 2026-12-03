@@ -6,11 +6,7 @@ import Network
 #if os(iOS)
 import AVKit
 #endif
-#if os(tvOS)
-import TVVLCKit
-#else
-import MobileVLCKit
-#endif
+import VLCKit
 
 /// Drives VLC playback for one player session: tries each candidate address in turn, reports progress
 /// for resume, and moves through channels / episodes. VLC plays the formats IPTV providers use
@@ -278,7 +274,7 @@ final class PlayerController: ObservableObject {
             guard let g = avAudioGroup, g.options.indices.contains(id), let it = av.currentItem else { return }
             it.select(g.options[id], in: g)
         } else {
-            vlc.currentAudioTrackIndex = Int32(id)
+            vlc.selectTrack(at: id, type: .audio)
         }
         currentAudio = id
     }
@@ -289,7 +285,7 @@ final class PlayerController: ObservableObject {
             if id < 0 { it.select(nil, in: g) }
             else if g.options.indices.contains(id) { it.select(g.options[id], in: g) }
         } else {
-            vlc.currentVideoSubTitleIndex = Int32(id)
+            if id < 0 { vlc.deselectAllTextTracks() } else { vlc.selectTrack(at: id, type: .text) }
         }
         currentSubtitle = id
     }
@@ -318,23 +314,12 @@ final class PlayerController: ObservableObject {
     func cancelUpNext() { upNextCancelled = true; upNextSeconds = nil }
 
     private func refreshVlcTracks() {
-        let aNames: [Any] = vlc.audioTrackNames ?? []
-        let aIdx: [Any] = vlc.audioTrackIndexes ?? []
-        var audio: [TrackOption] = []
-        for (i, n) in zip(aIdx, aNames) {
-            guard let id = (i as? NSNumber)?.intValue, id >= 0 else { continue }
-            audio.append(TrackOption(id: id, name: (n as? String).map { $0.isBlank ? "Track \(audio.count + 1)" : $0 } ?? "Track \(audio.count + 1)"))
-        }
-        let sNames: [Any] = vlc.videoSubTitlesNames ?? []
-        let sIdx: [Any] = vlc.videoSubTitlesIndexes ?? []
-        var subs: [TrackOption] = []
-        for (i, n) in zip(sIdx, sNames) {
-            guard let id = (i as? NSNumber)?.intValue, id >= 0 else { continue }
-            subs.append(TrackOption(id: id, name: (n as? String).map { $0.isBlank ? "Subtitles \(subs.count + 1)" : $0 } ?? "Subtitles \(subs.count + 1)"))
-        }
+        let aT = vlc.audioTracks, sT = vlc.textTracks
+        let audio = aT.enumerated().map { i, t in TrackOption(id: i, name: t.trackName.isBlank ? "Track \(i + 1)" : t.trackName) }
+        let subs = sT.enumerated().map { i, t in TrackOption(id: i, name: t.trackName.isBlank ? "Subtitles \(i + 1)" : t.trackName) }
         if audio != audioTracks { audioTracks = audio }
         if subs != subtitleTracks { subtitleTracks = subs }
-        let ca = Int(vlc.currentAudioTrackIndex), cs = Int(vlc.currentVideoSubTitleIndex)
+        let ca = aT.firstIndex(where: { $0.isSelected }) ?? -1, cs = sT.firstIndex(where: { $0.isSelected }) ?? -1
         if ca != currentAudio { currentAudio = ca }
         if cs != currentSubtitle { currentSubtitle = cs }
         let size = vlc.videoSize
@@ -500,14 +485,8 @@ final class PlayerController: ObservableObject {
             av.replaceCurrentItem(with: nil)
             usingAV = false
         }
-        let media = VLCMedia(url: url)
+        guard let media = VLCMedia(url: url) else { tryNextCandidate(); return }
         vlcCodecChecked = false
-        // The phone's hardware decoder shows HEVC/UHD IPTV streams as a grey picture in VLC,
-        // so VLC always decodes in software (what VLC for iPhone does with hardware decoding off).
-        vlcSoftware = true
-        media.addOption(":codec=avcodec,all")
-        media.addOption(":avcodec-hw=none")
-        media.addOption(":avcodec-threads=0")
         media.addOption(":network-caching=\(item.isLive ? 2000 : 3000)")
         media.addOption(":http-user-agent=\(item.ref.userAgent.ifBlank(Http.userAgent))")
         if !item.ref.referrer.isBlank { media.addOption(":http-referrer=\(item.ref.referrer)") }
@@ -578,18 +557,6 @@ final class PlayerController: ObservableObject {
     private static func isHls(_ address: String) -> Bool { address.lowercased().before("?").hasSuffix(".m3u8") }
 
     private static let tsOnlyKey = "riggy.tsOnlyChannels"
-    private func vlcIsHevc() -> Bool {
-        guard let tracks = vlc.media?.tracksInformation as? [[String: Any]] else { return false }
-        let hevc = ["hevc", "h265", "hvc1", "hev1"].map { name -> UInt32 in
-            let b = Array(name.utf8).map(UInt32.init)
-            return b[0] | b[1] << 8 | b[2] << 16 | b[3] << 24
-        }
-        for t in tracks where (t[VLCMediaTracksInformationType] as? String) == VLCMediaTracksInformationTypeVideo {
-            vlcCodecChecked = true
-            if let c = (t[VLCMediaTracksInformationCodec] as? NSNumber)?.uint32Value, hevc.contains(c) { return true }
-        }
-        return false
-    }
     private static func rememberSoftware(_ key: String) {
         var list = UserDefaults.standard.stringArray(forKey: softwareKey) ?? []
         guard !list.contains(key) else { return }
@@ -694,7 +661,7 @@ final class PlayerController: ObservableObject {
         case .error:
             if startedReported { reconnect() } else { tryNextCandidate() }
             return
-        case .ended, .stopped:
+        case .stopped, .stopping:
             if !startedReported {
                 // Ended before anything played: the address didn't work.
                 if Date().timeIntervalSince(openedAt) > 1 { tryNextCandidate() }
@@ -702,9 +669,9 @@ final class PlayerController: ObservableObject {
             }
             endedAfterPlaying()
             return
-        case .opening, .buffering:
+        case .opening, .nothingSpecial:
             buffering = !vlc.isPlaying || (vlc.time.intValue <= 0 && !startedReported)
-        case .playing, .esAdded:
+        case .playing:
             buffering = false
         case .paused:
             buffering = false
@@ -727,19 +694,6 @@ final class PlayerController: ObservableObject {
                 pendingSeekMs = 0
             }
             startedAgain()
-        }
-        if startedReported && !vlcCodecChecked && !vlcSoftware && tickCount % 4 == 0, let item = current, vlcIsHevc() {
-            vlcCodecChecked = true
-            vlcSoftware = true
-            Self.rememberSoftware(item.ref.key)
-            if !item.isLive { pendingSeekMs = Int(vlc.time.intValue) }
-            startedReported = false
-            quietResume = true
-            buffering = true
-            vlc.stop()
-            openedAt = Date()
-            playCandidate()
-            return
         }
         if startedReported && tickCount % 4 == 0 {
             refreshVlcTracks()

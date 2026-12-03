@@ -1,11 +1,7 @@
 import SwiftUI
 import UIKit
 import AVFoundation
-#if os(tvOS)
-import TVVLCKit
-#else
-import MobileVLCKit
-#endif
+import VLCKit
 
 /// The UIView VLC draws video into.
 struct VideoSurface: UIViewRepresentable {
