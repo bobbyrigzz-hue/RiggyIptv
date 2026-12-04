@@ -614,7 +614,8 @@ final class PlayerController: ObservableObject {
             let size = alt.videoSize
             if size != videoSize { videoSize = size }
         }
-        if !startedReported && Date().timeIntervalSince(openedAt) > 20 { tryNextCandidate(); return }
+        // The RiggyIPTV engine keeps retrying a busy provider for about 20 seconds itself.
+        if !startedReported && Date().timeIntervalSince(openedAt) > (altKind == .riggy ? 40 : 20) { tryNextCandidate(); return }
         if startedReported && Date().timeIntervalSince(lastProgressReport) > 10 { reportProgress(final: false) }
     }
 

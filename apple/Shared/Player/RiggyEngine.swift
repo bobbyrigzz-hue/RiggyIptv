@@ -307,9 +307,15 @@ private final class Session {
 
         // Busy accounts answer 401/403 for a moment after the last stream closed: try a few times.
         var opened = false
-        for attempt in 0..<4 {
+        let waits: [Double] = [0, 1, 1.5, 2, 3, 4, 4, 5]
+        for (attempt, wait) in waits.enumerated() {
             if abort.isSet { return }
-            if attempt > 0 { closeInput(); Thread.sleep(forTimeInterval: Double(attempt) * 1.0) }
+            if attempt > 0 {
+                closeInput()
+                // Sleep in small steps so a channel change isn't held up.
+                var slept = 0.0
+                while slept < wait && !abort.isSet { Thread.sleep(forTimeInterval: 0.1); slept += 0.1 }
+            }
             switch openInput() {
             case .ok: opened = true
             case .retry: continue
@@ -331,6 +337,7 @@ private final class Session {
         var ended = false
         while !abort.isSet {
             handleRequests()
+            if !clockStarted { maybeStartClock(force: false) }
             if ended {
                 if live { setState(.failed(source?.lastError.isEmpty == false ? source!.lastError : "The stream ended")); return }
                 if vq.isDrained && aq.isDrained, clockStarted, let sync = synchronizer {
@@ -690,6 +697,8 @@ private final class Session {
         guard let sb, let layer else { return }
         while !layer.isReadyForMoreMediaData && !abort.isSet {
             if layer.status == .failed { layer.flush() }
+            // The renderer is full but nothing is playing yet: start now rather than wait forever.
+            if !clockStarted { maybeStartClock(force: true) }
             Thread.sleep(forTimeInterval: 0.005)
         }
         if abort.isSet { return }
@@ -798,7 +807,10 @@ private final class Session {
                              formatDescription: format, sampleCount: CMItemCount(produced), sampleTimingEntryCount: 1, sampleTimingArray: &timing,
                              sampleSizeEntryCount: 1, sampleSizeArray: &size, sampleBufferOut: &sb)
         guard let sb, let audio else { return }
-        while !audio.isReadyForMoreMediaData && !abort.isSet { Thread.sleep(forTimeInterval: 0.005) }
+        while !audio.isReadyForMoreMediaData && !abort.isSet {
+            if !clockStarted { maybeStartClock(force: true) }
+            Thread.sleep(forTimeInterval: 0.005)
+        }
         if abort.isSet { return }
         if audio.status == .failed { audio.flush() }
         audio.enqueue(sb)
@@ -820,9 +832,11 @@ private final class Session {
             let waited = Date().timeIntervalSince(_startWait)
             let any = _firstVideo != nil || _firstAudio != nil
             guard any, force || (haveV && haveA) || waited > 3 else { return nil }
-            let startAt = [_firstVideo, _firstAudio].compactMap { $0 }.max() ?? 0
-            let lead = min(vIndex < 0 ? .infinity : _lastVideo, aIndex < 0 ? .infinity : _lastAudio) - startAt
-            if !force && lead < (live ? 0.5 : 0.25) && waited < 3 { return nil }
+            // Start where both have something (or the earliest, when forced), with a little queued.
+            let both = [_firstVideo, _firstAudio].compactMap { $0 }
+            let startAt = force ? (both.min() ?? 0) : (both.max() ?? 0)
+            let lead = max(vIndex < 0 ? 0 : _lastVideo, aIndex < 0 ? 0 : _lastAudio) - startAt
+            if !force && lead < (live ? 0.4 : 0.2) && waited < 2 { return nil }
             _clockStarted = true
             _buffering = false
             _dropBefore = nil
