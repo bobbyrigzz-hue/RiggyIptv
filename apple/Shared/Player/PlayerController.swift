@@ -195,6 +195,18 @@ final class PlayerController: ObservableObject {
         load()
     }
 
+    /// Switches to a channel picked from the side panel; its category becomes the channel list.
+    func playFromList(_ list: [PlayItem], index i: Int) {
+        guard list.indices.contains(i) else { return }
+        if list.map(\.id) == items.map(\.id) { go(to: i); return }
+        reportProgress(final: true)
+        if isLive { lastLiveStop = Date() }
+        items = list
+        index = i
+        pendingSeekMs = 0
+        load()
+    }
+
     func next() {
         if index + 1 < items.count { go(to: index + 1) } else if isLive && items.count > 1 { go(to: 0) }
         if isLive { notice = current?.title }

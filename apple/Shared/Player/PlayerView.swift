@@ -23,10 +23,36 @@ struct VideoSurface: UIViewRepresentable {
 
 #if os(iOS)
 /// The view mpv draws into.
+/// mpv on iPhone only reads its drawing size when a video starts, so its view never changes size:
+/// it is always the screen's landscape shape, and turning the phone just scales it to fit.
 struct MpvSurface: UIViewRepresentable {
     let player: MpvPlayer
-    func makeUIView(context: Context) -> UIView { player.view }
-    func updateUIView(_ uiView: UIView, context: Context) {}
+    func makeUIView(context: Context) -> MpvContainer { MpvContainer(video: player.view) }
+    func updateUIView(_ uiView: MpvContainer, context: Context) {}
+}
+
+final class MpvContainer: UIView {
+    private let video: UIView
+    init(video: UIView) {
+        self.video = video
+        super.init(frame: .zero)
+        backgroundColor = .black
+        clipsToBounds = true
+        addSubview(video)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let screen = window?.screen.bounds.size ?? UIScreen.main.bounds.size
+        let long = max(screen.width, screen.height), short = min(screen.width, screen.height)
+        guard long > 0, bounds.width > 0, bounds.height > 0 else { return }
+        video.transform = .identity
+        video.bounds = CGRect(x: 0, y: 0, width: long, height: short)
+        let scale = min(bounds.width / long, bounds.height / short)
+        video.transform = CGAffineTransform(scaleX: scale, y: scale)
+        video.center = CGPoint(x: bounds.midX, y: bounds.midY)
+    }
 }
 
 /// The view Apple's player draws into; it also owns the picture-in-picture window.
@@ -61,6 +87,7 @@ struct PlayerView: View {
     @EnvironmentObject var model: AppModel
     @StateObject private var c: PlayerController
     @State private var controlsVisible = true
+    @State private var showChannels = false
     @State private var hideTask: Task<Void, Never>?
     @FocusState private var surfaceFocused: Bool
     @Environment(\.scenePhase) private var scenePhase
@@ -121,6 +148,13 @@ struct PlayerView: View {
             else if controlsVisible { controls.transition(.opacity) }
 
             if let s = c.upNextSeconds, c.error == nil { upNextCard(s) }
+
+            #if os(iOS)
+            if showChannels {
+                ChannelPanel(c: c) { withAnimation(.easeOut(duration: 0.2)) { showChannels = false } }
+                    .transition(.move(edge: .leading))
+            }
+            #endif
 
             if let n = c.notice {
                 VStack {
@@ -193,6 +227,13 @@ struct PlayerView: View {
                         .frame(width: 40, height: 40)
                         .background(Circle().fill(.ultraThinMaterial))
                         .accessibilityLabel("AirPlay")
+                }
+                if c.isLive {
+                    Button { showChannels = true; hideControls() } label: {
+                        Image(systemName: "list.bullet").font(.system(size: 17, weight: .bold)).foregroundColor(.white)
+                            .frame(width: 40, height: 40).background(Circle().fill(.ultraThinMaterial))
+                    }
+                    .accessibilityLabel("Channels")
                 }
                 tracksMenu
                 moreMenu
@@ -471,3 +512,113 @@ struct PlayerView: View {
         UIApplication.shared.isIdleTimerDisabled = disabled
     }
 }
+
+#if os(iOS)
+/// Categories and channels down the left side of the player, like most IPTV players:
+/// pick a category, then a channel, without leaving the picture.
+struct ChannelPanel: View {
+    @EnvironmentObject var model: AppModel
+    @ObservedObject var c: PlayerController
+    let onClose: () -> Void
+    @State private var group: String?
+    @State private var ready = false
+
+    var body: some View {
+        GeometryReader { g in
+            HStack(spacing: 0) {
+                panel
+                    .frame(width: min(g.size.width * 0.9, g.size.width > g.size.height ? 620 : 520))
+                    .background(Color(red: 0.03, green: 0.06, blue: 0.13).opacity(0.94).ignoresSafeArea())
+                Color.black.opacity(0.35).ignoresSafeArea()
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: onClose)
+            }
+        }
+        .onAppear {
+            if !ready {
+                ready = true
+                if let ref = c.current?.ref, let ch = model.channel(for: ref) { group = ch.group }
+            }
+        }
+        .gesture(DragGesture(minimumDistance: 30).onEnded { if $0.translation.width < -60 { onClose() } })
+    }
+
+    private var panel: some View {
+        HStack(spacing: 0) {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        groupRow(nil, "All channels")
+                        ForEach(model.liveGroupsForPanel, id: \.self) { groupRow($0, $0) }
+                    }
+                    .padding(.vertical, 8)
+                }
+                .onAppear { if let g = group { proxy.scrollTo(g, anchor: .center) } }
+            }
+            .frame(width: 170)
+            .background(Color.white.opacity(0.04))
+
+            channelsList
+        }
+        .padding(.leading, 4)
+    }
+
+    private func groupRow(_ g: String?, _ title: String) -> some View {
+        let on = group == g
+        return Button { group = g } label: {
+            Text(title).font(Theme.small.weight(on ? .bold : .regular))
+                .foregroundColor(on ? .white : Theme.muted)
+                .lineLimit(2).multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12).padding(.vertical, 10)
+                .background(RoundedRectangle(cornerRadius: 8).fill(on ? Theme.blue.opacity(0.55) : .clear))
+        }
+        .buttonStyle(.plain)
+        .id(g ?? "__all")
+    }
+
+    private var channelsList: some View {
+        let chans = model.liveChannelsForPanel(group)
+        let currentKey = c.current?.ref.key
+        return ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    ForEach(Array(chans.enumerated()), id: \.element.id) { i, ch in
+                        let on = ch.ref.key == currentKey
+                        Button {
+                            c.playFromList(model.panelItems(chans), index: i)
+                            onClose()
+                        } label: {
+                            HStack(spacing: 10) {
+                                RemoteImage(url: ch.logo, fit: true, placeholder: "tv")
+                                    .frame(width: 46, height: 30)
+                                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(ch.number > 0 ? "\(ch.number)  \(ch.name)" : ch.name)
+                                        .font(Theme.small.weight(.semibold)).foregroundColor(.white).lineLimit(1)
+                                    if let now = model.nowNext(ch).0 {
+                                        Text(now.title).font(.system(size: 12)).foregroundColor(Theme.dim).lineLimit(1)
+                                    }
+                                }
+                                Spacer(minLength: 0)
+                                if on { Image(systemName: "play.fill").font(.system(size: 12)).foregroundColor(Theme.blueBright) }
+                            }
+                            .padding(.horizontal, 10).padding(.vertical, 8)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(on ? Color.white.opacity(0.12) : .clear))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .id(ch.ref.key)
+                    }
+                    if chans.isEmpty {
+                        Text("No channels in this category.").font(Theme.small).foregroundColor(Theme.dim).padding(20)
+                    }
+                }
+                .padding(8)
+            }
+            .onAppear { if let k = currentKey { proxy.scrollTo(k, anchor: .center) } }
+            .onChange(of: group) { _ in if let k = currentKey { proxy.scrollTo(k, anchor: .center) } }
+        }
+    }
+}
+#endif

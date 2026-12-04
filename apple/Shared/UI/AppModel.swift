@@ -603,6 +603,15 @@ final class AppModel: ObservableObject {
         player = PlayerRequest(items: allowed.map { $0.element }, index: newIndex, startAtMs: startAt)
     }
 
+    /// Live categories and their channels for the player's side panel (hidden and locked ones left out).
+    var liveGroupsForPanel: [String] { liveShown.value?.groups ?? [] }
+    func liveChannelsForPanel(_ group: String?) -> [Channel] {
+        let all = liveShown.value?.channels ?? []
+        let list = group.map { g in all.filter { $0.group == g } } ?? all
+        return list.filter { !isRestricted($0.ref) }
+    }
+    func panelItems(_ channels: [Channel]) -> [PlayItem] { channels.map(item) }
+
     func closePlayer() { player = nil; repo.saveHistory(history) }
 
     private func item(_ c: Channel) -> PlayItem { PlayItem(ref: c.ref, title: c.name, subtitle: c.group, image: c.logo) }
