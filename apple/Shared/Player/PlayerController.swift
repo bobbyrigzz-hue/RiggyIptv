@@ -38,6 +38,7 @@ final class PlayerController: ObservableObject {
     @Published private(set) var errorDetail = ""
     private var attemptLog: [String] = []
     private var liveRetries = 0
+    private var vlcFresh = false
     @Published private(set) var positionMs = 0
     @Published private(set) var durationMs = 0
     @Published var notice: String?
@@ -494,6 +495,7 @@ final class PlayerController: ObservableObject {
         media.addOption(":http-user-agent=\(item.ref.userAgent.ifBlank(Http.userAgent))")
         if !item.ref.referrer.isBlank { media.addOption(":http-referrer=\(item.ref.referrer)") }
         media.addOption(":http-reconnect")
+        vlcFresh = false
         vlc.media = media
         openedAt = Date()
         vlc.play()
@@ -661,6 +663,16 @@ final class PlayerController: ObservableObject {
         guard error == nil, current != nil, !waiting else { return }
         tickCount += 1
         if usingAV { tickAV(); afterTick(); return }
+        // VLC reports the new stream's state a moment after play(). Until then it still shows the
+        // previous one (stopped, old time), so nothing it says counts until it is opening or playing.
+        if !vlcFresh {
+            if vlc.state == .opening || vlc.state == .playing || vlc.state == .error {
+                vlcFresh = true
+            } else {
+                if Date().timeIntervalSince(openedAt) > 10 { tryNextCandidate() }
+                return
+            }
+        }
         switch vlc.state {
         case .error:
             if startedReported { reconnect("VLC error") } else { tryNextCandidate() }
@@ -690,7 +702,7 @@ final class PlayerController: ObservableObject {
         if t > 0 { positionMs = t }
         if len > 0 { durationMs = len }
 
-        if !startedReported && (t > 0 || (vlc.isPlaying && vlc.hasVideoOut)) {
+        if !startedReported && vlc.state == .playing && (t > 0 || vlc.hasVideoOut) {
             startedReported = true
             buffering = false
             if let item = current { model?.onStarted(item) }
