@@ -34,7 +34,7 @@ enum PlayerEngine: String, Codable, CaseIterable {
         switch self {
         case .standard: return "Standard (VLC)"
         case .mpv: return "mpv (beta)"
-        case .riggy: return "RiggyIPTV (new)"
+        case .riggy: return "RiggyIPTV"
         }
     }
 }
@@ -217,7 +217,7 @@ struct Favourite: Codable, Identifiable, Equatable {
 struct AppSettings: Codable, Equatable {
     var activePlaylistId: String = ""
     var liveFormat: LiveFormat = .auto
-    var playerEngine: PlayerEngine = .standard
+    var playerEngine: PlayerEngine = .riggy
     var use24h: Bool = true
     /// Play the next episode automatically when one ends.
     var autoplayNext: Bool = true
