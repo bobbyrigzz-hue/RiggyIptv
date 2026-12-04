@@ -148,6 +148,12 @@ jobs:
             -destination 'generic/platform=iOS' -archivePath /tmp/ios.xcarchive archive \
             DEVELOPMENT_TEAM=${{ secrets.APPLE_TEAM_ID }} CURRENT_PROJECT_VERSION=${{ github.run_number }} \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" -quiet
+          # Frameworks that arrive pre-signed by their makers (MPVKit) keep that signature in an
+          # unsigned archive; remove it so the export signs every framework with our certificate.
+          for f in /tmp/ios.xcarchive/Products/Applications/*.app/Frameworks/*.framework; do
+            codesign --remove-signature "$f" 2>/dev/null || true
+            rm -rf "$f/_CodeSignature"
+          done
           xcodebuild -exportArchive -archivePath /tmp/ios.xcarchive -exportPath /tmp/ios-export \
             -exportOptionsPlist /tmp/ExportOptions.plist $AUTH
 
