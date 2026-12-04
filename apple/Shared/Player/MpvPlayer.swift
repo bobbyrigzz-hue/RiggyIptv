@@ -35,6 +35,8 @@ final class MpvPlayer {
     private var mpv: OpaquePointer?
     private(set) var state: State = .idle
     private(set) var lastError = ""
+    /// mpv's last few warnings and errors, shown on the error screen.
+    private(set) var recentLog: [String] = []
     private var backgrounded = false
 
     init() {
@@ -57,7 +59,7 @@ final class MpvPlayer {
         set("audio-display", "no")
         set("input-default-bindings", "no")
         set("terminal", "no")
-        mpv_request_log_messages(h, "no")
+        mpv_request_log_messages(h, "warn")
         mpv_initialize(h)
     }
 
@@ -190,6 +192,12 @@ final class MpvPlayer {
                     // STOP / REDIRECT / QUIT: we replaced or stopped the stream ourselves.
                     break
                 }
+            case MPV_EVENT_LOG_MESSAGE:
+                if let m = e.pointee.data?.assumingMemoryBound(to: mpv_event_log_message.self).pointee,
+                   let t = m.text, let pre = m.prefix {
+                    let line = "\(String(cString: pre)): \(String(cString: t))".trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !line.isEmpty { recentLog.append(line); if recentLog.count > 6 { recentLog.removeFirst() } }
+                }
             default:
                 break
             }
@@ -206,6 +214,7 @@ final class MpvPlayer {
     let view = UIView()
     let state: State = .idle
     let lastError = ""
+    let recentLog: [String] = []
     func open(_ url: URL, userAgent: String, referrer: String, live: Bool) {}
     func stop() {}
     func play() {}

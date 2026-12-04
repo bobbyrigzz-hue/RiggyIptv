@@ -399,6 +399,9 @@ struct PlayerView: View {
         VStack(spacing: 20) {
             Image(systemName: "exclamationmark.triangle.fill").font(.system(size: Theme.tv ? 60 : 40)).foregroundColor(Theme.amber)
             Text(text).font(Theme.body).foregroundColor(.white).multilineTextAlignment(.center).frame(maxWidth: 700)
+            if !c.errorDetail.isEmpty {
+                Text(c.errorDetail).font(.system(size: 12)).foregroundColor(Theme.dim).multilineTextAlignment(.center).frame(maxWidth: 700)
+            }
             HStack(spacing: 20) {
                 Button("Try again") { c.retry() }.buttonStyle(PillButtonStyle(primary: true))
                 if c.items.count > 1 { Button(c.isLive ? "Next channel" : "Next") { c.next() }.buttonStyle(PillButtonStyle()) }

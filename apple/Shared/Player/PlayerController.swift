@@ -48,6 +48,9 @@ final class PlayerController: ObservableObject {
     @Published private(set) var buffering = true
     @Published private(set) var playing = false
     @Published private(set) var error: String?
+    /// What was tried before the error, in small print, to help find the cause.
+    @Published private(set) var errorDetail = ""
+    private var attemptLog: [String] = []
     @Published private(set) var positionMs = 0
     @Published private(set) var durationMs = 0
     @Published var notice: String?
@@ -448,6 +451,8 @@ final class PlayerController: ObservableObject {
         stopEngines()
         avRejected = []
         error = nil
+        errorDetail = ""
+        attemptLog = []
         notice = nil
         buffering = true
         playing = false
@@ -610,7 +615,26 @@ final class PlayerController: ObservableObject {
         playCandidate()
     }
 
+    private func logAttempt() {
+        guard candidates.indices.contains(candidateIndex) else { return }
+        let path = candidates[candidateIndex].components(separatedBy: "?")[0].lowercased()
+        let kind = path.hasSuffix(".m3u8") ? "HLS" : path.hasSuffix(".ts") ? "TS" : (URL(string: path)?.pathExtension.uppercased() ?? "")
+        if usingMpv {
+            let why = mpv.lastError.isEmpty ? (mpv.state == .opening ? "no response" : "\(mpv.state)") : mpv.lastError
+            attemptLog.append("\(kind) in mpv: \(why)")
+            // Hide stream addresses: they contain the playlist's username and password.
+            attemptLog.append(contentsOf: mpv.recentLog.suffix(3).map {
+                $0.replacingOccurrences(of: #"[a-z]+://\S+"#, with: "[address]", options: .regularExpression)
+            })
+        } else if usingAV {
+            attemptLog.append("\(kind) in Apple player: \(av.currentItem?.error?.localizedDescription ?? "no response")")
+        } else {
+            attemptLog.append("\(kind) in VLC: \(vlc.state == .error ? "error" : "no response")")
+        }
+    }
+
     private func tryNextCandidate() {
+        logAttempt()
         if reconnecting { reconnect(); return }
         let isCatchup = current?.ref.kind == .catchup
         if isCatchup && !retriedThisCandidate {
@@ -642,6 +666,8 @@ final class PlayerController: ObservableObject {
     }
 
     private func fail(_ message: String) {
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+        errorDetail = (attemptLog.suffix(8) + ["build \(build)"]).joined(separator: " · ")
         waiting = false
         reconnecting = false
         upNextSeconds = nil
