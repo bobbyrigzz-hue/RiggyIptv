@@ -30,8 +30,9 @@ final class MpvVideoView: UIView {
         let scale = window?.screen.nativeScale ?? UIScreen.main.nativeScale
         l.contentsScale = scale
         let size = CGSize(width: bounds.width * scale, height: bounds.height * scale)
-        if l.drawableSize != size { l.drawableSize = size }
+        if l.drawableSize != size { l.drawableSize = size; onResize?() }
     }
+    var onResize: (() -> Void)?
 }
 
 /// A small wrapper round libmpv (the engine behind mpv, IINA and Infuse-style players).
@@ -71,6 +72,7 @@ final class MpvPlayer {
         set("input-default-bindings", "no")
         set("terminal", "no")
         mpv_request_log_messages(h, "warn")
+        view.onResize = { [weak self] in self?.scheduleResize() }
         mpv_initialize(h)
     }
 
@@ -132,6 +134,20 @@ final class MpvPlayer {
         guard state != .idle else { return }
         command(["stop"])
         state = .idle
+    }
+
+    /// mpv only reads the surface size when its video output starts, so after the phone turns
+    /// the video output is restarted (picture only; sound carries on) to draw at the new size.
+    private var resizeWork: DispatchWorkItem?
+    private func scheduleResize() {
+        resizeWork?.cancel()
+        let w = DispatchWorkItem { [weak self] in
+            guard let self, self.state == .playing, !self.backgrounded else { return }
+            self.setProp("vid", "no")
+            self.setProp("vid", "auto")
+        }
+        resizeWork = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: w)
     }
 
     func play() { setProp("pause", "no") }
