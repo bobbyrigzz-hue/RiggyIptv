@@ -242,12 +242,16 @@ final class Repository {
     /// All addresses worth trying for `ref`, best first. Catch-up differs between Xtream panels, so the
     /// common variants are returned and the player moves on to the next one if a variant fails.
     func streamUrls(_ p: Playlist, _ ref: MediaRef, format: LiveFormat) throws -> [String] {
-        // Live on Xtream in Auto: try MPEG-TS, then HLS if the provider doesn't serve TS for that channel.
+        // Live on Xtream in Auto: MPEG-TS only. Falling back to HLS opens a session the provider keeps
+        // counting for up to a minute, which then blocks every retry on one-device accounts.
+        // HLS is only tried when the provider says it doesn't serve TS.
         if ref.kind == .live, ref.directUrl.isEmpty, p.type == .xtream, format == .auto {
             let a = account(p)
             let first = try streamUrl(p, ref, format: format)
             var urls = [first]
-            for ext in ["ts", "m3u8"] {
+            let allowed = (cachedAuth(p.id)?.allowedFormats ?? []).map { $0.lowercased() }
+            let exts = allowed.isEmpty || allowed.contains("ts") ? ["ts"] : ["ts", "m3u8"]
+            for ext in exts {
                 let u = a.liveUrl(ref.id, ext: ext)
                 if !urls.contains(u) { urls.append(u) }
             }

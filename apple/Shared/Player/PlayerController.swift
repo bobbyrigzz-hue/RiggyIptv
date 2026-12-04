@@ -37,7 +37,7 @@ final class PlayerController: ObservableObject {
     /// What was tried before the error, shown in small print so problems can be diagnosed.
     @Published private(set) var errorDetail = ""
     private var attemptLog: [String] = []
-    private var liveRetried = false
+    private var liveRetries = 0
     @Published private(set) var positionMs = 0
     @Published private(set) var durationMs = 0
     @Published var notice: String?
@@ -458,10 +458,12 @@ final class PlayerController: ObservableObject {
         candidateIndex = 0
         attemptLog = []
         errorDetail = ""
-        liveRetried = false
+        liveRetries = 0
         waiting = true
         // Providers often allow one connection at a time: give the previous live stream a moment to close.
-        let wait = item.ref.kind == .catchup && Date().timeIntervalSince(lastLiveStop) < 5 ? 1.5 : 0
+        // Switching channels: the provider has to see the last stream close before it accepts the next.
+        let sinceStop = Date().timeIntervalSince(lastLiveStop)
+        let wait = (item.isLive || item.ref.kind == .catchup) && sinceStop < 3 ? max(0.5, 1.5 - sinceStop) : 0
         loadTask = Task { [weak self] in
             if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
             guard !Task.isCancelled else { return }
@@ -595,10 +597,11 @@ final class PlayerController: ObservableObject {
         if !usingAV { logAttempt("VLC", vlc.state == .error ? "error" : "no response") }
         candidateIndex += 1
         retriedThisCandidate = false
-        if candidateIndex >= candidates.count && isLive && !liveRetried && !behindLive {
+        if candidateIndex >= candidates.count && isLive && liveRetries < 3 && !behindLive {
             // Providers often refuse a new stream for a few seconds after the last one stopped
-            // (one-device accounts, fast channel changes). Try the whole list once more before giving up.
-            liveRetried = true
+            // (one-device accounts, fast channel changes). Try again, waiting longer each time.
+            liveRetries += 1
+            let delay = UInt64(liveRetries * 2) * 1_000_000_000
             candidateIndex = 0
             avRejected = []
             reconnecting = false
@@ -607,7 +610,7 @@ final class PlayerController: ObservableObject {
             buffering = true
             loadTask?.cancel()
             loadTask = Task { [weak self] in
-                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                try? await Task.sleep(nanoseconds: delay)
                 guard !Task.isCancelled, let self else { return }
                 self.openedAt = Date()
                 self.playCandidate()
@@ -700,7 +703,8 @@ final class PlayerController: ObservableObject {
             if rate != 1 && abs(vlc.rate - rate) > 0.01 && vlc.isPlaying { vlc.rate = rate }
         }
         // Nothing after a long wait: move on to the next address.
-        if !startedReported && Date().timeIntervalSince(openedAt) > 25 { tryNextCandidate(); return }
+        // A refused stream never answers, so give up sooner on live (it will be retried).
+        if !startedReported && Date().timeIntervalSince(openedAt) > (isLive ? 10 : 25) { tryNextCandidate(); return }
         if startedReported && Date().timeIntervalSince(lastProgressReport) > 10 { reportProgress(final: false) }
         afterTick()
     }
