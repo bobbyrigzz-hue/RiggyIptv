@@ -22,6 +22,13 @@ struct VideoSurface: UIViewRepresentable {
 }
 
 #if os(iOS)
+/// The view mpv draws into.
+struct MpvSurface: UIViewRepresentable {
+    let player: MpvPlayer
+    func makeUIView(context: Context) -> UIView { player.view }
+    func updateUIView(_ uiView: UIView, context: Context) {}
+}
+
 /// The view Apple's player draws into; it also owns the picture-in-picture window.
 struct AVSurface: UIViewRepresentable {
     let player: AVPlayer
@@ -78,6 +85,9 @@ struct PlayerView: View {
             .ignoresSafeArea()
             .clipped()
             AVSurface(player: c.av, pip: c.pip, fill: c.fill).ignoresSafeArea().opacity(c.usingAV ? 1 : 0).allowsHitTesting(false)
+            if c.usingMpv {
+                MpvSurface(player: c.mpv).ignoresSafeArea().allowsHitTesting(false)
+            }
             #else
             VideoSurface(player: c.vlc).ignoresSafeArea()
             #endif
@@ -138,6 +148,7 @@ struct PlayerView: View {
         }
         .onChange(of: scenePhase) { phase in
             if phase == .background { c.enteredBackground() }
+            if phase == .active { c.enteredForeground() }
         }
         #if os(tvOS)
         .onExitCommand {

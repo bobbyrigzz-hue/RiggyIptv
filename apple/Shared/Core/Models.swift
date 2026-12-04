@@ -27,6 +27,17 @@ enum LiveFormat: String, Codable, CaseIterable {
     }
 }
 
+/// Which video engine plays streams on iPhone and iPad.
+enum PlayerEngine: String, Codable, CaseIterable {
+    case standard, mpv
+    var label: String {
+        switch self {
+        case .standard: return "Standard (VLC)"
+        case .mpv: return "mpv (beta)"
+        }
+    }
+}
+
 struct Playlist: Codable, Identifiable, Equatable {
     var id: String
     var name: String
@@ -205,6 +216,7 @@ struct Favourite: Codable, Identifiable, Equatable {
 struct AppSettings: Codable, Equatable {
     var activePlaylistId: String = ""
     var liveFormat: LiveFormat = .auto
+    var playerEngine: PlayerEngine = .standard
     var use24h: Bool = true
     /// Play the next episode automatically when one ends.
     var autoplayNext: Bool = true
@@ -225,6 +237,7 @@ extension AppSettings {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         activePlaylistId = try c.decodeIfPresent(String.self, forKey: .activePlaylistId) ?? activePlaylistId
         liveFormat = (try? c.decodeIfPresent(LiveFormat.self, forKey: .liveFormat)) ?? liveFormat
+        playerEngine = (try? c.decodeIfPresent(PlayerEngine.self, forKey: .playerEngine)) ?? playerEngine
         use24h = try c.decodeIfPresent(Bool.self, forKey: .use24h) ?? use24h
         autoplayNext = try c.decodeIfPresent(Bool.self, forKey: .autoplayNext) ?? autoplayNext
         hiddenGroups = try c.decodeIfPresent([String].self, forKey: .hiddenGroups) ?? []

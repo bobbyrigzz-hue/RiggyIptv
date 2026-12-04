@@ -86,6 +86,18 @@ struct SettingsView: View {
                     }
                 }
 
+                #if os(iOS)
+                Panel {
+                    Text("Player engine").font(Theme.heading).foregroundColor(.white)
+                    Text("mpv is a newer engine that plays HEVC / UHD channels and switches channels faster. Try it if channels show a grey picture.").font(Theme.small).foregroundColor(Theme.dim)
+                    HStack(spacing: 10) {
+                        ForEach(PlayerEngine.allCases, id: \.self) { e in
+                            Button(e.label) { model.setPlayerEngine(e) }.buttonStyle(PillButtonStyle(primary: model.settings.playerEngine == e))
+                        }
+                    }
+                }
+                #endif
+
                 Panel {
                     Text("Clock").font(Theme.heading).foregroundColor(.white)
                     HStack(spacing: 10) {

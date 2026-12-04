@@ -29,6 +29,16 @@ final class PlayerController: ObservableObject {
     let vlc = VLCMediaPlayer()
     let av = AVPlayer()
     let pip = PipState()
+    /// The mpv engine (Settings → Player engine → mpv). iPhone and iPad only for now.
+    lazy var mpv = MpvPlayer()
+    @Published private(set) var usingMpv = false
+    private var useMpv: Bool {
+        #if os(iOS)
+        return model?.settings.playerEngine == .mpv
+        #else
+        return false
+        #endif
+    }
 
     /// True while Apple's player is showing the video.
     @Published private(set) var usingAV = false
@@ -153,6 +163,7 @@ final class PlayerController: ObservableObject {
 
     private func stopEngines() {
         vlc.stop()
+        if usingMpv { mpv.stop() }
         av.pause()
         av.replaceCurrentItem(with: nil)
         if let o = avEndObserver { NotificationCenter.default.removeObserver(o); avEndObserver = nil }
@@ -162,7 +173,12 @@ final class PlayerController: ObservableObject {
     /// The app went to the background. Apple's player carries on in picture in picture; VLC can't
     /// show video there, so it pauses instead of playing sound on its own.
     func enteredBackground() {
+        if usingMpv { mpv.pause(); mpv.setBackgrounded(true); return }
         if !usingAV && vlc.isPlaying { vlc.pause() }
+    }
+
+    func enteredForeground() {
+        if usingMpv { mpv.setBackgrounded(false); if !userPaused { mpv.play() } }
     }
 
     // MARK: navigation
@@ -185,13 +201,13 @@ final class PlayerController: ObservableObject {
         if isLive { notice = current?.title }
     }
 
-    private var enginePlaying: Bool { usingAV ? av.timeControlStatus != .paused : vlc.isPlaying }
+    private var enginePlaying: Bool { usingMpv ? !mpv.isPaused : usingAV ? av.timeControlStatus != .paused : vlc.isPlaying }
 
     func togglePause() {
         if enginePlaying {
             userPaused = true
             if isLive { livePausedAt = nowMs() }
-            if usingAV { av.pause() } else { vlc.pause() }
+            if usingMpv { mpv.pause() } else if usingAV { av.pause() } else { vlc.pause() }
         } else {
             userPaused = false
             lastPosAt = Date()
@@ -201,7 +217,7 @@ final class PlayerController: ObservableObject {
                 return
             }
             livePausedAt = nil
-            if usingAV { av.play() } else { vlc.play() }
+            if usingMpv { mpv.play() } else if usingAV { av.play() } else { vlc.play() }
         }
     }
 
@@ -263,7 +279,9 @@ final class PlayerController: ObservableObject {
     // MARK: tracks, speed, sleep
 
     func selectAudio(_ id: Int) {
-        if usingAV {
+        if usingMpv {
+            mpv.selectAudio(id: id)
+        } else if usingAV {
             guard let g = avAudioGroup, g.options.indices.contains(id), let it = av.currentItem else { return }
             it.select(g.options[id], in: g)
         } else {
@@ -273,7 +291,9 @@ final class PlayerController: ObservableObject {
     }
 
     func selectSubtitle(_ id: Int) {
-        if usingAV {
+        if usingMpv {
+            mpv.selectSubtitle(id: id < 0 ? nil : id)
+        } else if usingAV {
             guard let g = avTextGroup, let it = av.currentItem else { return }
             if id < 0 { it.select(nil, in: g) }
             else if g.options.indices.contains(id) { it.select(g.options[id], in: g) }
@@ -285,7 +305,9 @@ final class PlayerController: ObservableObject {
 
     func setRate(_ r: Float) {
         rate = r
-        if usingAV {
+        if usingMpv {
+            mpv.rate = r
+        } else if usingAV {
             av.defaultRate = r
             if av.rate != 0 { av.rate = r }
         } else {
@@ -397,7 +419,8 @@ final class PlayerController: ObservableObject {
     }
 
     private func seekEngine(toMs ms: Int) {
-        if usingAV { av.seek(to: CMTime(value: CMTimeValue(ms), timescale: 1000)) }
+        if usingMpv { mpv.seek(toMs: ms) }
+        else if usingAV { av.seek(to: CMTime(value: CMTimeValue(ms), timescale: 1000)) }
         else { vlc.time = VLCTime(int: Int32(ms)) }
     }
 
@@ -472,6 +495,11 @@ final class PlayerController: ObservableObject {
             fail("This stream couldn't be played.")
             return
         }
+        if useMpv {
+            playWithMpv(url, item: item)
+            return
+        }
+        if usingMpv { mpv.stop(); usingMpv = false }
         if Self.avAllowed && !avRejected.contains(candidateIndex) && Self.avCanPlay(url) {
             playWithAV(url, item: item)
             return
@@ -490,6 +518,66 @@ final class PlayerController: ObservableObject {
         openedAt = Date()
         vlc.play()
         if rate != 1 { vlc.rate = rate }
+    }
+
+    private func playWithMpv(_ url: URL, item: PlayItem) {
+        vlc.stop()
+        if usingAV {
+            av.pause()
+            av.replaceCurrentItem(with: nil)
+            usingAV = false
+        }
+        usingMpv = true
+        openedAt = Date()
+        mpv.open(url, userAgent: item.ref.userAgent.ifBlank(Http.userAgent), referrer: item.ref.referrer, live: item.isLive)
+        if rate != 1 { mpv.rate = rate }
+    }
+
+    private func tickMpv() {
+        mpv.pump()
+        switch mpv.state {
+        case .failed:
+            if startedReported { reconnect() } else { tryNextCandidate() }
+            return
+        case .ended:
+            if !startedReported { tryNextCandidate(); return }
+            endedAfterPlaying()
+            return
+        case .idle, .opening:
+            buffering = true
+        case .playing:
+            buffering = mpv.isBuffering
+        }
+        playing = mpv.isPlaying
+        let t = mpv.timeMs, len = mpv.durationMs
+        if t > 0 { positionMs = t }
+        if len > 0 && !isLive { durationMs = len }
+
+        if !startedReported && mpv.state == .playing && (mpv.hasVideo || t > 0) {
+            startedReported = true
+            buffering = false
+            if let item = current { model?.onStarted(item) }
+            if pendingSeekMs > 0 {
+                mpv.seek(toMs: pendingSeekMs)
+                if !quietResume { notice = "Resumed from \(Fmt.duration(pendingSeekMs))" }
+                pendingSeekMs = 0
+            }
+            startedAgain()
+        }
+        if startedReported && tickCount % 4 == 0 {
+            let a = mpv.audioTracks, s = mpv.subtitleTracks
+            let audio = a.enumerated().map { i, t in TrackOption(id: t.id, name: t.name.isEmpty ? "Track \(i + 1)" : t.name) }
+            let subs = s.enumerated().map { i, t in TrackOption(id: t.id, name: t.name.isEmpty ? "Subtitles \(i + 1)" : t.name) }
+            if audio != audioTracks { audioTracks = audio }
+            if subs != subtitleTracks { subtitleTracks = subs }
+            let ca = a.first(where: { $0.selected })?.id ?? -1, cs = s.first(where: { $0.selected })?.id ?? -1
+            if ca != currentAudio { currentAudio = ca }
+            if cs != currentSubtitle { currentSubtitle = cs }
+            let size = mpv.videoSize
+            if size != videoSize { videoSize = size }
+        }
+        if !startedReported && Date().timeIntervalSince(openedAt) > 20 { tryNextCandidate(); return }
+        if startedReported && Date().timeIntervalSince(lastProgressReport) > 10 { reportProgress(final: false) }
     }
 
     private func playWithAV(_ url: URL, item: PlayItem) {
@@ -574,6 +662,7 @@ final class PlayerController: ObservableObject {
         }
         guard error == nil, current != nil, !waiting else { return }
         tickCount += 1
+        if usingMpv { tickMpv(); afterTick(); return }
         if usingAV { tickAV(); afterTick(); return }
         switch vlc.state {
         case .error:

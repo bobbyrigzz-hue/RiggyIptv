@@ -539,6 +539,8 @@ final class AppModel: ObservableObject {
         if let p = activePlaylist { loadLive(p) }
     }
 
+    func setPlayerEngine(_ e: PlayerEngine) { settings.playerEngine = e; repo.saveSettings(settings) }
+
     func setUse24h(_ v: Bool) { settings.use24h = v; repo.saveSettings(settings) }
     func setAutoplayNext(_ v: Bool) { settings.autoplayNext = v; repo.saveSettings(settings) }
     func clearHistory() { history = []; repo.saveHistory(history); show("Watch history cleared") }

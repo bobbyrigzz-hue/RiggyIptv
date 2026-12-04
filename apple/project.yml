@@ -16,6 +16,10 @@ settings:
     ENABLE_USER_SCRIPT_SANDBOXING: NO
     RIGGY_PAIRING_URL: "https://bobbyrigzz-hue.github.io/RiggyIptv/add/"
     DEAD_CODE_STRIPPING: YES
+packages:
+  MPVKit:
+    url: https://github.com/mpvkit/MPVKit
+    exactVersion: 1.1.0-n9.0.2
 targets:
   RiggyIPTV-iOS:
     type: application
@@ -50,6 +54,9 @@ targets:
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
         RiggyPairingPageURL: $(RIGGY_PAIRING_URL)
+    dependencies:
+      - package: MPVKit
+        product: MPVKit
     scheme: {}
   RiggyIPTV-tvOS:
     type: application
