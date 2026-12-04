@@ -47,6 +47,8 @@ final class RiggyEngine {
     private let audioRenderer = AVSampleBufferAudioRenderer()
     private let synchronizer = AVSampleBufferRenderSynchronizer()
     private var session: Session?
+    /// The last stopped stream, so the next one waits for its connection to close.
+    private var retired: Session?
     private var wantedRate: Float = 1
     private var paused = false
     private var backgrounded = false
@@ -61,12 +63,14 @@ final class RiggyEngine {
     // MARK: control
 
     func open(_ url: URL, userAgent: String, referrer: String, live: Bool) {
-        session?.cancel()
+        let previous = session ?? retired
+        previous?.cancel()
+        retired = nil
         synchronizer.rate = 0
         view.displayLayer.flushAndRemoveImage()
         audioRenderer.flush()
         paused = false
-        let s = Session(url: url.absoluteString, userAgent: userAgent, referrer: referrer, live: live,
+        let s = Session(url: url.absoluteString, userAgent: userAgent, referrer: referrer, live: live, previous: previous,
                         layer: view.displayLayer, audio: audioRenderer, synchronizer: synchronizer)
         s.rate = wantedRate
         session = s
@@ -75,6 +79,7 @@ final class RiggyEngine {
 
     func stop() {
         session?.cancel()
+        if let s = session { retired = s }
         session = nil
         synchronizer.rate = 0
         view.displayLayer.flushAndRemoveImage()
@@ -130,8 +135,10 @@ final class RiggyEngine {
 
 private let AVERROR_EOF_VALUE: Int32 = -Int32(bitPattern: UInt32(0x45) | UInt32(0x4F) << 8 | UInt32(0x46) << 16 | UInt32(0x20) << 24)
 private let AVERROR_EAGAIN_VALUE: Int32 = -EAGAIN
+private let AVERROR_EIO_VALUE: Int32 = -EIO
 private let NOPTS = Int64(bitPattern: 0x8000000000000000)
 private let TIME_BASE: Int64 = 1_000_000
+private let SEEK_SIZE: Int32 = 0x10000
 
 private func ffError(_ code: Int32) -> String {
     var buf = [CChar](repeating: 0, count: 256)
@@ -139,12 +146,43 @@ private func ffError(_ code: Int32) -> String {
     return String(cString: buf)
 }
 
-/// Lets FFmpeg's blocking network calls notice that the stream was stopped.
+/// Lets FFmpeg's blocking calls and our threads notice that the stream was stopped.
 private final class AbortFlag {
     private let lock = NSLock()
     private var value = false
     var isSet: Bool { lock.lock(); defer { lock.unlock() }; return value }
     func set() { lock.lock(); value = true; lock.unlock() }
+}
+
+/// Packets waiting for a decoder thread.
+private final class PacketQueue {
+    private let cond = NSCondition()
+    private var items: [UnsafeMutablePointer<AVPacket>] = []
+    private(set) var ended = false
+
+    var count: Int { cond.lock(); defer { cond.unlock() }; return items.count }
+
+    func push(_ pkt: UnsafeMutablePointer<AVPacket>) {
+        guard let c = av_packet_clone(pkt) else { return }
+        cond.lock(); items.append(c); cond.signal(); cond.unlock()
+    }
+    func markEnded() { cond.lock(); ended = true; cond.broadcast(); cond.unlock() }
+
+    /// Next packet; nil after a short wait if there's none (the caller checks for stop / end).
+    func pop() -> UnsafeMutablePointer<AVPacket>? {
+        cond.lock(); defer { cond.unlock() }
+        if items.isEmpty { cond.wait(until: Date().addingTimeInterval(0.05)) }
+        return items.isEmpty ? nil : items.removeFirst()
+    }
+    var isDrained: Bool { cond.lock(); defer { cond.unlock() }; return ended && items.isEmpty }
+
+    func clear() {
+        cond.lock()
+        for p in items { var q: UnsafeMutablePointer<AVPacket>? = p; av_packet_free(&q) }
+        items.removeAll()
+        ended = false
+        cond.unlock()
+    }
 }
 
 private final class Session {
@@ -155,10 +193,13 @@ private final class Session {
     private weak var layer: AVSampleBufferDisplayLayer?
     private weak var audio: AVSampleBufferAudioRenderer?
     private weak var synchronizer: AVSampleBufferRenderSynchronizer?
+    /// The stream that played before this one: it must have closed its connection before we open ours.
+    private var previous: Session?
 
     private let abort = AbortFlag()
     private let lock = NSLock()
-    private var thread: Thread?
+    private let doneCond = NSCondition()
+    private var done = false
 
     // Shared with the main thread (under `lock`).
     private var _state: RiggyEngine.State = .opening
@@ -171,7 +212,13 @@ private final class Session {
     private var _paused = false
     private var _rate: Float = 1
     private var _seekToMs: Int?
-    private var _wantedAudio: Int?
+    private var _wantedAudio: Int32?
+    private var _generation = 0
+    private var _firstVideo: Double?
+    private var _firstAudio: Double?
+    private var _lastVideo: Double = 0
+    private var _lastAudio: Double = 0
+    private var _startWait = Date()
 
     var state: RiggyEngine.State { locked { _state } }
     var buffering: Bool { locked { _buffering } }
@@ -185,12 +232,13 @@ private final class Session {
         set { locked { _rate = newValue } }
     }
 
-    init(url: String, userAgent: String, referrer: String, live: Bool,
+    init(url: String, userAgent: String, referrer: String, live: Bool, previous: Session?,
          layer: AVSampleBufferDisplayLayer, audio: AVSampleBufferAudioRenderer, synchronizer: AVSampleBufferRenderSynchronizer) {
         self.url = url
         self.userAgent = userAgent
         self.referrer = referrer
         self.live = live
+        self.previous = previous
         self.layer = layer
         self.audio = audio
         self.synchronizer = synchronizer
@@ -200,13 +248,23 @@ private final class Session {
 
     func start() {
         let t = Thread { [self] in self.run() }
-        t.name = "RiggyEngine"
+        t.name = "RiggyEngine.reader"
         t.qualityOfService = .userInitiated
-        thread = t
         t.start()
     }
 
-    func cancel() { abort.set() }
+    func cancel() {
+        abort.set()
+        source?.abort()
+    }
+
+    /// Waits (up to `timeout`) until this stream has closed its connection and freed everything.
+    func waitUntilDone(timeout: TimeInterval) {
+        doneCond.lock()
+        let until = Date().addingTimeInterval(timeout)
+        while !done && Date() < until { doneCond.wait(until: until) }
+        doneCond.unlock()
+    }
 
     func setPaused(_ p: Bool) {
         let started = locked { _paused = p; return _clockStarted }
@@ -215,165 +273,214 @@ private final class Session {
     }
 
     func seek(toMs ms: Int) { locked { _seekToMs = ms } }
-    func selectAudio(stream: Int) { locked { _wantedAudio = stream } }
+    func selectAudio(stream: Int) { locked { _wantedAudio = Int32(stream) } }
 
     private func setState(_ s: RiggyEngine.State) { locked { _state = s } }
 
-    // MARK: reading thread
+    // MARK: reader thread
 
     private var fmt: UnsafeMutablePointer<AVFormatContext>?
-    private var vctx: UnsafeMutablePointer<AVCodecContext>?
-    private var actx: UnsafeMutablePointer<AVCodecContext>?
-    private var hwDevice: UnsafeMutablePointer<AVBufferRef>?
-    private var swr: OpaquePointer?
-    private var sws: UnsafeMutablePointer<SwsContext>?
-    private var pool: CVPixelBufferPool?
-    private var poolSize = (0, 0)
+    private var avio: UnsafeMutablePointer<AVIOContext>?
+    private var source: HTTPSource?
     private var vIndex: Int32 = -1
     private var aIndex: Int32 = -1
-    /// Seconds subtracted from every timestamp so the clock starts near zero (live) or at the film's start.
     private var base: Double?
-    private var firstVideoPts: Double?
-    private var firstAudioPts: Double?
-    private var openedAt = Date()
-    /// After a seek, frames before this time are decoded but not shown.
-    private var dropBefore: Double?
-    private var audioFormat: CMAudioFormatDescription?
-    private let outRate: Int32 = 48000
+    private let vq = PacketQueue()
+    private let aq = PacketQueue()
+    private var vThread: Thread?
+    private var aThread: Thread?
+    private var vRunning = false
+    private var aRunning = false
+    private let threadsCond = NSCondition()
 
     private func run() {
-        defer { cleanup() }
-        guard openInput() else { return }
-        openDecoders()
+        defer {
+            stopDecoderThreads()
+            vq.clear(); aq.clear()
+            closeInput()
+            doneCond.lock(); done = true; doneCond.broadcast(); doneCond.unlock()
+        }
+        // One connection at a time: let the previous stream finish closing first.
+        previous?.waitUntilDone(timeout: 3)
+        previous = nil
+        if abort.isSet { return }
+
+        // Busy accounts answer 401/403 for a moment after the last stream closed: try a few times.
+        var opened = false
+        for attempt in 0..<4 {
+            if abort.isSet { return }
+            if attempt > 0 { closeInput(); Thread.sleep(forTimeInterval: Double(attempt) * 1.0) }
+            switch openInput() {
+            case .ok: opened = true
+            case .retry: continue
+            case .fail: return
+            }
+            if opened { break }
+        }
+        if !opened { if !abort.isSet && state == .opening { setState(.failed(lastOpenError)) }; return }
+        if abort.isSet { return }
+
+        findStreams()
         if vIndex < 0 && aIndex < 0 { setState(.failed("No picture or sound in this stream")); return }
         setState(.playing)
+        locked { _startWait = Date() }
+        startDecoderThreads()
 
         guard let pkt = av_packet_alloc() else { return }
         defer { var p: UnsafeMutablePointer<AVPacket>? = pkt; av_packet_free(&p) }
-        var framePtr = av_frame_alloc()
-        defer { av_frame_free(&framePtr) }
-        guard let frame = framePtr else { return }
-
-        var endOfInput = false
+        var ended = false
         while !abort.isSet {
             handleRequests()
-
-            if endOfInput {
-                if live { setState(.failed("The stream ended")); return }
-                // Let what's queued play out, then report the end.
-                guard clockStarted, let sync = synchronizer else { setState(.ended); return }
-                if sync.currentTime().seconds >= max(lastVideoQueued, lastAudioQueued) - 0.15 { setState(.ended); return }
+            if ended {
+                if live { setState(.failed(source?.lastError.isEmpty == false ? source!.lastError : "The stream ended")); return }
+                if vq.isDrained && aq.isDrained, clockStarted, let sync = synchronizer {
+                    let last = locked { max(_lastVideo, _lastAudio) }
+                    if sync.currentTime().seconds >= last - 0.15 { setState(.ended); return }
+                } else if !clockStarted && vq.isDrained && aq.isDrained {
+                    setState(.ended); return
+                }
                 Thread.sleep(forTimeInterval: 0.1)
                 continue
             }
-
-            if waitIfFarAhead() { continue }
-
+            // Read about 4 seconds ahead at most.
+            if vq.count > 160 || aq.count > 260 || farAhead() { Thread.sleep(forTimeInterval: 0.02); continue }
             let r = av_read_frame(fmt, pkt)
             if r == AVERROR_EAGAIN_VALUE { Thread.sleep(forTimeInterval: 0.01); continue }
             if r < 0 {
                 if abort.isSet { return }
-                if r == AVERROR_EOF_VALUE || avio_feof(fmt?.pointee.pb) != 0 {
-                    flushDecoders(frame)
-                    endOfInput = true
-                    continue
+                if r == AVERROR_EOF_VALUE {
+                    vq.markEnded(); aq.markEnded(); ended = true; continue
                 }
-                setState(.failed(ffError(r)))
+                // The connection broke: report it, and the player reconnects (films resume where they were).
+                setState(.failed(source?.lastError.isEmpty == false ? source!.lastError : ffError(r)))
                 return
             }
-            if pkt.pointee.stream_index == vIndex, let vctx {
-                if avcodec_send_packet(vctx, pkt) >= 0 { drainVideo(vctx, frame) }
-            } else if pkt.pointee.stream_index == aIndex, let actx {
-                if avcodec_send_packet(actx, pkt) >= 0 { drainAudio(actx, frame) }
+            let si = pkt.pointee.stream_index
+            if base == nil, pkt.pointee.pts != NOPTS, si == vIndex || si == aIndex, let st = stream(si) {
+                base = Double(pkt.pointee.pts) * Double(st.pointee.time_base.num) / Double(st.pointee.time_base.den)
             }
+            if si == vIndex { vq.push(pkt) } else if si == aIndex { aq.push(pkt) }
             av_packet_unref(pkt)
-            maybeStartClock(force: false)
         }
     }
 
-    private func openInput() -> Bool {
-        fmt = avformat_alloc_context()
-        guard let fmt else { setState(.failed("Out of memory")); return false }
+    private func farAhead() -> Bool {
+        guard clockStarted, let sync = synchronizer else { return false }
+        let now = sync.currentTime().seconds
+        let (lv, la) = locked { (_lastVideo, _lastAudio) }
+        return (vIndex < 0 || lv - now > 3) && (aIndex < 0 || la - now > 3)
+    }
+
+    private enum OpenResult { case ok, retry, fail }
+    private var lastOpenError = "The stream couldn't be opened"
+
+    private func openInput() -> OpenResult {
+        guard let fmtCtx = avformat_alloc_context() else { setState(.failed("Out of memory")); return .fail }
         let opaque = Unmanaged.passUnretained(abort).toOpaque()
-        fmt.pointee.interrupt_callback = AVIOInterruptCB(callback: { p in
+        fmtCtx.pointee.interrupt_callback = AVIOInterruptCB(callback: { p in
             guard let p else { return 0 }
             return Unmanaged<AbortFlag>.fromOpaque(p).takeUnretainedValue().isSet ? 1 : 0
         }, opaque: opaque)
-        fmt.pointee.probesize = live ? 2_000_000 : 5_000_000
-        fmt.pointee.max_analyze_duration = live ? 3_000_000 : 5_000_000
+        fmtCtx.pointee.probesize = live ? 1_000_000 : 5_000_000
+        fmtCtx.pointee.max_analyze_duration = live ? 1_500_000 : 5_000_000
 
         var opts: OpaquePointer?
-        av_dict_set(&opts, "user_agent", userAgent, 0)
-        if !referrer.isEmpty { av_dict_set(&opts, "referer", referrer, 0) }
-        av_dict_set(&opts, "icy", "0", 0)
-        av_dict_set(&opts, "reconnect", "1", 0)
-        av_dict_set(&opts, "reconnect_on_network_error", "1", 0)
-        av_dict_set(&opts, "reconnect_delay_max", "4", 0)
-        if live { av_dict_set(&opts, "reconnect_streamed", "1", 0) }
-        av_dict_set(&opts, "rw_timeout", "15000000", 0)
-        av_dict_set(&opts, "seekable", live ? "0" : "-1", 0)
         defer { av_dict_free(&opts) }
+        let isHls = URL(string: url)?.path.lowercased().hasSuffix(".m3u8") == true
+        if isHls {
+            // HLS fetches many small files: FFmpeg's own reader handles that.
+            av_dict_set(&opts, "user_agent", userAgent, 0)
+            if !referrer.isEmpty { av_dict_set(&opts, "referer", referrer, 0) }
+            av_dict_set(&opts, "icy", "0", 0)
+            av_dict_set(&opts, "rw_timeout", "15000000", 0)
+        } else {
+            guard let u = URL(string: url) else { setState(.failed("Bad address")); return .fail }
+            var headers = ["User-Agent": userAgent, "Accept": "*/*"]
+            if !referrer.isEmpty { headers["Referer"] = referrer }
+            let src = HTTPSource(url: u, headers: headers, live: live)
+            source = src
+            if let f = src.start(at: 0) {
+                lastOpenError = src.describe(f)
+                avformat_free_context(fmtCtx)
+                if case .aborted = f { return .fail }
+                if case .http(let code) = f, [401, 403, 429, 456, 458, 509, 503].contains(code) { return .retry }
+                if case .network = f { return .retry }
+                setState(.failed(lastOpenError))
+                return .fail
+            }
+            let size: Int32 = 64 * 1024
+            guard let buf = av_malloc(Int(size)) else { avformat_free_context(fmtCtx); return .fail }
+            let srcPtr = Unmanaged.passUnretained(src).toOpaque()
+            let io = avio_alloc_context(buf.assumingMemoryBound(to: UInt8.self), size, 0, srcPtr, { opaque, dst, n in
+                guard let opaque, let dst else { return -1 }
+                let s = Unmanaged<HTTPSource>.fromOpaque(opaque).takeUnretainedValue()
+                let got = s.read(into: dst, size: Int(n))
+                if got > 0 { return Int32(got) }
+                return got == 0 ? AVERROR_EOF_VALUE : AVERROR_EIO_VALUE
+            }, nil, { opaque, offset, whence in
+                guard let opaque else { return -1 }
+                let s = Unmanaged<HTTPSource>.fromOpaque(opaque).takeUnretainedValue()
+                let w = whence & ~0x20000 // AVSEEK_FORCE
+                if w == SEEK_SIZE { return s.length }
+                guard !s.live, s.rangesWork || s.length > 0 else { return -1 }
+                var target = offset
+                if w == SEEK_CUR { target = s.position + offset }
+                if w == SEEK_END { guard s.length > 0 else { return -1 }; target = s.length + offset }
+                if target == s.position { return target }
+                return s.start(at: target) == nil ? target : -1
+            })
+            guard let io else { av_free(buf); avformat_free_context(fmtCtx); return .fail }
+            io.pointee.seekable = (!live && (src.rangesWork || src.length > 0)) ? AVIO_SEEKABLE_NORMAL : 0
+            avio = io
+            fmtCtx.pointee.pb = io
+            fmtCtx.pointee.flags |= AVFMT_FLAG_CUSTOM_IO
+        }
 
-        var ctx: UnsafeMutablePointer<AVFormatContext>? = fmt
+        var ctx: UnsafeMutablePointer<AVFormatContext>? = fmtCtx
         let r = avformat_open_input(&ctx, url, nil, &opts)
-        self.fmt = ctx
+        fmt = ctx
         if r < 0 {
-            if !abort.isSet { setState(.failed(ffError(r))) }
-            return false
+            if abort.isSet { return .fail }
+            lastOpenError = source?.lastError.isEmpty == false ? source!.lastError : ffError(r)
+            if lastOpenError.contains("401") || lastOpenError.contains("403") { return .retry }
+            setState(.failed(lastOpenError))
+            return .fail
         }
-        if avformat_find_stream_info(ctx, nil) < 0 && abort.isSet { return false }
-        if let ctx, ctx.pointee.duration > 0, !live {
-            locked { _durationMs = Int(ctx.pointee.duration / 1000) }
+        _ = avformat_find_stream_info(ctx, nil)
+        if abort.isSet { return .fail }
+        if let ctx, !live {
+            if ctx.pointee.duration > 0 { locked { _durationMs = Int(ctx.pointee.duration / 1000) } }
+            if ctx.pointee.start_time != NOPTS { base = Double(ctx.pointee.start_time) / Double(TIME_BASE) }
         }
-        if let ctx, ctx.pointee.start_time != NOPTS, !live {
-            base = Double(ctx.pointee.start_time) / Double(TIME_BASE)
-        }
-        return true
+        return .ok
     }
 
-    private func stream(_ i: Int32) -> UnsafeMutablePointer<AVStream>? {
+    private func closeInput() {
+        if fmt != nil { avformat_close_input(&fmt) }
+        if avio != nil {
+            av_freep(&avio!.pointee.buffer)
+            avio_context_free(&avio)
+        }
+        source?.close()
+        source = nil
+    }
+
+    func stream(_ i: Int32) -> UnsafeMutablePointer<AVStream>? {
         guard let fmt, i >= 0, i < Int32(fmt.pointee.nb_streams) else { return nil }
         return fmt.pointee.streams[Int(i)]
     }
 
-    private func openDecoders() {
+    private func findStreams() {
         guard let fmt else { return }
         vIndex = av_find_best_stream(fmt, AVMEDIA_TYPE_VIDEO, -1, -1, nil, 0)
-        if vIndex >= 0, let st = stream(vIndex) {
-            vctx = openCodec(st, hardware: true)
-            if vctx == nil { vIndex = -1 }
+        aIndex = av_find_best_stream(fmt, AVMEDIA_TYPE_AUDIO, -1, vIndex, nil, 0)
+        if vIndex < 0 { vIndex = -1 }
+        if aIndex < 0 { aIndex = -1 }
+        if let st = stream(vIndex) {
             let w = Int(st.pointee.codecpar.pointee.width), h = Int(st.pointee.codecpar.pointee.height)
             if w > 0 && h > 0 { locked { _videoSize = CGSize(width: w, height: h) } }
         }
-        aIndex = av_find_best_stream(fmt, AVMEDIA_TYPE_AUDIO, -1, vIndex, nil, 0)
-        if aIndex >= 0, let st = stream(aIndex) {
-            actx = openCodec(st, hardware: false)
-            if actx == nil { aIndex = -1 }
-        }
         refreshAudioTracks()
-    }
-
-    private func openCodec(_ st: UnsafeMutablePointer<AVStream>, hardware: Bool) -> UnsafeMutablePointer<AVCodecContext>? {
-        guard let par = st.pointee.codecpar, let codec = avcodec_find_decoder(par.pointee.codec_id),
-              let ctx = avcodec_alloc_context3(codec) else { return nil }
-        if avcodec_parameters_to_context(ctx, par) < 0 { var c: UnsafeMutablePointer<AVCodecContext>? = ctx; avcodec_free_context(&c); return nil }
-        ctx.pointee.pkt_timebase = st.pointee.time_base
-        ctx.pointee.thread_count = 0
-        if hardware {
-            // The phone's hardware decoder for H.264 / HEVC (8 and 10-bit). FFmpeg falls back to its own
-            // decoder by itself when the hardware can't handle a stream (MPEG-2, for example).
-            if hwDevice == nil {
-                var dev: UnsafeMutablePointer<AVBufferRef>?
-                if av_hwdevice_ctx_create(&dev, AV_HWDEVICE_TYPE_VIDEOTOOLBOX, nil, nil, 0) >= 0 { hwDevice = dev }
-            }
-            if let hwDevice { ctx.pointee.hw_device_ctx = av_buffer_ref(hwDevice) }
-        }
-        if avcodec_open2(ctx, codec, nil) < 0 {
-            var c: UnsafeMutablePointer<AVCodecContext>? = ctx
-            avcodec_free_context(&c)
-            return nil
-        }
-        return ctx
     }
 
     private func refreshAudioTracks() {
@@ -395,22 +502,20 @@ private final class Session {
     }
 
     private func handleRequests() {
-        let (seek, wantAudio) = locked { () -> (Int?, Int?) in
+        let (seek, wantAudio) = locked { () -> (Int?, Int32?) in
             let s = _seekToMs, a = _wantedAudio
             _seekToMs = nil; _wantedAudio = nil
             return (s, a)
         }
-        if let a = wantAudio, Int32(a) != aIndex, let st = stream(Int32(a)) {
-            if actx != nil { avcodec_free_context(&actx) }
-            actx = openCodec(st, hardware: false)
-            aIndex = actx == nil ? -1 : Int32(a)
-            swr_free(&swr)
-            audioFormat = nil
+        if let a = wantAudio, a != aIndex, stream(a) != nil {
+            aIndex = a
             refreshAudioTracks()
-            // Restart from here so the new language plays straight away.
-            if !live, let sync = synchronizer {
-                let now = sync.currentTime().seconds
-                performSeek(toSeconds: now)
+            if live {
+                aq.clear()
+                locked { _generation += 1 }
+                audio?.flush()
+            } else if let sync = synchronizer {
+                performSeek(toSeconds: max(0, sync.currentTime().seconds))
             }
         }
         if let ms = seek, !live { performSeek(toSeconds: Double(ms) / 1000) }
@@ -418,66 +523,129 @@ private final class Session {
 
     private func performSeek(toSeconds target: Double) {
         guard let fmt else { return }
-        let b = base ?? 0
-        let ts = Int64((target + b) * Double(TIME_BASE))
+        let ts = Int64((target + (base ?? 0)) * Double(TIME_BASE))
         av_seek_frame(fmt, -1, ts, AVSEEK_FLAG_BACKWARD)
-        if let vctx { avcodec_flush_buffers(vctx) }
-        if let actx { avcodec_flush_buffers(actx) }
-        locked { _clockStarted = false; _buffering = true }
-        firstVideoPts = nil
-        firstAudioPts = nil
-        dropBefore = target
-        openedAt = Date()
+        vq.clear(); aq.clear()
+        locked {
+            _generation += 1
+            _clockStarted = false
+            _buffering = true
+            _firstVideo = nil; _firstAudio = nil
+            _lastVideo = 0; _lastAudio = 0
+            _dropBefore = target
+            _startWait = Date()
+        }
         synchronizer?.rate = 0
         layer?.flush()
         audio?.flush()
-        lastVideoQueued = 0
-        lastAudioQueued = 0
     }
 
-    /// Keeps decoding about two seconds ahead of what's on screen.
-    private func waitIfFarAhead() -> Bool {
-        guard clockStarted, let sync = synchronizer else { return false }
-        let now = sync.currentTime().seconds
-        let ahead = max(lastVideoQueued, lastAudioQueued) - now
-        if ahead > 2.0 && (vIndex < 0 || lastVideoQueued - now > 0.5) && (aIndex < 0 || lastAudioQueued - now > 0.5) {
-            Thread.sleep(forTimeInterval: 0.02)
-            return true
+    // MARK: decoder threads
+
+    private var _dropBefore: Double?
+
+    private func startDecoderThreads() {
+        if vIndex >= 0 {
+            vRunning = true
+            let t = Thread { [self] in self.videoLoop(); threadsCond.lock(); vRunning = false; threadsCond.broadcast(); threadsCond.unlock() }
+            t.name = "RiggyEngine.video"; t.qualityOfService = .userInitiated
+            vThread = t; t.start()
         }
-        return false
+        if aIndex >= 0 {
+            aRunning = true
+            let t = Thread { [self] in self.audioLoop(); threadsCond.lock(); aRunning = false; threadsCond.broadcast(); threadsCond.unlock() }
+            t.name = "RiggyEngine.audio"; t.qualityOfService = .userInteractive
+            aThread = t; t.start()
+        }
     }
-    private var lastVideoQueued: Double = 0
-    private var lastAudioQueued: Double = 0
 
-    private func time(_ pts: Int64, _ st: UnsafeMutablePointer<AVStream>) -> Double? {
+    private func stopDecoderThreads() {
+        abort.set()
+        threadsCond.lock()
+        let until = Date().addingTimeInterval(3)
+        while (vRunning || aRunning) && Date() < until { threadsCond.wait(until: Date().addingTimeInterval(0.05)) }
+        threadsCond.unlock()
+    }
+
+    private func openCodec(_ st: UnsafeMutablePointer<AVStream>, hardware: Bool, hw: inout UnsafeMutablePointer<AVBufferRef>?) -> UnsafeMutablePointer<AVCodecContext>? {
+        guard let par = st.pointee.codecpar, let codec = avcodec_find_decoder(par.pointee.codec_id),
+              let ctx = avcodec_alloc_context3(codec) else { return nil }
+        var c: UnsafeMutablePointer<AVCodecContext>? = ctx
+        if avcodec_parameters_to_context(ctx, par) < 0 { avcodec_free_context(&c); return nil }
+        ctx.pointee.pkt_timebase = st.pointee.time_base
+        ctx.pointee.thread_count = 0
+        if hardware {
+            // The phone's hardware decoder for H.264 / HEVC (8 and 10-bit); FFmpeg's own decoder takes
+            // over by itself for anything the hardware can't do (MPEG-2, for example).
+            if hw == nil {
+                var dev: UnsafeMutablePointer<AVBufferRef>?
+                if av_hwdevice_ctx_create(&dev, AV_HWDEVICE_TYPE_VIDEOTOOLBOX, nil, nil, 0) >= 0 { hw = dev }
+            }
+            if let hw { ctx.pointee.hw_device_ctx = av_buffer_ref(hw) }
+        }
+        if avcodec_open2(ctx, codec, nil) < 0 { avcodec_free_context(&c); return nil }
+        return ctx
+    }
+
+    private func seconds(_ pts: Int64, _ st: UnsafeMutablePointer<AVStream>) -> Double? {
         guard pts != NOPTS else { return nil }
-        let tb = st.pointee.time_base
-        let t = Double(pts) * Double(tb.num) / Double(tb.den)
-        if base == nil { base = t }
-        return t - (base ?? 0)
+        let t = Double(pts) * Double(st.pointee.time_base.num) / Double(st.pointee.time_base.den)
+        return t - (base ?? t)
     }
 
-    // MARK: video
+    private func videoLoop() {
+        guard let st = stream(vIndex) else { return }
+        var hw: UnsafeMutablePointer<AVBufferRef>?
+        var ctx = openCodec(st, hardware: true, hw: &hw)
+        var sws: UnsafeMutablePointer<SwsContext>?
+        var pool: CVPixelBufferPool?
+        var poolSize = (0, 0)
+        var framePtr = av_frame_alloc()
+        defer {
+            if ctx != nil { avcodec_free_context(&ctx) }
+            if hw != nil { av_buffer_unref(&hw) }
+            if let s = sws { sws_freeContext(s) }
+            av_frame_free(&framePtr)
+        }
+        guard let vctx = ctx, let frame = framePtr else { return }
+        var gen = locked { _generation }
+        var flushedAtEnd = false
 
-    private func drainVideo(_ ctx: UnsafeMutablePointer<AVCodecContext>, _ frame: UnsafeMutablePointer<AVFrame>) {
+        func emit() {
+            while !abort.isSet {
+                if avcodec_receive_frame(vctx, frame) < 0 { return }
+                defer { av_frame_unref(frame) }
+                let pts = frame.pointee.best_effort_timestamp != NOPTS ? frame.pointee.best_effort_timestamp : frame.pointee.pts
+                guard let t = seconds(pts, st) else { continue }
+                if let d = locked({ _dropBefore }), t < d - 0.05 { continue }
+                guard let pb = pixelBuffer(frame, &sws, &pool, &poolSize) else { continue }
+                enqueueVideo(pb, at: t)
+            }
+        }
+
         while !abort.isSet {
-            let r = avcodec_receive_frame(ctx, frame)
-            if r < 0 { return }
-            defer { av_frame_unref(frame) }
-            guard let st = stream(vIndex) else { continue }
-            let pts = frame.pointee.best_effort_timestamp != NOPTS ? frame.pointee.best_effort_timestamp : frame.pointee.pts
-            guard let t = time(pts, st) else { continue }
-            if let d = dropBefore, t < d - 0.05 { continue }
-            guard let pb = pixelBuffer(frame) else { continue }
-            enqueueVideo(pb, at: t)
+            let g = locked { _generation }
+            if g != gen { gen = g; avcodec_flush_buffers(vctx); flushedAtEnd = false }
+            guard let pkt = vq.pop() else {
+                if vq.isDrained && !flushedAtEnd {
+                    flushedAtEnd = true
+                    avcodec_send_packet(vctx, nil); emit(); avcodec_flush_buffers(vctx)
+                    maybeStartClock(force: true)
+                }
+                continue
+            }
+            var p: UnsafeMutablePointer<AVPacket>? = pkt
+            if avcodec_send_packet(vctx, pkt) >= 0 { emit() }
+            av_packet_free(&p)
         }
     }
 
-    private func pixelBuffer(_ frame: UnsafeMutablePointer<AVFrame>) -> CVPixelBuffer? {
+    private func pixelBuffer(_ frame: UnsafeMutablePointer<AVFrame>, _ sws: inout UnsafeMutablePointer<SwsContext>?,
+                             _ pool: inout CVPixelBufferPool?, _ poolSize: inout (Int, Int)) -> CVPixelBuffer? {
         if frame.pointee.format == AV_PIX_FMT_VIDEOTOOLBOX.rawValue, let p = frame.pointee.data.3 {
             return Unmanaged<CVPixelBuffer>.fromOpaque(UnsafeRawPointer(p)).takeUnretainedValue()
         }
-        // Software-decoded picture: convert to the layout Apple's renderer takes.
+        // A software-decoded picture: convert it to the layout Apple's renderer takes.
         let w = Int(frame.pointee.width), h = Int(frame.pointee.height)
         guard w > 0, h > 0 else { return nil }
         if pool == nil || poolSize != (w, h) {
@@ -527,31 +695,59 @@ private final class Session {
         if abort.isSet { return }
         if layer.status == .failed { layer.flush() }
         layer.enqueue(sb)
-        lastVideoQueued = t
-        if firstVideoPts == nil { firstVideoPts = t }
         let w = CVPixelBufferGetWidth(pb), h = CVPixelBufferGetHeight(pb)
         locked {
+            _lastVideo = t
+            if _firstVideo == nil { _firstVideo = t }
             _sawVideo = true
             if _videoSize.width != CGFloat(w) || _videoSize.height != CGFloat(h) { _videoSize = CGSize(width: w, height: h) }
         }
+        maybeStartClock(force: false)
     }
 
-    // MARK: audio
+    private let outRate: Int32 = 48000
 
-    private func drainAudio(_ ctx: UnsafeMutablePointer<AVCodecContext>, _ frame: UnsafeMutablePointer<AVFrame>) {
+    private func audioLoop() {
+        var current: Int32 = -1
+        var ctx: UnsafeMutablePointer<AVCodecContext>?
+        var noHw: UnsafeMutablePointer<AVBufferRef>?
+        var swr: OpaquePointer?
+        var format: CMAudioFormatDescription?
+        var framePtr = av_frame_alloc()
+        defer {
+            if ctx != nil { avcodec_free_context(&ctx) }
+            swr_free(&swr)
+            av_frame_free(&framePtr)
+        }
+        guard let frame = framePtr else { return }
+        var gen = locked { _generation }
+
         while !abort.isSet {
-            let r = avcodec_receive_frame(ctx, frame)
-            if r < 0 { return }
-            defer { av_frame_unref(frame) }
-            guard let st = stream(aIndex) else { continue }
-            let pts = frame.pointee.best_effort_timestamp != NOPTS ? frame.pointee.best_effort_timestamp : frame.pointee.pts
-            guard let t = time(pts, st) else { continue }
-            if let d = dropBefore, t < d - 0.05 { continue }
-            enqueueAudio(frame, at: t)
+            let wanted = aIndex
+            if wanted != current {
+                if ctx != nil { avcodec_free_context(&ctx) }
+                swr_free(&swr)
+                current = wanted
+                if let st = stream(wanted) { ctx = openCodec(st, hardware: false, hw: &noHw) }
+            }
+            let g = locked { _generation }
+            if g != gen { gen = g; if let ctx { avcodec_flush_buffers(ctx) } }
+            guard let pkt = aq.pop() else { if aq.isDrained { maybeStartClock(force: true) }; continue }
+            var p: UnsafeMutablePointer<AVPacket>? = pkt
+            defer { av_packet_free(&p) }
+            guard pkt.pointee.stream_index == current, let actx = ctx, let st = stream(current) else { continue }
+            guard avcodec_send_packet(actx, pkt) >= 0 else { continue }
+            while !abort.isSet, avcodec_receive_frame(actx, frame) >= 0 {
+                defer { av_frame_unref(frame) }
+                let pts = frame.pointee.best_effort_timestamp != NOPTS ? frame.pointee.best_effort_timestamp : frame.pointee.pts
+                guard let t = seconds(pts, st) else { continue }
+                if let d = locked({ _dropBefore }), t < d - 0.05 { continue }
+                enqueueAudio(frame, at: t, swr: &swr, format: &format)
+            }
         }
     }
 
-    private func enqueueAudio(_ frame: UnsafeMutablePointer<AVFrame>, at t: Double) {
+    private func enqueueAudio(_ frame: UnsafeMutablePointer<AVFrame>, at t: Double, swr: inout OpaquePointer?, format: inout CMAudioFormatDescription?) {
         if swr == nil {
             var outLayout = AVChannelLayout()
             av_channel_layout_default(&outLayout, 2)
@@ -559,7 +755,7 @@ private final class Session {
             let r = swr_alloc_set_opts2(&s, &outLayout, AV_SAMPLE_FMT_FLT, outRate,
                                         &frame.pointee.ch_layout, AVSampleFormat(rawValue: frame.pointee.format), frame.pointee.sample_rate, 0, nil)
             av_channel_layout_uninit(&outLayout)
-            guard r >= 0, let s, swr_init(s) >= 0 else { var x = s; swr_free(&x); return }
+            guard r >= 0, s != nil, swr_init(s) >= 0 else { swr_free(&s); return }
             swr = s
         }
         guard let swr else { return }
@@ -575,7 +771,7 @@ private final class Session {
         guard produced > 0 else { return }
         data.count = Int(produced) * bytesPerFrame
 
-        if audioFormat == nil {
+        if format == nil {
             var asbd = AudioStreamBasicDescription(mSampleRate: Float64(outRate), mFormatID: kAudioFormatLinearPCM,
                                                    mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
                                                    mBytesPerPacket: 8, mFramesPerPacket: 1, mBytesPerFrame: 8,
@@ -583,9 +779,9 @@ private final class Session {
             var fd: CMAudioFormatDescription?
             CMAudioFormatDescriptionCreate(allocator: nil, asbd: &asbd, layoutSize: 0, layout: nil, magicCookieSize: 0,
                                            magicCookie: nil, extensions: nil, formatDescriptionOut: &fd)
-            audioFormat = fd
+            format = fd
         }
-        guard let audioFormat else { return }
+        guard let format else { return }
 
         var block: CMBlockBuffer?
         let len = data.count
@@ -595,53 +791,45 @@ private final class Session {
         _ = data.withUnsafeBytes { CMBlockBufferReplaceDataBytes(with: $0.baseAddress!, blockBuffer: block, offsetIntoDestination: 0, dataLength: len) }
 
         var sb: CMSampleBuffer?
-        let frames = CMItemCount(produced)
         var timing = CMSampleTimingInfo(duration: CMTime(value: 1, timescale: outRate),
                                         presentationTimeStamp: CMTime(seconds: t, preferredTimescale: outRate), decodeTimeStamp: .invalid)
         var size = 8
         CMSampleBufferCreate(allocator: nil, dataBuffer: block, dataReady: true, makeDataReadyCallback: nil, refcon: nil,
-                             formatDescription: audioFormat, sampleCount: frames, sampleTimingEntryCount: 1, sampleTimingArray: &timing,
+                             formatDescription: format, sampleCount: CMItemCount(produced), sampleTimingEntryCount: 1, sampleTimingArray: &timing,
                              sampleSizeEntryCount: 1, sampleSizeArray: &size, sampleBufferOut: &sb)
         guard let sb, let audio else { return }
         while !audio.isReadyForMoreMediaData && !abort.isSet { Thread.sleep(forTimeInterval: 0.005) }
         if abort.isSet { return }
         if audio.status == .failed { audio.flush() }
         audio.enqueue(sb)
-        lastAudioQueued = t + Double(produced) / Double(outRate)
-        if firstAudioPts == nil { firstAudioPts = t }
+        locked {
+            _lastAudio = t + Double(produced) / Double(outRate)
+            if _firstAudio == nil { _firstAudio = t }
+        }
+        maybeStartClock(force: false)
     }
 
     // MARK: clock
 
-    /// Starts the shared clock once there is something to show and hear, so picture and sound begin together.
+    /// Starts the shared clock once there's a little picture and sound queued, so they begin together.
     private func maybeStartClock(force: Bool) {
-        guard !clockStarted, let sync = synchronizer else { return }
-        let haveVideo = vIndex < 0 || firstVideoPts != nil
-        let haveAudio = aIndex < 0 || firstAudioPts != nil
-        let waited = Date().timeIntervalSince(openedAt)
-        guard force || (haveVideo && haveAudio) || (waited > 4 && (firstVideoPts != nil || firstAudioPts != nil)) else { return }
-        // Give the queue a moment of data before starting (smoother start on live streams).
-        let lead = max(lastVideoQueued, lastAudioQueued)
-        let startAt = [firstVideoPts, firstAudioPts].compactMap { $0 }.min() ?? 0
-        if !force && lead - startAt < (live ? 0.6 : 0.3) && waited < 4 { return }
-        let (p, r) = locked { () -> (Bool, Float) in _clockStarted = true; _buffering = false; return (_paused, _rate) }
-        dropBefore = nil
-        sync.setRate(p ? 0 : r, time: CMTime(seconds: startAt, preferredTimescale: 90000))
-    }
-
-    private func flushDecoders(_ frame: UnsafeMutablePointer<AVFrame>) {
-        if let vctx { avcodec_send_packet(vctx, nil); drainVideo(vctx, frame) }
-        if let actx { avcodec_send_packet(actx, nil); drainAudio(actx, frame) }
-        maybeStartClock(force: true)
-    }
-
-    private func cleanup() {
-        if vctx != nil { avcodec_free_context(&vctx) }
-        if actx != nil { avcodec_free_context(&actx) }
-        if hwDevice != nil { av_buffer_unref(&hwDevice) }
-        swr_free(&swr)
-        if let s = sws { sws_freeContext(s); sws = nil }
-        if fmt != nil { avformat_close_input(&fmt) }
+        guard let sync = synchronizer else { return }
+        let go: (Double, Float)? = locked {
+            guard !_clockStarted else { return nil }
+            let haveV = vIndex < 0 || _firstVideo != nil, haveA = aIndex < 0 || _firstAudio != nil
+            let waited = Date().timeIntervalSince(_startWait)
+            let any = _firstVideo != nil || _firstAudio != nil
+            guard any, force || (haveV && haveA) || waited > 3 else { return nil }
+            let startAt = [_firstVideo, _firstAudio].compactMap { $0 }.max() ?? 0
+            let lead = min(vIndex < 0 ? .infinity : _lastVideo, aIndex < 0 ? .infinity : _lastAudio) - startAt
+            if !force && lead < (live ? 0.5 : 0.25) && waited < 3 { return nil }
+            _clockStarted = true
+            _buffering = false
+            _dropBefore = nil
+            return (startAt, _paused ? 0 : _rate)
+        }
+        guard let go else { return }
+        sync.setRate(go.1, time: CMTime(seconds: go.0, preferredTimescale: 90000))
     }
 }
 #else
