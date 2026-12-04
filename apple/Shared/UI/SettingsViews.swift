@@ -89,7 +89,7 @@ struct SettingsView: View {
                 #if os(iOS)
                 Panel {
                     Text("Player engine").font(Theme.heading).foregroundColor(.white)
-                    Text("mpv is a newer engine that plays HEVC / UHD channels and switches channels faster. Try it if channels show a grey picture.").font(Theme.small).foregroundColor(Theme.dim)
+                    Text("RiggyIPTV is our own engine, in testing: it plays HEVC / UHD channels and switches channels quickly. mpv is another option. Standard is the original engine.").font(Theme.small).foregroundColor(Theme.dim)
                     HStack(spacing: 10) {
                         ForEach(PlayerEngine.allCases, id: \.self) { e in
                             Button(e.label) { model.setPlayerEngine(e) }.buttonStyle(PillButtonStyle(primary: model.settings.playerEngine == e))

@@ -31,12 +31,17 @@ final class PlayerController: ObservableObject {
     let pip = PipState()
     /// The mpv engine (Settings → Player engine → mpv). iPhone and iPad only for now.
     lazy var mpv = MpvPlayer()
-    @Published private(set) var usingMpv = false
+    /// RiggyIPTV's own engine (Settings → Player engine → RiggyIPTV).
+    lazy var riggy = RiggyEngine()
+    /// Which of the two the current stream uses.
+    @Published private(set) var altKind: PlayerEngine = .mpv
+    var alt: AltEngine { altKind == .riggy ? riggy : mpv }
+    @Published private(set) var usingAlt = false
     /// Set when mpv couldn't open the current film or episode, so it plays with the standard engine.
-    private var mpvBypass = false
-    private var useMpv: Bool {
+    private var altBypass = false
+    private var useAlt: Bool {
         #if os(iOS)
-        return !mpvBypass && model?.settings.playerEngine == .mpv
+        return !altBypass && (model?.settings.playerEngine ?? .standard) != .standard
         #else
         return false
         #endif
@@ -168,7 +173,7 @@ final class PlayerController: ObservableObject {
 
     private func stopEngines() {
         vlc.stop()
-        if usingMpv { mpv.stop() }
+        if usingAlt { alt.stop() }
         av.pause()
         av.replaceCurrentItem(with: nil)
         if let o = avEndObserver { NotificationCenter.default.removeObserver(o); avEndObserver = nil }
@@ -178,12 +183,12 @@ final class PlayerController: ObservableObject {
     /// The app went to the background. Apple's player carries on in picture in picture; VLC can't
     /// show video there, so it pauses instead of playing sound on its own.
     func enteredBackground() {
-        if usingMpv { mpv.pause(); mpv.setBackgrounded(true); return }
+        if usingAlt { alt.pause(); alt.setBackgrounded(true); return }
         if !usingAV && vlc.isPlaying { vlc.pause() }
     }
 
     func enteredForeground() {
-        if usingMpv { mpv.setBackgrounded(false); if !userPaused { mpv.play() } }
+        if usingAlt { alt.setBackgrounded(false); if !userPaused { alt.play() } }
     }
 
     // MARK: navigation
@@ -218,13 +223,13 @@ final class PlayerController: ObservableObject {
         if isLive { notice = current?.title }
     }
 
-    private var enginePlaying: Bool { usingMpv ? !mpv.isPaused : usingAV ? av.timeControlStatus != .paused : vlc.isPlaying }
+    private var enginePlaying: Bool { usingAlt ? !alt.isPaused : usingAV ? av.timeControlStatus != .paused : vlc.isPlaying }
 
     func togglePause() {
         if enginePlaying {
             userPaused = true
             if isLive { livePausedAt = nowMs() }
-            if usingMpv { mpv.pause() } else if usingAV { av.pause() } else { vlc.pause() }
+            if usingAlt { alt.pause() } else if usingAV { av.pause() } else { vlc.pause() }
         } else {
             userPaused = false
             lastPosAt = Date()
@@ -234,7 +239,7 @@ final class PlayerController: ObservableObject {
                 return
             }
             livePausedAt = nil
-            if usingMpv { mpv.play() } else if usingAV { av.play() } else { vlc.play() }
+            if usingAlt { alt.play() } else if usingAV { av.play() } else { vlc.play() }
         }
     }
 
@@ -296,8 +301,8 @@ final class PlayerController: ObservableObject {
     // MARK: tracks, speed, sleep
 
     func selectAudio(_ id: Int) {
-        if usingMpv {
-            mpv.selectAudio(id: id)
+        if usingAlt {
+            alt.selectAudio(id: id)
         } else if usingAV {
             guard let g = avAudioGroup, g.options.indices.contains(id), let it = av.currentItem else { return }
             it.select(g.options[id], in: g)
@@ -308,8 +313,8 @@ final class PlayerController: ObservableObject {
     }
 
     func selectSubtitle(_ id: Int) {
-        if usingMpv {
-            mpv.selectSubtitle(id: id < 0 ? nil : id)
+        if usingAlt {
+            alt.selectSubtitle(id: id < 0 ? nil : id)
         } else if usingAV {
             guard let g = avTextGroup, let it = av.currentItem else { return }
             if id < 0 { it.select(nil, in: g) }
@@ -322,8 +327,8 @@ final class PlayerController: ObservableObject {
 
     func setRate(_ r: Float) {
         rate = r
-        if usingMpv {
-            mpv.rate = r
+        if usingAlt {
+            alt.rate = r
         } else if usingAV {
             av.defaultRate = r
             if av.rate != 0 { av.rate = r }
@@ -436,7 +441,7 @@ final class PlayerController: ObservableObject {
     }
 
     private func seekEngine(toMs ms: Int) {
-        if usingMpv { mpv.seek(toMs: ms) }
+        if usingAlt { alt.seek(toMs: ms) }
         else if usingAV { av.seek(to: CMTime(value: CMTimeValue(ms), timescale: 1000)) }
         else { vlc.time = VLCTime(int: Int32(ms)) }
     }
@@ -465,7 +470,7 @@ final class PlayerController: ObservableObject {
         stopEngines()
         avRejected = []
         error = nil
-        mpvBypass = false
+        altBypass = false
         errorDetail = ""
         attemptLog = []
         notice = nil
@@ -515,11 +520,11 @@ final class PlayerController: ObservableObject {
             fail("This stream couldn't be played.")
             return
         }
-        if useMpv {
-            playWithMpv(url, item: item)
+        if useAlt {
+            playWithAlt(url, item: item)
             return
         }
-        if usingMpv { mpv.stop(); usingMpv = false }
+        if usingAlt { alt.stop(); usingAlt = false }
         if Self.avAllowed && !avRejected.contains(candidateIndex) && Self.avCanPlay(url) {
             playWithAV(url, item: item)
             return
@@ -540,30 +545,33 @@ final class PlayerController: ObservableObject {
         if rate != 1 { vlc.rate = rate }
     }
 
-    private func playWithMpv(_ url: URL, item: PlayItem) {
+    private func playWithAlt(_ url: URL, item: PlayItem) {
         vlc.stop()
         if usingAV {
             av.pause()
             av.replaceCurrentItem(with: nil)
             usingAV = false
         }
-        usingMpv = true
+        let kind = model?.settings.playerEngine == .riggy ? PlayerEngine.riggy : .mpv
+        if usingAlt && kind != altKind { alt.stop() }
+        altKind = kind
+        usingAlt = true
         openedAt = Date()
-        mpv.open(url, userAgent: item.ref.userAgent.ifBlank(Http.userAgent), referrer: item.ref.referrer, live: item.isLive)
-        if rate != 1 { mpv.rate = rate }
+        alt.open(url, userAgent: item.ref.userAgent.ifBlank(Http.userAgent), referrer: item.ref.referrer, live: item.isLive)
+        if rate != 1 { alt.rate = rate }
     }
 
-    private func tickMpv() {
-        mpv.pump()
-        switch mpv.state {
+    private func tickAlt() {
+        alt.pump()
+        switch alt.altState {
         case .failed:
             if startedReported { reconnect(); return }
-            if !isLive && !mpvBypass {
+            if !isLive && !altBypass {
                 // Safety net: films and episodes mpv can't open go to the standard engine.
                 logAttempt()
-                mpvBypass = true
-                mpv.stop()
-                usingMpv = false
+                altBypass = true
+                alt.stop()
+                usingAlt = false
                 playCandidate()
                 return
             }
@@ -576,26 +584,26 @@ final class PlayerController: ObservableObject {
         case .idle, .opening:
             buffering = true
         case .playing:
-            buffering = mpv.isBuffering
+            buffering = alt.isBuffering
         }
-        playing = mpv.isPlaying
-        let t = mpv.timeMs, len = mpv.durationMs
+        playing = alt.isPlaying
+        let t = alt.timeMs, len = alt.durationMs
         if t > 0 { positionMs = t }
         if len > 0 && !isLive { durationMs = len }
 
-        if !startedReported && mpv.state == .playing && (mpv.hasVideo || t > 0) {
+        if !startedReported && alt.altState == .playing && (alt.hasVideo || t > 0) {
             startedReported = true
             buffering = false
             if let item = current { model?.onStarted(item) }
             if pendingSeekMs > 0 {
-                mpv.seek(toMs: pendingSeekMs)
+                alt.seek(toMs: pendingSeekMs)
                 if !quietResume { notice = "Resumed from \(Fmt.duration(pendingSeekMs))" }
                 pendingSeekMs = 0
             }
             startedAgain()
         }
         if startedReported && tickCount % 4 == 0 {
-            let a = mpv.audioTracks, s = mpv.subtitleTracks
+            let a = alt.altAudio, s = alt.altSubs
             let audio = a.enumerated().map { i, t in TrackOption(id: t.id, name: t.name.isEmpty ? "Track \(i + 1)" : t.name) }
             let subs = s.enumerated().map { i, t in TrackOption(id: t.id, name: t.name.isEmpty ? "Subtitles \(i + 1)" : t.name) }
             if audio != audioTracks { audioTracks = audio }
@@ -603,7 +611,7 @@ final class PlayerController: ObservableObject {
             let ca = a.first(where: { $0.selected })?.id ?? -1, cs = s.first(where: { $0.selected })?.id ?? -1
             if ca != currentAudio { currentAudio = ca }
             if cs != currentSubtitle { currentSubtitle = cs }
-            let size = mpv.videoSize
+            let size = alt.videoSize
             if size != videoSize { videoSize = size }
         }
         if !startedReported && Date().timeIntervalSince(openedAt) > 20 { tryNextCandidate(); return }
@@ -644,11 +652,11 @@ final class PlayerController: ObservableObject {
         guard candidates.indices.contains(candidateIndex) else { return }
         let path = candidates[candidateIndex].components(separatedBy: "?")[0].lowercased()
         let kind = path.hasSuffix(".m3u8") ? "HLS" : path.hasSuffix(".ts") ? "TS" : (URL(string: path)?.pathExtension.uppercased() ?? "")
-        if usingMpv {
-            let why = mpv.lastError.isEmpty ? (mpv.state == .opening ? "no response" : "\(mpv.state)") : mpv.lastError
-            attemptLog.append("\(kind) in mpv: \(why)")
+        if usingAlt {
+            let why = alt.lastError.isEmpty ? (alt.altState == .opening ? "no response" : "\(alt.altState)") : alt.lastError
+            attemptLog.append("\(kind) in \(altKind == .riggy ? "Riggy engine" : "mpv"): \(why)")
             // Hide stream addresses: they contain the playlist's username and password.
-            attemptLog.append(contentsOf: mpv.recentLog.suffix(3).map {
+            attemptLog.append(contentsOf: alt.recentLog.suffix(3).map {
                 $0.replacingOccurrences(of: #"[a-z]+://\S+"#, with: "[address]", options: .regularExpression)
             })
         } else if usingAV {
@@ -713,7 +721,7 @@ final class PlayerController: ObservableObject {
         }
         guard error == nil, current != nil, !waiting else { return }
         tickCount += 1
-        if usingMpv { tickMpv(); afterTick(); return }
+        if usingAlt { tickAlt(); afterTick(); return }
         if usingAV { tickAV(); afterTick(); return }
         switch vlc.state {
         case .error:

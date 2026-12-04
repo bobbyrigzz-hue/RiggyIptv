@@ -23,6 +23,13 @@ struct VideoSurface: UIViewRepresentable {
 
 #if os(iOS)
 /// The view mpv draws into.
+/// The RiggyIPTV engine's picture; it follows the view's size by itself.
+struct RiggySurface: UIViewRepresentable {
+    let engine: RiggyEngine
+    func makeUIView(context: Context) -> UIView { engine.view }
+    func updateUIView(_ uiView: UIView, context: Context) {}
+}
+
 /// mpv on iPhone only reads its drawing size when a video starts, so its view never changes size:
 /// it is always the screen's landscape shape, and turning the phone just scales it to fit.
 struct MpvSurface: UIViewRepresentable {
@@ -112,8 +119,12 @@ struct PlayerView: View {
             .ignoresSafeArea()
             .clipped()
             AVSurface(player: c.av, pip: c.pip, fill: c.fill).ignoresSafeArea().opacity(c.usingAV ? 1 : 0).allowsHitTesting(false)
-            if c.usingMpv {
-                MpvSurface(player: c.mpv).ignoresSafeArea().allowsHitTesting(false)
+            if c.usingAlt {
+                if c.altKind == .riggy {
+                    RiggySurface(engine: c.riggy).ignoresSafeArea().allowsHitTesting(false)
+                } else {
+                    MpvSurface(player: c.mpv).ignoresSafeArea().allowsHitTesting(false)
+                }
             }
             #else
             VideoSurface(player: c.vlc).ignoresSafeArea()

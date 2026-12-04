@@ -29,11 +29,12 @@ enum LiveFormat: String, Codable, CaseIterable {
 
 /// Which video engine plays streams on iPhone and iPad.
 enum PlayerEngine: String, Codable, CaseIterable {
-    case standard, mpv
+    case standard, mpv, riggy
     var label: String {
         switch self {
         case .standard: return "Standard (VLC)"
         case .mpv: return "mpv (beta)"
+        case .riggy: return "RiggyIPTV (new)"
         }
     }
 }
