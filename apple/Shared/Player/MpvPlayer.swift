@@ -21,6 +21,17 @@ final class MpvVideoView: UIView {
         (layer as? CAMetalLayer)?.framebufferOnly = true
     }
     required init?(coder: NSCoder) { fatalError() }
+
+    /// Turning the phone changes the view's size; the Metal surface has to follow it, or mpv keeps
+    /// drawing at the old shape until something else makes it redraw.
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard let l = layer as? CAMetalLayer, bounds.width > 1, bounds.height > 1 else { return }
+        let scale = window?.screen.nativeScale ?? UIScreen.main.nativeScale
+        l.contentsScale = scale
+        let size = CGSize(width: bounds.width * scale, height: bounds.height * scale)
+        if l.drawableSize != size { l.drawableSize = size }
+    }
 }
 
 /// A small wrapper round libmpv (the engine behind mpv, IINA and Infuse-style players).
