@@ -67,7 +67,7 @@ final class MpvPlayer {
         set("cache", "yes")
         set("demuxer-max-bytes", "64MiB")
         set("demuxer-max-back-bytes", "16MiB")
-        set("subs-fallback", "yes")
+        set("sid", "no")
         set("audio-display", "no")
         set("input-default-bindings", "no")
         set("terminal", "no")
@@ -124,6 +124,8 @@ final class MpvPlayer {
         setProp("referrer", referrer)
         setProp("cache-secs", live ? "10" : "30")
         setProp("pause", "no")
+        // Subtitles start off on every video; viewers turn them on from the player menu.
+        setProp("sid", "no")
         if backgrounded { setProp("vid", "no") }
         state = .opening
         lastError = ""
@@ -143,8 +145,13 @@ final class MpvPlayer {
         resizeWork?.cancel()
         let w = DispatchWorkItem { [weak self] in
             guard let self, self.state == .playing, !self.backgrounded else { return }
+            // Setting "no" then "auto" at once is merged into nothing by mpv, so let the video
+            // output close first, then bring it back.
             self.setProp("vid", "no")
-            self.setProp("vid", "auto")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                guard let self, !self.backgrounded else { return }
+                self.setProp("vid", "auto")
+            }
         }
         resizeWork = w
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: w)
