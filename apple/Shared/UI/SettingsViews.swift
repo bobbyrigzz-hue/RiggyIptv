@@ -89,7 +89,7 @@ struct SettingsView: View {
                 #if os(iOS)
                 Panel {
                     Text("Player engine").font(Theme.heading).foregroundColor(.white)
-                    Text("RiggyIPTV is our own engine for live TV: it plays HEVC / UHD channels and switches channels quickly (films and episodes always use the standard players). Standard uses the original engine for everything.").font(Theme.small).foregroundColor(Theme.dim)
+                    Text("RiggyIPTV is our own engine: it plays HEVC / UHD channels and switches channels quickly. Standard is the original engine, if a stream ever plays better with it.").font(Theme.small).foregroundColor(Theme.dim)
                     HStack(spacing: 10) {
                         ForEach([PlayerEngine.riggy, .standard], id: \.self) { e in
                             Button(e.label) { model.setPlayerEngine(e) }.buttonStyle(PillButtonStyle(primary: model.settings.playerEngine == e))

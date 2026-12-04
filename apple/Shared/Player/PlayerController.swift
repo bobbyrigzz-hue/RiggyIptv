@@ -41,12 +41,7 @@ final class PlayerController: ObservableObject {
     private var altBypass = false
     private var useAlt: Bool {
         #if os(iOS)
-        let engine = model?.settings.playerEngine ?? .standard
-        guard !altBypass, engine != .standard else { return false }
-        // The RiggyIPTV engine plays live TV; films and episodes use the standard players, which
-        // suit providers that are strict about the extra connections films need while loading and seeking.
-        if engine == .riggy { return current?.isLive ?? false }
-        return true
+        return !altBypass && (model?.settings.playerEngine ?? .standard) != .standard
         #else
         return false
         #endif
@@ -188,6 +183,9 @@ final class PlayerController: ObservableObject {
     /// The app went to the background. Apple's player carries on in picture in picture; VLC can't
     /// show video there, so it pauses instead of playing sound on its own.
     func enteredBackground() {
+        #if os(iOS)
+        if usingAlt && altKind == .riggy && pip.willContinueInBackground { return }
+        #endif
         if usingAlt { alt.pause(); alt.setBackgrounded(true); return }
         if !usingAV && vlc.isPlaying { vlc.pause() }
     }
@@ -235,6 +233,9 @@ final class PlayerController: ObservableObject {
             userPaused = true
             if isLive { livePausedAt = nowMs() }
             if usingAlt { alt.pause() } else if usingAV { av.pause() } else { vlc.pause() }
+            #if os(iOS)
+            pip.invalidate()
+            #endif
         } else {
             userPaused = false
             lastPosAt = Date()
@@ -245,6 +246,9 @@ final class PlayerController: ObservableObject {
             }
             livePausedAt = nil
             if usingAlt { alt.play() } else if usingAV { av.play() } else { vlc.play() }
+            #if os(iOS)
+            pip.invalidate()
+            #endif
         }
     }
 
@@ -530,6 +534,9 @@ final class PlayerController: ObservableObject {
             return
         }
         if usingAlt { alt.stop(); usingAlt = false }
+        #if os(iOS)
+        pip.useSample = false
+        #endif
         if Self.avAllowed && !avRejected.contains(candidateIndex) && Self.avCanPlay(url) {
             playWithAV(url, item: item)
             return
@@ -561,6 +568,9 @@ final class PlayerController: ObservableObject {
         if usingAlt && kind != altKind { alt.stop() }
         altKind = kind
         usingAlt = true
+        #if os(iOS)
+        pip.useSample = kind == .riggy
+        #endif
         openedAt = Date()
         alt.open(url, userAgent: item.ref.userAgent.ifBlank(Http.userAgent), referrer: item.ref.referrer, live: item.isLive)
         if rate != 1 { alt.rate = rate }
@@ -895,11 +905,48 @@ final class PipState: NSObject, ObservableObject {
         c.delegate = self
         controller = c
         possibleObservation = c.observe(\.isPictureInPicturePossible, options: [.initial, .new]) { [weak self] c, _ in
-            DispatchQueue.main.async { self?.possible = c.isPictureInPicturePossible }
+            DispatchQueue.main.async { self?.avPossible = c.isPictureInPicturePossible; self?.refresh() }
         }
     }
 
-    func start() { controller?.startPictureInPicture() }
+    // The RiggyIPTV engine's picture layer has its own picture-in-picture controller.
+    private(set) var sampleController: AVPictureInPictureController?
+    private var samplePossibleObservation: NSKeyValueObservation?
+    private var avPossible = false
+    private var samplePossible = false
+    /// Which picture picture in picture should use: the RiggyIPTV engine's (true) or Apple's player's.
+    var useSample = false {
+        didSet {
+            guard useSample != oldValue else { return }
+            refresh()
+        }
+    }
+
+    func attachSample(_ layer: AVSampleBufferDisplayLayer, playback: AVPictureInPictureSampleBufferPlaybackDelegate) {
+        guard sampleController == nil, AVPictureInPictureController.isPictureInPictureSupported() else { return }
+        let c = AVPictureInPictureController(contentSource: .init(sampleBufferDisplayLayer: layer, playbackDelegate: playback))
+        c.delegate = self
+        sampleController = c
+        samplePossibleObservation = c.observe(\.isPictureInPicturePossible, options: [.initial, .new]) { [weak self] c, _ in
+            DispatchQueue.main.async { self?.samplePossible = c.isPictureInPicturePossible; self?.refresh() }
+        }
+        refresh()
+    }
+
+    private func refresh() {
+        // Only the picture in use may start picture in picture by itself when leaving the app.
+        controller?.canStartPictureInPictureAutomaticallyFromInline = !useSample
+        sampleController?.canStartPictureInPictureAutomaticallyFromInline = useSample
+        let p = useSample ? samplePossible : avPossible
+        if possible != p { possible = p }
+    }
+
+    /// Picture in picture would take over when the app goes to the background.
+    var willContinueInBackground: Bool { active || (useSample && samplePossible) }
+
+    func invalidate() { sampleController?.invalidatePlaybackState() }
+
+    func start() { (useSample ? sampleController : controller)?.startPictureInPicture() }
     #endif
 }
 

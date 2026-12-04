@@ -26,7 +26,11 @@ struct VideoSurface: UIViewRepresentable {
 /// The RiggyIPTV engine's picture; it follows the view's size by itself.
 struct RiggySurface: UIViewRepresentable {
     let engine: RiggyEngine
-    func makeUIView(context: Context) -> UIView { engine.view }
+    let pip: PipState
+    func makeUIView(context: Context) -> UIView {
+        pip.attachSample(engine.view.displayLayer, playback: engine.pipPlayback)
+        return engine.view
+    }
     func updateUIView(_ uiView: UIView, context: Context) {}
 }
 
@@ -121,7 +125,7 @@ struct PlayerView: View {
             AVSurface(player: c.av, pip: c.pip, fill: c.fill).ignoresSafeArea().opacity(c.usingAV ? 1 : 0).allowsHitTesting(false)
             if c.usingAlt {
                 if c.altKind == .riggy {
-                    RiggySurface(engine: c.riggy).ignoresSafeArea().allowsHitTesting(false)
+                    RiggySurface(engine: c.riggy, pip: c.pip).ignoresSafeArea().allowsHitTesting(false)
                 } else {
                     MpvSurface(player: c.mpv).ignoresSafeArea().allowsHitTesting(false)
                 }
@@ -248,7 +252,7 @@ struct PlayerView: View {
                 }
                 tracksMenu
                 moreMenu
-                if c.usingAV && c.pip.possible {
+                if (c.usingAV || (c.usingAlt && c.altKind == .riggy)) && c.pip.possible {
                     Button { c.pip.start() } label: {
                         Image(systemName: "pip.enter").font(.system(size: 17, weight: .bold)).foregroundColor(.white)
                             .frame(width: 40, height: 40).background(Circle().fill(.ultraThinMaterial))

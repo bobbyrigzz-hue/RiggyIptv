@@ -54,11 +54,7 @@ final class HTTPSource: NSObject, URLSessionDataDelegate {
         session = URLSession(configuration: c, delegate: self, delegateQueue: q)
     }
 
-    deinit {
-        if suspended { task?.resume() }
-        task?.cancel()
-        session.invalidateAndCancel()
-    }
+    deinit { session.invalidateAndCancel() }
 
     // MARK: requests
 
@@ -100,14 +96,9 @@ final class HTTPSource: NSObject, URLSessionDataDelegate {
     private func closeCurrent() {
         cond.lock()
         let t = task
-        let wasSuspended = suspended
         task = nil
-        suspended = false
         cond.unlock()
         guard let t else { return }
-        // A paused download keeps its connection open, and cancelling it may not close it until it
-        // runs again; the provider would then see the account as still busy. Resume, then cancel.
-        if wasSuspended { t.resume() }
         t.cancel()
         cond.lock()
         let until = Date().addingTimeInterval(2)
@@ -120,10 +111,7 @@ final class HTTPSource: NSObject, URLSessionDataDelegate {
         aborted = true
         cond.broadcast()
         let t = task
-        let wasSuspended = suspended
-        suspended = false
         cond.unlock()
-        if wasSuspended { t?.resume() }
         t?.cancel()
     }
 

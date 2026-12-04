@@ -119,6 +119,9 @@ final class RiggyEngine {
 
     func seek(toMs ms: Int) { session?.seek(toMs: ms) }
 
+    /// Answers picture in picture's questions (play / pause, live or not) for this engine.
+    lazy var pipPlayback = RiggyPipPlayback(engine: self)
+
     func setBackgrounded(_ b: Bool) {
         backgrounded = b
         // Coming back: the picture layer may have been stopped by the system while in the background.
@@ -129,6 +132,33 @@ final class RiggyEngine {
     var subtitleTracks: [Track] { [] }
     func selectAudio(id: Int) { session?.selectAudio(stream: id) }
     func selectSubtitle(id: Int?) {}
+}
+
+// MARK: - Picture in picture
+
+/// Picture in picture for the RiggyIPTV engine's picture layer: play/pause from the floating window,
+/// shown as live (no progress bar).
+final class RiggyPipPlayback: NSObject, AVPictureInPictureSampleBufferPlaybackDelegate {
+    private weak var engine: RiggyEngine?
+    init(engine: RiggyEngine) { self.engine = engine }
+
+    func pictureInPictureController(_ c: AVPictureInPictureController, setPlaying playing: Bool) {
+        DispatchQueue.main.async { [weak self] in
+            guard let e = self?.engine else { return }
+            if playing { e.play() } else { e.pause() }
+            c.invalidatePlaybackState()
+        }
+    }
+    func pictureInPictureControllerTimeRangeForPlayback(_ c: AVPictureInPictureController) -> CMTimeRange {
+        CMTimeRange(start: .negativeInfinity, duration: .positiveInfinity)
+    }
+    func pictureInPictureControllerIsPlaybackPaused(_ c: AVPictureInPictureController) -> Bool {
+        MainActor.assumeIsolated { engine?.isPaused ?? false }
+    }
+    func pictureInPictureController(_ c: AVPictureInPictureController, didTransitionToRenderSize newRenderSize: CMVideoDimensions) {}
+    func pictureInPictureController(_ c: AVPictureInPictureController, skipByInterval skipInterval: CMTime, completion: @escaping () -> Void) {
+        completion()
+    }
 }
 
 // MARK: - One stream
