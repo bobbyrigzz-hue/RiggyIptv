@@ -360,8 +360,9 @@ final class PlayerController: ObservableObject {
     }
 
     /// The stream dropped after it had been playing: quietly reopen it (from the same point for videos).
-    private func reconnect() {
+    private func reconnect(_ why: String = "dropped") {
         guard current != nil else { return }
+        attemptLog.append("reconnect \(reconnects + 1): \(why)")
         if reconnects >= 5 {
             reconnects = 0
             reconnecting = false
@@ -662,9 +663,11 @@ final class PlayerController: ObservableObject {
         if usingAV { tickAV(); afterTick(); return }
         switch vlc.state {
         case .error:
-            if startedReported { reconnect() } else { tryNextCandidate() }
+            if startedReported { reconnect("VLC error") } else { tryNextCandidate() }
             return
-        case .stopped, .stopping:
+        case .stopping:
+            return // wait until it has fully stopped
+        case .stopped:
             if !startedReported {
                 // Ended before anything played: the address didn't work.
                 if Date().timeIntervalSince(openedAt) > 1 { tryNextCandidate() }
@@ -718,19 +721,28 @@ final class PlayerController: ObservableObject {
     }
 
     /// Checks shared by both engines: frozen picture, settled reconnects, the next-episode countdown.
+    private var lastVlcProgress: UInt64 = 0
+    /// VLC received or decoded something since the last check (its clock can stand still on live streams).
+    private func vlcProgressed() -> Bool {
+        guard !usingAV, let st = vlc.media?.statistics else { return false }
+        let v = st.readBytes &+ UInt64(st.decodedVideo)
+        defer { lastVlcProgress = v }
+        return v != lastVlcProgress && lastVlcProgress != 0
+    }
+
     private func afterTick() {
         guard startedReported, error == nil, !waiting else { return }
         if Date().timeIntervalSince(lastReconnectAt) > 45 { reconnects = 0 }
         // Paused (by the viewer, the lock screen or the floating window): nothing is frozen.
         if userPaused || (!playing && !buffering) {
             lastPosAt = Date()
-        } else if positionMs != lastPosValue {
+        } else if positionMs != lastPosValue || vlcProgressed() {
             lastPosValue = positionMs
             lastPosAt = Date()
         } else if Date().timeIntervalSince(lastPosAt) > 20 {
             // The picture has been frozen for 20 seconds: reopen the stream.
             lastPosAt = Date()
-            reconnect()
+            reconnect("frozen 20s")
             return
         }
         updateUpNext()
@@ -750,7 +762,7 @@ final class PlayerController: ObservableObject {
 
     /// The stream ended after it had played. Live channels reopen; videos finish only near their end.
     private func endedAfterPlaying() {
-        if isLive { reconnect(); return }
+        if isLive { reconnect("stream ended") ; return }
         if durationMs > 0 && positionMs < durationMs - 30_000 && current?.ref.kind != .catchup {
             reconnect()
         } else {
@@ -760,7 +772,7 @@ final class PlayerController: ObservableObject {
 
     private func tickAV() {
         guard let it = av.currentItem else { return }
-        if it.status == .failed { if startedReported { reconnect() } else { avFailed() }; return }
+        if it.status == .failed { if startedReported { reconnect("Apple player failed") } else { avFailed() }; return }
         if avEnded {
             avEnded = false
             if startedReported { endedAfterPlaying() } else { avFailed() }
