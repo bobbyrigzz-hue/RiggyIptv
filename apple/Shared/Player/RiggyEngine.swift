@@ -624,10 +624,9 @@ private final class Session {
                 defer { av_frame_unref(frame) }
                 let pts = frame.pointee.best_effort_timestamp != NOPTS ? frame.pointee.best_effort_timestamp : frame.pointee.pts
                 guard let t = seconds(pts, st) else { continue }
-                // Right after a seek: skip anything before the new position, or left over from the old one.
-                if let d = locked({ _dropBefore }), t < d - 0.05 || t > d + 8 { continue }
+                if let d = locked({ _dropBefore }), t < d - 0.05 { continue }
                 guard let pb = pixelBuffer(frame, &sws, &pool, &poolSize) else { continue }
-                enqueueVideo(pb, at: t, gen: gen)
+                enqueueVideo(pb, at: t)
             }
         }
 
@@ -688,7 +687,7 @@ private final class Session {
         return out
     }
 
-    private func enqueueVideo(_ pb: CVPixelBuffer, at t: Double, gen: Int) {
+    private func enqueueVideo(_ pb: CVPixelBuffer, at t: Double) {
         var desc: CMVideoFormatDescription?
         CMVideoFormatDescriptionCreateForImageBuffer(allocator: nil, imageBuffer: pb, formatDescriptionOut: &desc)
         guard let desc else { return }
@@ -703,8 +702,6 @@ private final class Session {
             Thread.sleep(forTimeInterval: 0.005)
         }
         if abort.isSet { return }
-        // A seek happened while this picture was waiting: it belongs to the old position.
-        if locked({ _generation }) != gen { return }
         if layer.status == .failed { layer.flush() }
         layer.enqueue(sb)
         let w = CVPixelBufferGetWidth(pb), h = CVPixelBufferGetHeight(pb)
@@ -745,8 +742,6 @@ private final class Session {
             let g = locked { _generation }
             if g != gen { gen = g; if let ctx { avcodec_flush_buffers(ctx) } }
             guard let pkt = aq.pop() else { if aq.isDrained { maybeStartClock(force: true) }; continue }
-            let g2 = locked { _generation }
-            if g2 != gen { gen = g2; if let ctx { avcodec_flush_buffers(ctx) } }
             var p: UnsafeMutablePointer<AVPacket>? = pkt
             defer { av_packet_free(&p) }
             guard pkt.pointee.stream_index == current, let actx = ctx, let st = stream(current) else { continue }
@@ -755,14 +750,13 @@ private final class Session {
                 defer { av_frame_unref(frame) }
                 let pts = frame.pointee.best_effort_timestamp != NOPTS ? frame.pointee.best_effort_timestamp : frame.pointee.pts
                 guard let t = seconds(pts, st) else { continue }
-                // Right after a seek: skip anything before the new position, or left over from the old one.
-                if let d = locked({ _dropBefore }), t < d - 0.05 || t > d + 8 { continue }
-                enqueueAudio(frame, at: t, gen: gen, swr: &swr, format: &format)
+                if let d = locked({ _dropBefore }), t < d - 0.05 { continue }
+                enqueueAudio(frame, at: t, swr: &swr, format: &format)
             }
         }
     }
 
-    private func enqueueAudio(_ frame: UnsafeMutablePointer<AVFrame>, at t: Double, gen: Int, swr: inout OpaquePointer?, format: inout CMAudioFormatDescription?) {
+    private func enqueueAudio(_ frame: UnsafeMutablePointer<AVFrame>, at t: Double, swr: inout OpaquePointer?, format: inout CMAudioFormatDescription?) {
         if swr == nil {
             var outLayout = AVChannelLayout()
             av_channel_layout_default(&outLayout, 2)
@@ -818,7 +812,6 @@ private final class Session {
             Thread.sleep(forTimeInterval: 0.005)
         }
         if abort.isSet { return }
-        if locked({ _generation }) != gen { return }
         if audio.status == .failed { audio.flush() }
         audio.enqueue(sb)
         locked {
