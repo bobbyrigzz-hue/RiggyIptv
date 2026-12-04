@@ -32,9 +32,11 @@ final class PlayerController: ObservableObject {
     /// The mpv engine (Settings → Player engine → mpv). iPhone and iPad only for now.
     lazy var mpv = MpvPlayer()
     @Published private(set) var usingMpv = false
+    /// Set when mpv couldn't open the current film or episode, so it plays with the standard engine.
+    private var mpvBypass = false
     private var useMpv: Bool {
         #if os(iOS)
-        return model?.settings.playerEngine == .mpv
+        return !mpvBypass && model?.settings.playerEngine == .mpv
         #else
         return false
         #endif
@@ -463,6 +465,7 @@ final class PlayerController: ObservableObject {
         stopEngines()
         avRejected = []
         error = nil
+        mpvBypass = false
         errorDetail = ""
         attemptLog = []
         notice = nil
@@ -554,7 +557,17 @@ final class PlayerController: ObservableObject {
         mpv.pump()
         switch mpv.state {
         case .failed:
-            if startedReported { reconnect() } else { tryNextCandidate() }
+            if startedReported { reconnect(); return }
+            if !isLive && !mpvBypass {
+                // Safety net: films and episodes mpv can't open go to the standard engine.
+                logAttempt()
+                mpvBypass = true
+                mpv.stop()
+                usingMpv = false
+                playCandidate()
+                return
+            }
+            tryNextCandidate()
             return
         case .ended:
             if !startedReported { tryNextCandidate(); return }

@@ -67,6 +67,8 @@ final class MpvPlayer {
         set("demuxer-max-bytes", "64MiB")
         set("demuxer-max-back-bytes", "16MiB")
         set("sid", "no")
+        // FFmpeg asks for radio metadata ("Icy-MetaData: 1") by default; some film servers refuse that.
+        set("stream-lavf-o", "icy=0")
         set("audio-display", "no")
         set("input-default-bindings", "no")
         set("terminal", "no")
