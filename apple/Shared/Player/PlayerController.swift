@@ -22,7 +22,29 @@ struct TrackOption: Identifiable, Equatable {
 
 @MainActor
 final class PlayerController: ObservableObject {
-    let vlc = VLCMediaPlayer()
+    /// A new VLC player for every stream: reusing one while it is still stopping the last stream
+    /// makes it ignore the next play() when channels are switched quickly.
+    private(set) var vlc = VLCMediaPlayer()
+    private weak var vlcView: UIView?
+    private var retiredPlayers: [VLCMediaPlayer] = []
+
+    func attachVideoView(_ view: UIView) {
+        vlcView = view
+        vlc.drawable = view
+    }
+
+    private func freshVlcPlayer() {
+        let old = vlc
+        old.stop()
+        retiredPlayers.append(old)
+        // Keep the old player alive while it finishes closing its connection.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+            self?.retiredPlayers.removeAll { $0 === old }
+        }
+        let p = VLCMediaPlayer()
+        if let v = vlcView { old.drawable = nil; p.drawable = v }
+        vlc = p
+    }
     let av = AVPlayer()
     let pip = PipState()
 
@@ -496,6 +518,7 @@ final class PlayerController: ObservableObject {
         if !item.ref.referrer.isBlank { media.addOption(":http-referrer=\(item.ref.referrer)") }
         media.addOption(":http-reconnect")
         vlcFresh = false
+        freshVlcPlayer()
         vlc.media = media
         openedAt = Date()
         vlc.play()

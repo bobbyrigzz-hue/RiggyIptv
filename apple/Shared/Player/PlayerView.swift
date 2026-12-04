@@ -5,12 +5,12 @@ import VLCKit
 
 /// The UIView VLC draws video into.
 struct VideoSurface: UIViewRepresentable {
-    let player: VLCMediaPlayer
+    let controller: PlayerController
 
     func makeUIView(context: Context) -> UIView {
         let v = UIView()
         v.backgroundColor = .black
-        player.drawable = v
+        controller.attachVideoView(v)
         return v
     }
 
@@ -67,7 +67,7 @@ struct PlayerView: View {
             VolumeHost().frame(width: 1, height: 1).allowsHitTesting(false)
             // Both surfaces stay in place: VLC keeps its drawable, and picture in picture stays ready.
             GeometryReader { g in
-                VideoSurface(player: c.vlc)
+                VideoSurface(controller: c)
                     .frame(width: g.size.width, height: g.size.height)
                     .scaleEffect(vlcFillScale(g.size))
             }
@@ -75,7 +75,7 @@ struct PlayerView: View {
             .clipped()
             AVSurface(player: c.av, pip: c.pip, fill: c.fill).ignoresSafeArea().opacity(c.usingAV ? 1 : 0).allowsHitTesting(false)
             #else
-            VideoSurface(player: c.vlc).ignoresSafeArea()
+            VideoSurface(controller: c).ignoresSafeArea()
             #endif
 
             #if os(tvOS)
