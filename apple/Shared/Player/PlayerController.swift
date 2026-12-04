@@ -41,7 +41,12 @@ final class PlayerController: ObservableObject {
     private var altBypass = false
     private var useAlt: Bool {
         #if os(iOS)
-        return !altBypass && (model?.settings.playerEngine ?? .standard) != .standard
+        let engine = model?.settings.playerEngine ?? .standard
+        guard !altBypass, engine != .standard else { return false }
+        // The RiggyIPTV engine plays live TV; films and episodes use the standard players, which
+        // suit providers that are strict about the extra connections films need while loading and seeking.
+        if engine == .riggy { return current?.isLive ?? false }
+        return true
         #else
         return false
         #endif
