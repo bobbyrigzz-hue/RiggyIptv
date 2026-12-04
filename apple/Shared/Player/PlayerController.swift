@@ -6,7 +6,11 @@ import Network
 #if os(iOS)
 import AVKit
 #endif
-import VLCKit
+#if os(tvOS)
+import TVVLCKit
+#else
+import MobileVLCKit
+#endif
 
 /// Drives VLC playback for one player session: tries each candidate address in turn, reports progress
 /// for resume, and moves through channels / episodes. VLC plays the formats IPTV providers use
@@ -22,29 +26,7 @@ struct TrackOption: Identifiable, Equatable {
 
 @MainActor
 final class PlayerController: ObservableObject {
-    /// A new VLC player for every stream: reusing one while it is still stopping the last stream
-    /// makes it ignore the next play() when channels are switched quickly.
-    private(set) var vlc = VLCMediaPlayer()
-    private weak var vlcView: UIView?
-    private var retiredPlayers: [VLCMediaPlayer] = []
-
-    func attachVideoView(_ view: UIView) {
-        vlcView = view
-        vlc.drawable = view
-    }
-
-    private func freshVlcPlayer() {
-        let old = vlc
-        old.stop()
-        retiredPlayers.append(old)
-        // Keep the old player alive while it finishes closing its connection.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
-            self?.retiredPlayers.removeAll { $0 === old }
-        }
-        let p = VLCMediaPlayer()
-        if let v = vlcView { old.drawable = nil; p.drawable = v }
-        vlc = p
-    }
+    let vlc = VLCMediaPlayer()
     let av = AVPlayer()
     let pip = PipState()
 
@@ -56,11 +38,6 @@ final class PlayerController: ObservableObject {
     @Published private(set) var buffering = true
     @Published private(set) var playing = false
     @Published private(set) var error: String?
-    /// What was tried before the error, shown in small print so problems can be diagnosed.
-    @Published private(set) var errorDetail = ""
-    private var attemptLog: [String] = []
-    private var liveRetries = 0
-    private var vlcFresh = false
     @Published private(set) var positionMs = 0
     @Published private(set) var durationMs = 0
     @Published var notice: String?
@@ -92,13 +69,6 @@ final class PlayerController: ObservableObject {
     private var liveReturn: (items: [PlayItem], index: Int)?
     private var livePausedAt: Int?
     private var tickCount = 0
-    private var avStartedAt = Date()
-    private var avVideoChecked = false
-    /// HEVC from IPTV providers often shows as a grey picture with the phone's hardware decoder,
-    /// so once a channel turns out to be HEVC it's played with VLC's software decoder instead.
-    private var vlcSoftware = false
-    private var vlcCodecChecked = false
-    private static let softwareKey = "riggy.softwareDecodeChannels"
     private var avAudioGroup: AVMediaSelectionGroup?
     private var avTextGroup: AVMediaSelectionGroup?
     private let netMonitor = NWPathMonitor()
@@ -297,7 +267,7 @@ final class PlayerController: ObservableObject {
             guard let g = avAudioGroup, g.options.indices.contains(id), let it = av.currentItem else { return }
             it.select(g.options[id], in: g)
         } else {
-            vlc.selectTrack(at: id, type: .audio)
+            vlc.currentAudioTrackIndex = Int32(id)
         }
         currentAudio = id
     }
@@ -308,7 +278,7 @@ final class PlayerController: ObservableObject {
             if id < 0 { it.select(nil, in: g) }
             else if g.options.indices.contains(id) { it.select(g.options[id], in: g) }
         } else {
-            if id < 0 { vlc.deselectAllTextTracks() } else { vlc.selectTrack(at: id, type: .text) }
+            vlc.currentVideoSubTitleIndex = Int32(id)
         }
         currentSubtitle = id
     }
@@ -337,12 +307,23 @@ final class PlayerController: ObservableObject {
     func cancelUpNext() { upNextCancelled = true; upNextSeconds = nil }
 
     private func refreshVlcTracks() {
-        let aT = vlc.audioTracks, sT = vlc.textTracks
-        let audio = aT.enumerated().map { i, t in TrackOption(id: i, name: t.trackName.isBlank ? "Track \(i + 1)" : t.trackName) }
-        let subs = sT.enumerated().map { i, t in TrackOption(id: i, name: t.trackName.isBlank ? "Subtitles \(i + 1)" : t.trackName) }
+        let aNames: [Any] = vlc.audioTrackNames ?? []
+        let aIdx: [Any] = vlc.audioTrackIndexes ?? []
+        var audio: [TrackOption] = []
+        for (i, n) in zip(aIdx, aNames) {
+            guard let id = (i as? NSNumber)?.intValue, id >= 0 else { continue }
+            audio.append(TrackOption(id: id, name: (n as? String).map { $0.isBlank ? "Track \(audio.count + 1)" : $0 } ?? "Track \(audio.count + 1)"))
+        }
+        let sNames: [Any] = vlc.videoSubTitlesNames ?? []
+        let sIdx: [Any] = vlc.videoSubTitlesIndexes ?? []
+        var subs: [TrackOption] = []
+        for (i, n) in zip(sIdx, sNames) {
+            guard let id = (i as? NSNumber)?.intValue, id >= 0 else { continue }
+            subs.append(TrackOption(id: id, name: (n as? String).map { $0.isBlank ? "Subtitles \(subs.count + 1)" : $0 } ?? "Subtitles \(subs.count + 1)"))
+        }
         if audio != audioTracks { audioTracks = audio }
         if subs != subtitleTracks { subtitleTracks = subs }
-        let ca = aT.firstIndex(where: { $0.isSelected }) ?? -1, cs = sT.firstIndex(where: { $0.isSelected }) ?? -1
+        let ca = Int(vlc.currentAudioTrackIndex), cs = Int(vlc.currentVideoSubTitleIndex)
         if ca != currentAudio { currentAudio = ca }
         if cs != currentSubtitle { currentSubtitle = cs }
         let size = vlc.videoSize
@@ -383,9 +364,8 @@ final class PlayerController: ObservableObject {
     }
 
     /// The stream dropped after it had been playing: quietly reopen it (from the same point for videos).
-    private func reconnect(_ why: String = "dropped") {
+    private func reconnect() {
         guard current != nil else { return }
-        attemptLog.append("reconnect \(reconnects + 1): \(why)")
         if reconnects >= 5 {
             reconnects = 0
             reconnecting = false
@@ -443,7 +423,6 @@ final class PlayerController: ObservableObject {
         guard let item = current, let model else { return }
         loadTask?.cancel()
         stopEngines()
-        vlcSoftware = false
         avRejected = []
         error = nil
         notice = nil
@@ -471,23 +450,14 @@ final class PlayerController: ObservableObject {
         if item.isLive || item.ref.kind == .catchup { rate = 1 }
         do {
             candidates = try model.resolveUrls(item)
-            // Channels that needed VLC before (e.g. HEVC) start with their .ts address straight away.
-            if item.isLive && Self.isTsOnly(item.ref.key) {
-                candidates = candidates.filter { !Self.isHls($0) } + candidates.filter { Self.isHls($0) }
-            }
         } catch {
             fail((error as? UserFacingError)?.message ?? "This item can't be played.")
             return
         }
         candidateIndex = 0
-        attemptLog = []
-        errorDetail = ""
-        liveRetries = 0
         waiting = true
         // Providers often allow one connection at a time: give the previous live stream a moment to close.
-        // Switching channels: the provider has to see the last stream close before it accepts the next.
-        let sinceStop = Date().timeIntervalSince(lastLiveStop)
-        let wait = (item.isLive || item.ref.kind == .catchup) && sinceStop < 3 ? max(0.5, 1.5 - sinceStop) : 0
+        let wait = item.ref.kind == .catchup && Date().timeIntervalSince(lastLiveStop) < 5 ? 1.5 : 0
         loadTask = Task { [weak self] in
             if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
             guard !Task.isCancelled else { return }
@@ -511,14 +481,11 @@ final class PlayerController: ObservableObject {
             av.replaceCurrentItem(with: nil)
             usingAV = false
         }
-        guard let media = VLCMedia(url: url) else { tryNextCandidate(); return }
-        vlcCodecChecked = false
+        let media = VLCMedia(url: url)
         media.addOption(":network-caching=\(item.isLive ? 2000 : 3000)")
         media.addOption(":http-user-agent=\(item.ref.userAgent.ifBlank(Http.userAgent))")
         if !item.ref.referrer.isBlank { media.addOption(":http-referrer=\(item.ref.referrer)") }
         media.addOption(":http-reconnect")
-        vlcFresh = false
-        freshVlcPlayer()
         vlc.media = media
         openedAt = Date()
         vlc.play()
@@ -540,7 +507,6 @@ final class PlayerController: ObservableObject {
             Task { @MainActor in self?.avEnded = true }
         }
         usingAV = true
-        avVideoChecked = false
         av.replaceCurrentItem(with: playerItem)
         openedAt = Date()
         av.defaultRate = rate
@@ -549,60 +515,11 @@ final class PlayerController: ObservableObject {
 
     /// Apple's player couldn't play this address: let VLC try the same one.
     private func avFailed() {
-        let reason = av.currentItem?.error.map { ($0 as NSError).localizedDescription } ?? (startedReported ? "no picture" : "no response")
-        logAttempt("Apple player", reason)
         avRejected.insert(candidateIndex)
         av.pause()
         av.replaceCurrentItem(with: nil)
         usingAV = false
-        // Live HLS that Apple's player can't show (often HEVC): VLC plays the MPEG-TS version far better
-        // than the same HLS address, so go straight to the .ts one, and remember it for this channel.
-        if isLive, candidates.indices.contains(candidateIndex), Self.isHls(candidates[candidateIndex]),
-           let tsIndex = candidates.indices.first(where: { $0 > candidateIndex && !Self.isHls(candidates[$0]) }) {
-            if let key = current?.ref.key { Self.rememberTsOnly(key) }
-            candidateIndex = tsIndex
-            retriedThisCandidate = false
-            waitThenPlay()
-            return
-        }
         playCandidate()
-    }
-
-    /// Gives the provider a moment to free the previous connection (many accounts allow only one at a time).
-    private func waitThenPlay() {
-        waiting = true
-        stopEngines()
-        buffering = true
-        loadTask?.cancel()
-        loadTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
-            guard !Task.isCancelled, let self else { return }
-            self.openedAt = Date()
-            self.playCandidate()
-        }
-    }
-
-    private static func isHls(_ address: String) -> Bool { address.lowercased().before("?").hasSuffix(".m3u8") }
-
-    private static let tsOnlyKey = "riggy.tsOnlyChannels"
-    private static func rememberSoftware(_ key: String) {
-        var list = UserDefaults.standard.stringArray(forKey: softwareKey) ?? []
-        guard !list.contains(key) else { return }
-        list.append(key)
-        UserDefaults.standard.set(Array(list.suffix(500)), forKey: softwareKey)
-    }
-    private static func needsSoftware(_ key: String) -> Bool {
-        (UserDefaults.standard.stringArray(forKey: softwareKey) ?? []).contains(key)
-    }
-
-    private static func rememberTsOnly(_ key: String) {
-        var list = UserDefaults.standard.stringArray(forKey: tsOnlyKey) ?? []
-        guard !list.contains(key) else { return }
-        list.append(key)
-        UserDefaults.standard.set(Array(list.suffix(500)), forKey: tsOnlyKey)
-    }
-    private static func isTsOnly(_ key: String) -> Bool {
-        (UserDefaults.standard.stringArray(forKey: tsOnlyKey) ?? []).contains(key)
     }
 
     private func tryNextCandidate() {
@@ -620,31 +537,11 @@ final class PlayerController: ObservableObject {
             }
             return
         }
-        if !usingAV { logAttempt("VLC", vlc.state == .error ? "error" : "no response") }
         candidateIndex += 1
         retriedThisCandidate = false
-        if candidateIndex >= candidates.count && isLive && liveRetries < 3 && !behindLive {
-            // Providers often refuse a new stream for a few seconds after the last one stopped
-            // (one-device accounts, fast channel changes). Try again, waiting longer each time.
-            liveRetries += 1
-            let delay = UInt64(liveRetries * 2) * 1_000_000_000
-            candidateIndex = 0
-            avRejected = []
-            reconnecting = false
-            waiting = true
-            stopEngines()
-            buffering = true
-            loadTask?.cancel()
-            loadTask = Task { [weak self] in
-                try? await Task.sleep(nanoseconds: delay)
-                guard !Task.isCancelled, let self else { return }
-                self.openedAt = Date()
-                self.playCandidate()
-            }
-            return
-        }
         if candidateIndex < candidates.count {
-            if isLive { waitThenPlay() } else { stopEngines(); playCandidate() }
+            stopEngines()
+            playCandidate()
         } else if behindLive && liveReturn != nil {
             goLive()
             notice = "This channel can't be rewound right now. Back to live."
@@ -656,15 +553,7 @@ final class PlayerController: ObservableObject {
         }
     }
 
-    private func logAttempt(_ engine: String, _ result: String) {
-        guard candidates.indices.contains(candidateIndex) else { return }
-        let address = candidates[candidateIndex].lowercased().before("?")
-        let kind = address.hasSuffix(".m3u8") ? "HLS" : address.hasSuffix(".ts") ? "TS" : (URL(string: address)?.pathExtension.uppercased()).map { $0.isEmpty ? "stream" : $0 } ?? "stream"
-        attemptLog.append("\(kind) in \(engine): \(result)")
-    }
-
     private func fail(_ message: String) {
-        errorDetail = (attemptLog.suffix(6) + ["build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?")"]).joined(separator: " · ")
         waiting = false
         reconnecting = false
         upNextSeconds = nil
@@ -686,23 +575,11 @@ final class PlayerController: ObservableObject {
         guard error == nil, current != nil, !waiting else { return }
         tickCount += 1
         if usingAV { tickAV(); afterTick(); return }
-        // VLC reports the new stream's state a moment after play(). Until then it still shows the
-        // previous one (stopped, old time), so nothing it says counts until it is opening or playing.
-        if !vlcFresh {
-            if vlc.state == .opening || vlc.state == .playing || vlc.state == .error {
-                vlcFresh = true
-            } else {
-                if Date().timeIntervalSince(openedAt) > 10 { tryNextCandidate() }
-                return
-            }
-        }
         switch vlc.state {
         case .error:
-            if startedReported { reconnect("VLC error") } else { tryNextCandidate() }
+            if startedReported { reconnect() } else { tryNextCandidate() }
             return
-        case .stopping:
-            return // wait until it has fully stopped
-        case .stopped:
+        case .ended, .stopped:
             if !startedReported {
                 // Ended before anything played: the address didn't work.
                 if Date().timeIntervalSince(openedAt) > 1 { tryNextCandidate() }
@@ -710,9 +587,9 @@ final class PlayerController: ObservableObject {
             }
             endedAfterPlaying()
             return
-        case .opening, .nothingSpecial:
+        case .opening, .buffering:
             buffering = !vlc.isPlaying || (vlc.time.intValue <= 0 && !startedReported)
-        case .playing:
+        case .playing, .esAdded:
             buffering = false
         case .paused:
             buffering = false
@@ -725,7 +602,7 @@ final class PlayerController: ObservableObject {
         if t > 0 { positionMs = t }
         if len > 0 { durationMs = len }
 
-        if !startedReported && vlc.state == .playing && (t > 0 || vlc.hasVideoOut) {
+        if !startedReported && (t > 0 || (vlc.isPlaying && vlc.hasVideoOut)) {
             startedReported = true
             buffering = false
             if let item = current { model?.onStarted(item) }
@@ -741,8 +618,7 @@ final class PlayerController: ObservableObject {
             if rate != 1 && abs(vlc.rate - rate) > 0.01 && vlc.isPlaying { vlc.rate = rate }
         }
         // Nothing after a long wait: move on to the next address.
-        // A refused stream never answers, so give up sooner on live (it will be retried).
-        if !startedReported && Date().timeIntervalSince(openedAt) > (isLive ? 10 : 25) { tryNextCandidate(); return }
+        if !startedReported && Date().timeIntervalSince(openedAt) > 25 { tryNextCandidate(); return }
         if startedReported && Date().timeIntervalSince(lastProgressReport) > 10 { reportProgress(final: false) }
         afterTick()
     }
@@ -756,28 +632,19 @@ final class PlayerController: ObservableObject {
     }
 
     /// Checks shared by both engines: frozen picture, settled reconnects, the next-episode countdown.
-    private var lastVlcProgress: UInt64 = 0
-    /// VLC received or decoded something since the last check (its clock can stand still on live streams).
-    private func vlcProgressed() -> Bool {
-        guard !usingAV, let st = vlc.media?.statistics else { return false }
-        let v = st.readBytes &+ UInt64(st.decodedVideo)
-        defer { lastVlcProgress = v }
-        return v != lastVlcProgress && lastVlcProgress != 0
-    }
-
     private func afterTick() {
         guard startedReported, error == nil, !waiting else { return }
         if Date().timeIntervalSince(lastReconnectAt) > 45 { reconnects = 0 }
         // Paused (by the viewer, the lock screen or the floating window): nothing is frozen.
         if userPaused || (!playing && !buffering) {
             lastPosAt = Date()
-        } else if positionMs != lastPosValue || vlcProgressed() {
+        } else if positionMs != lastPosValue {
             lastPosValue = positionMs
             lastPosAt = Date()
         } else if Date().timeIntervalSince(lastPosAt) > 20 {
             // The picture has been frozen for 20 seconds: reopen the stream.
             lastPosAt = Date()
-            reconnect("frozen 20s")
+            reconnect()
             return
         }
         updateUpNext()
@@ -797,7 +664,7 @@ final class PlayerController: ObservableObject {
 
     /// The stream ended after it had played. Live channels reopen; videos finish only near their end.
     private func endedAfterPlaying() {
-        if isLive { reconnect("stream ended") ; return }
+        if isLive { reconnect(); return }
         if durationMs > 0 && positionMs < durationMs - 30_000 && current?.ref.kind != .catchup {
             reconnect()
         } else {
@@ -807,7 +674,7 @@ final class PlayerController: ObservableObject {
 
     private func tickAV() {
         guard let it = av.currentItem else { return }
-        if it.status == .failed { if startedReported { reconnect("Apple player failed") } else { avFailed() }; return }
+        if it.status == .failed { if startedReported { reconnect() } else { avFailed() }; return }
         if avEnded {
             avEnded = false
             if startedReported { endedAfterPlaying() } else { avFailed() }
@@ -832,19 +699,6 @@ final class PlayerController: ObservableObject {
             }
             startedAgain()
             loadAVTracks(it)
-            avStartedAt = Date()
-        }
-        // Playing but no picture after a few seconds: usually HEVC (H.265) packed in a way Apple's player
-        // can't show. Hand the same address to VLC, which can.
-        if startedReported && !avVideoChecked && Date().timeIntervalSince(avStartedAt) > 5 {
-            avVideoChecked = true
-            if it.presentationSize == .zero {
-                if !isLive && positionMs > 0 { pendingSeekMs = positionMs }
-                startedReported = false
-                quietResume = true
-                avFailed()
-                return
-            }
         }
         // Nothing after a while: let VLC try the same address.
         if !startedReported && Date().timeIntervalSince(openedAt) > 15 { if reconnecting { reconnect() } else { avFailed() }; return }

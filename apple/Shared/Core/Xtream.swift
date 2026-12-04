@@ -83,9 +83,6 @@ enum XtreamUrls {
         case .ts: return "ts"
         case .hls: return "m3u8"
         case .auto:
-            // MPEG-TS first. An HLS session can't be closed, so the provider keeps counting it for
-            // up to a minute after you leave the channel, which blocks the next channel on
-            // one-device accounts. A TS stream is freed the moment it stops.
             let a = allowed.map { $0.lowercased() }
             if a.isEmpty || a.contains("ts") { return "ts" }
             if a.contains("m3u8") { return "m3u8" }

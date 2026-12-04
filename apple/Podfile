@@ -1,17 +1,17 @@
-# VLCKit 4 (pinned build) plays the stream formats IPTV providers use (MPEG-TS, HLS, MKV) on iPhone and Apple TV.
+# VLCKit plays the stream formats IPTV providers use (MPEG-TS, HLS, MKV) on iPhone and Apple TV.
 project 'RiggyIPTV.xcodeproj'
 install! 'cocoapods', :warn_for_unused_master_specs_repo => false
 
 target 'RiggyIPTV-iOS' do
   platform :ios, '16.0'
   use_frameworks!
-  pod 'VLCKit', :podspec => 'https://raw.githubusercontent.com/videolan/vlckit/b6c74182c7b73b497b0072ac6730a290508881ec/Packaging/podspecs/VLCKit.podspec'
+  pod 'MobileVLCKit', '~> 3.5'
 end
 
 target 'RiggyIPTV-tvOS' do
   platform :tvos, '16.0'
   use_frameworks!
-  pod 'VLCKit', :podspec => 'https://raw.githubusercontent.com/videolan/vlckit/b6c74182c7b73b497b0072ac6730a290508881ec/Packaging/podspecs/VLCKit.podspec'
+  pod 'TVVLCKit', '~> 3.5'
 end
 
 post_install do |installer|

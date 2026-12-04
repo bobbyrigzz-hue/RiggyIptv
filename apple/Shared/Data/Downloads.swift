@@ -162,21 +162,6 @@ final class DownloadManager: NSObject, ObservableObject {
         task.resume()
     }
 
-    static let playerUserAgent = "VLC/3.0.21 LibVLC/3.0.21"
-
-    /// Starts the same download again, presenting itself as a video player.
-    fileprivate func retryAsPlayer(key: String, url: URL, referrer: String?) {
-        var request = URLRequest(url: url)
-        request.setValue(Self.playerUserAgent, forHTTPHeaderField: "User-Agent")
-        request.setValue("*/*", forHTTPHeaderField: "Accept")
-        if let referrer, !referrer.isEmpty { request.setValue(referrer, forHTTPHeaderField: "Referer") }
-        let task = session.downloadTask(with: request)
-        task.taskDescription = key
-        tasks[key] = task
-        progress[key] = 0
-        task.resume()
-    }
-
     func cancel(_ ref: MediaRef) {
         clearResumeData(ref.key)
         tasks[ref.key]?.cancel()
@@ -309,16 +294,8 @@ extension DownloadManager: URLSessionDownloadDelegate {
         let dest = DownloadManager.folder.appendingPathComponent(name)
         var bytes: Int64 = 0
         var moveError: String?
-        // Many IPTV servers only answer requests that look like a video player. Try once more as VLC.
-        if [403, 405, 406].contains(status), let url = requestURL,
-           downloadTask.originalRequest?.value(forHTTPHeaderField: "User-Agent") != Self.playerUserAgent {
-            retryAsPlayer(key: key, url: url, referrer: downloadTask.originalRequest?.value(forHTTPHeaderField: "Referer"))
-            return
-        }
         if status >= 400 {
-            moveError = status == 406
-                ? "Your provider refused the download (406). Many providers allow only one stream at a time: stop anything playing on this or other devices, then tap to try again."
-                : status == 401 || status == 403
+            moveError = status == 401 || status == 403
                 ? "Your provider refused the download (\(status)). Your subscription may not allow downloads."
                 : "Your provider's server answered \(status). Try again later."
         } else {

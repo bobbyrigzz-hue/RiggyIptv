@@ -22,7 +22,7 @@ enum LiveFormat: String, Codable, CaseIterable {
         switch self {
         case .auto: return "Automatic"
         case .ts: return "MPEG-TS (.ts)"
-        case .hls: return "HLS (.m3u8, picture in picture)"
+        case .hls: return "HLS (.m3u8)"
         }
     }
 }

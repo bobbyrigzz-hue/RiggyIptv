@@ -1,16 +1,20 @@
 import SwiftUI
 import UIKit
 import AVFoundation
-import VLCKit
+#if os(tvOS)
+import TVVLCKit
+#else
+import MobileVLCKit
+#endif
 
 /// The UIView VLC draws video into.
 struct VideoSurface: UIViewRepresentable {
-    let controller: PlayerController
+    let player: VLCMediaPlayer
 
     func makeUIView(context: Context) -> UIView {
         let v = UIView()
         v.backgroundColor = .black
-        controller.attachVideoView(v)
+        player.drawable = v
         return v
     }
 
@@ -67,7 +71,7 @@ struct PlayerView: View {
             VolumeHost().frame(width: 1, height: 1).allowsHitTesting(false)
             // Both surfaces stay in place: VLC keeps its drawable, and picture in picture stays ready.
             GeometryReader { g in
-                VideoSurface(controller: c)
+                VideoSurface(player: c.vlc)
                     .frame(width: g.size.width, height: g.size.height)
                     .scaleEffect(vlcFillScale(g.size))
             }
@@ -75,7 +79,7 @@ struct PlayerView: View {
             .clipped()
             AVSurface(player: c.av, pip: c.pip, fill: c.fill).ignoresSafeArea().opacity(c.usingAV ? 1 : 0).allowsHitTesting(false)
             #else
-            VideoSurface(controller: c).ignoresSafeArea()
+            VideoSurface(player: c.vlc).ignoresSafeArea()
             #endif
 
             #if os(tvOS)
@@ -384,9 +388,6 @@ struct PlayerView: View {
         VStack(spacing: 20) {
             Image(systemName: "exclamationmark.triangle.fill").font(.system(size: Theme.tv ? 60 : 40)).foregroundColor(Theme.amber)
             Text(text).font(Theme.body).foregroundColor(.white).multilineTextAlignment(.center).frame(maxWidth: 700)
-            if !c.errorDetail.isEmpty {
-                Text(c.errorDetail).font(.system(size: 12)).foregroundColor(Theme.dim).multilineTextAlignment(.center).frame(maxWidth: 700)
-            }
             HStack(spacing: 20) {
                 Button("Try again") { c.retry() }.buttonStyle(PillButtonStyle(primary: true))
                 if c.items.count > 1 { Button(c.isLive ? "Next channel" : "Next") { c.next() }.buttonStyle(PillButtonStyle()) }
