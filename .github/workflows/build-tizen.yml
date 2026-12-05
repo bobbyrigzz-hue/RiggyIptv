@@ -1,0 +1,100 @@
+# Checks and packages RiggyIPTV for Samsung TVs (Tizen) in the cloud.
+#
+# Every push that changes tizen/ runs the unit tests, the old-TV compatibility check and a browser
+# test with remote-control keys, then zips the app for Tizen Studio.
+#
+# Samsung packages (.wgt) must be signed with the developer's own Samsung certificate, which is
+# made in Tizen Studio on their computer, so the signing happens there: import the project from
+# "RiggyIPTV-tizen-project.zip" and build a signed package.
+#
+# The files are attached to the "tizen-test" pre-release for a direct download link.
+
+name: Build RiggyIPTV for Samsung TV
+
+on:
+  push:
+    paths:
+      - "tizen/**"
+      - ".github/workflows/build-tizen.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tizen-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install the parser
+        run: npm install -g acorn@8
+
+      - name: Unit tests
+        run: node --test tizen/test/*.test.js
+
+      - name: Check the app works on 2018+ TV engines
+        run: NODE_PATH="$(npm root -g)" node tizen/tools/check-compat.js
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install browser test tools
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Browser test with remote-control keys
+        run: OUT="$RUNNER_TEMP/screens" python3 -u tizen/test/browser/run.py
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: RiggyIPTV-tizen-screens
+          path: ${{ runner.temp }}/screens/*.png
+          if-no-files-found: ignore
+
+      - name: Zip the project for Tizen Studio
+        run: |
+          mkdir -p dist
+          (cd tizen/app && zip -qr ../../dist/RiggyIPTV-tizen-project.zip .)
+          cp tizen/store/* dist/
+          ls -la dist
+
+      - name: Upload the project
+        uses: actions/upload-artifact@v4
+        with:
+          name: RiggyIPTV-tizen
+          path: dist/
+          if-no-files-found: error
+
+      - name: Publish a direct download link (test build)
+        if: github.ref == 'refs/heads/samsung-tizen'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          notes="RiggyIPTV for Samsung TVs (Tizen), from commit ${GITHUB_SHA:0:7}. Unsigned project: import it into Tizen Studio and sign it with your Samsung certificate."
+          if ! gh release view tizen-test --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create tizen-test --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "RiggyIPTV for Samsung TV (test build)" --notes "$notes"
+          fi
+          gh release upload tizen-test dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit tizen-test --repo "$GITHUB_REPOSITORY" --prerelease --notes "$notes"
