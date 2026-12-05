@@ -74,7 +74,7 @@ jobs:
       - name: Zip the project for Tizen Studio
         run: |
           mkdir -p dist
-          (cd tizen/app && zip -qr ../../dist/RiggyIPTV-tizen-project.zip .)
+          (cd tizen && rm -rf RiggyIPTV && cp -r app RiggyIPTV && zip -qr ../dist/RiggyIPTV-tizen-project.zip RiggyIPTV && rm -rf RiggyIPTV)
           cp tizen/store/* dist/
           ls -la dist
 
