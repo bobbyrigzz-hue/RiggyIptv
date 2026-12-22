@@ -383,7 +383,7 @@ struct PlayerView: View {
             let (now, next) = model.nowNext(ch)
             if let now {
                 VStack(alignment: .leading, spacing: 6) {
-                    ProgressView(value: min(1, max(0, Double(nowMs() - now.start) / Double(max(1, now.stop - now.start))))).tint(Theme.accentBright)
+                    ProgressView(value: now.progress(at: nowMs())).tint(Theme.accentBright)
                     HStack {
                         Text(Fmt.clock(now.start, use24h: model.settings.use24h))
                         Spacer()

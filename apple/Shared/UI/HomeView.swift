@@ -259,9 +259,8 @@ struct SpotlightCard: View {
                         .font(Theme.bodyBold).foregroundColor(Theme.hex(0xA30A20))
                         .padding(.horizontal, 18).padding(.vertical, 9)
                         .background(Capsule().fill(.white))
-                    if let p = live ? now.map({ Double(nowMs() - $0.start) / Double(max(1, $0.stop - $0.start)) }) : entry.progress {
-                        ProgressView(value: min(1, max(0, p))).tint(.white)
-                    }
+                    if let now { ProgressView(value: now.progress(at: nowMs())).tint(.white) }
+                    else if entry.progress > 0 { ProgressView(value: min(1, entry.progress)).tint(.white) }
                 }
                 .padding(.top, 4)
             }
@@ -336,7 +335,7 @@ struct ChannelNowCard: View {
                     Spacer(minLength: 0)
                 }
                 Text(now?.title ?? entry.subtitle.ifBlank("Live")).font(Theme.small).foregroundColor(Theme.muted).lineLimit(1)
-                ProgressView(value: now.map { min(1, max(0, Double(nowMs() - $0.start) / Double(max(1, $0.stop - $0.start)))) } ?? 0)
+                ProgressView(value: now?.progress(at: nowMs()) ?? 0)
                     .tint(Theme.accentBright).opacity(now == nil ? 0 : 1)
             }
             .padding(12)

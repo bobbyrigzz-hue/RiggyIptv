@@ -187,6 +187,11 @@ struct Programme: Identifiable, Hashable {
 
     var id: String { "\(channelId)|\(start)" }
     func isOn(at t: Int) -> Bool { t >= start && t < stop }
+    /// How far through it is, 0...1.
+    func progress(at t: Int) -> Double {
+        let length = Double(max(1, stop - start))
+        return min(1, max(0, Double(t - start) / length))
+    }
 }
 
 /// Something the user watched; position is used to resume movies and episodes.

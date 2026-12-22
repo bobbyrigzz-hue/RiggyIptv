@@ -139,14 +139,6 @@ final class AppModel: ObservableObject {
     private var lastHistorySave = Date.distantPast
 
     init() {
-        #if os(iOS)
-        DownloadManager.shared.addressFor = { [weak self] ref in
-            MainActor.assumeIsolated {
-                guard let self, let p = self.playlists.first(where: { $0.id == ref.playlistId }) else { return nil }
-                return (try? self.repo.streamUrls(p, ref, format: self.settings.liveFormat))?.first.flatMap(URL.init(string:))
-            }
-        }
-        #endif
         playlists = repo.loadPlaylists()
         settings = repo.loadSettings()
         history = repo.loadHistory()
@@ -162,6 +154,12 @@ final class AppModel: ObservableObject {
         refreshVpn()
         if let p = activePlaylist { loadLive(p) }
         #if os(iOS)
+        DownloadManager.shared.addressFor = { [weak self] ref in
+            MainActor.assumeIsolated {
+                guard let self, let p = self.playlists.first(where: { $0.id == ref.playlistId }) else { return nil }
+                return (try? self.repo.streamUrls(p, ref, format: self.settings.liveFormat))?.first.flatMap(URL.init(string:))
+            }
+        }
         DownloadManager.shared.startNext()
         #endif
     }
