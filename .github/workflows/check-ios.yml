@@ -51,6 +51,10 @@ jobs:
       - name: Build for the simulator
         working-directory: apple
         run: |
+          for i in 1 2 3 4 5; do
+            xcodebuild -resolvePackageDependencies -workspace RiggyIPTV.xcworkspace -scheme RiggyIPTV-iOS -derivedDataPath /tmp/dd > /tmp/packages.log 2>&1 && break
+            tail -3 /tmp/packages.log; sleep 15
+          done
           xcodebuild -workspace RiggyIPTV.xcworkspace -scheme RiggyIPTV-iOS -configuration Debug \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/dd \
             ARCHS=$(uname -m) CODE_SIGNING_ALLOWED=NO build > /tmp/sim.log 2>&1 || true
