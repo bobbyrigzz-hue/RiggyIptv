@@ -5,7 +5,7 @@ name: Check RiggyIPTV on iPhone
 on:
   workflow_dispatch:
   push:
-    branches: [riggy-2]
+    branches: [riggy-2, riggy-2-check]
     paths: ["apple/**", ".github/workflows/check-ios.yml"]
 
 permissions:
@@ -16,7 +16,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  media:
+    # Test films are made on a quick Linux machine; installing FFmpeg on a Mac can take most of an hour.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          sh apple/Tests/engine/make_media.sh /tmp/media
+      - uses: actions/upload-artifact@v4
+        with: { name: media, path: /tmp/media, retention-days: 3, compression-level: 0 }
+
   check:
+    needs: media
     strategy:
       fail-fast: false
       matrix:
@@ -33,7 +45,7 @@ jobs:
       - name: Prepare project
         working-directory: apple
         run: |
-          brew install xcodegen ffmpeg > /tmp/brew.log 2>&1 || tail -20 /tmp/brew.log
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen > /tmp/brew.log 2>&1 || tail -20 /tmp/brew.log
           xcodegen generate
           pod install --repo-update > /tmp/pod.log 2>&1 || (tail -30 /tmp/pod.log; exit 1)
       - name: Build for the simulator
@@ -44,9 +56,10 @@ jobs:
             ARCHS=$(uname -m) CODE_SIGNING_ALLOWED=NO build > /tmp/sim.log 2>&1 || true
           grep -E -A4 "error:" /tmp/sim.log | head -200 || true
           grep -q "BUILD SUCCEEDED" /tmp/sim.log
+      - uses: actions/download-artifact@v4
+        with: { name: media, path: /tmp/media }
       - name: Self test and pictures
         run: |
-          sh apple/Tests/engine/make_media.sh /tmp/media > /dev/null
           cp -r apple/Screenshots/art /tmp/media/art
           nohup python3 apple/Tests/engine/mock_provider.py 8799 /tmp/media > /tmp/mock.log 2>&1 &
           sleep 2
