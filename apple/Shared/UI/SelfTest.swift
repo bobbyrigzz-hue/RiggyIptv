@@ -28,8 +28,9 @@ enum SelfTest {
     /// The picture is moving: the clock goes forward by itself.
     private static func moving(_ what: String, within limit: Double = 20) async {
         let t0 = Date()
-        _ = await until(1) { player != nil }
-        guard await until(limit, { (player?.playing ?? false) && (player?.riggy.hasVideo ?? false) && player?.error == nil }) != nil, let c = player else { check(false, what); return }
+        // Let the action take effect first: the player's state is refreshed twice a second.
+        await sleep(0.8)
+        guard await until(limit, { (player?.playing ?? false) && player?.buffering == false && (player?.riggy.hasVideo ?? false) && player?.error == nil }) != nil, let c = player else { check(false, what); return }
         let started = Date().timeIntervalSince(t0)
         let a = c.positionMs
         await sleep(1.6)
@@ -134,7 +135,7 @@ enum SelfTest {
         check(DownloadManager.shared.record(film.ref)?.isQueued == true, "download waits while watching")
         await moving("watching isn't disturbed by the download")
         model.closePlayer()
-        check(await until(90) { DownloadManager.shared.record(film.ref)?.isDone == true } != nil, "download finishes (\(DownloadManager.shared.record(film.ref)?.failure ?? ""))")
+        check(await until(90) { DownloadManager.shared.record(film.ref)?.isDone == true } != nil, "download finishes (\(DownloadManager.shared.record(film.ref)?.failure ?? "") {\(DownloadManager.shared.lastFailure)})")
         await set("limit=1&linger=100000")
         model.playMovie(film); await moving("download plays offline")
         player?.seek(toFraction: 0.6); await moving("skip in a download")

@@ -69,8 +69,9 @@ struct MovieDetailView: View {
           VStack(alignment: .leading, spacing: 0) {
             BackdropHero(image: m.extras.backdrop.ifBlank(m.poster), blurred: m.extras.backdrop.isBlank)
             detailLayout(poster: m.poster) {
-                Text(m.name).font(Theme.hero).foregroundColor(.white).fixedSize(horizontal: false, vertical: true)
+                Text(m.name).font(Theme.hero).foregroundColor(.white).lineLimit(4).minimumScaleFactor(0.7)
                 FactBadges(year: m.year, rating: m.rating, extras: m.extras, group: m.group)
+            } content: {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: Theme.gap) { movieButtons(m, resume: resume) }
                     VStack(alignment: .leading, spacing: 10) { movieButtons(m, resume: resume) }
@@ -216,15 +217,19 @@ struct MoreLikeThis: View {
 
 /// Poster beside details on Apple TV and iPad; stacked on narrow iPhone screens.
 @ViewBuilder
-func detailLayout<C: View>(poster: String, @ViewBuilder content: () -> C) -> some View {
+func detailLayout<C: View, H: View>(poster: String, @ViewBuilder heading: () -> H, @ViewBuilder content: () -> C) -> some View {
     let w: CGFloat = Theme.tv ? 380 : 160
     ViewThatFits(in: .horizontal) {
         HStack(alignment: .top, spacing: Theme.pad) {
             RemoteImage(url: poster, placeholder: "film").frame(width: w, height: w * 1.5).clipShape(RoundedRectangle(cornerRadius: Theme.corner))
-            VStack(alignment: .leading, spacing: Theme.gap) { content() }.frame(minWidth: 300, alignment: .leading)
+            VStack(alignment: .leading, spacing: Theme.gap) { heading(); content() }.frame(minWidth: 380, alignment: .leading)
         }
         VStack(alignment: .leading, spacing: Theme.gap) {
-            RemoteImage(url: poster, placeholder: "film").frame(width: w, height: w * 1.5).clipShape(RoundedRectangle(cornerRadius: Theme.corner))
+            // On a phone the title sits beside the poster, so the buttons are on the first screen.
+            HStack(alignment: .bottom, spacing: 14) {
+                RemoteImage(url: poster, placeholder: "film").frame(width: 116, height: 174).clipShape(RoundedRectangle(cornerRadius: Theme.corner))
+                VStack(alignment: .leading, spacing: 10) { heading() }
+            }
             content()
         }
     }
@@ -277,8 +282,9 @@ struct SeriesDetailView: View {
                 let extras = model.seriesExtras[series.id] ?? MediaExtras()
                 BackdropHero(image: extras.backdrop.ifBlank(series.poster), blurred: extras.backdrop.isBlank)
                 detailLayout(poster: series.poster) {
-                    Text(series.name).font(Theme.hero).foregroundColor(.white).fixedSize(horizontal: false, vertical: true)
+                    Text(series.name).font(Theme.hero).foregroundColor(.white).lineLimit(4).minimumScaleFactor(0.7)
                     FactBadges(year: series.year, rating: series.rating, extras: extras, group: series.group)
+                } content: {
                     if !series.plot.isEmpty {
                         Text(series.plot).font(Theme.body).foregroundColor(Theme.muted).lineLimit(6)
                     }

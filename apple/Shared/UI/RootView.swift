@@ -251,7 +251,11 @@ struct PhoneShell: View {
                     SectionScreen(section: s)
                         .navigationTitle(s.title)
                         .navigationBarTitleDisplayMode(verticalSize == .compact ? .inline : .large)
-                        .toolbar { ToolbarItem(placement: .navigationBarTrailing) { if s != .home { VpnPill() } } }
+                        .toolbar {
+                            ToolbarItem(placement: .navigationBarTrailing) {
+                                if s != .home { Button { model.section = .search } label: { Image(systemName: "magnifyingglass") }.accessibilityLabel("Search") }
+                            }
+                        }
                         // Home fills the whole screen itself (banner, tiles, quick access), so it has no title bar.
                         .toolbar(s == .home ? .hidden : .automatic, for: .navigationBar)
                         .screenBackground()

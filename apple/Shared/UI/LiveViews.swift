@@ -91,7 +91,9 @@ struct ChannelRow: View {
                         nowLine
                     }
                     Spacer(minLength: 0)
+                    #if os(tvOS)
                     if channel.hasCatchup { Badge(text: "CATCH-UP", color: Theme.ember) }
+                    #endif
                 }
             }
             .buttonStyle(RowButtonStyle())

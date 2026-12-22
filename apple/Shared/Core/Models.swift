@@ -21,8 +21,8 @@ enum LiveFormat: String, Codable, CaseIterable {
     var label: String {
         switch self {
         case .auto: return "Automatic"
-        case .ts: return "MPEG-TS (.ts)"
-        case .hls: return "HLS (.m3u8)"
+        case .ts: return "MPEG-TS"
+        case .hls: return "HLS"
         }
     }
 }

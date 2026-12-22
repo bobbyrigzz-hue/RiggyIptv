@@ -456,7 +456,7 @@ final class PlayerController: ObservableObject {
     }
 
     private func seekEngine(toMs ms: Int) {
-        if usingAlt { alt.seek(toMs: ms) }
+        if usingAlt { alt.seek(toMs: ms); buffering = true }
         else if usingAV { av.seek(to: CMTime(value: CMTimeValue(ms), timescale: 1000)) }
         else { vlc.time = VLCTime(int: Int32(ms)) }
         #if os(iOS)

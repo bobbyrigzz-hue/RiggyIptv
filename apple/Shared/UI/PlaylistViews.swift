@@ -13,7 +13,12 @@ struct PlaylistsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.gap) {
                 HStack {
+                    #if os(tvOS)
                     ScreenTitle(title: "Playlists", subtitle: "Your logins are stored encrypted on this device only.")
+                    #else
+                    Text("Your logins are stored encrypted on this device only.").font(Theme.small).foregroundColor(Theme.dim)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    #endif
                     NavigationLink("Add playlist") { AddPlaylistView(editing: nil) }.buttonStyle(PillButtonStyle(primary: true))
                 }
                 if model.playlists.isEmpty {

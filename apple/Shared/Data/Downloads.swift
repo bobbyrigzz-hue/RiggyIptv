@@ -42,6 +42,12 @@ final class DownloadManager: NSObject, ObservableObject {
     private static let sessionId = "com.riggyiptv.app.downloads"
     private var tasks: [String: URLSessionDownloadTask] = [:]
     private var session: URLSession!
+    /// Used when the phone's background downloader won't take a file (some provider servers upset it).
+    /// These keep going while the app is open, and carry on when it's opened again.
+    private lazy var direct = URLSession(configuration: .default, delegate: self, delegateQueue: OperationQueue.main)
+    private var useDirect = Set<String>()
+    /// What went wrong last, for the self test.
+    private(set) var lastFailure = ""
     private let network = NWPathMonitor()
     /// True while something is playing from a provider that only allows one connection.
     private var holders = Set<ObjectIdentifier>()
@@ -178,12 +184,13 @@ final class DownloadManager: NSObject, ObservableObject {
         request.setValue(rec.ref.userAgent.ifBlank(Http.userAgent), forHTTPHeaderField: "User-Agent")
         if !rec.ref.referrer.isBlank { request.setValue(rec.ref.referrer, forHTTPHeaderField: "Referer") }
         // Carry on from where it stopped if part of it is already saved.
+        let via: URLSession = useDirect.contains(rec.id) ? direct : session
         let task: URLSessionDownloadTask
         if let data = resumeData(rec.id) {
-            task = session.downloadTask(withResumeData: data)
+            task = via.downloadTask(withResumeData: data)
             clearResumeData(rec.id)
         } else {
-            task = session.downloadTask(with: request)
+            task = via.downloadTask(with: request)
         }
         // The task carries the record key so it can be matched again after the app restarts.
         task.taskDescription = rec.id
@@ -411,8 +418,11 @@ extension DownloadManager: URLSessionDownloadDelegate {
         }
         let cancelled = ns.code == NSURLErrorCancelled
         if cancelled { return }
+        lastFailure = "\(ns.domain) \(ns.code) \(ns.userInfo[NSUnderlyingErrorKey] ?? "")"
+        // Not a network problem: the background downloader itself gave up, so do this one directly.
+        if ![NSURLErrorNotConnectedToInternet, NSURLErrorTimedOut, NSURLErrorNetworkConnectionLost, NSURLErrorCannotConnectToHost].contains(ns.code) { useDirect.insert(key) }
         if tryAgain(key) { interrupted(key: key, resume: nil); return }
-        failed(key: key, message: "The download stopped: \((Http.friendly(error) as? UserFacingError)?.message ?? "connection lost"). Tap to try again.")
+        failed(key: key, message: "The download stopped: \((Http.friendly(error) as? UserFacingError)?.message ?? "The connection was lost.") Tap to try again.")
     }
 
     func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {

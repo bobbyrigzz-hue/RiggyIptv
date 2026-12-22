@@ -66,6 +66,7 @@ struct PillButtonStyle: ButtonStyle {
         var body: some View {
             configuration.label
                 .font(Theme.bodyBold)
+                .lineLimit(1).minimumScaleFactor(0.75)
                 .foregroundColor(focused ? Theme.bgDeep : light ? Theme.hex(0xA30A20) : destructive ? Theme.red : .white)
                 .padding(.horizontal, Theme.tv ? 34 : 18)
                 .padding(.vertical, Theme.tv ? 16 : 10)

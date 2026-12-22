@@ -122,11 +122,14 @@ struct HomeView: View {
     }
 
     private func detail(_ s: AppSection) -> String {
-        func count(_ n: Int?, _ fallback: String) -> String { n.map { $0 > 0 ? $0.formatted() : fallback } ?? fallback }
+        func count(_ n: Int?, _ one: String, _ many: String, _ fallback: String) -> String {
+            guard let n, n > 0 else { return fallback }
+            return "\(n.formatted()) \(n == 1 ? one : many)"
+        }
         switch s {
-        case .live: return count(model.liveShown.value?.channels.count, "Channels")
-        case .movies: return count(model.moviesShown.value?.movies.count, "Films")
-        case .series: return count(model.seriesShown.value?.series.count, "Box sets")
+        case .live: return count(model.liveShown.value?.channels.count, "channel", "channels", "Watch now")
+        case .movies: return count(model.moviesShown.value?.movies.count, "film", "films", "Films")
+        case .series: return count(model.seriesShown.value?.series.count, "series", "series", "Box sets")
         case .guide: return "What's on"
         case .catchup: return "Missed it?"
         case .downloads:
@@ -137,7 +140,7 @@ struct HomeView: View {
             #else
             return ""
             #endif
-        case .favourites: return count(model.visibleFavourites.count, "Saved")
+        case .favourites: return count(model.visibleFavourites.count, "saved", "saved", "Saved")
         default: return ""
         }
     }
@@ -325,14 +328,14 @@ struct ChannelNowCard: View {
     let action: () -> Void
 
     var body: some View {
-        let w: CGFloat = Theme.tv ? 330 : 172
+        let w: CGFloat = Theme.tv ? 330 : 196
         let now = model.channel(for: entry.ref).flatMap { model.nowNext($0).0 }
         Button(action: action) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     ChannelLogo(url: entry.image)
-                    Text(entry.title).font(Theme.small.weight(.bold)).foregroundColor(.white).lineLimit(2).multilineTextAlignment(.leading)
-                    Spacer(minLength: 0)
+                    Text(entry.title).font(Theme.small.weight(.bold)).foregroundColor(.white).lineLimit(2).minimumScaleFactor(0.85)
+                        .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 Text(now?.title ?? entry.subtitle.ifBlank("Live")).font(Theme.small).foregroundColor(Theme.muted).lineLimit(1)
                 ProgressView(value: now?.progress(at: nowMs()) ?? 0)
@@ -387,8 +390,10 @@ struct FavouriteCard: View {
         let w: CGFloat = Theme.tv ? 200 : 110
         let live = fav.ref.kind == .live
         let label = VStack(alignment: .leading, spacing: 6) {
+            // Channels and films share one height, so a mixed row lines up.
             RemoteImage(url: fav.image, fit: live, placeholder: live ? "tv" : "film")
-                .frame(width: w, height: live ? w * 0.62 : w * 1.5)
+                .padding(live ? 14 : 0)
+                .frame(width: w, height: w * 1.5)
                 .background(Theme.panel2)
                 .clipShape(RoundedRectangle(cornerRadius: Theme.corner, style: .continuous))
             Text(fav.title).font(Theme.small).foregroundColor(.white).lineLimit(1).frame(width: w, alignment: .leading)

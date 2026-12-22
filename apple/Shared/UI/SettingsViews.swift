@@ -74,7 +74,9 @@ struct SettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.gap) {
+                #if os(tvOS)
                 ScreenTitle(title: "Settings")
+                #endif
 
                 Panel {
                     Text("Live stream format").font(Theme.heading).foregroundColor(.white)
