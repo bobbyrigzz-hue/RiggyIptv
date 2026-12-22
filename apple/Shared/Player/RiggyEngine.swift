@@ -67,7 +67,7 @@ final class RiggyEngine {
     func open(_ url: URL, userAgent: String, referrer: String, live: Bool) {
         let previous = session ?? Self.last
         previous?.cancel()
-        synchronizer.rate = 0
+        synchronizer.setRate(0, time: .zero)
         view.displayLayer.flushAndRemoveImage()
         audioRenderer.flush()
         paused = false
@@ -1038,9 +1038,6 @@ private final class Session {
                 // Carrying on after running dry: gather a bit more first, so it doesn't stop again.
                 let ahead = max(_lastVideo, _lastAudio) - at
                 guard force || ahead > 1.2 || (waited > 5 && ahead > 0.2) else { return nil }
-                _resumeAt = nil
-                _clockStarted = true
-                _buffering = false
                 return (at, rate)
             }
             let haveV = vIndex < 0 || _firstVideo != nil, haveA = aIndex < 0 || _firstAudio != nil
@@ -1051,13 +1048,19 @@ private final class Session {
             let startAt = force && !(haveV && haveA) ? (both.min() ?? 0) : (both.max() ?? 0)
             let lead = max(vIndex < 0 ? 0 : _lastVideo, aIndex < 0 ? 0 : _lastAudio) - startAt
             if !force && lead < (live ? 0.4 : 0.25) && waited < 2 { return nil }
-            _clockStarted = true
-            _buffering = false
-            _seekTarget = nil
             return (startAt, rate)
         }
         guard let go else { return }
+        // The clock is set before anyone may read it, so the old stream's time never shows.
         sync.setRate(go.1, time: CMTime(seconds: go.0, preferredTimescale: 90000))
+        let rate = locked { () -> Float in
+            _clockStarted = true
+            _buffering = false
+            _resumeAt = nil
+            if _seekToMs == nil { _seekTarget = nil }
+            return _paused ? 0 : _rate
+        }
+        if rate != go.1 { sync.rate = rate }
     }
 
     /// Nothing left to play because the network is slow: stop the clock until more has arrived, instead of

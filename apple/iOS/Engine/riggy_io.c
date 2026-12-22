@@ -33,13 +33,18 @@ struct RiggyIO {
     int64_t net_pos;        // where the connection is
     int64_t size;
     int ranges;             // the server answers "from byte N"
+    int64_t hanging;        // while hanging up: when to stop, whatever happens
+    int64_t last_read;
     Block *blocks; int nblocks; uint64_t clock;
     uint8_t head[16]; int head_len, head_pos;   // a live stream's first bytes, looked at before playing
     atomic_int connections, reopened, waiting, last_error;
 };
 
 static int stopped(RiggyIO *r) { return r->stop && r->stop(r->opaque); }
-static int interrupt_cb(void *p) { return stopped((RiggyIO *)p); }
+static int interrupt_cb(void *p) {
+    RiggyIO *r = p;
+    return r->hanging ? av_gettime_relative() > r->hanging : stopped(r);
+}
 
 static int nap(RiggyIO *r, double seconds) {
     int64_t until = av_gettime_relative() + (int64_t)(seconds * 1e6);
@@ -50,7 +55,31 @@ static int nap(RiggyIO *r, double seconds) {
     return stopped(r) ? AVERROR_EXIT : 0;
 }
 
-static void hang_up(RiggyIO *r) { if (r->net) avio_closep(&r->net); }
+/// Closes the connection so that the provider notices straight away.
+///
+/// When we've been reading slower than the provider sends, its side is paused by TCP, and on Apple's
+/// systems a plain close isn't noticed there until its next probe, 5 to 60 seconds later. Until then
+/// the account counts as in use and everything else is refused. So first take in what has already
+/// arrived: that wakes the sender, and its next packet meets a closed door at once.
+static void hang_up(RiggyIO *r) {
+    if (!r->net) return;
+    if (!r->live || av_gettime_relative() - r->last_read > 250000) {
+        uint8_t *bin = av_malloc(PIPE);
+        int64_t t = av_gettime_relative();
+        r->hanging = t + 150000;
+        for (int64_t total = 0; bin && total < 16 << 20;) {
+            int got = avio_read_partial(r->net, bin, PIPE);
+            int64_t now = av_gettime_relative();
+            // Nothing was waiting any more: we've caught up with the sender.
+            if (got <= 0 || now - t > 15000 || now > r->hanging) break;
+            total += got; t = now;
+        }
+        av_free(bin);
+    }
+    r->hanging = av_gettime_relative() + 150000;
+    avio_closep(&r->net);
+    r->hanging = 0;
+}
 
 static int dial_once(RiggyIO *r, int64_t offset) {
     hang_up(r);
@@ -69,6 +98,7 @@ static int dial_once(RiggyIO *r, int64_t offset) {
     av_dict_free(&o);
     if (e < 0) { r->net = NULL; return e; }
     r->net_pos = offset;
+    r->last_read = av_gettime_relative();
     if (!r->live) {
         int64_t s = avio_size(r->net);
         if (s > 0) r->size = s;
@@ -174,7 +204,7 @@ static int read_live(RiggyIO *r, uint8_t *dst, int n) {
         if (stopped(r)) return AVERROR_EXIT;
         if (r->net) {
             int got = avio_read_partial(r->net, dst, n);
-            if (got > 0) return got;
+            if (got > 0) { r->last_read = av_gettime_relative(); return got; }
             if (stopped(r)) return AVERROR_EXIT;
             hang_up(r);
         }
