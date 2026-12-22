@@ -46,6 +46,8 @@ struct RiggyApp: App {
         #if os(iOS)
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         #endif
+        // Logos and posters are kept, so lists don't flicker or load again.
+        URLCache.shared = URLCache(memoryCapacity: 64 << 20, diskCapacity: 400 << 20)
     }
 
     var body: some Scene {
@@ -53,7 +55,7 @@ struct RiggyApp: App {
             RootView()
                 .environmentObject(model)
                 .preferredColorScheme(.dark)
-                .tint(Theme.blueBright)
+                .tint(Theme.accentBright)
         }
         .onChange(of: phase) { p in
             if p == .active { model.refreshVpn(); model.refreshReminders() }
@@ -73,8 +75,16 @@ struct RootView: View {
             TvShell()
             #else
             PhoneShell()
+            // The player lives over the app rather than in its own screen, so it can shrink to a small
+            // window and keep playing while you look around.
+            if let req = model.player {
+                PlayerView(request: req, model: model) { withAnimation(.easeOut(duration: 0.25)) { model.closePlayer() } }
+                    .id(req.id)
+                    .transition(.move(edge: .bottom))
+                    .zIndex(8)
+            }
             #endif
-            ToastView()
+            ToastView().zIndex(9)
             #if os(iOS)
             if showIntro {
                 SplashView { showIntro = false }
@@ -84,10 +94,12 @@ struct RootView: View {
             #endif
         }
         .screenBackground()
+        #if os(tvOS)
         .fullScreenCover(item: $model.player) { req in
             PlayerView(request: req, model: model) { model.closePlayer() }
                 .environmentObject(model)
         }
+        #endif
         .sheet(item: $model.pinPrompt) { prompt in
             PinSheet(prompt: prompt).environmentObject(model)
         }
@@ -117,8 +129,8 @@ struct ToastView: View {
             Text(t.text)
                 .font(Theme.body).foregroundColor(.white).multilineTextAlignment(.center)
                 .padding(.horizontal, 22).padding(.vertical, 12)
-                .background(RoundedRectangle(cornerRadius: 14).fill(t.isError ? Theme.hex(0x3B1219) : Theme.hex(0x13213F)))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(t.isError ? Theme.red : Theme.blue, lineWidth: 1))
+                .background(RoundedRectangle(cornerRadius: 14).fill(t.isError ? Theme.hex(0x3A2A0A) : Theme.hex(0x2B1A1D)))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(t.isError ? Theme.amber : Theme.accentBright, lineWidth: 1))
                 .padding(.bottom, Theme.tv ? 50 : 90)
                 .padding(.horizontal)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -139,6 +151,7 @@ struct SectionScreen: View {
         case .home: HomeView()
         case .live: LiveView()
         case .guide: GuideView()
+        case .catchup: CatchupChannelsView()
         case .movies: MoviesView()
         case .series: SeriesListView()
         case .search: SearchView()
@@ -247,13 +260,26 @@ struct PhoneShell: View {
                 .tag(s)
             }
             NavigationStack(path: $morePath) {
-                List {
-                    ForEach(AppSection.allCases.filter { !Self.tabs.contains($0) }) { s in
-                        NavigationLink(value: s) { Label(s.title, systemImage: s.icon) }
+                ScrollView {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
+                        ForEach(AppSection.allCases.filter { !Self.tabs.contains($0) }) { s in
+                            NavigationLink(value: s) {
+                                HStack(spacing: 12) {
+                                    Image(systemName: s.icon).font(.system(size: 18, weight: .bold)).foregroundColor(.white)
+                                        .frame(width: 42, height: 42)
+                                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.sectionGradient(s)))
+                                    Text(s == .recent ? "Watched" : s.title).font(Theme.bodyBold).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.7)
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(12)
+                                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.panel))
+                                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.stroke, lineWidth: 1))
+                            }
+                            .buttonStyle(CardButtonStyle())
+                        }
                     }
-                    .listRowBackground(Theme.panel)
+                    .padding(Theme.pad)
                 }
-                .scrollContentBackground(.hidden)
                 .screenBackground()
                 .navigationTitle("More")
                 .navigationDestination(for: AppSection.self) { s in

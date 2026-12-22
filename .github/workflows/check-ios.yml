@@ -1,0 +1,57 @@
+# Runs the iPhone app in the simulator against a pretend one-connection provider and takes pictures of
+# every screen. A TestFlight build is a separate step (build-ios.yml), started by pushing an ios-* tag.
+name: Check RiggyIPTV on iPhone
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [riggy-2]
+    paths: ["apple/**", ".github/workflows/check-ios.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ${{ vars.MAC_RUNNER || 'xcode-27' }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Core logic checks
+        working-directory: apple
+        run: |
+          xcodebuild -version; uname -m
+          swiftc -O Shared/Core/*.swift Tests/main.swift -o /tmp/corechecks && /tmp/corechecks
+      - name: Prepare project
+        working-directory: apple
+        run: |
+          brew install xcodegen ffmpeg > /tmp/brew.log 2>&1 || tail -20 /tmp/brew.log
+          xcodegen generate
+          pod install --repo-update > /tmp/pod.log 2>&1 || (tail -30 /tmp/pod.log; exit 1)
+      - name: Build for the simulator
+        working-directory: apple
+        run: |
+          xcodebuild -workspace RiggyIPTV.xcworkspace -scheme RiggyIPTV-iOS -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/dd \
+            ARCHS=$(uname -m) CODE_SIGNING_ALLOWED=NO build > /tmp/sim.log 2>&1 || true
+          grep -E -A4 "error:" /tmp/sim.log | head -200 || true
+          grep -q "BUILD SUCCEEDED" /tmp/sim.log
+      - name: Self test and pictures
+        run: |
+          sh apple/Tests/engine/make_media.sh /tmp/media > /dev/null
+          cp -r apple/Screenshots/art /tmp/media/art
+          nohup python3 apple/Tests/engine/mock_provider.py 8799 /tmp/media > /tmp/mock.log 2>&1 &
+          sleep 2
+          python3 apple/Tests/engine/run_ios.py /tmp/dd/Build/Products/Debug-iphonesimulator/RiggyIPTV.app http://127.0.0.1:8799 /tmp/shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: check
+          path: |
+            /tmp/shots
+            /tmp/sim.log
+            /tmp/mock.log

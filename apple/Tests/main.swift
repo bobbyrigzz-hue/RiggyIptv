@@ -136,6 +136,10 @@ eq(Catchup.m3uUrl(channelUrl: "http://h/c.ts?a=1", type: "shift", source: "", st
    "http://h/c.ts?a=1&utc=1704139200&lutc=1704146400", "catch-up shift")
 eq(Catchup.xtreamStart(for: start, timeZoneId: "Europe/London"), "2024-01-01:20-00", "xtream start in server zone")
 eq(Catchup.durationMinutes(Programme(channelId: "", start: 0, stop: 61_000, title: "")), 2, "catch-up minutes round up")
+eq(Catchup.later(id: "5|2024-01-01:23-50|60|2024-01-02:00-50", minutes: 15), "5|2024-01-02:00-05|45|2024-01-02:01-05", "skip inside an Xtream recording")
+eq(Catchup.later(id: "5|2024-01-01:23-50|60", minutes: 0), "5|2024-01-01:23-50|60", "no skip leaves the recording alone")
+eq(Catchup.lengthMs(id: "5|2024-01-01:23-50|60", m3u: false), 3_600_000, "Xtream recording length")
+eq(Catchup.lengthMs(id: "a|b|1000|61000", m3u: true), 60_000, "M3U recording length")
 check(!Catchup.isWatchable(Programme(channelId: "", start: now - 100, stop: now - 50, title: "", hasArchive: false), days: 1, now: now, trustArchiveFlag: true),
       "catch-up archive flag respected")
 

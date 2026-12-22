@@ -89,7 +89,7 @@ struct SettingsView: View {
                 #if os(iOS)
                 Panel {
                     Text("Player engine").font(Theme.heading).foregroundColor(.white)
-                    Text("RiggyIPTV is our own engine: it plays HEVC / UHD channels and switches channels quickly. Standard is the original engine, if a stream ever plays better with it.").font(Theme.small).foregroundColor(Theme.dim)
+                    Text("RiggyIPTV is our own engine: quick channel changes, HD and UHD, skipping in catch-up, and picture in picture for everything. Try Standard only if a stream won't play.").font(Theme.small).foregroundColor(Theme.dim)
                     HStack(spacing: 10) {
                         ForEach([PlayerEngine.riggy, .standard], id: \.self) { e in
                             Button(e.label) { model.setPlayerEngine(e) }.buttonStyle(PillButtonStyle(primary: model.settings.playerEngine == e))
@@ -111,7 +111,7 @@ struct SettingsView: View {
                     Toggle(isOn: Binding(get: { model.settings.autoplayNext }, set: { model.setAutoplayNext($0) })) {
                         Text("Play the next episode automatically").font(Theme.body).foregroundColor(.white)
                     }
-                    .tint(Theme.blue)
+                    .tint(Theme.accent)
                 }
 
                 NavigationLink { CategoryManagerView().screenBackground() } label: {

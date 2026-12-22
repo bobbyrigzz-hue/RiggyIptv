@@ -74,6 +74,12 @@ final class PlayerController: ObservableObject {
     /// Seconds until the next episode starts, shown near the end of an episode.
     @Published private(set) var upNextSeconds: Int?
     @Published private(set) var reconnecting = false
+    /// The provider says the account is still in use: the engine keeps trying.
+    @Published private(set) var providerBusy = false
+    /// Catch-up: how far into the programme the current stream starts.
+    private var baseMs = 0
+    private var lastLoadAt = Date.distantPast
+    private var busySince: Date?
     /// Set while watching a live channel from earlier (paused or started over); "Go live" returns.
     @Published private(set) var behindLive = false
     /// Called when the sleep timer stops playback.
@@ -129,13 +135,21 @@ final class PlayerController: ObservableObject {
 
     var current: PlayItem? { items.indices.contains(index) ? items[index] : nil }
     var isLive: Bool { current?.isLive ?? false }
+    var isCatchup: Bool { current?.ref.kind == .catchup }
     var canSeek: Bool { !isLive && durationMs > 0 }
+    /// Skipping inside catch-up goes by whole minutes, because that's how providers keep recordings.
+    var skipBack: Int { isCatchup ? 60 : 10 }
+    var skipForward: Int { isCatchup ? 60 : 30 }
+    var fraction: Double { durationMs > 0 ? min(1, max(0, Double(positionMs) / Double(durationMs))) : 0 }
 
     init(request: PlayerRequest, model: AppModel) {
         items = request.items
         index = request.index
         pendingSeekMs = request.startAtMs
         self.model = model
+        #if DEBUG && os(iOS)
+        SelfTest.player = self
+        #endif
         // Redraw the controls when picture in picture becomes available or starts.
         pipChanges = pip.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
     }
@@ -169,6 +183,9 @@ final class PlayerController: ObservableObject {
         timer = nil
         loadTask?.cancel()
         stopEngines()
+        #if os(iOS)
+        DownloadManager.shared.hold(false, by: self)
+        #endif
     }
 
     private func stopEngines() {
@@ -244,6 +261,8 @@ final class PlayerController: ObservableObject {
                 livePausedAt = nil
                 return
             }
+            // Without catch-up, a channel paused for a while starts again at what's on now.
+            if isLive, let at = livePausedAt, nowMs() - at > 10_000 { livePausedAt = nil; load(); return }
             livePausedAt = nil
             if usingAlt { alt.play() } else if usingAV { av.play() } else { vlc.play() }
             #if os(iOS)
@@ -429,34 +448,31 @@ final class PlayerController: ObservableObject {
         }
         reconnects += 1
         lastReconnectAt = Date()
-        let resumeAt = isLive ? 0 : positionMs
-        let delay = [1.0, 2, 3, 5, 8][min(reconnects - 1, 4)]
-        loadTask?.cancel()
-        waiting = true
-        stopEngines()
+        let resumeAt = isLive || isCatchup ? 0 : positionMs
+        if isCatchup { startCatchup(atMinute: positionMs / 60_000) }
         buffering = true
         reconnecting = true
-        loadTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-            guard !Task.isCancelled, let self else { return }
-            self.startedReported = false
-            self.pendingSeekMs = resumeAt
-            self.quietResume = true
-            self.lastPosValue = -1
-            self.lastPosAt = Date()
-            self.openedAt = Date()
-            self.playCandidate()
-        }
+        reopen(after: [0.5, 2, 3, 5, 8][min(reconnects - 1, 4)], seekTo: resumeAt)
     }
 
     private func seekEngine(toMs ms: Int) {
         if usingAlt { alt.seek(toMs: ms) }
         else if usingAV { av.seek(to: CMTime(value: CMTimeValue(ms), timescale: 1000)) }
         else { vlc.time = VLCTime(int: Int32(ms)) }
+        #if os(iOS)
+        pip.invalidate()
+        #endif
     }
 
     func seek(bySeconds s: Int) {
         guard canSeek else { return }
+        if isCatchup {
+            // Always move at least one whole minute the way that was asked.
+            let here = positionMs / 60_000
+            let steps = max(1, abs(s) / 60)
+            jumpCatchup(toMinute: s > 0 ? here + steps : (positionMs % 60_000 > 8_000 ? here - steps + 1 : here - steps))
+            return
+        }
         let target = max(0, min(durationMs - 1000, positionMs + s * 1000))
         seekEngine(toMs: target)
         positionMs = target
@@ -465,8 +481,50 @@ final class PlayerController: ObservableObject {
     func seek(toFraction f: Double) {
         guard canSeek else { return }
         let target = Int(Double(durationMs) * max(0, min(1, f)))
-        seekEngine(toMs: target)
+        if isCatchup { jumpCatchup(toMinute: target / 60_000); return }
+        seekEngine(toMs: min(target, durationMs - 1000))
         positionMs = target
+    }
+
+    /// Points the addresses at a later minute of the recording.
+    private func startCatchup(atMinute minute: Int) {
+        guard let item = current, let model, let urls = try? model.catchupUrls(item, fromMinute: minute) else { return }
+        candidates = urls
+        candidateIndex = min(candidateIndex, max(0, urls.count - 1))
+        baseMs = minute * 60_000
+    }
+
+    /// Skips inside a recording by asking the provider for it from another minute.
+    private func jumpCatchup(toMinute wanted: Int) {
+        guard let item = current else { return }
+        var last = max(0, (durationMs - 60_000) / 60_000)
+        // A programme that's still on can only be watched up to now.
+        if item.airedFrom > 0 { last = min(last, max(0, (nowMs() - item.airedFrom) / 60_000 - 1)) }
+        let minute = max(0, min(last, wanted))
+        reportProgress(final: false)
+        startCatchup(atMinute: minute)
+        positionMs = baseMs
+        error = nil
+        buffering = true
+        reopen(after: 0.35, seekTo: 0)
+    }
+
+    /// Opens the current address again after a short pause, which also gathers quick taps into one request.
+    private func reopen(after delay: Double, seekTo ms: Int) {
+        loadTask?.cancel()
+        waiting = true
+        stopEngines()
+        loadTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            guard !Task.isCancelled, let self else { return }
+            self.startedReported = false
+            self.pendingSeekMs = ms
+            self.quietResume = true
+            self.lastPosValue = -1
+            self.lastPosAt = Date()
+            self.openedAt = Date()
+            self.playCandidate()
+        }
     }
 
     func retry() { load() }
@@ -485,8 +543,11 @@ final class PlayerController: ObservableObject {
         notice = nil
         buffering = true
         playing = false
-        positionMs = 0
-        durationMs = 0
+        baseMs = 0
+        positionMs = pendingSeekMs
+        durationMs = model.catchupLength(item)
+        providerBusy = false
+        busySince = nil
         startedReported = false
         retriedThisCandidate = false
         upNextCancelled = false
@@ -506,15 +567,24 @@ final class PlayerController: ObservableObject {
         videoSize = .zero
         if item.isLive || item.ref.kind == .catchup { rate = 1 }
         do {
-            candidates = try model.resolveUrls(item)
+            // Recordings resume by asking for them from the minute they were left at.
+            let minute = item.ref.kind == .catchup ? pendingSeekMs / 60_000 : 0
+            candidates = try item.ref.kind == .catchup ? model.catchupUrls(item, fromMinute: minute) : model.resolveUrls(item)
+            if item.ref.kind == .catchup { baseMs = minute * 60_000; positionMs = baseMs; pendingSeekMs = 0 }
         } catch {
             fail((error as? UserFacingError)?.message ?? "This item can't be played.")
             return
         }
         candidateIndex = 0
         waiting = true
-        // Providers often allow one connection at a time: give the previous live stream a moment to close.
-        let wait = item.ref.kind == .catchup && Date().timeIntervalSince(lastLiveStop) < 5 ? 1.5 : 0
+        #if os(iOS)
+        // One connection at a time: a running download waits while something plays from the same provider.
+        let online = candidates.first?.hasPrefix("file:") != true
+        DownloadManager.shared.hold(online && model.oneConnection(item.ref), by: self)
+        #endif
+        // Pressing "next channel" quickly only opens the channel it ends on.
+        let wait = Date().timeIntervalSince(lastLoadAt) < 1 ? 0.35 : 0
+        lastLoadAt = Date()
         loadTask = Task { [weak self] in
             if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
             guard !Task.isCancelled else { return }
@@ -572,6 +642,21 @@ final class PlayerController: ObservableObject {
         pip.useSample = kind == .riggy
         #endif
         openedAt = Date()
+        #if os(iOS)
+        if kind == .riggy {
+            let p = riggy.pipPlayback
+            p.onSetPlaying = { [weak self] playing in
+                MainActor.assumeIsolated { if let self, self.alt.isPaused == playing { self.togglePause() } }
+            }
+            p.onSkip = { [weak self] s in MainActor.assumeIsolated { self?.seek(bySeconds: Int(s)) } }
+            p.timeline = { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, !self.isLive else { return (0, 0) }
+                    return (Double(self.durationMs) / 1000, Double(self.baseMs) / 1000)
+                }
+            }
+        }
+        #endif
         alt.open(url, userAgent: item.ref.userAgent.ifBlank(Http.userAgent), referrer: item.ref.referrer, live: item.isLive)
         if rate != 1 { alt.rate = rate }
     }
@@ -581,13 +666,18 @@ final class PlayerController: ObservableObject {
         switch alt.altState {
         case .failed:
             if startedReported { reconnect(); return }
-            if !isLive && !altBypass {
-                // Safety net: films and episodes mpv can't open go to the standard engine.
+            if !altBypass && !isCatchup && !alt.lastError.hasPrefix("Server returned") {
+                // Safety net: something our engine can't read goes to the standard engine
+                // (not when the provider refused: asking again with another player won't help).
                 logAttempt()
                 altBypass = true
+                waiting = true
                 alt.stop()
-                usingAlt = false
-                playCandidate()
+                loadTask = Task { [weak self] in
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                    guard !Task.isCancelled else { return }
+                    self?.playCandidate()
+                }
                 return
             }
             tryNextCandidate()
@@ -603,8 +693,20 @@ final class PlayerController: ObservableObject {
         }
         playing = alt.isPlaying
         let t = alt.timeMs, len = alt.durationMs
-        if t > 0 { positionMs = t }
-        if len > 0 && !isLive { durationMs = len }
+        if t > 0 { positionMs = baseMs + t }
+        if len > 0 && !isLive && !isCatchup && durationMs != len {
+            durationMs = len
+            #if os(iOS)
+            pip.invalidate()
+            #endif
+        }
+        if altKind == .riggy {
+            // Say so only when it takes a moment.
+            if riggy.waitingForProvider { if busySince == nil { busySince = Date() } } else { busySince = nil }
+            let busy = busySince.map { Date().timeIntervalSince($0) > 1.5 } ?? false
+            if busy != providerBusy { providerBusy = busy }
+            if riggy.takeSeekFailure() { notice = "This video can't be skipped" }
+        }
 
         if !startedReported && alt.altState == .playing && (alt.hasVideo || t > 0) {
             startedReported = true
@@ -612,6 +714,7 @@ final class PlayerController: ObservableObject {
             if let item = current { model?.onStarted(item) }
             if pendingSeekMs > 0 {
                 alt.seek(toMs: pendingSeekMs)
+                positionMs = pendingSeekMs
                 if !quietResume { notice = "Resumed from \(Fmt.duration(pendingSeekMs))" }
                 pendingSeekMs = 0
             }
@@ -630,7 +733,7 @@ final class PlayerController: ObservableObject {
             if size != videoSize { videoSize = size }
         }
         // The RiggyIPTV engine keeps retrying a busy provider for about 20 seconds itself.
-        if !startedReported && Date().timeIntervalSince(openedAt) > (altKind == .riggy ? 40 : 20) { tryNextCandidate(); return }
+        if !startedReported && Date().timeIntervalSince(openedAt) > (altKind == .riggy ? 60 : 20) { tryNextCandidate(); return }
         if startedReported && Date().timeIntervalSince(lastProgressReport) > 10 { reportProgress(final: false) }
     }
 
@@ -685,8 +788,7 @@ final class PlayerController: ObservableObject {
     private func tryNextCandidate() {
         logAttempt()
         if reconnecting { reconnect(); return }
-        let isCatchup = current?.ref.kind == .catchup
-        if isCatchup && !retriedThisCandidate {
+        if isCatchup && !retriedThisCandidate && !usingAlt {
             // Catch-up servers often answer "busy" right after a stream stops; retry once after a pause.
             retriedThisCandidate = true
             waiting = true
@@ -719,6 +821,7 @@ final class PlayerController: ObservableObject {
         errorDetail = (attemptLog.suffix(8) + ["build \(build)"]).joined(separator: " · ")
         waiting = false
         reconnecting = false
+        providerBusy = false
         upNextSeconds = nil
         stopEngines()
         buffering = false
@@ -763,8 +866,8 @@ final class PlayerController: ObservableObject {
         playing = vlc.isPlaying
         let t = Int(vlc.time.intValue)
         let len = Int(vlc.media?.length.intValue ?? 0)
-        if t > 0 { positionMs = t }
-        if len > 0 { durationMs = len }
+        if t > 0 { positionMs = baseMs + t }
+        if len > 0 && !isCatchup { durationMs = len }
 
         if !startedReported && (t > 0 || (vlc.isPlaying && vlc.hasVideoOut)) {
             startedReported = true
@@ -805,8 +908,8 @@ final class PlayerController: ObservableObject {
         } else if positionMs != lastPosValue {
             lastPosValue = positionMs
             lastPosAt = Date()
-        } else if Date().timeIntervalSince(lastPosAt) > 20 {
-            // The picture has been frozen for 20 seconds: reopen the stream.
+        } else if Date().timeIntervalSince(lastPosAt) > (usingAlt ? 35 : 20) {
+            // The picture has been frozen for a while: reopen the stream.
             lastPosAt = Date()
             reconnect()
             return
@@ -829,7 +932,14 @@ final class PlayerController: ObservableObject {
     /// The stream ended after it had played. Live channels reopen; videos finish only near their end.
     private func endedAfterPlaying() {
         if isLive { reconnect(); return }
-        if durationMs > 0 && positionMs < durationMs - 30_000 && current?.ref.kind != .catchup {
+        if isCatchup {
+            // Cut off part-way: ask for the rest once or twice. Recordings are often a little short, which is fine.
+            let aired = current?.airedFrom ?? 0
+            let whole = aired == 0 || aired + durationMs < nowMs()
+            if durationMs > 0 && positionMs < durationMs - 180_000 && whole && reconnects < 2 { reconnect() } else if behindLive { goLive() } else { finished() }
+            return
+        }
+        if durationMs > 0 && positionMs < durationMs - 30_000 {
             reconnect()
         } else {
             finished()
@@ -849,8 +959,8 @@ final class PlayerController: ObservableObject {
         buffering = it.status != .readyToPlay || status == .waitingToPlayAtSpecifiedRate
         let t = it.currentTime().seconds
         let d = it.duration.seconds
-        if t.isFinite && t > 0 { positionMs = Int(t * 1000) }
-        if !isLive && d.isFinite && d > 0 { durationMs = Int(d * 1000) }
+        if t.isFinite && t > 0 { positionMs = baseMs + Int(t * 1000) }
+        if !isLive && !isCatchup && d.isFinite && d > 0 { durationMs = Int(d * 1000) }
 
         if !startedReported && status == .playing && t > 0 {
             startedReported = true

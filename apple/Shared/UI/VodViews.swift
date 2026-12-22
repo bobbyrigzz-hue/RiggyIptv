@@ -79,7 +79,7 @@ struct MovieDetailView: View {
                 DownloadButton(item: PlayItem(ref: m.ref, title: m.name, subtitle: [m.year, m.group].filter { !$0.isBlank }.joined(separator: "  ·  "), image: m.poster))
                 #endif
                 if let e = entry, e.progress > 0 {
-                    ProgressView(value: e.progress).tint(Theme.blue).frame(maxWidth: 400)
+                    ProgressView(value: e.progress).tint(Theme.accent).frame(maxWidth: 400)
                 }
                 Text(m.plot.ifBlank("No description from your provider.")).font(Theme.body).foregroundColor(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -149,8 +149,8 @@ struct FactBadges: View {
                 if !rating.isBlank { Badge(text: "★ \(rating)", color: Theme.amber) }
                 if !year.isBlank { Badge(text: year, color: Theme.panel2) }
                 if !extras.runtime.isBlank { Badge(text: extras.runtime, color: Theme.panel2) }
-                if !extras.ageRating.isBlank { Badge(text: extras.ageRating, color: Theme.red.opacity(0.8)) }
-                ForEach(Array(genres), id: \.self) { g in Badge(text: g, color: Theme.purple.opacity(0.75)) }
+                if !extras.ageRating.isBlank { Badge(text: extras.ageRating, color: Theme.accent.opacity(0.8)) }
+                ForEach(Array(genres), id: \.self) { g in Badge(text: g, color: Theme.ember.opacity(0.75)) }
                 if genres.isEmpty && !group.isBlank { Badge(text: group, color: Theme.panel2) }
             }
         }
@@ -347,7 +347,7 @@ struct SeriesDetailView: View {
                     }
                     if !ep.plot.isEmpty { Text(ep.plot).font(Theme.small).foregroundColor(Theme.dim).lineLimit(2) }
                     if let e = entry, e.progress > 0 {
-                        ProgressView(value: e.progress).tint(Theme.blue).frame(maxWidth: 300)
+                        ProgressView(value: e.progress).tint(Theme.accent).frame(maxWidth: 300)
                     }
                 }
                 Spacer(minLength: 0)
@@ -466,7 +466,7 @@ struct RecentView: View {
                                         Text([e.subtitle, Fmt.dayTime(e.updatedAt, use24h: model.settings.use24h)].filter { !$0.isEmpty }.joined(separator: "  ·  "))
                                             .font(Theme.small).foregroundColor(Theme.dim).lineLimit(1)
                                         if e.progress > 0 && e.progress < 0.97 {
-                                            ProgressView(value: e.progress).tint(Theme.blue).frame(maxWidth: 260)
+                                            ProgressView(value: e.progress).tint(Theme.accent).frame(maxWidth: 260)
                                         }
                                     }
                                     Spacer(minLength: 0)

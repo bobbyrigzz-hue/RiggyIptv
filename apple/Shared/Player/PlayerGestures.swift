@@ -10,7 +10,7 @@ struct AirPlayButton: UIViewRepresentable {
         let v = AVRoutePickerView()
         v.prioritizesVideoDevices = true
         v.tintColor = .white
-        v.activeTintColor = UIColor(Theme.blueBright)
+        v.activeTintColor = UIColor(Theme.accentBright)
         v.backgroundColor = .clear
         return v
     }

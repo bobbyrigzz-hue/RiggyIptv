@@ -30,6 +30,41 @@ enum Catchup {
 
     static func durationMinutes(_ p: Programme) -> Int { max(1, (p.stop - p.start + 59_999) / 60_000) }
 
+    // MARK: skipping inside a recording
+    // Providers send recordings without byte positions, so skipping asks for the recording again from a
+    // later minute. A recording's id is "<stream>|<start>|<minutes>[|<start in the provider's zone>]" for
+    // Xtream, and "<stream>|<start ms>|<stop ms>" for M3U playlists.
+
+    /// Length of the recording a catch-up id stands for, in ms (0 = unknown).
+    static func lengthMs(id: String, m3u: Bool) -> Int {
+        let parts = id.components(separatedBy: "|")
+        if m3u {
+            guard parts.count >= 3, let a = Int(parts[parts.count - 2]), let b = Int(parts[parts.count - 1]), b > a else { return 0 }
+            return b - a
+        }
+        return parts.count >= 3 ? (Int(parts[2]) ?? 0) * 60_000 : 0
+    }
+
+    /// "2024-01-01:20-00" moved on by some minutes (the provider's own clock, so no time zones).
+    static func moveStart(_ s: String, minutes: Int) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(identifier: "UTC")
+        f.dateFormat = "yyyy-MM-dd:HH-mm"
+        guard let d = f.date(from: s) else { return s }
+        return f.string(from: d.addingTimeInterval(Double(minutes) * 60))
+    }
+
+    /// The Xtream id for the same recording from `minutes` later.
+    static func later(id: String, minutes: Int) -> String {
+        var parts = id.components(separatedBy: "|")
+        guard minutes > 0, parts.count >= 3, let total = Int(parts[2]) else { return id }
+        parts[1] = moveStart(parts[1], minutes: minutes)
+        parts[2] = String(max(1, total - minutes))
+        if parts.count > 3 { parts[3] = moveStart(parts[3], minutes: minutes) }
+        return parts.joined(separator: "|")
+    }
+
     /// Whether `p` can be watched on a channel keeping `days` of catch-up.
     static func isWatchable(_ p: Programme, days: Int, now: Int, trustArchiveFlag: Bool) -> Bool {
         if days <= 0 || p.start > now { return false }

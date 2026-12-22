@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Colours and sizes from the RiggyIPTV design (navy, blue, purple, green), shared with the Fire TV app.
+/// Colours and sizes of the RiggyIPTV design: red on near-black.
 enum Theme {
     #if os(tvOS)
     static let tv = true
@@ -12,39 +12,43 @@ enum Theme {
         Color(.sRGB, red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255, opacity: a)
     }
 
-    static let bg = hex(0x070C18)
-    static let bgDeep = hex(0x04070F)
-    static let rail = hex(0x0A1224)
-    static let panel = hex(0x0F1729)
-    static let panel2 = hex(0x18233D)
-    static let stroke = hex(0x2A3550)
-    static let blue = hex(0x2F7BFF)
-    static let blueBright = hex(0x59A1FF)
-    static let purple = hex(0x8B5CF6)
+    static let bg = hex(0x0D0708)
+    static let bgDeep = hex(0x070304)
+    static let rail = hex(0x140A0C)
+    static let panel = hex(0x1B1012)
+    static let panel2 = hex(0x2B1A1D)
+    static let stroke = hex(0x3D262A)
+    /// The brand red, for fills behind white text, and a lighter one for icons, links and progress on dark.
+    static let accent = hex(0xDB1430)
+    static let accentBright = hex(0xFF5A5F)
+    static let ember = hex(0xC2410C)
     static let green = hex(0x22C55E)
-    static let red = hex(0xE5484D)
+    /// Destructive actions: outlined rather than filled, so they don't look like the main button.
+    static let red = hex(0xFF6B6B)
     static let amber = hex(0xF5B83D)
     static let pink = hex(0xFF6B8B)
-    static let muted = hex(0xC2CBDD)
-    static let dim = hex(0x9AA6BF)
+    static let muted = hex(0xE0D2D3)
+    static let dim = hex(0xB09A9C)
 
-    static let selected = LinearGradient(colors: [hex(0x1E7BFF), hex(0x3B8EFF)], startPoint: .leading, endPoint: .trailing)
-    static let background = LinearGradient(colors: [hex(0x0A1430), bg, bgDeep], startPoint: .topLeading, endPoint: .bottomTrailing)
+    static let selected = LinearGradient(colors: [hex(0xDB1430), hex(0xE92B3A)], startPoint: .leading, endPoint: .trailing)
+    static let background = LinearGradient(colors: [hex(0x24090E), bg, bgDeep], startPoint: .top, endPoint: .bottom)
 
+    /// Every section has its own shade of the brand's reds, from ember to garnet.
     static func sectionGradient(_ s: AppSection) -> LinearGradient {
         let c: (UInt32, UInt32)
         switch s {
-        case .live: c = (0x2F7BFF, 0x0B2C8F)
-        case .movies: c = (0xD6334F, 0x5E0F22)
-        case .series: c = (0x8B45E8, 0x34106E)
-        case .guide: c = (0x14A497, 0x0A4A4B)
-        case .favourites: c = (0xFF5C8A, 0x8A1238)
-        case .recent: c = (0xF5A524, 0x8A4A06)
-        case .downloads: c = (0x14A497, 0x0A4A4B)
-        case .playlists: c = (0x3B82F6, 0x6D28D9)
-        case .vpn: c = (0x22C55E, 0x0B5E33)
-        case .settings: c = (0x64748B, 0x1E293B)
-        case .home, .search: c = (0x2F7BFF, 0x8B5CF6)
+        case .live: c = (0xFF4B45, 0xC50F2B)
+        case .guide: c = (0xF9752F, 0xB93A0A)
+        case .catchup: c = (0xF59A23, 0xB45309)
+        case .movies: c = (0xE0244F, 0x8B0B36)
+        case .series: c = (0xC43A78, 0x6E1550)
+        case .downloads: c = (0xA8485A, 0x5C1F2D)
+        case .favourites: c = (0xFF5C7E, 0xA3173F)
+        case .recent: c = (0xF59A23, 0xB45309)
+        case .playlists: c = (0xF9752F, 0xB93A0A)
+        case .vpn: c = (0x2FA866, 0x135C36)
+        case .settings: c = (0x8A7377, 0x4A393C)
+        case .home, .search: c = (0xFF4B45, 0xC50F2B)
         }
         return LinearGradient(colors: [hex(c.0), hex(c.1)], startPoint: .topLeading, endPoint: .bottomTrailing)
     }

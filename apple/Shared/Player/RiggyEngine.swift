@@ -48,8 +48,9 @@ final class RiggyEngine {
     private let audioRenderer = AVSampleBufferAudioRenderer()
     private let synchronizer = AVSampleBufferRenderSynchronizer()
     private var session: Session?
-    /// The last stopped stream, so the next one waits for its connection to close.
-    private var retired: Session?
+    /// The last stream any player opened, so the next one waits for its connection to close,
+    /// also when the player screen was closed and opened again in between.
+    private static var last: Session?
     private var wantedRate: Float = 1
     private var paused = false
     private var backgrounded = false
@@ -64,23 +65,23 @@ final class RiggyEngine {
     // MARK: control
 
     func open(_ url: URL, userAgent: String, referrer: String, live: Bool) {
-        let previous = session ?? retired
+        let previous = session ?? Self.last
         previous?.cancel()
-        retired = nil
         synchronizer.rate = 0
         view.displayLayer.flushAndRemoveImage()
         audioRenderer.flush()
         paused = false
+        chosenSubtitle = nil
         let s = Session(url: url.absoluteString, userAgent: userAgent, referrer: referrer, live: live, previous: previous,
                         layer: view.displayLayer, audio: audioRenderer, synchronizer: synchronizer)
         s.rate = wantedRate
         session = s
+        Self.last = s
         s.start()
     }
 
     func stop() {
         session?.cancel()
-        if let s = session { retired = s }
         session = nil
         synchronizer.rate = 0
         view.displayLayer.flushAndRemoveImage()
@@ -105,8 +106,14 @@ final class RiggyEngine {
     var hasVideo: Bool { session?.sawVideo ?? false }
     var videoSize: CGSize { session?.videoSize ?? .zero }
     var durationMs: Int { session?.durationMs ?? 0 }
+    /// Waiting for the provider to free the connection.
+    var waitingForProvider: Bool { session?.waitingForProvider ?? false }
+    /// The last skip couldn't be done (the stream doesn't allow it).
+    func takeSeekFailure() -> Bool { session?.takeSeekFailure() ?? false }
     var timeMs: Int {
-        guard let s = session, s.clockStarted else { return 0 }
+        guard let s = session else { return 0 }
+        if let held = s.heldTimeMs { return held }
+        guard s.clockStarted else { return 0 }
         let t = synchronizer.currentTime()
         guard t.isValid, !t.isIndefinite else { return 0 }
         return max(0, Int(t.seconds * 1000))
@@ -130,35 +137,54 @@ final class RiggyEngine {
     }
 
     var audioTracks: [Track] { session?.audioTracks ?? [] }
-    var subtitleTracks: [Track] { [] }
+    var subtitleTracks: [Track] { (session?.subtitleTracks ?? []).map { Track(id: $0.id, name: $0.name, selected: $0.id == chosenSubtitle) } }
     func selectAudio(id: Int) { session?.selectAudio(stream: id) }
-    func selectSubtitle(id: Int?) {}
+    private var chosenSubtitle: Int?
+    func selectSubtitle(id: Int?) { chosenSubtitle = id }
+    /// The words to show right now, or "".
+    var subtitleText: String {
+        guard let id = chosenSubtitle, let s = session else { return "" }
+        return s.subtitle(stream: id, at: Double(timeMs) / 1000)
+    }
 }
 
 // MARK: - Picture in picture
 
-/// Picture in picture for the RiggyIPTV engine's picture layer: play/pause from the floating window,
-/// shown as live (no progress bar).
+/// Picture in picture for the engine's picture layer: play/pause and skip from the floating window.
+/// Live TV shows as live; films and catch-up show their progress.
 final class RiggyPipPlayback: NSObject, AVPictureInPictureSampleBufferPlaybackDelegate {
     private weak var engine: RiggyEngine?
+    /// Set by the player: pause state goes through it, and skips use its own seeking.
+    var onSetPlaying: ((Bool) -> Void)?
+    var onSkip: ((Double) -> Void)?
+    /// Length and how far the engine's clock is from the start of the programme, in seconds.
+    var timeline: (() -> (length: Double, offset: Double))?
     init(engine: RiggyEngine) { self.engine = engine }
 
     func pictureInPictureController(_ c: AVPictureInPictureController, setPlaying playing: Bool) {
         DispatchQueue.main.async { [weak self] in
-            guard let e = self?.engine else { return }
-            if playing { e.play() } else { e.pause() }
+            guard let self else { return }
+            if let f = self.onSetPlaying { f(playing) } else if playing { self.engine?.play() } else { self.engine?.pause() }
             c.invalidatePlaybackState()
         }
     }
     func pictureInPictureControllerTimeRangeForPlayback(_ c: AVPictureInPictureController) -> CMTimeRange {
-        CMTimeRange(start: .negativeInfinity, duration: .positiveInfinity)
+        if let t = timeline?(), t.length > 0 {
+            return CMTimeRange(start: CMTime(seconds: -t.offset, preferredTimescale: 1000), duration: CMTime(seconds: t.length, preferredTimescale: 1000))
+        }
+        return CMTimeRange(start: .negativeInfinity, duration: .positiveInfinity)
     }
     func pictureInPictureControllerIsPlaybackPaused(_ c: AVPictureInPictureController) -> Bool {
         MainActor.assumeIsolated { engine?.isPaused ?? false }
     }
     func pictureInPictureController(_ c: AVPictureInPictureController, didTransitionToRenderSize newRenderSize: CMVideoDimensions) {}
     func pictureInPictureController(_ c: AVPictureInPictureController, skipByInterval skipInterval: CMTime, completion: @escaping () -> Void) {
-        completion()
+        let s = skipInterval.seconds
+        DispatchQueue.main.async { [weak self] in
+            if s.isFinite { self?.onSkip?(s) }
+            c.invalidatePlaybackState()
+            completion()
+        }
     }
 }
 
@@ -169,7 +195,6 @@ private let AVERROR_EAGAIN_VALUE: Int32 = -EAGAIN
 private let AVERROR_EIO_VALUE: Int32 = -EIO
 private let NOPTS = Int64(bitPattern: 0x8000000000000000)
 private let TIME_BASE: Int64 = 1_000_000
-private let SEEK_SIZE: Int32 = 0x10000
 
 private func ffError(_ code: Int32) -> String {
     var buf = [CChar](repeating: 0, count: 256)
@@ -185,33 +210,49 @@ private final class AbortFlag {
     func set() { lock.lock(); value = true; lock.unlock() }
 }
 
-/// Packets waiting for a decoder thread.
+/// Packets waiting for a decoder thread. Each carries the queue's serial number, which changes on
+/// every skip, so anything read before the skip is recognised and thrown away.
 private final class PacketQueue {
     private let cond = NSCondition()
-    private var items: [UnsafeMutablePointer<AVPacket>] = []
-    private(set) var ended = false
+    private var items: [(UnsafeMutablePointer<AVPacket>, Int)] = []
+    private var head = 0
+    private var ended = false
+    private var _bytes = 0
+    private var _serial = 0
 
-    var count: Int { cond.lock(); defer { cond.unlock() }; return items.count }
+    var count: Int { cond.lock(); defer { cond.unlock() }; return items.count - head }
+    var bytes: Int { cond.lock(); defer { cond.unlock() }; return _bytes }
+    var serial: Int { cond.lock(); defer { cond.unlock() }; return _serial }
+    var isDrained: Bool { cond.lock(); defer { cond.unlock() }; return ended && items.count == head }
 
     func push(_ pkt: UnsafeMutablePointer<AVPacket>) {
         guard let c = av_packet_clone(pkt) else { return }
-        cond.lock(); items.append(c); cond.signal(); cond.unlock()
+        cond.lock(); items.append((c, _serial)); _bytes += Int(c.pointee.size); cond.signal(); cond.unlock()
     }
     func markEnded() { cond.lock(); ended = true; cond.broadcast(); cond.unlock() }
 
     /// Next packet; nil after a short wait if there's none (the caller checks for stop / end).
-    func pop() -> UnsafeMutablePointer<AVPacket>? {
+    func pop() -> (UnsafeMutablePointer<AVPacket>, Int)? {
         cond.lock(); defer { cond.unlock() }
-        if items.isEmpty { cond.wait(until: Date().addingTimeInterval(0.05)) }
-        return items.isEmpty ? nil : items.removeFirst()
+        if items.count == head { cond.wait(until: Date().addingTimeInterval(0.03)) }
+        guard items.count > head else { return nil }
+        let it = items[head]
+        head += 1
+        if head > 256 { items.removeSubrange(0..<head); head = 0 }
+        _bytes -= Int(it.0.pointee.size)
+        return it
     }
-    var isDrained: Bool { cond.lock(); defer { cond.unlock() }; return ended && items.isEmpty }
 
+    /// Throws everything away and starts a new serial.
     func clear() {
         cond.lock()
-        for p in items { var q: UnsafeMutablePointer<AVPacket>? = p; av_packet_free(&q) }
+        for i in head..<items.count { var q: UnsafeMutablePointer<AVPacket>? = items[i].0; av_packet_free(&q) }
         items.removeAll()
+        head = 0
+        _bytes = 0
         ended = false
+        _serial += 1
+        cond.broadcast()
         cond.unlock()
     }
 }
@@ -244,7 +285,15 @@ private final class Session {
     private var _rate: Float = 1
     private var _seekToMs: Int?
     private var _wantedAudio: Int32?
-    private var _generation = 0
+    /// Where playback stopped because nothing more had arrived; it carries on from there.
+    private var _resumeAt: Double?
+    /// Where the viewer skipped to, until the picture is there.
+    private var _seekTarget: Double?
+    private var _seekFailed = false
+    private var _pictures = 0
+    private var _subtitleTracks: [RiggyEngine.Track] = []
+    private var _cues: [Int: [Cue]] = [:]
+    private struct Cue { let start: Double; let end: Double; let text: String }
     private var _firstVideo: Double?
     private var _firstAudio: Double?
     private var _lastVideo: Double = 0
@@ -258,6 +307,20 @@ private final class Session {
     var durationMs: Int { locked { _durationMs } }
     var audioTracks: [RiggyEngine.Track] { locked { _audioTracks } }
     var clockStarted: Bool { locked { _clockStarted } }
+    var subtitleTracks: [RiggyEngine.Track] { locked { _subtitleTracks } }
+    var waitingForProvider: Bool { locked { _io.map { riggy_io_waiting($0) != 0 } ?? false } }
+    /// The time to show while the clock isn't running (skipping, or waiting for data).
+    var heldTimeMs: Int? {
+        locked {
+            if let t = _seekTarget { return Int(t * 1000) }
+            if !_clockStarted, let t = _resumeAt { return max(0, Int(t * 1000)) }
+            return nil
+        }
+    }
+    func takeSeekFailure() -> Bool { locked { defer { _seekFailed = false }; return _seekFailed } }
+    func subtitle(stream: Int, at t: Double) -> String {
+        locked { (_cues[stream] ?? []).filter { t >= $0.start && t < $0.end }.map(\.text).joined(separator: "\n") }
+    }
     var rate: Float {
         get { locked { _rate } }
         set { locked { _rate = newValue } }
@@ -286,7 +349,6 @@ private final class Session {
 
     func cancel() {
         abort.set()
-        source?.abort()
     }
 
     /// Waits (up to `timeout`) until this stream has closed its connection and freed everything.
@@ -303,7 +365,7 @@ private final class Session {
         sync.rate = p ? 0 : rate
     }
 
-    func seek(toMs ms: Int) { locked { _seekToMs = ms } }
+    func seek(toMs ms: Int) { locked { _seekToMs = ms; _seekTarget = Double(ms) / 1000 } }
     func selectAudio(stream: Int) { locked { _wantedAudio = Int32(stream) } }
 
     private func setState(_ s: RiggyEngine.State) { locked { _state = s } }
@@ -311,8 +373,14 @@ private final class Session {
     // MARK: reader thread
 
     private var fmt: UnsafeMutablePointer<AVFormatContext>?
-    private var avio: UnsafeMutablePointer<AVIOContext>?
-    private var source: HTTPSource?
+    /// The stream reader (riggy_io.c). Written only under `lock`, because the main thread asks it for its state.
+    private var _io: OpaquePointer?
+    private var textDecoders: [Int32: UnsafeMutablePointer<AVCodecContext>] = [:]
+    /// Live: correction added to the stream's times when they jump, and the last time seen per track.
+    private var shift = 0.0
+    private var lastSeen: [Int32: Double] = [:]
+    /// Held while pictures or sound are handed to the renderers, so a skip can't interleave with it.
+    private let renderLock = NSRecursiveLock()
     private var vIndex: Int32 = -1
     private var aIndex: Int32 = -1
     private var base: Double?
@@ -336,20 +404,17 @@ private final class Session {
         previous = nil
         if abort.isSet { return }
 
-        // Busy accounts answer 401/403 for a moment after the last stream closed: try a few times.
+        // Files and channels wait for a busy account inside the stream reader; HLS is retried here.
         var opened = false
-        let waits: [Double] = [0, 1, 1.5, 2, 3, 4, 4, 5]
-        for (attempt, wait) in waits.enumerated() {
+        let waits: [Double] = [0, 0.5, 1, 1.5, 2, 3, 4, 5]
+        for wait in waits {
+            // Sleep in small steps so a channel change isn't held up.
+            var slept = 0.0
+            while slept < wait && !abort.isSet { Thread.sleep(forTimeInterval: 0.05); slept += 0.05 }
             if abort.isSet { return }
-            if attempt > 0 {
-                closeInput()
-                // Sleep in small steps so a channel change isn't held up.
-                var slept = 0.0
-                while slept < wait && !abort.isSet { Thread.sleep(forTimeInterval: 0.1); slept += 0.1 }
-            }
             switch openInput() {
             case .ok: opened = true
-            case .retry: continue
+            case .retry: closeInput(); continue
             case .fail: return
             }
             if opened { break }
@@ -367,50 +432,106 @@ private final class Session {
         defer { var p: UnsafeMutablePointer<AVPacket>? = pkt; av_packet_free(&p) }
         var ended = false
         while !abort.isSet {
-            handleRequests()
+            if handleRequests() { ended = false }
             if !clockStarted { maybeStartClock(force: false) }
             if ended {
-                if live { setState(.failed(source?.lastError.isEmpty == false ? source!.lastError : "The stream ended")); return }
-                if vq.isDrained && aq.isDrained, clockStarted, let sync = synchronizer {
+                if live { setState(.failed(networkError("The stream ended"))); return }
+                if vq.isDrained && aq.isDrained {
+                    guard clockStarted, let sync = synchronizer else { maybeStartClock(force: true); if !clockStarted { setState(.ended); return }; continue }
                     let last = locked { max(_lastVideo, _lastAudio) }
                     if sync.currentTime().seconds >= last - 0.15 { setState(.ended); return }
-                } else if !clockStarted && vq.isDrained && aq.isDrained {
-                    setState(.ended); return
                 }
-                Thread.sleep(forTimeInterval: 0.1)
+                Thread.sleep(forTimeInterval: 0.05)
                 continue
             }
-            // Read about 4 seconds ahead at most.
-            if vq.count > 160 || aq.count > 260 || farAhead() { Thread.sleep(forTimeInterval: 0.02); continue }
+            // Read well ahead (up to about 40 seconds), so short network hiccups are never noticed.
+            if vq.count > 1000 || aq.count > 2500 || vq.bytes + aq.bytes > 40 << 20 { Thread.sleep(forTimeInterval: 0.02); continue }
             let r = av_read_frame(fmt, pkt)
             if r == AVERROR_EAGAIN_VALUE { Thread.sleep(forTimeInterval: 0.01); continue }
             if r < 0 {
                 if abort.isSet { return }
-                if r == AVERROR_EOF_VALUE {
+                if r == AVERROR_EOF_VALUE && !networkBroke {
                     vq.markEnded(); aq.markEnded(); ended = true; continue
                 }
-                // The connection broke: report it, and the player reconnects (films resume where they were).
-                setState(.failed(source?.lastError.isEmpty == false ? source!.lastError : ffError(r)))
+                // The connection broke and couldn't be repaired: play what's left, then report it.
+                vq.markEnded(); aq.markEnded()
+                while !abort.isSet, clockStarted, let sync = synchronizer, !locked({ _paused }),
+                      sync.currentTime().seconds < locked({ max(_lastVideo, _lastAudio) }) - 0.1 { Thread.sleep(forTimeInterval: 0.05) }
+                if !abort.isSet { setState(.failed(networkError(ffError(r)))) }
                 return
             }
             let si = pkt.pointee.stream_index
-            if base == nil, pkt.pointee.pts != NOPTS, si == vIndex || si == aIndex, let st = stream(si) {
-                base = Double(pkt.pointee.pts) * Double(st.pointee.time_base.num) / Double(st.pointee.time_base.den)
+            if si == vIndex || si == aIndex {
+                if !live || smooth(pkt, si) {
+                    if base == nil, pkt.pointee.pts != NOPTS, let st = stream(si) {
+                        base = Double(pkt.pointee.pts) * Double(st.pointee.time_base.num) / Double(st.pointee.time_base.den)
+                    }
+                    if si == vIndex { vq.push(pkt) } else { aq.push(pkt) }
+                }
+            } else if let d = textDecoders[si] {
+                readSubtitle(pkt, d)
             }
-            if si == vIndex { vq.push(pkt) } else if si == aIndex { aq.push(pkt) }
             av_packet_unref(pkt)
         }
     }
 
-    private func farAhead() -> Bool {
-        guard clockStarted, let sync = synchronizer else { return false }
-        let now = sync.currentTime().seconds
-        let (lv, la) = locked { (_lastVideo, _lastAudio) }
-        return (vIndex < 0 || lv - now > 3) && (aIndex < 0 || la - now > 3)
+    private var networkBroke: Bool { _io.map { riggy_io_last_error($0) != 0 } ?? false }
+    private func networkError(_ fallback: String) -> String {
+        guard let io = _io else { return fallback }
+        let e = riggy_io_last_error(io)
+        return e == 0 ? fallback : describe(e)
+    }
+    private func describe(_ e: Int32) -> String {
+        let code = Int(riggy_io_http_status(e))
+        return code == 0 ? ffError(e) : "Server returned \(code) \(HTTPURLResponse.localizedString(forStatusCode: code))"
+    }
+
+    /// Live channels: keeps the stream's times running smoothly when the provider restarts or loops it,
+    /// and leaves out what was already played after the stream was reopened. False = skip this packet.
+    private func smooth(_ pkt: UnsafeMutablePointer<AVPacket>, _ si: Int32) -> Bool {
+        guard let st = stream(si) else { return true }
+        let raw = pkt.pointee.dts != NOPTS ? pkt.pointee.dts : pkt.pointee.pts
+        guard raw != NOPTS else { return true }
+        let tb = Double(st.pointee.time_base.num) / Double(st.pointee.time_base.den)
+        var t = Double(raw) * tb + shift
+        if let last = lastSeen[si] {
+            let jump = t - last
+            if jump > 10 || jump < -20 {
+                shift -= jump - 0.04
+                t = last + 0.04
+            } else if jump <= 0, let io = _io, riggy_io_reopened(io) > 0 {
+                return false
+            }
+        }
+        lastSeen[si] = t
+        if shift != 0 {
+            let ticks = Int64(shift / tb)
+            if pkt.pointee.pts != NOPTS { pkt.pointee.pts += ticks }
+            if pkt.pointee.dts != NOPTS { pkt.pointee.dts += ticks }
+        }
+        return true
+    }
+
+    private func readSubtitle(_ pkt: UnsafeMutablePointer<AVPacket>, _ d: UnsafeMutablePointer<AVCodecContext>) {
+        let si = pkt.pointee.stream_index
+        guard let st = stream(si), let t = seconds(pkt.pointee.pts, st), let raw = riggy_text_decode(d, pkt) else { return }
+        let text = String(cString: raw)
+        av_free(raw)
+        let tb = Double(st.pointee.time_base.num) / Double(st.pointee.time_base.den)
+        let length = pkt.pointee.duration > 0 ? Double(pkt.pointee.duration) * tb : 4
+        locked {
+            var list = _cues[Int(si)] ?? []
+            // Skipping back reads the same lines again.
+            if list.contains(where: { $0.start == t && $0.text == text }) { return }
+            list.append(Cue(start: t, end: t + length, text: text))
+            if list.count > 3000 { list.removeFirst(500) }
+            _cues[Int(si)] = list
+        }
     }
 
     private enum OpenResult { case ok, retry, fail }
     private var lastOpenError = "The stream couldn't be opened"
+    private var foundPlaylist = false
 
     private func openInput() -> OpenResult {
         guard let fmtCtx = avformat_alloc_context() else { setState(.failed("Out of memory")); return .fail }
@@ -424,63 +545,57 @@ private final class Session {
 
         var opts: OpaquePointer?
         defer { av_dict_free(&opts) }
-        let isHls = URL(string: url)?.path.lowercased().hasSuffix(".m3u8") == true
+        let address = URL(string: url)
+        var target = url
+        var isHls = foundPlaylist || address?.path.lowercased().hasSuffix(".m3u8") == true
+        if let address, address.isFileURL {
+            // A download: read straight from the phone.
+            target = address.path
+            isHls = false
+        } else if !isHls {
+            let io: OpaquePointer? = url.withCString { u in userAgent.withCString { ua in referrer.withCString { ref in
+                var o = RiggyIOOptions(url: u, user_agent: ua, referrer: ref, live: live ? 1 : 0, busy_seconds: 25, cache_mb: 40)
+                return riggy_io_create(&o, { p in
+                    guard let p else { return 0 }
+                    return Unmanaged<AbortFlag>.fromOpaque(p).takeUnretainedValue().isSet ? 1 : 0
+                }, opaque)
+            } } }
+            guard let io else { avformat_free_context(fmtCtx); setState(.failed("Out of memory")); return .fail }
+            locked { _io = io }
+            let e = riggy_io_open(io)
+            if e < 0 {
+                avformat_free_context(fmtCtx)
+                if !abort.isSet { lastOpenError = describe(e); setState(.failed(lastOpenError)) }
+                return .fail
+            }
+            if riggy_io_is_playlist(io) != 0 {
+                // The address answers with an HLS playlist, whatever its name says.
+                isHls = true
+                foundPlaylist = true
+                closeInput()
+            } else {
+                fmtCtx.pointee.pb = riggy_io_context(io)
+                fmtCtx.pointee.flags |= AVFMT_FLAG_CUSTOM_IO
+            }
+        }
         if isHls {
-            // HLS fetches many small files: FFmpeg's own reader handles that.
+            // HLS is many small files. One connection at a time, each closed before the next.
             av_dict_set(&opts, "user_agent", userAgent, 0)
             if !referrer.isEmpty { av_dict_set(&opts, "referer", referrer, 0) }
             av_dict_set(&opts, "icy", "0", 0)
             av_dict_set(&opts, "rw_timeout", "15000000", 0)
-        } else {
-            guard let u = URL(string: url) else { setState(.failed("Bad address")); return .fail }
-            var headers = ["User-Agent": userAgent, "Accept": "*/*"]
-            if !referrer.isEmpty { headers["Referer"] = referrer }
-            let src = HTTPSource(url: u, headers: headers, live: live)
-            source = src
-            if let f = src.start(at: 0) {
-                lastOpenError = src.describe(f)
-                avformat_free_context(fmtCtx)
-                if case .aborted = f { return .fail }
-                if case .http(let code) = f, [401, 403, 429, 456, 458, 509, 503].contains(code) { return .retry }
-                if case .network = f { return .retry }
-                setState(.failed(lastOpenError))
-                return .fail
-            }
-            let size: Int32 = 64 * 1024
-            guard let buf = av_malloc(Int(size)) else { avformat_free_context(fmtCtx); return .fail }
-            let srcPtr = Unmanaged.passUnretained(src).toOpaque()
-            let io = avio_alloc_context(buf.assumingMemoryBound(to: UInt8.self), size, 0, srcPtr, { opaque, dst, n in
-                guard let opaque, let dst else { return -1 }
-                let s = Unmanaged<HTTPSource>.fromOpaque(opaque).takeUnretainedValue()
-                let got = s.read(into: dst, size: Int(n))
-                if got > 0 { return Int32(got) }
-                return got == 0 ? AVERROR_EOF_VALUE : AVERROR_EIO_VALUE
-            }, nil, { opaque, offset, whence in
-                guard let opaque else { return -1 }
-                let s = Unmanaged<HTTPSource>.fromOpaque(opaque).takeUnretainedValue()
-                let w = whence & ~0x20000 // AVSEEK_FORCE
-                if w == SEEK_SIZE { return s.length }
-                guard !s.live, s.rangesWork || s.length > 0 else { return -1 }
-                var target = offset
-                if w == SEEK_CUR { target = s.position + offset }
-                if w == SEEK_END { guard s.length > 0 else { return -1 }; target = s.length + offset }
-                if target == s.position { return target }
-                return s.start(at: target) == nil ? target : -1
-            })
-            guard let io else { av_free(buf); avformat_free_context(fmtCtx); return .fail }
-            io.pointee.seekable = (!live && (src.rangesWork || src.length > 0)) ? AVIO_SEEKABLE_NORMAL : 0
-            avio = io
-            fmtCtx.pointee.pb = io
-            fmtCtx.pointee.flags |= AVFMT_FLAG_CUSTOM_IO
+            av_dict_set(&opts, "http_multiple", "0", 0)
+            av_dict_set(&opts, "http_persistent", "0", 0)
+            av_dict_set(&opts, "seg_max_retry", "4", 0)
         }
 
         var ctx: UnsafeMutablePointer<AVFormatContext>? = fmtCtx
-        let r = avformat_open_input(&ctx, url, nil, &opts)
+        let r = avformat_open_input(&ctx, target, nil, &opts)
         fmt = ctx
         if r < 0 {
             if abort.isSet { return .fail }
-            lastOpenError = source?.lastError.isEmpty == false ? source!.lastError : ffError(r)
-            if lastOpenError.contains("401") || lastOpenError.contains("403") { return .retry }
+            lastOpenError = networkBroke ? networkError("") : describe(r)
+            if isHls && [401, 403, 429].contains(riggy_io_http_status(r)) { return .retry }
             setState(.failed(lastOpenError))
             return .fail
         }
@@ -495,12 +610,10 @@ private final class Session {
 
     private func closeInput() {
         if fmt != nil { avformat_close_input(&fmt) }
-        if avio != nil {
-            av_freep(&avio!.pointee.buffer)
-            avio_context_free(&avio)
-        }
-        source?.close()
-        source = nil
+        for d in textDecoders.values { var c: UnsafeMutablePointer<AVCodecContext>? = d; avcodec_free_context(&c) }
+        textDecoders = [:]
+        var io: OpaquePointer? = locked { defer { _io = nil }; return _io }
+        riggy_io_free(&io)
     }
 
     func stream(_ i: Int32) -> UnsafeMutablePointer<AVStream>? {
@@ -514,11 +627,37 @@ private final class Session {
         aIndex = av_find_best_stream(fmt, AVMEDIA_TYPE_AUDIO, -1, vIndex, nil, 0)
         if vIndex < 0 { vIndex = -1 }
         if aIndex < 0 { aIndex = -1 }
+        // Radio stations often carry a still cover picture: that isn't video.
+        if let st = stream(vIndex), st.pointee.disposition & AV_DISPOSITION_ATTACHED_PIC != 0 { vIndex = -1 }
         if let st = stream(vIndex) {
             let w = Int(st.pointee.codecpar.pointee.width), h = Int(st.pointee.codecpar.pointee.height)
             if w > 0 && h > 0 { locked { _videoSize = CGSize(width: w, height: h) } }
         }
         refreshAudioTracks()
+        findSubtitles()
+    }
+
+    private func trackName(_ st: UnsafeMutablePointer<AVStream>, _ fallback: String) -> String {
+        func meta(_ k: String) -> String {
+            guard let e = av_dict_get(st.pointee.metadata, k, nil, 0), let v = e.pointee.value else { return "" }
+            return String(cString: v)
+        }
+        let code = meta("language"), title = meta("title")
+        let lang = code.isEmpty || code == "und" ? "" : (Locale.current.localizedString(forLanguageCode: code) ?? code.uppercased())
+        let name = [lang, title].filter { !$0.isEmpty }.joined(separator: " · ")
+        return name.isEmpty ? fallback : name
+    }
+
+    /// Text subtitles are read all the time (they're tiny), so turning them on shows them at once.
+    private func findSubtitles() {
+        guard let fmt, !live else { return }
+        var list: [RiggyEngine.Track] = []
+        for i in 0..<Int32(fmt.pointee.nb_streams) {
+            guard let st = stream(i), st.pointee.codecpar.pointee.codec_type == AVMEDIA_TYPE_SUBTITLE, let d = riggy_text_open(st) else { continue }
+            textDecoders[i] = d
+            list.append(.init(id: Int(i), name: trackName(st, "Subtitles \(list.count + 1)"), selected: false))
+        }
+        locked { _subtitleTracks = list }
     }
 
     private func refreshAudioTracks() {
@@ -528,46 +667,56 @@ private final class Session {
         for i in 0..<Int32(fmt.pointee.nb_streams) {
             guard let st = stream(i), st.pointee.codecpar.pointee.codec_type == AVMEDIA_TYPE_AUDIO else { continue }
             n += 1
-            func meta(_ k: String) -> String {
-                guard let e = av_dict_get(st.pointee.metadata, k, nil, 0), let v = e.pointee.value else { return "" }
-                return String(cString: v)
-            }
-            let lang = meta("language").uppercased(), title = meta("title")
-            let name = [title, lang].filter { !$0.isEmpty }.joined(separator: " · ")
-            list.append(.init(id: Int(i), name: name.isEmpty ? "Track \(n)" : name, selected: i == aIndex))
+            list.append(.init(id: Int(i), name: trackName(st, "Track \(n)"), selected: i == aIndex))
         }
         locked { _audioTracks = list }
     }
 
-    private func handleRequests() {
+    /// True when it moved to another place in the file.
+    private func handleRequests() -> Bool {
         let (seek, wantAudio) = locked { () -> (Int?, Int32?) in
             let s = _seekToMs, a = _wantedAudio
             _seekToMs = nil; _wantedAudio = nil
             return (s, a)
         }
+        var moved = false
         if let a = wantAudio, a != aIndex, stream(a) != nil {
             aIndex = a
             refreshAudioTracks()
             if live {
+                renderLock.lock()
                 aq.clear()
-                locked { _generation += 1 }
                 audio?.flush()
-            } else if let sync = synchronizer {
-                performSeek(toSeconds: max(0, sync.currentTime().seconds))
+                renderLock.unlock()
+            } else if seek == nil, let sync = synchronizer {
+                moved = performSeek(toSeconds: max(0, sync.currentTime().seconds))
             }
         }
-        if let ms = seek, !live { performSeek(toSeconds: Double(ms) / 1000) }
+        if let ms = seek { moved = (!live && performSeek(toSeconds: Double(ms) / 1000)) || moved }
+        return moved
     }
 
-    private func performSeek(toSeconds target: Double) {
-        guard let fmt else { return }
+    private func performSeek(toSeconds target: Double) -> Bool {
+        guard let fmt else { return false }
+        // Hold the picture while finding the place.
+        let wasRunning = locked { () -> Bool in _buffering = true; return _clockStarted && !_paused }
+        if wasRunning { synchronizer?.rate = 0 }
         let ts = Int64((target + (base ?? 0)) * Double(TIME_BASE))
-        av_seek_frame(fmt, -1, ts, AVSEEK_FLAG_BACKWARD)
+        var r = avformat_seek_file(fmt, -1, Int64.min, ts, ts, 0)
+        if r < 0 && !abort.isSet { r = av_seek_frame(fmt, -1, ts, AVSEEK_FLAG_BACKWARD | AVSEEK_FLAG_ANY) }
+        if abort.isSet { return false }
+        if r < 0 {
+            // This stream can't skip: carry on where it was.
+            let rate = locked { () -> Float in _seekFailed = true; _seekTarget = nil; _buffering = !_clockStarted; return _rate }
+            if wasRunning { synchronizer?.rate = rate }
+            return false
+        }
+        renderLock.lock()
+        defer { renderLock.unlock() }
         vq.clear(); aq.clear()
         locked {
-            _generation += 1
             _clockStarted = false
-            _buffering = true
+            _resumeAt = nil
             _firstVideo = nil; _firstAudio = nil
             _lastVideo = 0; _lastAudio = 0
             _dropBefore = target
@@ -576,6 +725,7 @@ private final class Session {
         synchronizer?.rate = 0
         layer?.flush()
         audio?.flush()
+        return true
     }
 
     // MARK: decoder threads
@@ -646,7 +796,7 @@ private final class Session {
             av_frame_free(&framePtr)
         }
         guard let vctx = ctx, let frame = framePtr else { return }
-        var gen = locked { _generation }
+        var serial = vq.serial
         var flushedAtEnd = false
 
         func emit() {
@@ -657,14 +807,13 @@ private final class Session {
                 guard let t = seconds(pts, st) else { continue }
                 if let d = locked({ _dropBefore }), t < d - 0.05 { continue }
                 guard let pb = pixelBuffer(frame, &sws, &pool, &poolSize) else { continue }
-                enqueueVideo(pb, at: t)
+                enqueueVideo(pb, at: t, serial: serial)
             }
         }
 
         while !abort.isSet {
-            let g = locked { _generation }
-            if g != gen { gen = g; avcodec_flush_buffers(vctx); flushedAtEnd = false }
-            guard let pkt = vq.pop() else {
+            guard let (pkt, s) = vq.pop() else {
+                checkUnderrun()
                 if vq.isDrained && !flushedAtEnd {
                     flushedAtEnd = true
                     avcodec_send_packet(vctx, nil); emit(); avcodec_flush_buffers(vctx)
@@ -672,6 +821,7 @@ private final class Session {
                 }
                 continue
             }
+            if s != serial { serial = s; avcodec_flush_buffers(vctx); flushedAtEnd = false }
             var p: UnsafeMutablePointer<AVPacket>? = pkt
             if avcodec_send_packet(vctx, pkt) >= 0 { emit() }
             av_packet_free(&p)
@@ -718,7 +868,7 @@ private final class Session {
         return out
     }
 
-    private func enqueueVideo(_ pb: CVPixelBuffer, at t: Double) {
+    private func enqueueVideo(_ pb: CVPixelBuffer, at t: Double, serial: Int) {
         var desc: CMVideoFormatDescription?
         CMVideoFormatDescriptionCreateForImageBuffer(allocator: nil, imageBuffer: pb, formatDescriptionOut: &desc)
         guard let desc else { return }
@@ -726,13 +876,16 @@ private final class Session {
         var sb: CMSampleBuffer?
         CMSampleBufferCreateReadyWithImageBuffer(allocator: nil, imageBuffer: pb, formatDescription: desc, sampleTiming: &timing, sampleBufferOut: &sb)
         guard let sb, let layer else { return }
-        while !layer.isReadyForMoreMediaData && !abort.isSet {
+        while !layer.isReadyForMoreMediaData && !abort.isSet && vq.serial == serial {
             if layer.status == .failed { layer.flush() }
             // The renderer is full but nothing is playing yet: start now rather than wait forever.
-            if !clockStarted { maybeStartClock(force: true) }
+            nudgeClock()
             Thread.sleep(forTimeInterval: 0.005)
         }
-        if abort.isSet { return }
+        renderLock.lock()
+        defer { renderLock.unlock() }
+        // Skipped meanwhile: this picture is from before.
+        if abort.isSet || vq.serial != serial { return }
         if layer.status == .failed { layer.flush() }
         layer.enqueue(sb)
         let w = CVPixelBufferGetWidth(pb), h = CVPixelBufferGetHeight(pb)
@@ -740,12 +893,15 @@ private final class Session {
             _lastVideo = t
             if _firstVideo == nil { _firstVideo = t }
             _sawVideo = true
+            _pictures += 1
             if _videoSize.width != CGFloat(w) || _videoSize.height != CGFloat(h) { _videoSize = CGSize(width: w, height: h) }
         }
         maybeStartClock(force: false)
     }
 
     private let outRate: Int32 = 48000
+    /// The sound format the converter was made for (sound thread only); it can change with an advert or a film.
+    private var soundShape: (Int32, Int32, Int32) = (0, 0, 0)
 
     private func audioLoop() {
         var current: Int32 = -1
@@ -760,7 +916,7 @@ private final class Session {
             av_frame_free(&framePtr)
         }
         guard let frame = framePtr else { return }
-        var gen = locked { _generation }
+        var serial = aq.serial
 
         while !abort.isSet {
             let wanted = aIndex
@@ -770,9 +926,8 @@ private final class Session {
                 current = wanted
                 if let st = stream(wanted) { ctx = openCodec(st, hardware: false, hw: &noHw) }
             }
-            let g = locked { _generation }
-            if g != gen { gen = g; if let ctx { avcodec_flush_buffers(ctx) } }
-            guard let pkt = aq.pop() else { if aq.isDrained { maybeStartClock(force: true) }; continue }
+            guard let (pkt, s) = aq.pop() else { checkUnderrun(); if aq.isDrained { maybeStartClock(force: true) }; continue }
+            if s != serial { serial = s; if let ctx { avcodec_flush_buffers(ctx) } }
             var p: UnsafeMutablePointer<AVPacket>? = pkt
             defer { av_packet_free(&p) }
             guard pkt.pointee.stream_index == current, let actx = ctx, let st = stream(current) else { continue }
@@ -782,13 +937,16 @@ private final class Session {
                 let pts = frame.pointee.best_effort_timestamp != NOPTS ? frame.pointee.best_effort_timestamp : frame.pointee.pts
                 guard let t = seconds(pts, st) else { continue }
                 if let d = locked({ _dropBefore }), t < d - 0.05 { continue }
-                enqueueAudio(frame, at: t, swr: &swr, format: &format)
+                enqueueAudio(frame, at: t, serial: serial, swr: &swr, format: &format)
             }
         }
     }
 
-    private func enqueueAudio(_ frame: UnsafeMutablePointer<AVFrame>, at t: Double, swr: inout OpaquePointer?, format: inout CMAudioFormatDescription?) {
+    private func enqueueAudio(_ frame: UnsafeMutablePointer<AVFrame>, at t: Double, serial: Int, swr: inout OpaquePointer?, format: inout CMAudioFormatDescription?) {
+        let shape = (frame.pointee.sample_rate, frame.pointee.format, frame.pointee.ch_layout.nb_channels)
+        if swr != nil && shape != soundShape { swr_free(&swr) }
         if swr == nil {
+            soundShape = shape
             var outLayout = AVChannelLayout()
             av_channel_layout_default(&outLayout, 2)
             var s: OpaquePointer?
@@ -838,11 +996,13 @@ private final class Session {
                              formatDescription: format, sampleCount: CMItemCount(produced), sampleTimingEntryCount: 1, sampleTimingArray: &timing,
                              sampleSizeEntryCount: 1, sampleSizeArray: &size, sampleBufferOut: &sb)
         guard let sb, let audio else { return }
-        while !audio.isReadyForMoreMediaData && !abort.isSet {
-            if !clockStarted { maybeStartClock(force: true) }
+        while !audio.isReadyForMoreMediaData && !abort.isSet && aq.serial == serial {
+            nudgeClock()
             Thread.sleep(forTimeInterval: 0.005)
         }
-        if abort.isSet { return }
+        renderLock.lock()
+        defer { renderLock.unlock() }
+        if abort.isSet || aq.serial != serial { return }
         if audio.status == .failed { audio.flush() }
         audio.enqueue(sb)
         locked {
@@ -854,27 +1014,69 @@ private final class Session {
 
     // MARK: clock
 
+    /// A renderer is full while the clock is stopped: start it, unless the other half is about to arrive.
+    private func nudgeClock() {
+        let go = locked { () -> Bool in
+            if _clockStarted { return false }
+            let waited = Date().timeIntervalSince(_startWait)
+            if _resumeAt == nil, (vIndex >= 0 && _firstVideo == nil) || (aIndex >= 0 && _firstAudio == nil), waited < 4 { return false }
+            return true
+        }
+        if go { maybeStartClock(force: true) }
+    }
+
     /// Starts the shared clock once there's a little picture and sound queued, so they begin together.
     private func maybeStartClock(force: Bool) {
         guard let sync = synchronizer else { return }
+        renderLock.lock()
+        defer { renderLock.unlock() }
         let go: (Double, Float)? = locked {
             guard !_clockStarted else { return nil }
-            let haveV = vIndex < 0 || _firstVideo != nil, haveA = aIndex < 0 || _firstAudio != nil
             let waited = Date().timeIntervalSince(_startWait)
+            let rate = _paused ? 0 : _rate
+            if let at = _resumeAt {
+                // Carrying on after running dry: gather a bit more first, so it doesn't stop again.
+                let ahead = max(_lastVideo, _lastAudio) - at
+                guard force || ahead > 1.2 || (waited > 5 && ahead > 0.2) else { return nil }
+                _resumeAt = nil
+                _clockStarted = true
+                _buffering = false
+                return (at, rate)
+            }
+            let haveV = vIndex < 0 || _firstVideo != nil, haveA = aIndex < 0 || _firstAudio != nil
             let any = _firstVideo != nil || _firstAudio != nil
-            guard any, force || (haveV && haveA) || waited > 3 else { return nil }
+            guard any, force || (haveV && haveA) || waited > 4 else { return nil }
             // Start where both have something (or the earliest, when forced), with a little queued.
             let both = [_firstVideo, _firstAudio].compactMap { $0 }
-            let startAt = force ? (both.min() ?? 0) : (both.max() ?? 0)
+            let startAt = force && !(haveV && haveA) ? (both.min() ?? 0) : (both.max() ?? 0)
             let lead = max(vIndex < 0 ? 0 : _lastVideo, aIndex < 0 ? 0 : _lastAudio) - startAt
-            if !force && lead < (live ? 0.4 : 0.2) && waited < 2 { return nil }
+            if !force && lead < (live ? 0.4 : 0.25) && waited < 2 { return nil }
             _clockStarted = true
             _buffering = false
-            _dropBefore = nil
-            return (startAt, _paused ? 0 : _rate)
+            _seekTarget = nil
+            return (startAt, rate)
         }
         guard let go else { return }
         sync.setRate(go.1, time: CMTime(seconds: go.0, preferredTimescale: 90000))
+    }
+
+    /// Nothing left to play because the network is slow: stop the clock until more has arrived, instead of
+    /// letting it run on (which would throw away everything that comes in late).
+    private func checkUnderrun() {
+        guard let sync = synchronizer, clockStarted, !vq.isDrained, !aq.isDrained, vq.count == 0, aq.count == 0 else { return }
+        renderLock.lock()
+        defer { renderLock.unlock() }
+        let now = sync.currentTime().seconds
+        let dry = locked { () -> Bool in
+            guard _clockStarted, !_paused, _pictures > 10 || vIndex < 0 else { return false }
+            guard now > max(vIndex < 0 ? 0 : _lastVideo, aIndex < 0 ? 0 : _lastAudio) - 0.03 else { return false }
+            _clockStarted = false
+            _buffering = true
+            _resumeAt = now
+            _startWait = Date()
+            return true
+        }
+        if dry { sync.rate = 0 }
     }
 }
 #else
@@ -901,6 +1103,9 @@ final class RiggyEngine {
     var rate: Float = 1
     func seek(toMs ms: Int) {}
     func setBackgrounded(_ b: Bool) {}
+    var waitingForProvider: Bool { false }
+    func takeSeekFailure() -> Bool { false }
+    var subtitleText: String { "" }
     var audioTracks: [Track] { [] }
     var subtitleTracks: [Track] { [] }
     func selectAudio(id: Int) {}

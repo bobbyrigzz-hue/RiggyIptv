@@ -8,7 +8,7 @@ enum Load<T> {
 }
 
 enum AppSection: String, CaseIterable, Identifiable {
-    case home, live, guide, movies, series, search, favourites, recent, downloads, playlists, vpn, settings
+    case home, live, guide, catchup, movies, series, search, favourites, recent, downloads, playlists, vpn, settings
     var id: String { rawValue }
 
     var title: String {
@@ -16,6 +16,7 @@ enum AppSection: String, CaseIterable, Identifiable {
         case .home: return "Home"
         case .live: return "Live TV"
         case .guide: return "TV Guide"
+        case .catchup: return "Catch-up"
         case .movies: return "Movies"
         case .series: return "Series"
         case .search: return "Search"
@@ -33,11 +34,12 @@ enum AppSection: String, CaseIterable, Identifiable {
         case .home: return "house.fill"
         case .live: return "tv.fill"
         case .guide: return "calendar"
+        case .catchup: return "clock.arrow.circlepath"
         case .movies: return "film.fill"
         case .series: return "play.rectangle.on.rectangle.fill"
         case .search: return "magnifyingglass"
         case .favourites: return "heart.fill"
-        case .recent: return "clock.arrow.circlepath"
+        case .recent: return "clock.fill"
         case .downloads: return "arrow.down.circle.fill"
         case .playlists: return "list.bullet.rectangle.fill"
         case .vpn: return "lock.shield.fill"
@@ -52,6 +54,8 @@ struct PlayItem: Identifiable, Equatable {
     var subtitle: String = ""
     var image: String = ""
     var parentId: String = ""
+    /// Catch-up: when the programme started (ms), if known, so skipping can't go past "now".
+    var airedFrom: Int = 0
     var id: String { ref.key }
     var isLive: Bool { ref.kind == .live }
 }
@@ -116,7 +120,9 @@ final class AppModel: ObservableObject {
     @Published var movieInfo: [String: Movie] = [:]
     @Published var seriesExtras: [String: MediaExtras] = [:]
 
-    @Published var player: PlayerRequest?
+    @Published var player: PlayerRequest? { didSet { if player?.id != oldValue?.id { playerMini = false } } }
+    /// The player is a small window over the app, so you can browse while watching.
+    @Published var playerMini = false
     @Published var toast: Toast?
     @Published var section: AppSection = .home
 
@@ -133,6 +139,14 @@ final class AppModel: ObservableObject {
     private var lastHistorySave = Date.distantPast
 
     init() {
+        #if os(iOS)
+        DownloadManager.shared.addressFor = { [weak self] ref in
+            MainActor.assumeIsolated {
+                guard let self, let p = self.playlists.first(where: { $0.id == ref.playlistId }) else { return nil }
+                return (try? self.repo.streamUrls(p, ref, format: self.settings.liveFormat))?.first.flatMap(URL.init(string:))
+            }
+        }
+        #endif
         playlists = repo.loadPlaylists()
         settings = repo.loadSettings()
         history = repo.loadHistory()
@@ -147,6 +161,9 @@ final class AppModel: ObservableObject {
         if playlists.isEmpty { section = .playlists }
         refreshVpn()
         if let p = activePlaylist { loadLive(p) }
+        #if os(iOS)
+        DownloadManager.shared.startNext()
+        #endif
     }
 
     var activePlaylist: Playlist? { playlists.first { $0.id == settings.activePlaylistId } }
@@ -455,10 +472,37 @@ final class AppModel: ObservableObject {
         } else {
             let url = Catchup.m3uUrl(channelUrl: ch.ref.directUrl, type: ch.catchupType, source: ch.catchupSource,
                                      start: prog.start, stop: prog.stop, now: nowMs())
-            ref = MediaRef(playlistId: p.id, kind: .catchup, id: "\(ch.ref.id)|\(prog.start)", directUrl: url,
+            ref = MediaRef(playlistId: p.id, kind: .catchup, id: "\(ch.ref.id)|\(prog.start)|\(prog.stop)", directUrl: url,
                            userAgent: ch.ref.userAgent, referrer: ch.ref.referrer)
         }
-        return PlayItem(ref: ref, title: prog.title, subtitle: subtitle ?? "\(ch.name)  ·  \(Fmt.dayTime(prog.start, use24h: settings.use24h))", image: ch.logo)
+        return PlayItem(ref: ref, title: prog.title, subtitle: subtitle ?? "\(ch.name)  ·  \(Fmt.dayTime(prog.start, use24h: settings.use24h))", image: ch.logo, airedFrom: prog.start)
+    }
+
+    /// Length of a recording in ms, 0 if unknown.
+    func catchupLength(_ item: PlayItem) -> Int {
+        item.ref.kind == .catchup ? Catchup.lengthMs(id: item.ref.id, m3u: !item.ref.directUrl.isEmpty) : 0
+    }
+
+    /// Addresses for a recording from `minutes` into it.
+    func catchupUrls(_ item: PlayItem, fromMinute minutes: Int) throws -> [String] {
+        guard minutes > 0 else { return try resolveUrls(item) }
+        var moved = item
+        if item.ref.directUrl.isEmpty {
+            moved.ref.id = Catchup.later(id: item.ref.id, minutes: minutes)
+            return try resolveUrls(moved)
+        }
+        let parts = item.ref.id.components(separatedBy: "|")
+        guard parts.count >= 3, let start = Int(parts[parts.count - 2]), let stop = Int(parts[parts.count - 1]) else { return try resolveUrls(item) }
+        let channelId = parts.dropLast(2).joined(separator: "|")
+        guard let ch = live.value?.channels.first(where: { $0.ref.playlistId == item.ref.playlistId && $0.ref.id == channelId }) else { return try resolveUrls(item) }
+        return [Catchup.m3uUrl(channelUrl: ch.ref.directUrl, type: ch.catchupType, source: ch.catchupSource,
+                               start: start + minutes * 60_000, stop: stop, now: nowMs())]
+    }
+
+    /// True when the provider only allows one connection (or doesn't say), so a download must wait while something plays.
+    func oneConnection(_ ref: MediaRef) -> Bool {
+        guard let p = playlists.first(where: { $0.id == ref.playlistId }) else { return true }
+        return (repo.cachedAuth(p.id)?.maxConnections ?? 1) <= 1
     }
 
     // MARK: phone pairing
@@ -666,7 +710,7 @@ final class AppModel: ObservableObject {
                 throw UserFacingError("The playlist for this item was deleted.")
             }
             try DownloadManager.shared.start(item, urls: try repo.streamUrls(p, item.ref, format: settings.liveFormat))
-            show("Downloading “\(item.title)”. It keeps going if you leave the app.")
+            show(player != nil && oneConnection(item.ref) ? "“\(item.title)” will download when you stop watching." : "Downloading “\(item.title)”. It keeps going if you leave the app.")
         } catch {
             show((error as? UserFacingError)?.message ?? "This video can't be downloaded.", error: true)
         }

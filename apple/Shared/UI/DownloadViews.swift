@@ -29,6 +29,10 @@ struct DownloadButton: View {
             } message: {
                 Text("You can still stream it while you're online.")
             }
+        } else if rec?.isQueued == true {
+            Button { dl.cancel(item.ref) } label: { Label(dl.isHeld ? "Waits while you watch" : "In the queue", systemImage: "clock") }
+                .buttonStyle(PillButtonStyle())
+                .accessibilityHint("Tap to cancel")
         } else {
             Button { model.download(item) } label: {
                 Label(rec?.waitingForNetwork == true ? "Paused · tap to resume" : rec?.failure.isEmpty == false ? "Retry download" : "Download",
@@ -51,7 +55,7 @@ struct EpisodeDownloadIcon: View {
         #if os(iOS)
         let rec = dl.record(item.ref)
         Button {
-            if dl.progress[item.ref.key] != nil { dl.cancel(item.ref) }
+            if dl.progress[item.ref.key] != nil || rec?.isQueued == true { dl.cancel(item.ref) }
             else if rec?.isDone == true { confirmDelete = true }
             else { model.download(item) }
         } label: {
@@ -60,8 +64,10 @@ struct EpisodeDownloadIcon: View {
                     DownloadRing(progress: p)
                 } else if rec?.isDone == true {
                     Image(systemName: "checkmark.circle.fill").foregroundColor(Theme.green)
+                } else if rec?.isQueued == true {
+                    Image(systemName: "clock").foregroundColor(Theme.accentBright)
                 } else if rec?.waitingForNetwork == true {
-                    Image(systemName: "pause.circle").foregroundColor(Theme.blueBright)
+                    Image(systemName: "pause.circle").foregroundColor(Theme.accentBright)
                 } else if rec?.failure.isEmpty == false {
                     Image(systemName: "exclamationmark.arrow.circlepath").foregroundColor(Theme.amber)
                 } else {
@@ -87,7 +93,7 @@ struct DownloadRing: View {
             Circle().stroke(Color.white.opacity(0.25), lineWidth: 2.5)
             if progress >= 0 {
                 Circle().trim(from: 0, to: max(0.03, progress))
-                    .stroke(Theme.blueBright, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                    .stroke(Theme.accentBright, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
                     .rotationEffect(.degrees(-90))
             } else {
                 ProgressView().scaleEffect(0.6).tint(.white)
@@ -131,7 +137,7 @@ struct DownloadsView: View {
         let p = dl.progress[r.id]
         return Button {
             if r.isDone { model.playDownload(r) }
-            else if p == nil { model.download(r.playItem) }
+            else if p == nil && !r.isQueued { model.download(r.playItem) }
         } label: {
             HStack(spacing: 12) {
                 RemoteImage(url: r.image, placeholder: "film")
@@ -145,25 +151,27 @@ struct DownloadsView: View {
                     }
                     if let p {
                         if p >= 0 {
-                            ProgressView(value: p).tint(Theme.blueBright)
+                            ProgressView(value: p).tint(Theme.accentBright)
                         } else {
                             Text("Downloading…").font(Theme.small).foregroundColor(Theme.muted)
                         }
+                    } else if r.isQueued {
+                        Label(dl.isHeld ? "Waits while you watch" : "In the queue", systemImage: "clock").font(Theme.small).foregroundColor(Theme.muted)
                     } else if r.isDone {
                         Text(ByteCountFormatter.string(fromByteCount: r.bytes, countStyle: .file)).font(Theme.small).foregroundColor(Theme.muted)
                     } else if !r.failure.isEmpty {
-                        Text(r.failure).font(Theme.small).foregroundColor(r.waitingForNetwork == true ? Theme.blueBright : Theme.amber).lineLimit(2)
+                        Text(r.failure).font(Theme.small).foregroundColor(r.waitingForNetwork == true ? Theme.accentBright : Theme.amber).lineLimit(2)
                     }
                 }
                 Spacer(minLength: 0)
-                if p != nil {
+                if p != nil || r.isQueued {
                     Button { dl.cancel(r.ref) } label: {
                         Image(systemName: "xmark.circle.fill").font(.system(size: 22)).foregroundColor(Theme.dim)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Cancel download")
                 } else if r.isDone {
-                    Image(systemName: "play.circle.fill").font(.system(size: 26)).foregroundColor(Theme.blueBright)
+                    Image(systemName: "play.circle.fill").font(.system(size: 26)).foregroundColor(Theme.accentBright)
                 }
             }
             .padding(.vertical, 4)

@@ -5,7 +5,7 @@ import UIKit
 #endif
 
 /// Screenshot mode for the App Store pictures. Only in Debug builds (never in the App Store app).
-/// Launch arguments: -demoPlaylist URL  -demoEpg URL  -demoScreen home|live|guide|movies|series|movie|show|player
+/// Launch arguments: -demoServer URL  -demoScreen home|live|guide|movies|series|movie|show|player
 enum DemoMode {
     static var args: [String] { ProcessInfo.processInfo.arguments }
     static func value(_ key: String) -> String? {
@@ -13,23 +13,22 @@ enum DemoMode {
         return args[i + 1]
     }
     static var screen: String? { value("-demoScreen") }
-    static var active: Bool { screen != nil }
+    static var active: Bool { screen != nil || value("-selfTest") != nil }
 }
 
 extension AppModel {
     /// Adds the demo playlist, waits for it to load and fills in watch history and favourites.
     func runDemo() async {
-        guard let url = DemoMode.value("-demoPlaylist") else { return }
-        let epg = DemoMode.value("-demoEpg") ?? ""
+        guard let url = DemoMode.value("-demoServer") else { return }
         if playlists.isEmpty {
-            _ = await saveM3uUrl(editing: nil, name: "My TV", url: url, epgUrl: epg)
+            _ = await saveXtream(editing: nil, name: "My TV", server: url, username: "demo", password: "demo", epgUrl: "")
         }
         for _ in 0..<80 where live.value == nil { try? await Task.sleep(nanoseconds: 250_000_000) }
         ensureMovies()
         ensureSeries()
         ensureEpg()
         for _ in 0..<80 where movies.value == nil || series.value == nil { try? await Task.sleep(nanoseconds: 250_000_000) }
-        let base = url.beforeLast("/")
+        let base = url
         let channels = live.value?.channels ?? []
         let films = movies.value?.movies ?? []
         let shows = series.value?.series ?? []
@@ -83,6 +82,9 @@ struct DemoScreenRunner: ViewModifier {
                 }
             }
             .task {
+                #if os(iOS)
+                if SelfTest.server != nil { await SelfTest.run(model); return }
+                #endif
                 guard let screen = DemoMode.screen else { return }
                 let marker = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("demo-ready")
                 try? FileManager.default.removeItem(at: marker)
@@ -93,6 +95,16 @@ struct DemoScreenRunner: ViewModifier {
                 case "guide": model.section = .guide
                 case "movies": model.section = .movies
                 case "series": model.section = .series
+                case "catchup": model.section = .catchup
+                case "settings": model.section = .settings
+                case "playlists": model.section = .playlists
+                case "mini":
+                    if let lib = model.live.value, let c = lib.channels.first {
+                        model.playChannel(c, context: lib.channels)
+                        model.section = .movies
+                        try? await Task.sleep(nanoseconds: 1_000_000_000)
+                        model.playerMini = true
+                    }
                 case "movie": movie = model.movies.value?.movies.first
                 case "show":
                     if let s = model.series.value?.series.first { model.ensureSeasons(s); show = s }

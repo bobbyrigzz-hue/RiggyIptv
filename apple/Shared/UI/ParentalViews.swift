@@ -17,12 +17,12 @@ struct PinSheet: View {
 
     var body: some View {
         VStack(spacing: Theme.tv ? 34 : 22) {
-            Image(systemName: "lock.fill").font(.system(size: Theme.tv ? 54 : 34)).foregroundColor(Theme.blueBright)
+            Image(systemName: "lock.fill").font(.system(size: Theme.tv ? 54 : 34)).foregroundColor(Theme.accentBright)
             Text(heading).font(Theme.heading).foregroundColor(.white).multilineTextAlignment(.center)
             HStack(spacing: 18) {
                 ForEach(0..<4, id: \.self) { i in
                     Circle()
-                        .fill(i < entry.count ? Theme.blueBright : Color.clear)
+                        .fill(i < entry.count ? Theme.accentBright : Color.clear)
                         .overlay(Circle().stroke(Theme.dim, lineWidth: 2))
                         .frame(width: 18, height: 18)
                 }
@@ -143,7 +143,7 @@ struct CategoryManagerView: View {
                                 Text("Names with Adult, XXX or 18+").font(Theme.small).foregroundColor(Theme.dim)
                             }
                         }
-                        .tint(Theme.blue)
+                        .tint(Theme.accent)
                     }
                 }
 
@@ -206,7 +206,7 @@ struct CategoryManagerView: View {
             }
             Button { model.setHidden(kind, g, !hidden) } label: {
                 Image(systemName: hidden ? "eye.slash" : "eye")
-                    .foregroundColor(hidden ? Theme.dim : Theme.blueBright)
+                    .foregroundColor(hidden ? Theme.dim : Theme.accentBright)
                     .frame(width: 40, height: 40)
             }
             .accessibilityLabel(hidden ? "Show \(g)" : "Hide \(g)")

@@ -1,0 +1,146 @@
+#if DEBUG && os(iOS)
+import SwiftUI
+
+/// Drives the real app against the pretend provider (Tests/engine/mock_provider.py), the way a person would,
+/// and writes what happened to Documents/selftest.txt. Only in Debug builds. Launch argument: -selfTest URL
+@MainActor
+enum SelfTest {
+    static var server: String? { DemoMode.value("-selfTest") }
+    static weak var player: PlayerController?
+    private static var lines: [String] = []
+    private static let file = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("selftest.txt")
+
+    private static func note(_ s: String) {
+        lines.append(s)
+        try? lines.joined(separator: "\n").write(to: file, atomically: true, encoding: .utf8)
+    }
+    private static func check(_ ok: Bool, _ what: String) { note((ok ? "ok    " : "FAIL  ") + what + (ok ? "" : "   [" + state + "]")) }
+    private static func sleep(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1e9)) }
+    private static func until(_ limit: Double, _ f: () -> Bool) async -> Double? {
+        let t = Date()
+        while Date().timeIntervalSince(t) < limit { if f() { return Date().timeIntervalSince(t) }; await sleep(0.05) }
+        return nil
+    }
+    private static var state: String {
+        guard let c = player else { return "no player" }
+        return "pos \(c.positionMs) len \(c.durationMs) playing \(c.playing) buffering \(c.buffering) alt \(c.usingAlt) engine \(c.riggy.state) error \(c.error ?? "-") \(c.errorDetail)"
+    }
+    /// The picture is moving: the clock goes forward by itself.
+    private static func moving(_ what: String, within limit: Double = 20) async {
+        let t0 = Date()
+        _ = await until(1) { player != nil }
+        guard await until(limit, { (player?.playing ?? false) && (player?.riggy.hasVideo ?? false) && player?.error == nil }) != nil, let c = player else { check(false, what); return }
+        let started = Date().timeIntervalSince(t0)
+        let a = c.positionMs
+        await sleep(1.6)
+        let b = c.positionMs
+        check(b - a > 700 && b - a < 3500 && c.error == nil && c.usingAlt, "\(what) (\(String(format: "%.1f", started)) s, clock +\(b - a) ms)")
+    }
+    private static func set(_ q: String) async { _ = try? await Http.data(server! + "/_set?" + q) }
+
+    static func run(_ model: AppModel) async {
+        guard let server else { return }
+        note("engine: \(model.settings.playerEngine)")
+        if let e = await model.saveXtream(editing: nil, name: "Test TV", server: server, username: "u", password: "p", epgUrl: "") { note("FAIL  login: \(e)"); note("done"); return }
+        _ = await until(20) { model.live.value != nil }
+        model.ensureMovies(); model.ensureSeries()
+        _ = await until(20) { model.movies.value != nil && model.series.value != nil && model.epg.value != nil }
+        guard let chans = model.live.value?.channels, let films = model.movies.value?.movies, chans.count > 8, films.count > 5 else { note("FAIL  catalogue"); note("done"); return }
+
+        // Channels
+        model.playChannel(chans[0], context: chans)
+        await moving("a channel starts")
+        for i in 1...3 { player?.next(); await moving("next channel \(i)") }
+        for _ in 0..<7 { player?.next(); await sleep(0.15) }
+        check(player?.index == 10, "seven quick presses end on the right channel")
+        await moving("quick channel changes")
+        player?.togglePause(); await sleep(0.8)
+        let held = player?.positionMs ?? 0; await sleep(1)
+        check(abs((player?.positionMs ?? -9999) - held) < 60, "pause holds the picture")
+        player?.togglePause(); await moving("play carries on")
+        model.playerMini = true; await sleep(1)
+        await moving("mini player keeps playing")
+        model.playChannel(chans[4], context: chans)
+        await moving("another channel opened from the mini player")
+        check(!model.playerMini, "a new channel opens full screen")
+
+        // A channel that keeps dropping
+        await set("livedrop=5")
+        player?.next(); await moving("a channel with drops starts")
+        var stops = 0
+        for _ in 0..<30 { await sleep(0.5); if player?.error != nil { stops += 1 } }
+        check(stops == 0, "dropping channel never shows an error")
+        await set("livedrop=0")
+        await moving("dropping channel still plays")
+
+        // Straight from a channel to films
+        for (i, name) in ["MP4 film", "MKV film", "next film straight away"].enumerated() {
+            if i > 0 { model.closePlayer() }
+            model.playMovie(films[i])
+            await moving(name + " starts")
+        }
+        model.closePlayer(); model.playMovie(films[1]); await moving("MKV film again")
+        guard let c = player else { note("FAIL  no player"); note("done"); return }
+        check(abs(c.durationMs - 900_000) < 5000, "film length known (\(c.durationMs))")
+        var p = c.positionMs
+        c.seek(bySeconds: 30); await moving("forward 30")
+        check(c.positionMs - p > 29_000 && c.positionMs - p < 45_000, "forward 30 landed (\(p) → \(c.positionMs))")
+        p = c.positionMs
+        c.seek(bySeconds: -10); await moving("back 10")
+        check(p - c.positionMs > 2000 && p - c.positionMs < 11_000, "back 10 landed (\(p) → \(c.positionMs))")
+        p = c.positionMs
+        for _ in 0..<4 { c.seek(bySeconds: 30); await sleep(0.2) }
+        await moving("four quick skips")
+        check(c.positionMs - p > 118_000 && c.positionMs - p < 140_000, "four quick skips landed (\(p) → \(c.positionMs))")
+        c.seek(toFraction: 0.8); await moving("drag to 80%")
+        check(abs(c.positionMs - 722_000) < 12_000, "drag landed (\(c.positionMs))")
+        c.seek(toFraction: 0.985); await moving("drag near the end")
+        c.seek(toFraction: 0.002); await moving("drag back to the start")
+        check(!c.subtitleTracks.isEmpty, "subtitles listed")
+        if let s = c.subtitleTracks.first { c.selectSubtitle(s.id) }
+        check(await until(9) { c.riggy.subtitleText.contains("Hello") } != nil, "subtitles show")
+        await set("drop=6000000")
+        c.seek(toFraction: 0.5); await moving("film on a connection that keeps dropping")
+        await sleep(8); check(c.error == nil, "still no error")
+        await set("drop=0")
+
+        // Catch-up
+        let ch = chans[0]
+        model.ensureCatchup(ch)
+        _ = await until(15) { model.catchupLists[ch.id]?.value != nil }
+        let now = nowMs()
+        if let prog = model.catchupLists[ch.id]?.value?.last(where: { $0.hasArchive && $0.stop < now && $0.stop - $0.start >= 3_000_000 }) {
+            model.closePlayer(); model.playCatchup(ch, prog)
+            await moving("catch-up starts")
+            if let c = player {
+                check(c.durationMs == prog.stop - prog.start, "catch-up length known")
+                c.seek(bySeconds: 60); await moving("catch-up forward")
+                check(c.positionMs >= 60_000 && c.positionMs < 75_000, "catch-up forward landed (\(c.positionMs))")
+                c.seek(toFraction: 0.5); await moving("catch-up drag to the middle")
+                check(abs(c.positionMs - c.durationMs / 2) < 75_000, "catch-up drag landed (\(c.positionMs) of \(c.durationMs))")
+                c.seek(bySeconds: -60); await moving("catch-up back")
+            }
+        } else { check(false, "catch-up list") }
+        model.closePlayer(); model.playChannel(ch, context: chans); await moving("live after catch-up")
+        if player?.canStartOver == true {
+            player?.startOver(); await moving("start over"); check(player?.behindLive == true, "shows it's behind live")
+            player?.goLive(); await moving("go live")
+        } else { check(false, "start over offered") }
+
+        // Downloads
+        let film = films[0]
+        let item = PlayItem(ref: film.ref, title: film.name, image: film.poster)
+        model.download(item); await sleep(3)
+        check(DownloadManager.shared.record(film.ref)?.isQueued == true, "download waits while watching")
+        await moving("watching isn't disturbed by the download")
+        model.closePlayer()
+        check(await until(90) { DownloadManager.shared.record(film.ref)?.isDone == true } != nil, "download finishes (\(DownloadManager.shared.record(film.ref)?.failure ?? ""))")
+        await set("limit=1&linger=100000")
+        model.playMovie(film); await moving("download plays offline")
+        player?.seek(toFraction: 0.6); await moving("skip in a download")
+        model.closePlayer()
+        await set("linger=1")
+        note("done")
+    }
+}
+#endif

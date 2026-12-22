@@ -2,7 +2,7 @@ import SwiftUI
 
 // MARK: button styles (focus effects on Apple TV, press effects on iPhone)
 
-/// List rows and rail items: blue pill when focused (Apple TV) or pressed (iPhone).
+/// List rows and rail items: red pill when focused (Apple TV) or pressed (iPhone).
 struct RowButtonStyle: ButtonStyle {
     var selected = false
     func makeBody(configuration: ButtonStyleConfiguration) -> RowStyleBody { RowStyleBody(configuration: configuration, selected: selected) }
@@ -41,7 +41,7 @@ struct CardButtonStyle: ButtonStyle {
         var body: some View {
             configuration.label
                 .overlay(RoundedRectangle(cornerRadius: Theme.corner).stroke(focused ? Color.white : .clear, lineWidth: Theme.tv ? 4 : 0))
-                .shadow(color: focused ? Theme.blue.opacity(0.6) : .clear, radius: 18)
+                .shadow(color: focused ? Theme.accent.opacity(0.6) : .clear, radius: 18)
                 .scaleEffect(focused ? 1.07 : configuration.isPressed ? 0.97 : 1)
                 .animation(.easeOut(duration: 0.15), value: focused)
         }
@@ -51,26 +51,28 @@ struct CardButtonStyle: ButtonStyle {
 struct PillButtonStyle: ButtonStyle {
     var primary = false
     var destructive = false
-    func makeBody(configuration: ButtonStyleConfiguration) -> PillStyleBody { PillStyleBody(configuration: configuration, primary: primary, destructive: destructive) }
+    /// White, for use on the red brand background.
+    var light = false
+    func makeBody(configuration: ButtonStyleConfiguration) -> PillStyleBody { PillStyleBody(configuration: configuration, primary: primary, destructive: destructive, light: light) }
 
     struct PillStyleBody: View {
         let configuration: ButtonStyleConfiguration
         let primary: Bool
         let destructive: Bool
+        let light: Bool
         @Environment(\.isFocused) private var focused
         @Environment(\.isEnabled) private var enabled
 
         var body: some View {
             configuration.label
                 .font(Theme.bodyBold)
-                .foregroundColor(focused ? Theme.bgDeep : .white)
+                .foregroundColor(focused ? Theme.bgDeep : light ? Theme.hex(0xA30A20) : destructive ? Theme.red : .white)
                 .padding(.horizontal, Theme.tv ? 34 : 18)
                 .padding(.vertical, Theme.tv ? 16 : 10)
                 .background(Capsule().fill(
-                    focused ? AnyShapeStyle(Color.white)
-                        : destructive ? AnyShapeStyle(Theme.red.opacity(0.85))
+                    focused || light ? AnyShapeStyle(Color.white)
                         : primary ? AnyShapeStyle(Theme.selected) : AnyShapeStyle(Theme.panel2)))
-                .overlay(Capsule().stroke(Theme.stroke, lineWidth: primary || focused ? 0 : 1))
+                .overlay(Capsule().stroke(destructive ? Theme.red.opacity(0.6) : Theme.stroke, lineWidth: primary || focused || light ? 0 : 1))
                 .scaleEffect(focused ? 1.06 : configuration.isPressed ? 0.96 : 1)
                 .opacity(enabled ? 1 : 0.45)
                 .animation(.easeOut(duration: 0.15), value: focused)
@@ -171,14 +173,14 @@ struct ReadablePanel<Content: View>: View {
             #if os(tvOS)
             .focusable(true)
             .focused($focused)
-            .overlay(RoundedRectangle(cornerRadius: Theme.corner).stroke(focused ? Theme.blueBright : .clear, lineWidth: 3))
+            .overlay(RoundedRectangle(cornerRadius: Theme.corner).stroke(focused ? Theme.accentBright : .clear, lineWidth: 3))
             #endif
     }
 }
 
 struct Badge: View {
     let text: String
-    var color: Color = Theme.blue
+    var color: Color = Theme.accent
     var body: some View {
         Text(text).font(Theme.tiny).foregroundColor(.white)
             .padding(.horizontal, 8).padding(.vertical, 3)
@@ -206,7 +208,7 @@ struct MessageView: View {
 
     var body: some View {
         VStack(spacing: 18) {
-            Image(systemName: icon).font(.system(size: Theme.tv ? 60 : 40)).foregroundColor(Theme.blueBright)
+            Image(systemName: icon).font(.system(size: Theme.tv ? 60 : 40)).foregroundColor(Theme.accentBright)
             Text(title).font(Theme.heading).foregroundColor(.white).multilineTextAlignment(.center)
             if !text.isEmpty {
                 Text(text).font(Theme.body).foregroundColor(Theme.muted).multilineTextAlignment(.center).frame(maxWidth: 720)

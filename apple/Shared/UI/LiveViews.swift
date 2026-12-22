@@ -91,7 +91,7 @@ struct ChannelRow: View {
                         nowLine
                     }
                     Spacer(minLength: 0)
-                    if channel.hasCatchup { Badge(text: "CATCH-UP", color: Theme.purple) }
+                    if channel.hasCatchup { Badge(text: "CATCH-UP", color: Theme.ember) }
                 }
             }
             .buttonStyle(RowButtonStyle())
@@ -122,7 +122,7 @@ struct ChannelRow: View {
             let p = Double(nowMs() - now.start) / Double(span)
             HStack(spacing: 8) {
                 Text(now.title).font(Theme.small).foregroundColor(Theme.muted).lineLimit(1)
-                ProgressView(value: min(1, max(0, p))).tint(Theme.blueBright).frame(width: Theme.tv ? 120 : 50)
+                ProgressView(value: min(1, max(0, p))).tint(Theme.accentBright).frame(width: Theme.tv ? 120 : 50)
             }
         } else {
             Text(channel.group).font(Theme.small).foregroundColor(Theme.dim).lineLimit(1)
@@ -197,7 +197,7 @@ struct GuideRow: View {
                 }
             }
             Spacer(minLength: 0)
-            if channel.hasCatchup { Badge(text: "CATCH-UP", color: Theme.purple) }
+            if channel.hasCatchup { Badge(text: "CATCH-UP", color: Theme.ember) }
             Image(systemName: "chevron.right").foregroundColor(Theme.dim)
         }
     }
@@ -251,13 +251,13 @@ struct ScheduleView: View {
             else if canCatchup { model.playCatchup(channel, p) }
         } label: {
             HStack(alignment: .top, spacing: Theme.gap) {
-                Text(Fmt.clock(p.start, use24h: model.settings.use24h)).font(Theme.bodyBold).foregroundColor(isNow ? Theme.blueBright : Theme.muted)
+                Text(Fmt.clock(p.start, use24h: model.settings.use24h)).font(Theme.bodyBold).foregroundColor(isNow ? Theme.accentBright : Theme.muted)
                     .frame(width: Theme.tv ? 120 : 60, alignment: .leading)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
                         Text(p.title).font(Theme.bodyBold).lineLimit(1)
-                        if isNow { Badge(text: "NOW", color: Theme.red) }
-                        if past && canCatchup { Badge(text: "CATCH-UP", color: Theme.purple) }
+                        if isNow { Badge(text: "NOW", color: Theme.accent) }
+                        if past && canCatchup { Badge(text: "CATCH-UP", color: Theme.ember) }
                     }
                     if !p.description.isEmpty {
                         Text(p.description).font(Theme.small).foregroundColor(Theme.dim).lineLimit(2)
@@ -287,6 +287,54 @@ struct ScheduleView: View {
 
 // MARK: catch-up
 
+/// Every channel that keeps recordings: pick a channel, then a day, then a programme.
+struct CatchupChannelsView: View {
+    @EnvironmentObject var model: AppModel
+    @State private var group = AppModel.all
+
+    var body: some View {
+        if model.activePlaylist == nil {
+            NoPlaylistView()
+        } else {
+            LoadSwitch(load: model.liveShown, loadingText: "Loading channels…", retry: model.retryLive) { lib in
+                let all = lib.channels.filter(\.hasCatchup)
+                let groups = lib.groups.filter { g in all.contains { $0.group == g } }
+                let channels = group == AppModel.all ? all : all.filter { $0.group == group }
+                if all.isEmpty {
+                    MessageView(icon: "clock.arrow.circlepath", title: "No catch-up in this playlist",
+                                text: "Your provider doesn't keep recordings for these channels.")
+                } else {
+                    GroupedLayout(groups: groups, selected: $group) {
+                        ScrollView {
+                            LazyVStack(spacing: Theme.tv ? 8 : 4) {
+                                ForEach(channels) { c in
+                                    NavigationLink { CatchupView(channel: c).screenBackground() } label: {
+                                        HStack(spacing: 12) {
+                                            ChannelLogo(url: c.logo)
+                                            VStack(alignment: .leading, spacing: 3) {
+                                                Text(c.name).font(Theme.bodyBold).lineLimit(1)
+                                                Text("Last \(c.catchupDays) day\(c.catchupDays == 1 ? "" : "s")").font(Theme.small).foregroundColor(Theme.dim)
+                                            }
+                                            Spacer(minLength: 0)
+                                            Image(systemName: "chevron.right").foregroundColor(Theme.dim)
+                                        }
+                                    }
+                                    .buttonStyle(RowButtonStyle())
+                                }
+                            }
+                            .padding(.vertical, 8)
+                            #if os(iOS)
+                            .padding(.horizontal, Theme.pad)
+                            #endif
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+
 struct CatchupView: View {
     @EnvironmentObject var model: AppModel
     let channel: Channel
@@ -297,7 +345,7 @@ struct CatchupView: View {
         VStack(alignment: .leading, spacing: Theme.gap) {
             HStack(spacing: Theme.gap) {
                 ChannelLogo(url: channel.logo)
-                ScreenTitle(title: "Catch up: \(channel.name)", subtitle: "Recordings kept for \(channel.catchupDays) day\(channel.catchupDays == 1 ? "" : "s")")
+                ScreenTitle(title: channel.name, subtitle: "Recordings kept for \(channel.catchupDays) day\(channel.catchupDays == 1 ? "" : "s")")
             }
             LoadSwitch(load: model.catchup(for: channel), loadingText: "Loading recordings…", retry: { model.ensureCatchup(channel, force: true) }) { all in
                 let now = nowMs()
@@ -330,7 +378,7 @@ struct CatchupView: View {
                                             VStack(alignment: .leading, spacing: 4) {
                                                 HStack {
                                                     Text(p.title).font(Theme.bodyBold).lineLimit(1)
-                                                    if p.isOn(at: now) { Badge(text: "ON NOW · FROM START", color: Theme.red) }
+                                                    if p.isOn(at: now) { Badge(text: "ON NOW · FROM START", color: Theme.accent) }
                                                 }
                                                 if !p.description.isEmpty {
                                                     Text(p.description).font(Theme.small).foregroundColor(Theme.dim).lineLimit(2)

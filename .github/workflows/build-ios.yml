@@ -1,6 +1,6 @@
 # Builds RiggyIPTV for iPhone/iPad and Apple TV on GitHub's Mac machines (no Mac needed at home).
 #
-# Every push that changes apple/ runs:
+# Pushing a tag called ios-… (after check-ios.yml has passed) runs:
 #   1. the core logic checks (playlists, guide, catch-up, phone-pairing encryption),
 #   2. an unsigned build for iPhone and for Apple TV, to prove everything compiles.
 #
@@ -16,9 +16,7 @@ name: Build RiggyIPTV for iPhone and Apple TV
 
 on:
   push:
-    paths:
-      - "apple/**"
-      - ".github/workflows/build-ios.yml"
+    tags: ["ios-*"]
   workflow_dispatch:
 
 permissions:

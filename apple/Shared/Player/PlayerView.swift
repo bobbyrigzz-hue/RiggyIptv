@@ -22,16 +22,19 @@ struct VideoSurface: UIViewRepresentable {
 }
 
 #if os(iOS)
-/// The view mpv draws into.
 /// The RiggyIPTV engine's picture; it follows the view's size by itself.
 struct RiggySurface: UIViewRepresentable {
     let engine: RiggyEngine
     let pip: PipState
+    var fill = false
     func makeUIView(context: Context) -> UIView {
         pip.attachSample(engine.view.displayLayer, playback: engine.pipPlayback)
         return engine.view
     }
-    func updateUIView(_ uiView: UIView, context: Context) {}
+    func updateUIView(_ uiView: UIView, context: Context) {
+        let gravity: AVLayerVideoGravity = fill ? .resizeAspectFill : .resizeAspect
+        if engine.view.displayLayer.videoGravity != gravity { engine.view.displayLayer.videoGravity = gravity }
+    }
 }
 
 /// mpv on iPhone only reads its drawing size when a video starts, so its view never changes size:
@@ -109,7 +112,85 @@ struct PlayerView: View {
         self.onClose = onClose
     }
 
+    #if os(iOS)
+    private var mini: Bool { model.playerMini }
+    @State private var corner = UnitPoint.bottomTrailing
+    @State private var drag = CGSize.zero
+    /// Where the viewer is dragging the progress bar to, until they let go.
+    @State private var scrub: Double?
+
     var body: some View {
+        GeometryReader { g in
+            let w = mini ? min(270, max(190, g.size.width * 0.5)) : g.size.width
+            let h = mini ? w * 9 / 16 : g.size.height
+            let x = mini ? (corner.x < 0.5 ? w / 2 + 12 : g.size.width - w / 2 - 12) + drag.width : g.size.width / 2
+            let y = mini ? (corner.y < 0.5 ? h / 2 + 54 : g.size.height - h / 2 - 62) + drag.height : g.size.height / 2
+            screen
+                .frame(width: w, height: h)
+                .clipShape(PlayerClip(mini: mini))
+                .overlay { if mini { miniControls(g.size) } }
+                .shadow(color: .black.opacity(mini ? 0.6 : 0), radius: 18, y: 8)
+                .position(x: x, y: y)
+        }
+        .accessibilityAddTraits(mini ? [] : .isModal)
+    }
+
+    /// The small window's own controls: tap to open it, drag it to any corner.
+    private func miniControls(_ size: CGSize) -> some View {
+        ZStack {
+            Color.black.opacity(0.001)
+                .onTapGesture { setMini(false) }
+                .gesture(DragGesture(minimumDistance: 8, coordinateSpace: .global)
+                    .onChanged { drag = $0.translation }
+                    .onEnded { v in
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                            corner = UnitPoint(x: v.predictedEndLocation.x < size.width / 2 ? 0 : 1, y: v.predictedEndLocation.y < size.height / 2 ? 0 : 1)
+                            drag = .zero
+                        }
+                    })
+                .accessibilityLabel("Open player")
+                .accessibilityAddTraits(.isButton)
+            VStack {
+                HStack {
+                    miniButton("arrow.up.left.and.arrow.down.right", "Open player") { setMini(false) }
+                    Spacer()
+                    miniButton("xmark", "Stop and close") { close() }
+                }
+                Spacer()
+                HStack {
+                    miniButton(c.playing || c.buffering ? "pause.fill" : "play.fill", c.playing ? "Pause" : "Play") { c.togglePause() }
+                    Spacer()
+                    if c.isLive && c.items.count > 1 { miniButton("chevron.down", "Next channel") { c.next() } }
+                }
+            }
+            .padding(6)
+        }
+    }
+
+    private func miniButton(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 13, weight: .bold)).foregroundColor(.white)
+                .frame(width: 30, height: 30).background(Circle().fill(Color.black.opacity(0.6)))
+                .padding(3).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    private func setMini(_ on: Bool) {
+        withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) {
+            model.playerMini = on
+            showChannels = false
+            controlsVisible = !on
+        }
+        if !on { scheduleHide() }
+    }
+    #else
+    var body: some View { screen }
+    private let mini = false
+    #endif
+
+    private var screen: some View {
         ZStack {
             Color.black.ignoresSafeArea()
             #if os(iOS)
@@ -125,7 +206,7 @@ struct PlayerView: View {
             AVSurface(player: c.av, pip: c.pip, fill: c.fill).ignoresSafeArea().opacity(c.usingAV ? 1 : 0).allowsHitTesting(false)
             if c.usingAlt {
                 if c.altKind == .riggy {
-                    RiggySurface(engine: c.riggy, pip: c.pip).ignoresSafeArea().allowsHitTesting(false)
+                    RiggySurface(engine: c.riggy, pip: c.pip, fill: c.fill && !mini).ignoresSafeArea().allowsHitTesting(false)
                 } else {
                     MpvSurface(player: c.mpv).ignoresSafeArea().allowsHitTesting(false)
                 }
@@ -143,15 +224,18 @@ struct PlayerView: View {
                 .onMoveCommand(perform: handleMove)
                 .onPlayPauseCommand { c.togglePause(); showControls() }
             #else
-            PlayerGestureLayer(c: c) { controlsVisible ? hideControls() : showControls() }
-                .ignoresSafeArea()
+            if !mini {
+                PlayerGestureLayer(c: c) { controlsVisible ? hideControls() : showControls() }
+                    .ignoresSafeArea()
+            }
+            subtitles
             #endif
 
             if c.buffering && c.error == nil {
                 VStack(spacing: 12) {
                     ProgressView().progressViewStyle(.circular).tint(.white).scaleEffect(Theme.tv ? 2 : 1.4)
-                    if c.reconnecting {
-                        Text("Reconnecting…").font(Theme.small.weight(.semibold)).foregroundColor(.white)
+                    if !mini, c.reconnecting || c.providerBusy {
+                        Text(c.providerBusy ? "Waiting for your provider…" : "Reconnecting…").font(Theme.small.weight(.semibold)).foregroundColor(.white)
                             .padding(.horizontal, 12).padding(.vertical, 6)
                             .background(Capsule().fill(Color.black.opacity(0.6)))
                     }
@@ -159,10 +243,17 @@ struct PlayerView: View {
                 .allowsHitTesting(false)
             }
 
-            if let err = c.error { errorPanel(err) }
-            else if controlsVisible { controls.transition(.opacity) }
+            if let err = c.error {
+                if mini { Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 26)).foregroundColor(Theme.amber) } else { errorPanel(err) }
+            } else if controlsVisible && !mini {
+                #if os(iOS)
+                phoneControls.transition(.opacity)
+                #else
+                controls.transition(.opacity)
+                #endif
+            }
 
-            if let s = c.upNextSeconds, c.error == nil { upNextCard(s) }
+            if let s = c.upNextSeconds, c.error == nil, !mini { upNextCard(s) }
 
             #if os(iOS)
             if showChannels {
@@ -171,7 +262,7 @@ struct PlayerView: View {
             }
             #endif
 
-            if let n = c.notice {
+            if let n = c.notice, !mini {
                 VStack {
                     Text(n).font(Theme.body).foregroundColor(.white)
                         .padding(.horizontal, 18).padding(.vertical, 10)
@@ -187,6 +278,10 @@ struct PlayerView: View {
         }
         .onAppear {
             setIdleTimer(disabled: true)
+            #if os(iOS)
+            // The keyboard would stay in front of the picture (opening something from Search).
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            #endif
             c.onSleep = { close() }
             c.start()
             scheduleHide()
@@ -206,11 +301,166 @@ struct PlayerView: View {
         #endif
         .preferredColorScheme(.dark)
         #if os(iOS)
-        .statusBarHidden(true)
-        .persistentSystemOverlays(controlsVisible ? .automatic : .hidden)
+        .statusBarHidden(!mini)
+        .persistentSystemOverlays(controlsVisible || mini ? .automatic : .hidden)
         #endif
     }
 
+    // MARK: controls (iPhone and iPad)
+
+    #if os(iOS)
+    private var channel: Channel? { c.isLive ? c.current.flatMap { model.channel(for: $0.ref) } : nil }
+
+    private var phoneControls: some View {
+        GeometryReader { g in
+            let wide = g.size.width > 600
+            ZStack {
+                VStack(spacing: 0) {
+                    HStack(spacing: 10) {
+                        roundButton("chevron.down", "Shrink the player") { setMini(true) }
+                        if wide { titleBlock }
+                        Spacer(minLength: 4)
+                        if let s = c.sleepAt {
+                            Label(Fmt.clock(Int(s.timeIntervalSince1970 * 1000), use24h: model.settings.use24h), systemImage: "moon.fill")
+                                .font(Theme.small.weight(.semibold)).foregroundColor(.white)
+                                .padding(.horizontal, 10).frame(height: 42)
+                                .background(Capsule().fill(Color.black.opacity(0.5)))
+                        }
+                        if c.usingAV {
+                            AirPlayButton().frame(width: 42, height: 42).background(Circle().fill(Color.black.opacity(0.5))).accessibilityLabel("AirPlay")
+                        }
+                        if (c.usingAV || (c.usingAlt && c.altKind == .riggy)) && c.pip.possible {
+                            roundButton("pip.enter", "Picture in picture") { c.pip.start() }
+                        }
+                        tracksMenu
+                        moreMenu
+                        roundButton("xmark", "Close") { close() }
+                    }
+                    .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 30)
+                    .background(LinearGradient(colors: [Color.black.opacity(0.75), .clear], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
+
+                    Spacer(minLength: 0)
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        if !wide { titleBlock }
+                        if c.isLive { liveBar } else if c.canSeek { scrubBar }
+                        actionRow
+                    }
+                    .padding(.horizontal, 20).padding(.top, 36).padding(.bottom, wide ? 8 : 20)
+                    .background(LinearGradient(colors: [.clear, Color.black.opacity(0.85)], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
+                }
+
+                HStack(spacing: wide ? 44 : 26) {
+                    if c.items.count > 1 {
+                        controlButton(c.isLive ? "chevron.up" : "backward.end.fill", c.isLive ? "Previous channel" : "Previous") { c.previous(); showControls() }
+                    }
+                    if c.canSeek { controlButton("gobackward.\(c.skipBack)", "Back \(c.skipBack) seconds") { c.seek(bySeconds: -c.skipBack); showControls() } }
+                    controlButton(c.playing ? "pause.fill" : "play.fill", c.playing ? "Pause" : "Play", big: true) { c.togglePause(); showControls() }
+                        .opacity(c.buffering ? 0 : 1)
+                    if c.canSeek { controlButton("goforward.\(c.skipForward)", "Forward \(c.skipForward) seconds") { c.seek(bySeconds: c.skipForward); showControls() } }
+                    if c.items.count > 1 {
+                        controlButton(c.isLive ? "chevron.down" : "forward.end.fill", c.isLive ? "Next channel" : "Next") { c.next(); showControls() }
+                    }
+                }
+            }
+        }
+    }
+
+    private var titleBlock: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 8) {
+                if c.isLive { Badge(text: "LIVE") }
+                Text(c.current?.title ?? "").font(Theme.heading).foregroundColor(.white).lineLimit(1)
+            }
+            let sub = channel.flatMap { model.nowNext($0).0?.title } ?? c.current?.subtitle ?? ""
+            if !sub.isEmpty { Text(sub).font(Theme.small).foregroundColor(Theme.muted).lineLimit(1) }
+        }
+    }
+
+    /// Live: how far through the programme we are, and what's next.
+    @ViewBuilder private var liveBar: some View {
+        if let ch = channel {
+            let (now, next) = model.nowNext(ch)
+            if let now {
+                VStack(alignment: .leading, spacing: 6) {
+                    ProgressView(value: min(1, max(0, Double(nowMs() - now.start) / Double(max(1, now.stop - now.start))))).tint(Theme.accentBright)
+                    HStack {
+                        Text(Fmt.clock(now.start, use24h: model.settings.use24h))
+                        Spacer()
+                        if let next { Text("\(Fmt.clock(next.start, use24h: model.settings.use24h))  \(next.title)").lineLimit(1) }
+                    }
+                    .font(Theme.small).foregroundColor(Theme.muted).monospacedDigit()
+                }
+            }
+        }
+    }
+
+    /// The film jumps when you let go, not at every step while dragging.
+    private var scrubBar: some View {
+        HStack(spacing: 12) {
+            Text(Fmt.duration(scrub.map { Int($0 * Double(c.durationMs)) } ?? c.positionMs)).monospacedDigit()
+            Slider(value: Binding(get: { scrub ?? c.fraction }, set: { scrub = $0 })) { editing in
+                if editing { scrub = c.fraction; hideTask?.cancel() }
+                else if let s = scrub { c.seek(toFraction: s); scrub = nil; scheduleHide() }
+            }
+            .tint(Theme.accentBright)
+            Text("-" + Fmt.duration(max(0, c.durationMs - (scrub.map { Int($0 * Double(c.durationMs)) } ?? c.positionMs)))).monospacedDigit()
+        }
+        .font(Theme.small.weight(.semibold)).foregroundColor(.white)
+    }
+
+    private var actionRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                if c.isLive {
+                    Button { withAnimation(.easeOut(duration: 0.2)) { showChannels = true }; hideControls() } label: { Label("Channels", systemImage: "list.bullet") }
+                        .buttonStyle(PillButtonStyle(primary: true))
+                    if c.canStartOver {
+                        Button { c.startOver(); showControls() } label: { Label("Start over", systemImage: "arrow.uturn.backward") }.buttonStyle(PillButtonStyle())
+                    }
+                }
+                if c.behindLive {
+                    Button { c.goLive(); showControls() } label: { Label("Go live", systemImage: "dot.radiowaves.left.and.right") }.buttonStyle(PillButtonStyle(primary: true))
+                }
+                if let ch = channel {
+                    Button { model.toggleFavourite(ch); showControls() } label: {
+                        Label(model.isFavourite(ch.ref) ? "Saved" : "Favourite", systemImage: model.isFavourite(ch.ref) ? "heart.fill" : "heart")
+                    }
+                    .buttonStyle(PillButtonStyle())
+                }
+            }
+        }
+    }
+
+    private func roundButton(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { roundIcon(icon) }.buttonStyle(.plain).accessibilityLabel(label)
+    }
+    private func roundIcon(_ icon: String) -> some View {
+        Image(systemName: icon).font(.system(size: 17, weight: .bold)).foregroundColor(.white)
+            .frame(width: 42, height: 42).background(Circle().fill(Color.black.opacity(0.5))).contentShape(Circle())
+    }
+
+    /// Subtitles from the RiggyIPTV engine (the other players draw their own).
+    @ViewBuilder private var subtitles: some View {
+        if c.usingAlt && c.altKind == .riggy && c.currentSubtitle >= 0 && c.error == nil {
+            TimelineView(.periodic(from: .now, by: 0.2)) { _ in
+                let text = c.riggy.subtitleText
+                VStack {
+                    Spacer()
+                    if !text.isEmpty {
+                        Text(text).font(.system(size: mini ? 10 : 19, weight: .semibold)).foregroundColor(.white).multilineTextAlignment(.center)
+                            .padding(.horizontal, 10).padding(.vertical, 4)
+                            .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.6)))
+                            .padding(.horizontal, 20)
+                            .padding(.bottom, mini ? 6 : controlsVisible ? 150 : 26)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .allowsHitTesting(false)
+        }
+    }
+    #else
     // MARK: controls
 
     private var controls: some View {
@@ -230,41 +480,6 @@ struct PlayerView: View {
                     }
                 }
                 Spacer(minLength: 12)
-                #if os(iOS)
-                if let s = c.sleepAt {
-                    Label(Fmt.clock(Int(s.timeIntervalSince1970 * 1000), use24h: model.settings.use24h), systemImage: "moon.fill")
-                        .font(Theme.small.weight(.semibold)).foregroundColor(.white)
-                        .padding(.horizontal, 10).frame(height: 40)
-                        .background(Capsule().fill(.ultraThinMaterial))
-                }
-                if c.usingAV {
-                    AirPlayButton()
-                        .frame(width: 40, height: 40)
-                        .background(Circle().fill(.ultraThinMaterial))
-                        .accessibilityLabel("AirPlay")
-                }
-                if c.isLive {
-                    Button { showChannels = true; hideControls() } label: {
-                        Image(systemName: "list.bullet").font(.system(size: 17, weight: .bold)).foregroundColor(.white)
-                            .frame(width: 40, height: 40).background(Circle().fill(.ultraThinMaterial))
-                    }
-                    .accessibilityLabel("Channels")
-                }
-                tracksMenu
-                moreMenu
-                if (c.usingAV || (c.usingAlt && c.altKind == .riggy)) && c.pip.possible {
-                    Button { c.pip.start() } label: {
-                        Image(systemName: "pip.enter").font(.system(size: 17, weight: .bold)).foregroundColor(.white)
-                            .frame(width: 40, height: 40).background(Circle().fill(.ultraThinMaterial))
-                    }
-                    .accessibilityLabel("Picture in picture")
-                }
-                Button(action: close) {
-                    Image(systemName: "xmark").font(.system(size: 17, weight: .bold)).foregroundColor(.white)
-                        .frame(width: 40, height: 40).background(Circle().fill(.ultraThinMaterial))
-                }
-                .accessibilityLabel("Close")
-                #endif
             }
             .padding(.horizontal, Theme.tv ? 60 : 20)
             .padding(.top, Theme.tv ? 50 : 12)
@@ -278,14 +493,7 @@ struct PlayerView: View {
                 if c.canSeek {
                     HStack(spacing: 12) {
                         Text(Fmt.duration(c.positionMs)).monospacedDigit()
-                        #if os(iOS)
-                        Slider(value: Binding(
-                            get: { c.durationMs > 0 ? Double(c.positionMs) / Double(c.durationMs) : 0 },
-                            set: { c.seek(toFraction: $0) }
-                        )).tint(Theme.blueBright)
-                        #else
-                        ProgressView(value: c.durationMs > 0 ? Double(c.positionMs) / Double(c.durationMs) : 0).tint(Theme.blueBright)
-                        #endif
+                        ProgressView(value: c.durationMs > 0 ? Double(c.positionMs) / Double(c.durationMs) : 0).tint(Theme.accentBright)
                         Text("-" + Fmt.duration(max(0, c.durationMs - c.positionMs))).monospacedDigit()
                     }
                     .font(Theme.small.weight(.semibold)).foregroundColor(.white)
@@ -337,6 +545,7 @@ struct PlayerView: View {
             .background(LinearGradient(colors: [.clear, Color.black.opacity(0.8)], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
         }
     }
+    #endif
 
     // MARK: menus (iPhone and iPad)
 
@@ -364,8 +573,7 @@ struct PlayerView: View {
                 if c.subtitleTracks.isEmpty { Text("None in this stream") }
             }
         } label: {
-            Image(systemName: "captions.bubble").font(.system(size: 17, weight: .bold)).foregroundColor(.white)
-                .frame(width: 40, height: 40).background(Circle().fill(.ultraThinMaterial))
+            roundIcon("captions.bubble")
         }
         .accessibilityLabel("Audio and subtitles")
         .simultaneousGesture(TapGesture().onEnded { hideTask?.cancel() })
@@ -399,8 +607,7 @@ struct PlayerView: View {
                 }
             } label: { Label("Sleep timer", systemImage: "moon.zzz") }
         } label: {
-            Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)).foregroundColor(.white)
-                .frame(width: 40, height: 40).background(Circle().fill(.ultraThinMaterial))
+            roundIcon("ellipsis")
         }
         .accessibilityLabel("More options")
         .simultaneousGesture(TapGesture().onEnded { hideTask?.cancel() })
@@ -471,7 +678,7 @@ struct PlayerView: View {
                     }
                 } label: {
                     Label("Switch to another playlist", systemImage: "arrow.triangle.2.circlepath")
-                        .font(Theme.bodyBold).foregroundColor(Theme.blueBright)
+                        .font(Theme.bodyBold).foregroundColor(Theme.accentBright)
                 }
             }
             #endif
@@ -529,6 +736,15 @@ struct PlayerView: View {
 }
 
 #if os(iOS)
+/// Rounded corners for the small window; full screen isn't cut at all, so the picture can run under the
+/// rounded screen corners. One shape for both keeps the video view in place while it changes size.
+struct PlayerClip: Shape {
+    let mini: Bool
+    func path(in r: CGRect) -> Path {
+        mini ? Path(roundedRect: r, cornerRadius: 16, style: .continuous) : Path(r.insetBy(dx: -600, dy: -600))
+    }
+}
+
 /// Categories and channels down the left side of the player, like most IPTV players:
 /// pick a category, then a channel, without leaving the picture.
 struct ChannelPanel: View {
@@ -543,7 +759,7 @@ struct ChannelPanel: View {
             HStack(spacing: 0) {
                 panel
                     .frame(width: min(g.size.width * 0.9, g.size.width > g.size.height ? 620 : 520))
-                    .background(Color(red: 0.03, green: 0.06, blue: 0.13).opacity(0.94).ignoresSafeArea())
+                    .background(Theme.bg.opacity(0.95).ignoresSafeArea())
                 Color.black.opacity(0.35).ignoresSafeArea()
                     .contentShape(Rectangle())
                     .onTapGesture(perform: onClose)
@@ -586,7 +802,7 @@ struct ChannelPanel: View {
                 .lineLimit(2).multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 12).padding(.vertical, 10)
-                .background(RoundedRectangle(cornerRadius: 8).fill(on ? Theme.blue.opacity(0.55) : .clear))
+                .background(RoundedRectangle(cornerRadius: 8).fill(on ? Theme.accent.opacity(0.55) : .clear))
         }
         .buttonStyle(.plain)
         .id(g ?? "__all")
@@ -616,7 +832,7 @@ struct ChannelPanel: View {
                                     }
                                 }
                                 Spacer(minLength: 0)
-                                if on { Image(systemName: "play.fill").font(.system(size: 12)).foregroundColor(Theme.blueBright) }
+                                if on { Image(systemName: "play.fill").font(.system(size: 12)).foregroundColor(Theme.accentBright) }
                             }
                             .padding(.horizontal, 10).padding(.vertical, 8)
                             .background(RoundedRectangle(cornerRadius: 8).fill(on ? Color.white.opacity(0.12) : .clear))
