@@ -4,29 +4,40 @@ struct PosterCard: View {
     let title: String
     let image: String
     var subtitle = ""
+    /// Fill the grid column instead of having a fixed width.
+    var fluid = false
 
     var body: some View {
+        let w: CGFloat? = fluid ? nil : Theme.posterWidth
         VStack(alignment: .leading, spacing: 6) {
-            RemoteImage(url: image, placeholder: "film")
-                .frame(width: Theme.posterWidth, height: Theme.posterWidth * 1.5)
+            Color.clear.aspectRatio(2 / 3, contentMode: .fit)
+                .overlay(RemoteImage(url: image, placeholder: "film"))
                 .background(Theme.panel2)
-                .clipShape(RoundedRectangle(cornerRadius: Theme.corner))
-            Text(title).font(Theme.small).foregroundColor(.white).lineLimit(2, reservesSpace: true)
-                .frame(width: Theme.posterWidth, alignment: .leading)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.corner, style: .continuous))
+                .frame(width: w)
+            Text(title).font(Theme.small.weight(.medium)).foregroundColor(.white).lineLimit(2, reservesSpace: true)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: w ?? .infinity, alignment: .leading)
             if !subtitle.isEmpty {
-                Text(subtitle).font(Theme.tiny).foregroundColor(Theme.dim).lineLimit(1).frame(width: Theme.posterWidth, alignment: .leading)
+                Text(subtitle).font(Theme.tiny).foregroundColor(Theme.dim).lineLimit(1).frame(maxWidth: w ?? .infinity, alignment: .leading)
             }
         }
+        .frame(width: w)
+        .contentShape(Rectangle())
     }
 }
 
 private var posterColumns: [GridItem] {
+    #if os(tvOS)
     [GridItem(.adaptive(minimum: Theme.posterWidth, maximum: Theme.posterWidth + 20), spacing: Theme.gap, alignment: .top)]
+    #else
+    [GridItem(.adaptive(minimum: 92, maximum: 170), spacing: Theme.gap, alignment: .top)]
+    #endif
 }
 
 struct MoviesView: View {
     @EnvironmentObject var model: AppModel
-    @State private var group = AppModel.all
+    private var group: String { model.lastGroup[.movies] ?? AppModel.all }
 
     var body: some View {
         if model.activePlaylist == nil {
@@ -34,7 +45,7 @@ struct MoviesView: View {
         } else {
             LoadSwitch(load: model.moviesShown, loadingText: "Loading movies…", retry: { model.ensureMovies(force: true) }) { lib in
                 let items = group == AppModel.all ? lib.movies : lib.movies.filter { $0.group == group }
-                GroupedLayout(groups: lib.groups, selected: $group) {
+                GroupedLayout(groups: lib.groups, selected: model.groupBinding(.movies)) {
                     if items.isEmpty {
                         MessageView(icon: "film", title: "No movies here", text: "Your provider doesn't list any movies in this playlist.")
                     } else {
@@ -42,12 +53,12 @@ struct MoviesView: View {
                             LazyVGrid(columns: posterColumns, spacing: Theme.gap * 1.4) {
                                 ForEach(items) { m in
                                     NavigationLink { MovieDetailView(movie: m) } label: {
-                                        PosterCard(title: m.name, image: m.poster, subtitle: m.year)
+                                        PosterCard(title: m.name, image: m.poster, subtitle: m.year, fluid: !Theme.tv)
                                     }
                                     .buttonStyle(CardButtonStyle())
                                 }
                             }
-                            .padding(Theme.tv ? 30 : Theme.pad)
+                            .padding(Theme.tv ? 30 : 12)
                         }
                     }
                 }
@@ -239,7 +250,7 @@ func detailLayout<C: View, H: View>(poster: String, @ViewBuilder heading: () -> 
 
 struct SeriesListView: View {
     @EnvironmentObject var model: AppModel
-    @State private var group = AppModel.all
+    private var group: String { model.lastGroup[.series] ?? AppModel.all }
 
     var body: some View {
         if model.activePlaylist == nil {
@@ -247,7 +258,7 @@ struct SeriesListView: View {
         } else {
             LoadSwitch(load: model.seriesShown, loadingText: "Loading series…", retry: { model.ensureSeries(force: true) }) { lib in
                 let items = group == AppModel.all ? lib.series : lib.series.filter { $0.group == group }
-                GroupedLayout(groups: lib.groups, selected: $group) {
+                GroupedLayout(groups: lib.groups, selected: model.groupBinding(.series)) {
                     if items.isEmpty {
                         MessageView(icon: "play.rectangle.on.rectangle", title: "No series here", text: "Your provider doesn't list any series in this playlist.")
                     } else {
@@ -255,12 +266,12 @@ struct SeriesListView: View {
                             LazyVGrid(columns: posterColumns, spacing: Theme.gap * 1.4) {
                                 ForEach(items) { s in
                                     NavigationLink { SeriesDetailView(series: s) } label: {
-                                        PosterCard(title: s.name, image: s.poster, subtitle: s.year)
+                                        PosterCard(title: s.name, image: s.poster, subtitle: s.year, fluid: !Theme.tv)
                                     }
                                     .buttonStyle(CardButtonStyle())
                                 }
                             }
-                            .padding(Theme.tv ? 30 : Theme.pad)
+                            .padding(Theme.tv ? 30 : 12)
                         }
                     }
                 }
@@ -436,7 +447,11 @@ struct FavouritesView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.gap) {
                     HStack {
+                        #if os(tvOS)
                         ScreenTitle(title: "Favourites", subtitle: "\(model.visibleFavourites.count) saved")
+                        #else
+                        Text("\(model.visibleFavourites.count) saved").font(Theme.small).foregroundColor(Theme.dim).frame(maxWidth: .infinity, alignment: .leading)
+                        #endif
                         Button("Clear all") { model.clearFavourites() }.buttonStyle(PillButtonStyle())
                     }
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: Theme.tv ? 200 : 110), spacing: Theme.gap, alignment: .top)], spacing: Theme.gap) {
@@ -459,7 +474,11 @@ struct RecentView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.gap) {
                     HStack {
+                        #if os(tvOS)
                         ScreenTitle(title: "Recently watched")
+                        #else
+                        Spacer(minLength: 0)
+                        #endif
                         Button("Clear history") { model.clearHistory() }.buttonStyle(PillButtonStyle())
                     }
                     LazyVStack(spacing: Theme.tv ? 8 : 4) {

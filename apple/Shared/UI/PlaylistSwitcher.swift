@@ -5,6 +5,7 @@ import SwiftUI
 struct PlaylistSwitcher: View {
     @EnvironmentObject var model: AppModel
     var label: String? = nil
+    var compact = false
 
     var body: some View {
         Menu {
@@ -20,6 +21,7 @@ struct PlaylistSwitcher: View {
             HStack(spacing: 6) {
                 Image(systemName: "list.bullet.rectangle.fill").font(.system(size: 12, weight: .bold))
                 Text(label ?? model.activePlaylist?.name ?? "Add a playlist").font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                    .frame(maxWidth: compact ? 90 : nil)
                 Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .bold))
             }
             .foregroundColor(.white)

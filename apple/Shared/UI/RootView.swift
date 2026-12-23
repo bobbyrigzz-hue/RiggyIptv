@@ -131,7 +131,7 @@ struct ToastView: View {
                 .padding(.horizontal, 22).padding(.vertical, 12)
                 .background(RoundedRectangle(cornerRadius: 14).fill(t.isError ? Theme.hex(0x3A2A0A) : Theme.hex(0x2B1A1D)))
                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(t.isError ? Theme.amber : Theme.accentBright, lineWidth: 1))
-                .padding(.bottom, Theme.tv ? 50 : 90)
+                .padding(.bottom, Theme.tv ? 50 : 24)
                 .padding(.horizontal)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
                 .task(id: t.id) {
@@ -235,76 +235,150 @@ struct TvShell: View {
     }
 }
 #else
-/// iPhone / iPad: tabs at the bottom; less-used sections live under More.
+/// iPhone / iPad: a slim menu down the left side, and the chosen part of the app beside it.
 struct PhoneShell: View {
     @EnvironmentObject var model: AppModel
-    @State private var tab: AppSection = .home
-    @State private var morePath: [AppSection] = []
-    /// Compact when an iPhone is on its side: small titles leave more room for the screen itself.
-    @Environment(\.verticalSizeClass) private var verticalSize
-    private static let tabs: [AppSection] = [.home, .live, .movies, .series]
+    /// Goes up when the current menu item is tapped again, which brings its first page back.
+    @State private var again = 0
 
     var body: some View {
-        TabView(selection: $tab) {
-            ForEach(Self.tabs) { s in
-                NavigationStack {
-                    SectionScreen(section: s)
-                        .navigationTitle(s.title)
-                        .navigationBarTitleDisplayMode(verticalSize == .compact ? .inline : .large)
-                        .toolbar {
-                            ToolbarItem(placement: .navigationBarTrailing) {
-                                if s != .home { Button { model.section = .search } label: { Image(systemName: "magnifyingglass") }.accessibilityLabel("Search") }
-                            }
-                        }
-                        // Home fills the whole screen itself (banner, tiles, quick access), so it has no title bar.
-                        .toolbar(s == .home ? .hidden : .automatic, for: .navigationBar)
-                        .screenBackground()
-                }
-                .tabItem { Label(s.title, systemImage: s.icon) }
-                .tag(s)
+        HStack(spacing: 0) {
+            SideMenu { s in
+                model.channelPage = nil
+                if model.section == s { again += 1 } else { model.section = s }
             }
-            NavigationStack(path: $morePath) {
-                ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
-                        ForEach(AppSection.allCases.filter { !Self.tabs.contains($0) }) { s in
-                            NavigationLink(value: s) {
-                                HStack(spacing: 12) {
-                                    Image(systemName: s.icon).font(.system(size: 18, weight: .bold)).foregroundColor(.white)
-                                        .frame(width: 42, height: 42)
-                                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.sectionGradient(s)))
-                                    Text(s == .recent ? "Watched" : s.title).font(Theme.bodyBold).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.7)
-                                    Spacer(minLength: 0)
-                                }
-                                .padding(12)
-                                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.panel))
-                                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.stroke, lineWidth: 1))
-                            }
-                            .buttonStyle(CardButtonStyle())
+            VStack(spacing: 0) {
+                NavigationStack {
+                    VStack(spacing: 0) {
+                        SectionHeader(section: model.section)
+                        SectionScreen(section: model.section).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                    .toolbar(.hidden, for: .navigationBar)
+                    .screenBackground()
+                    .navigationDestination(isPresented: Binding(get: { model.channelPage != nil }, set: { if !$0 { model.channelPage = nil } })) {
+                        if let p = model.channelPage {
+                            Group { if p.catchup { CatchupView(channel: p.channel) } else { ScheduleView(channel: p.channel) } }
+                                .screenBackground().navigationBarTitleDisplayMode(.inline)
                         }
                     }
-                    .padding(Theme.pad)
                 }
-                .screenBackground()
-                .navigationTitle("More")
-                .navigationDestination(for: AppSection.self) { s in
-                    SectionScreen(section: s).navigationTitle(s.title).screenBackground()
-                }
+                .id("\(model.section.rawValue) \(again)")
+                .transition(.opacity)
             }
-            .tabItem { Label("More", systemImage: "ellipsis.circle.fill") }
-            .tag(AppSection.settings)
         }
-        .onAppear { route(model.section) }
-        .onChange(of: model.section) { route($0) }
-        .onChange(of: tab) { t in if Self.tabs.contains(t) && model.section != t { model.section = t } }
-        .onChange(of: morePath) { p in if let last = p.last, model.section != last { model.section = last } }
+        .animation(.easeOut(duration: 0.18), value: model.section)
+    }
+}
+
+/// The menu: the parts you use most, with settings at the bottom.
+struct SideMenu: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.horizontalSizeClass) private var size
+    @ObservedObject private var downloads = DownloadManager.shared
+    @Namespace private var space
+    let pick: (AppSection) -> Void
+
+    private static let top: [AppSection] = [.home, .search, .live, .guide, .catchup, .movies, .series, .favourites, .downloads]
+
+    /// Playlists, VPN and history are reached from Settings, so Settings stays lit there.
+    private var lit: AppSection { [.playlists, .vpn, .recent].contains(model.section) ? .settings : model.section }
+
+    var body: some View {
+        let big = size == .regular
+        VStack(spacing: 6) {
+            Image("logo").resizable().scaledToFit().frame(width: big ? 48 : 38, height: big ? 48 : 38)
+                .padding(.top, 8).padding(.bottom, 6)
+                .accessibilityHidden(true)
+            ScrollViewReader { proxy in
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: big ? 8 : 4) { ForEach(Self.top) { item($0, big) } }
+                        .padding(.vertical, 2)
+                }
+                .onAppear { proxy.scrollTo(lit) }
+                .onChange(of: model.section) { _ in withAnimation { proxy.scrollTo(lit) } }
+            }
+            item(.settings, big).padding(.bottom, 6)
+        }
+        .frame(width: big ? 92 : 64)
+        .background(Theme.rail.ignoresSafeArea())
+        .overlay(alignment: .trailing) { Rectangle().fill(Color.white.opacity(0.07)).frame(width: 1).ignoresSafeArea() }
+        .animation(.spring(response: 0.32, dampingFraction: 0.82), value: lit)
     }
 
-    private func route(_ s: AppSection) {
-        if Self.tabs.contains(s) {
-            tab = s
-        } else {
-            tab = .settings
-            morePath = [s]
+    private func item(_ s: AppSection, _ big: Bool) -> some View {
+        let on = lit == s
+        return Button { pick(s) } label: {
+            VStack(spacing: 4) {
+                Image(systemName: s.icon).font(.system(size: big ? 22 : 18, weight: .semibold))
+                    .frame(height: big ? 26 : 21)
+                Text(short(s)).font(.system(size: big ? 12 : 10, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .foregroundColor(on ? .white : Theme.dim)
+            .frame(width: big ? 76 : 54, height: big ? 64 : 52)
+            .background {
+                if on {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.selected)
+                        .shadow(color: Theme.accent.opacity(0.45), radius: 10, y: 3)
+                        .matchedGeometryEffect(id: "lit", in: space)
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if s == .downloads && !downloads.progress.isEmpty {
+                    Circle().fill(Theme.accentBright).frame(width: 8, height: 8).padding(7)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .id(s)
+        .accessibilityLabel(s.title)
+        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+    }
+
+    private func short(_ s: AppSection) -> String {
+        switch s {
+        case .live: return "Live"
+        case .guide: return "Guide"
+        case .favourites: return "Mine"
+        case .downloads: return "Saved"
+        default: return s.title
+        }
+    }
+}
+
+/// The name of the page, with the playlist in use beside it.
+struct SectionHeader: View {
+    @EnvironmentObject var model: AppModel
+    let section: AppSection
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if [.playlists, .vpn, .recent].contains(section) {
+                Button { model.section = .settings } label: {
+                    Image(systemName: "chevron.left").font(.system(size: 15, weight: .bold)).foregroundColor(.white)
+                        .frame(width: 36, height: 36).background(Circle().fill(Theme.panel2))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Back to Settings")
+            }
+            Text(section == .home ? greeting : section.title)
+                .font(.system(size: 26, weight: .heavy)).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.7)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 4)
+            if section == .home || section == .live {
+                if model.playlists.count > 1 { PlaylistSwitcher(compact: true) }
+                if section == .home { VpnPill() }
+            }
+        }
+        .padding(.horizontal, Theme.pad)
+        .frame(height: 50)
+    }
+
+    private var greeting: String {
+        switch Calendar.current.component(.hour, from: Date()) {
+        case 5..<12: return "Good morning"
+        case 12..<18: return "Good afternoon"
+        default: return "Good evening"
         }
     }
 }

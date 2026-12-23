@@ -123,8 +123,18 @@ final class AppModel: ObservableObject {
     @Published var player: PlayerRequest? { didSet { if player?.id != oldValue?.id { playerMini = false } } }
     /// The player is a small window over the app, so you can browse while watching.
     @Published var playerMini = false
+    /// The channel or film in the player, to mark it in lists.
+    @Published var nowPlayingKey = ""
     @Published var toast: Toast?
     @Published var section: AppSection = .home
+    /// A channel's catch-up or schedule page, opened from its menu in a list.
+    struct ChannelPage { let channel: Channel; let catchup: Bool }
+    @Published var channelPage: ChannelPage?
+    /// The category last chosen in each part of the app.
+    @Published var lastGroup: [AppSection: String] = [:]
+    func groupBinding(_ s: AppSection) -> Binding<String> {
+        Binding(get: { [weak self] in self?.lastGroup[s] ?? AppModel.all }, set: { [weak self] in self?.lastGroup[s] = $0 })
+    }
 
     @Published var pairing: PairingIdentity
     @Published var phoneStatus = ""
@@ -221,6 +231,7 @@ final class AppModel: ObservableObject {
         epgTask?.cancel()
         live = .idle; movies = .idle; series = .idle; epg = .idle
         epgMatch = [:]; seasons = [:]; catchupLists = [:]; movieInfo = [:]
+        lastGroup = [:]
     }
 
     private func upsert(_ p: Playlist, activate: Bool) {
@@ -726,6 +737,7 @@ final class AppModel: ObservableObject {
     }
 
     func onStarted(_ item: PlayItem) {
+        if nowPlayingKey != item.ref.key { nowPlayingKey = item.ref.key }
         let existing = history.first { $0.ref.key == item.ref.key }
         let entry = WatchEntry(ref: item.ref, title: item.title, subtitle: item.subtitle, image: item.image,
                                positionMs: existing?.positionMs ?? 0, durationMs: existing?.durationMs ?? 0,

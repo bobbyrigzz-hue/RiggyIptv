@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Group picker: a column on Apple TV, a scrolling chip bar on iPhone.
+/// Categories beside their contents.
 struct GroupedLayout<Content: View>: View {
     let groups: [String]
     @Binding var selected: String
@@ -15,30 +15,62 @@ struct GroupedLayout<Content: View>: View {
         }
         .padding(.horizontal, Theme.pad)
         #else
-        VStack(spacing: 8) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(extra + [AppModel.all] + groups, id: \.self) { g in
-                        Button { selected = g } label: {
-                            Text(g).font(Theme.small.weight(.semibold)).lineLimit(1)
-                                .padding(.horizontal, 14).padding(.vertical, 8)
-                                .foregroundColor(.white)
-                                .background(Capsule().fill(g == selected ? AnyShapeStyle(Theme.selected) : AnyShapeStyle(Theme.panel2)))
-                        }
-                    }
-                    ParentalChip()
-                }
-                .padding(.horizontal, Theme.pad)
-            }
-            content
+        HStack(spacing: 0) {
+            CategoryColumn(groups: extra + [AppModel.all] + groups, selected: $selected)
+            content.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         #endif
     }
 }
 
+#if os(iOS)
+/// The categories, between the menu and the list.
+struct CategoryColumn: View {
+    @Environment(\.horizontalSizeClass) private var size
+    let groups: [String]
+    @Binding var selected: String
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(showsIndicators: false) {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    ForEach(groups, id: \.self) { g in
+                        let on = g == selected
+                        Button { selected = g } label: {
+                            Text(g).font(.system(size: size == .regular ? 16 : 13, weight: on ? .bold : .medium))
+                                .foregroundColor(on ? .white : Theme.dim)
+                                .lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .padding(.leading, 12).padding(.trailing, 4)
+                                .background(alignment: .leading) {
+                                    if on {
+                                        ZStack(alignment: .leading) {
+                                            LinearGradient(colors: [Theme.accent.opacity(0.38), Theme.accent.opacity(0.04)], startPoint: .leading, endPoint: .trailing)
+                                            Capsule().fill(Theme.accentBright).frame(width: 3, height: 24)
+                                        }
+                                    }
+                                }
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .id(g)
+                        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+                    }
+                    ParentalChip().padding(6)
+                }
+                .padding(.bottom, 20)
+            }
+            .onAppear { proxy.scrollTo(selected, anchor: .center) }
+        }
+        .frame(width: size == .regular ? 190 : 98)
+        .background(Color.white.opacity(0.025).ignoresSafeArea())
+    }
+}
+#endif
+
 struct LiveView: View {
     @EnvironmentObject var model: AppModel
-    @State private var group = AppModel.all
+    private var group: String { model.lastGroup[.live] ?? AppModel.all }
     private let favouritesGroup = "★ Favourites"
 
     var body: some View {
@@ -47,7 +79,7 @@ struct LiveView: View {
         } else {
             LoadSwitch(load: model.liveShown, loadingText: "Loading channels…", retry: model.retryLive) { lib in
                 let channels = filtered(lib)
-                GroupedLayout(groups: lib.groups, selected: $group, extra: [favouritesGroup]) {
+                GroupedLayout(groups: lib.groups, selected: model.groupBinding(.live), extra: [favouritesGroup]) {
                     if channels.isEmpty {
                         MessageView(icon: "tv", title: group == favouritesGroup ? "No favourite channels yet" : "No channels here")
                     } else {
@@ -57,7 +89,7 @@ struct LiveView: View {
                             }
                             .padding(.vertical, 8)
                             #if os(iOS)
-                            .padding(.horizontal, Theme.pad)
+                            .padding(.horizontal, 4)
                             #endif
                         }
                     }
@@ -79,6 +111,9 @@ struct ChannelRow: View {
     let context: [Channel]
 
     var body: some View {
+        #if os(iOS)
+        phone
+        #else
         HStack(spacing: Theme.tv ? 14 : 8) {
             Button { model.playChannel(channel, context: context) } label: {
                 HStack(spacing: Theme.tv ? 18 : 10) {
@@ -115,7 +150,57 @@ struct ChannelRow: View {
             .buttonStyle(RoundIconButtonStyle())
             .accessibilityLabel("Favourite")
         }
+        #endif
     }
+
+    #if os(iOS)
+    /// Tap to watch. Everything else about the channel is behind the dots (or a long press).
+    private var phone: some View {
+        let playing = model.player != nil && model.nowPlayingKey == channel.ref.key
+        return HStack(spacing: 0) {
+            Button { model.playChannel(channel, context: context) } label: {
+                HStack(spacing: 10) {
+                    ChannelLogo(url: channel.logo)
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 5) {
+                            Text(channel.name).font(.system(size: 15, weight: .semibold)).foregroundColor(.white).lineLimit(1)
+                            if model.isFavourite(channel.ref) { Image(systemName: "heart.fill").font(.system(size: 10)).foregroundColor(Theme.accentBright) }
+                        }
+                        let now = model.nowNext(channel).0
+                        Text(now?.title ?? channel.group).font(.system(size: 12.5)).foregroundColor(Theme.dim).lineLimit(1)
+                        if let now {
+                            GeometryReader { g in
+                                Capsule().fill(Color.white.opacity(0.12))
+                                    .overlay(alignment: .leading) { Capsule().fill(Theme.accentBright).frame(width: g.size.width * now.progress(at: nowMs())) }
+                            }
+                            .frame(height: 2.5)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.vertical, 8).padding(.leading, 8)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            Menu { actions } label: {
+                Image(systemName: "ellipsis").font(.system(size: 14, weight: .bold)).foregroundColor(Theme.dim)
+                    .frame(width: 34, height: 48).contentShape(Rectangle())
+            }
+            .accessibilityLabel("More for \(channel.name)")
+        }
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(playing ? Theme.accent.opacity(0.28) : .clear))
+        .contextMenu { actions }
+    }
+
+    @ViewBuilder private var actions: some View {
+        Button { model.playChannel(channel, context: context) } label: { Label("Watch", systemImage: "play.fill") }
+        if channel.hasCatchup { Button { model.channelPage = .init(channel: channel, catchup: true) } label: { Label("Catch-up", systemImage: "clock.arrow.circlepath") } }
+        Button { model.channelPage = .init(channel: channel, catchup: false) } label: { Label("What's on", systemImage: "calendar") }
+        Button { model.toggleFavourite(channel) } label: {
+            Label(model.isFavourite(channel.ref) ? "Remove from favourites" : "Add to favourites", systemImage: model.isFavourite(channel.ref) ? "heart.slash" : "heart")
+        }
+    }
+    #endif
 
     @ViewBuilder private var nowLine: some View {
         let (now, _) = model.nowNext(channel)
@@ -136,7 +221,7 @@ struct ChannelRow: View {
 
 struct GuideView: View {
     @EnvironmentObject var model: AppModel
-    @State private var group = AppModel.all
+    private var group: String { model.lastGroup[.guide] ?? AppModel.all }
 
     var body: some View {
         if model.activePlaylist == nil {
@@ -144,7 +229,7 @@ struct GuideView: View {
         } else {
             LoadSwitch(load: model.liveShown, loadingText: "Loading channels…", retry: model.retryLive) { lib in
                 let channels = group == AppModel.all ? lib.channels : lib.channels.filter { $0.group == group }
-                GroupedLayout(groups: lib.groups, selected: $group) {
+                GroupedLayout(groups: lib.groups, selected: model.groupBinding(.guide)) {
                     VStack(alignment: .leading, spacing: 8) {
                         guideStatus
                         ScrollView {
@@ -158,7 +243,7 @@ struct GuideView: View {
                         }
                     }
                     #if os(iOS)
-                    .padding(.horizontal, Theme.pad)
+                    .padding(.horizontal, 4)
                     #endif
                 }
             }
@@ -199,8 +284,10 @@ struct GuideRow: View {
                 }
             }
             Spacer(minLength: 0)
+            #if os(tvOS)
             if channel.hasCatchup { Badge(text: "CATCH-UP", color: Theme.ember) }
             Image(systemName: "chevron.right").foregroundColor(Theme.dim)
+            #endif
         }
     }
 }
@@ -292,7 +379,7 @@ struct ScheduleView: View {
 /// Every channel that keeps recordings: pick a channel, then a day, then a programme.
 struct CatchupChannelsView: View {
     @EnvironmentObject var model: AppModel
-    @State private var group = AppModel.all
+    private var group: String { model.lastGroup[.catchup] ?? AppModel.all }
 
     var body: some View {
         if model.activePlaylist == nil {
@@ -306,7 +393,7 @@ struct CatchupChannelsView: View {
                     MessageView(icon: "clock.arrow.circlepath", title: "No catch-up in this playlist",
                                 text: "Your provider doesn't keep recordings for these channels.")
                 } else {
-                    GroupedLayout(groups: groups, selected: $group) {
+                    GroupedLayout(groups: groups, selected: model.groupBinding(.catchup)) {
                         ScrollView {
                             LazyVStack(spacing: Theme.tv ? 8 : 4) {
                                 ForEach(channels) { c in
@@ -318,7 +405,6 @@ struct CatchupChannelsView: View {
                                                 Text("Last \(c.catchupDays) day\(c.catchupDays == 1 ? "" : "s")").font(Theme.small).foregroundColor(Theme.dim)
                                             }
                                             Spacer(minLength: 0)
-                                            Image(systemName: "chevron.right").foregroundColor(Theme.dim)
                                         }
                                     }
                                     .buttonStyle(RowButtonStyle())
@@ -326,7 +412,7 @@ struct CatchupChannelsView: View {
                             }
                             .padding(.vertical, 8)
                             #if os(iOS)
-                            .padding(.horizontal, Theme.pad)
+                            .padding(.horizontal, 4)
                             #endif
                         }
                     }

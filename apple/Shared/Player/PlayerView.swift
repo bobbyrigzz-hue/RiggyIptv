@@ -124,7 +124,7 @@ struct PlayerView: View {
             let w = mini ? min(270, max(190, g.size.width * 0.5)) : g.size.width
             let h = mini ? w * 9 / 16 : g.size.height
             let x = mini ? (corner.x < 0.5 ? w / 2 + 12 : g.size.width - w / 2 - 12) + drag.width : g.size.width / 2
-            let y = mini ? (corner.y < 0.5 ? h / 2 + 54 : g.size.height - h / 2 - 62) + drag.height : g.size.height / 2
+            let y = mini ? (corner.y < 0.5 ? h / 2 + 12 : g.size.height - h / 2 - 12) + drag.height : g.size.height / 2
             screen
                 .frame(width: w, height: h)
                 .clipShape(PlayerClip(mini: mini))

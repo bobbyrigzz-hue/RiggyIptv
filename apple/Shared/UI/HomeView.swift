@@ -3,9 +3,6 @@ import SwiftUI
 /// Home: carry on with one tap, then every part of the app, then rows of things you watch.
 struct HomeView: View {
     @EnvironmentObject var model: AppModel
-    #if os(iOS)
-    @ObservedObject private var downloads = DownloadManager.shared
-    #endif
 
     private var continueWatching: [WatchEntry] {
         model.visibleHistory.filter { $0.ref.kind == .movie || $0.ref.kind == .episode || $0.ref.kind == .catchup }.filter { $0.progress > 0.01 && $0.progress < 0.95 }
@@ -14,50 +11,53 @@ struct HomeView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let wide = geo.size.width > 700
+            let wide = geo.size.width > 620
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: Theme.tv ? 36 : 22) {
-                    #if os(iOS)
-                    header
-                    #endif
-                    #if os(iOS)
-                    if model.playlists.count > 1 { PlaylistSwitcher() }
-                    #endif
+                    #if os(tvOS)
+                    if model.activePlaylist == nil { welcome } else { spotlight; tiles(columns: 3) }
+                    #else
                     if model.activePlaylist == nil {
                         welcome
                     } else if wide {
-                        HStack(alignment: .top, spacing: Theme.gap) {
-                            spotlight.frame(width: geo.size.width * 0.44)
-                            tiles(columns: 3)
+                        HStack(alignment: .top, spacing: 16) {
+                            spotlight.frame(width: geo.size.width * 0.5)
+                            channelGrid
                         }
                     } else {
                         spotlight
-                        tiles(columns: 3)
+                        channelGrid
                     }
+                    #endif
                     rows
                 }
                 .padding(.horizontal, Theme.pad)
-                .padding(.top, Theme.tv ? 24 : 6)
+                .padding(.top, Theme.tv ? 24 : 4)
                 .padding(.bottom, 28)
             }
         }
     }
 
-    // MARK: header
+    // MARK: your channels
 
     #if os(iOS)
-    private var header: some View {
-        HStack(spacing: 10) {
-            Image("logo").resizable().scaledToFit().frame(width: 36, height: 36)
-            Wordmark(size: 23)
-            Spacer(minLength: 8)
-            VpnPill()
-            Button { model.section = .search } label: {
-                Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .bold)).foregroundColor(.white)
-                    .frame(width: 40, height: 40).background(Circle().fill(Theme.panel2))
+    /// The channels watched most recently, with what's on now. Before any, the first few of the playlist.
+    private var myChannels: [WatchEntry] {
+        let seen = Array(recentChannels.prefix(6))
+        if seen.count >= 4 { return seen }
+        let more = (model.liveShown.value?.channels.prefix(12) ?? []).filter { c in !seen.contains { $0.ref.key == c.ref.key } }
+            .map { WatchEntry(ref: $0.ref, title: $0.name, subtitle: $0.group, image: $0.logo) }
+        return Array((seen + more).prefix(6))
+    }
+
+    @ViewBuilder private var channelGrid: some View {
+        if !myChannels.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Your channels").font(Theme.heading).foregroundColor(.white)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 10)], spacing: 10) {
+                    ForEach(myChannels) { e in ChannelNowCard(entry: e, fluid: true) { model.playEntry(e) } }
+                }
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Search")
         }
     }
     #endif
@@ -111,8 +111,7 @@ struct HomeView: View {
     // MARK: tiles
 
     private func tiles(columns n: Int) -> some View {
-        let sections: [AppSection] = Theme.tv ? [.live, .guide, .catchup, .movies, .series, .favourites]
-            : [.live, .guide, .catchup, .movies, .series, .downloads]
+        let sections: [AppSection] = [.live, .guide, .catchup, .movies, .series, .favourites]
         let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: n)
         return LazyVGrid(columns: columns, spacing: 10) {
             ForEach(sections) { s in
@@ -132,14 +131,7 @@ struct HomeView: View {
         case .series: return count(model.seriesShown.value?.series.count, "series", "series", "Box sets")
         case .guide: return "What's on"
         case .catchup: return "Missed it?"
-        case .downloads:
-            #if os(iOS)
-            if !downloads.progress.isEmpty { return "Saving…" }
-            let n = downloads.records.filter(\.isDone).count
-            return n > 0 ? "\(n) saved" : "Watch offline"
-            #else
-            return ""
-            #endif
+        case .downloads: return ""
         case .favourites: return count(model.visibleFavourites.count, "saved", "saved", "Saved")
         default: return ""
         }
@@ -153,11 +145,13 @@ struct HomeView: View {
                 ForEach(continueWatching.prefix(20)) { e in EntryCard(entry: e, wide: true) { model.playEntry(e) } }
             }
         }
+        #if os(tvOS)
         if !recentChannels.isEmpty {
             row("On your channels now", more: .live) {
                 ForEach(recentChannels.prefix(20)) { e in ChannelNowCard(entry: e) { model.playEntry(e) } }
             }
         }
+        #endif
         if !model.visibleFavourites.isEmpty {
             row("Favourites", more: .favourites) {
                 ForEach(model.visibleFavourites.prefix(20)) { f in FavouriteCard(fav: f) }
@@ -325,10 +319,11 @@ struct HomeTile: View {
 struct ChannelNowCard: View {
     @EnvironmentObject var model: AppModel
     let entry: WatchEntry
+    var fluid = false
     let action: () -> Void
 
     var body: some View {
-        let w: CGFloat = Theme.tv ? 330 : 196
+        let w: CGFloat? = fluid ? nil : Theme.tv ? 330 : 196
         let now = model.channel(for: entry.ref).flatMap { model.nowNext($0).0 }
         Button(action: action) {
             VStack(alignment: .leading, spacing: 8) {
@@ -343,6 +338,7 @@ struct ChannelNowCard: View {
             }
             .padding(12)
             .frame(width: w, alignment: .leading)
+            .frame(maxWidth: fluid ? .infinity : nil, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.panel))
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.stroke, lineWidth: 1))
         }

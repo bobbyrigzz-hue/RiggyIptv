@@ -96,6 +96,7 @@ struct DemoScreenRunner: ViewModifier {
                 case "movies": model.section = .movies
                 case "series": model.section = .series
                 case "catchup": model.section = .catchup
+                case "search": model.section = .search
                 case "settings": model.section = .settings
                 case "playlists": model.section = .playlists
                 case "mini":

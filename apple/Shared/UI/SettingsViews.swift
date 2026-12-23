@@ -8,7 +8,11 @@ struct VpnView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.gap) {
+                #if os(tvOS)
                 ScreenTitle(title: "VPN", subtitle: "A VPN keeps your provider and network from seeing what you watch.")
+                #else
+                Text("A VPN keeps your provider and network from seeing what you watch.").font(Theme.small).foregroundColor(Theme.dim)
+                #endif
                 ReadablePanel {
                     HStack(spacing: 12) {
                         VpnPill()
@@ -71,11 +75,41 @@ struct SettingsView: View {
     @State private var confirmErase = false
     @State private var confirmNewLink = false
 
+    #if os(iOS)
+    private func link(_ s: AppSection, _ detail: String) -> some View {
+        Button { model.section = s } label: {
+            HStack(spacing: 12) {
+                Image(systemName: s.icon).font(.system(size: 15, weight: .bold)).foregroundColor(.white)
+                    .frame(width: 34, height: 34)
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.sectionGradient(s)))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(s.title).font(Theme.bodyBold).foregroundColor(.white)
+                    Text(detail).font(Theme.small).foregroundColor(Theme.dim).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundColor(Theme.dim)
+            }
+            .padding(13).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+    #endif
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.gap) {
                 #if os(tvOS)
                 ScreenTitle(title: "Settings")
+                #else
+                VStack(spacing: 0) {
+                    link(.playlists, model.activePlaylist?.name ?? "Add your first playlist")
+                    Divider().overlay(Theme.stroke).padding(.leading, 60)
+                    link(.recent, "Everything you've watched")
+                    Divider().overlay(Theme.stroke).padding(.leading, 60)
+                    link(.vpn, model.vpn.label)
+                }
+                .background(RoundedRectangle(cornerRadius: Theme.corner, style: .continuous).fill(Theme.panel))
+                .overlay(RoundedRectangle(cornerRadius: Theme.corner, style: .continuous).stroke(Theme.stroke, lineWidth: 1))
                 #endif
 
                 Panel {
