@@ -1066,7 +1066,9 @@ private final class Session {
     /// Nothing left to play because the network is slow: stop the clock until more has arrived, instead of
     /// letting it run on (which would throw away everything that comes in late).
     private func checkUnderrun() {
-        guard let sync = synchronizer, clockStarted, !vq.isDrained, !aq.isDrained, vq.count == 0, aq.count == 0 else { return }
+        // Also called while waiting for the first pictures, when the reader itself may be stuck on the network.
+        if !clockStarted { maybeStartClock(force: false); return }
+        guard let sync = synchronizer, !vq.isDrained, !aq.isDrained, vq.count == 0, aq.count == 0 else { return }
         renderLock.lock()
         defer { renderLock.unlock() }
         let now = sync.currentTime().seconds

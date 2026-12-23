@@ -2,6 +2,8 @@
 #include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
+#include <unistd.h>
 #if __has_include(<Libavutil/time.h>)
 #include <Libavutil/time.h>
 #include <Libavutil/mem.h>
@@ -33,6 +35,7 @@ struct RiggyIO {
     int64_t net_pos;        // where the connection is
     int64_t size;
     int ranges;             // the server answers "from byte N"
+    int fd, mark;           // the connection's socket, and the mark it was found by
     int64_t hanging;        // while hanging up: when to stop, whatever happens
     int64_t last_read;
     Block *blocks; int nblocks; uint64_t clock;
@@ -55,15 +58,37 @@ static int nap(RiggyIO *r, double seconds) {
     return stopped(r) ? AVERROR_EXIT : 0;
 }
 
+/// FFmpeg doesn't say which socket it uses, so each connection gets its own odd send-buffer size
+/// (it hardly sends anything) and is recognised by that.
+static int is_marked(int fd, int mark) {
+    int v = 0, type = 0; socklen_t n = sizeof v;
+    if (getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &n) || type != SOCK_STREAM) return 0;
+    n = sizeof v;
+    // Linux reports twice what was asked for.
+    return !getsockopt(fd, SOL_SOCKET, SO_SNDBUF, &v, &n) && (v == mark || v == 2 * mark);
+}
+static int find_socket(int mark) {
+    int top = getdtablesize(); if (top > 4096) top = 4096;
+    for (int fd = top - 1; fd > 2; fd--) if (is_marked(fd, mark)) return fd;
+    return -1;
+}
+
 /// Closes the connection so that the provider notices straight away.
 ///
 /// When we've been reading slower than the provider sends, its side is paused by TCP, and on Apple's
 /// systems a plain close isn't noticed there until its next probe, 5 to 60 seconds later. Until then
-/// the account counts as in use and everything else is refused. So first take in what has already
-/// arrived: that wakes the sender, and its next packet meets a closed door at once.
+/// the account counts as in use and everything else is refused. So the socket is told to cut the line
+/// (a TCP reset) instead. If the socket can't be found, take in what has already arrived: that wakes
+/// the sender, and its next packet usually meets a closed door.
 static void hang_up(RiggyIO *r) {
     if (!r->net) return;
-    if (!r->live || av_gettime_relative() - r->last_read > 250000) {
+    int cut = 0;
+    if (r->fd > 0 && is_marked(r->fd, r->mark)) {
+        struct linger now = { 1, 0 };
+        cut = !setsockopt(r->fd, SOL_SOCKET, SO_LINGER, &now, sizeof now);
+    }
+    r->fd = 0;
+    if (!cut && (!r->live || av_gettime_relative() - r->last_read > 250000)) {
         uint8_t *bin = av_malloc(PIPE);
         int64_t t = av_gettime_relative();
         r->hanging = t + 150000;
@@ -93,10 +118,14 @@ static int dial_once(RiggyIO *r, int64_t offset) {
     // Live streams get a plain request; files ask for "from byte N", which also shows whether skipping works.
     av_dict_set(&o, "seekable", r->live ? "0" : "-1", 0);
     if (offset > 0) av_dict_set_int(&o, "offset", offset, 0);
+    static atomic_int marks;
+    r->mark = 70001 + 2 * (atomic_fetch_add(&marks, 1) % 4000);
+    av_dict_set_int(&o, "send_buffer_size", r->mark, 0);
     atomic_fetch_add(&r->connections, 1);
     int e = avio_open2(&r->net, r->url, AVIO_FLAG_READ, &cb, &o);
     av_dict_free(&o);
     if (e < 0) { r->net = NULL; return e; }
+    r->fd = find_socket(r->mark);
     r->net_pos = offset;
     r->last_read = av_gettime_relative();
     if (!r->live) {
@@ -331,6 +360,7 @@ void riggy_io_free(RiggyIO **pr) {
 
 int64_t riggy_io_size(RiggyIO *r) { return r->size; }
 int riggy_io_seekable(RiggyIO *r) { return r->out && r->out->seekable; }
+int riggy_io_can_cut(RiggyIO *r) { return r->fd > 0; }
 int riggy_io_connections(RiggyIO *r) { return atomic_load(&r->connections); }
 int riggy_io_reopened(RiggyIO *r) { return atomic_load(&r->reopened); }
 int riggy_io_waiting(RiggyIO *r) { return atomic_load(&r->waiting); }

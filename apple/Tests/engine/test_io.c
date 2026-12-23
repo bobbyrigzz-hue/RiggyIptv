@@ -13,6 +13,7 @@ static int open_s(S *s, const char *url, int live) {
     RiggyIOOptions o = { url, "test", "", live, 0, 0 };
     s->io = riggy_io_create(&o, stop, NULL); s->last = AV_NOPTS_VALUE;
     int e = riggy_io_open(s->io); if (e < 0) { riggy_io_free(&s->io); return e; }
+    CHECK(riggy_io_can_cut(s->io), "the connection can be cut");
     CHECK(!riggy_io_is_playlist(s->io), "a video isn't a playlist");
     s->f = avformat_alloc_context(); s->f->pb = riggy_io_context(s->io); s->f->flags |= AVFMT_FLAG_CUSTOM_IO; s->f->probesize = 1000000;
     e = avformat_open_input(&s->f, url, NULL, NULL); if (e < 0) return e;
