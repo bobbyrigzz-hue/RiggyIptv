@@ -258,7 +258,7 @@ struct PhonePairingPanel: View {
                     Text(model.pairing.deviceCode).font(.system(size: Theme.tv ? 30 : 18, weight: .bold, design: .monospaced)).foregroundColor(.white)
                         .minimumScaleFactor(0.6).lineLimit(1)
                     #if os(iOS)
-                    ShareLink(item: link) { Label("Share link", systemImage: "square.and.arrow.up") }
+                    ShareLink(item: link) { Label("Share", systemImage: "square.and.arrow.up") }
                         .buttonStyle(PillButtonStyle())
                     #endif
                     Button("Check now") { model.checkPhonePlaylists(force: true) }.buttonStyle(PillButtonStyle())

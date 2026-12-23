@@ -97,6 +97,10 @@ struct DemoScreenRunner: ViewModifier {
                 case "series": model.section = .series
                 case "catchup": model.section = .catchup
                 case "search": model.section = .search
+                case "schedule", "recordings":
+                    model.section = .live
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                    if let c = model.live.value?.channels.first { model.channelPage = .init(channel: c, catchup: screen == "recordings") }
                 case "settings": model.section = .settings
                 case "playlists": model.section = .playlists
                 case "mini":

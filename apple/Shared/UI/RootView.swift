@@ -299,7 +299,7 @@ struct SideMenu: View {
             }
             item(.settings, big).padding(.bottom, 6)
         }
-        .frame(width: big ? 92 : 64)
+        .frame(width: big ? 92 : 66)
         .background(Theme.rail.ignoresSafeArea())
         .overlay(alignment: .trailing) { Rectangle().fill(Color.white.opacity(0.07)).frame(width: 1).ignoresSafeArea() }
         .animation(.spring(response: 0.32, dampingFraction: 0.82), value: lit)
@@ -311,10 +311,10 @@ struct SideMenu: View {
             VStack(spacing: 4) {
                 Image(systemName: s.icon).font(.system(size: big ? 22 : 18, weight: .semibold))
                     .frame(height: big ? 26 : 21)
-                Text(short(s)).font(.system(size: big ? 12 : 10, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                Text(short(s)).font(.system(size: big ? 12 : 10, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
             }
             .foregroundColor(on ? .white : Theme.dim)
-            .frame(width: big ? 76 : 54, height: big ? 64 : 52)
+            .frame(width: big ? 78 : 58, height: big ? 64 : 52)
             .background {
                 if on {
                     RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.selected)
@@ -339,8 +339,6 @@ struct SideMenu: View {
         switch s {
         case .live: return "Live"
         case .guide: return "Guide"
-        case .favourites: return "Mine"
-        case .downloads: return "Saved"
         default: return s.title
         }
     }

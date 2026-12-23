@@ -44,7 +44,7 @@ struct HomeView: View {
     /// The channels watched most recently, with what's on now. Before any, the first few of the playlist.
     private var myChannels: [WatchEntry] {
         let seen = Array(recentChannels.prefix(6))
-        if seen.count >= 4 { return seen }
+        if seen.count == 6 { return seen }
         let more = (model.liveShown.value?.channels.prefix(12) ?? []).filter { c in !seen.contains { $0.ref.key == c.ref.key } }
             .map { WatchEntry(ref: $0.ref, title: $0.name, subtitle: $0.group, image: $0.logo) }
         return Array((seen + more).prefix(6))
@@ -327,12 +327,11 @@ struct ChannelNowCard: View {
         let now = model.channel(for: entry.ref).flatMap { model.nowNext($0).0 }
         Button(action: action) {
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    ChannelLogo(url: entry.image)
-                    Text(entry.title).font(Theme.small.weight(.bold)).foregroundColor(.white).lineLimit(2).minimumScaleFactor(0.85)
-                        .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                ChannelLogo(url: entry.image)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(entry.title).font(Theme.small.weight(.bold)).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.85)
+                    Text(now?.title ?? entry.subtitle.ifBlank("Live")).font(Theme.small).foregroundColor(Theme.dim).lineLimit(1)
                 }
-                Text(now?.title ?? entry.subtitle.ifBlank("Live")).font(Theme.small).foregroundColor(Theme.muted).lineLimit(1)
                 ProgressView(value: now?.progress(at: nowMs()) ?? 0)
                     .tint(Theme.accentBright).opacity(now == nil ? 0 : 1)
             }

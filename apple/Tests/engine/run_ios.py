@@ -47,7 +47,7 @@ def screens(u, docs, names, pre):
         t = time.time()
         while not os.path.exists(m) and time.time() - t < 60: time.sleep(0.5)
         shot(u, pre + n)
-screens(u, docs, ["home", "live", "guide", "catchup", "movies", "movie", "show", "mini", "series", "search", "settings", "playlists", "player"], "phone-")
+screens(u, docs, ["home", "schedule", "recordings", "live", "guide", "catchup", "movies", "movie", "show", "mini", "series", "search", "settings", "playlists", "player"], "phone-")
 sh("xcrun", "simctl", "shutdown", u, check=False)
 u, docs = boot(pick("iPad Pro", "13-inch"))
 screens(u, docs, ["home", "live", "movies", "player"], "ipad-")
