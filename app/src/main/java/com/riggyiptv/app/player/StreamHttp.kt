@@ -1,11 +1,13 @@
 package com.riggyiptv.app.player
 
 import android.net.Uri
+import android.os.SystemClock
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import java.io.InterruptedIOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -24,6 +26,10 @@ import okhttp3.Protocol
  * which can keep the account "in use" for a long time.
  */
 object StreamHttp {
+    /** Answers that mean "you're still connected somewhere", which pass by themselves. */
+    val BUSY = setOf(401, 403, 429, 458, 502, 503, 509)
+    private val WAITS = longArrayOf(400, 500, 600, 800, 1_000, 1_500, 2_000, 3_000)
+
     private object Sockets : SocketFactory() {
         // SO_LINGER 0: closing sends a reset, so the provider's server lets go straight away.
         override fun createSocket(): Socket = Socket().apply { runCatching { setSoLinger(true, 0) }; runCatching { tcpNoDelay = true } }
@@ -54,16 +60,43 @@ object StreamHttp {
     }
 
     /** [single] is for one long stream (.ts, .mp4, .mkv); HLS keeps its connection between parts. */
-    fun factory(userAgent: String, headers: Map<String, String>, single: Boolean): DataSource.Factory =
-        DataSource.Factory { Source(userAgent, headers, single) }
+    fun factory(userAgent: String, headers: Map<String, String>, single: Boolean, onBusy: () -> Unit): DataSource.Factory =
+        DataSource.Factory { Source(userAgent, headers, single, onBusy) }
 
-    private class Source(userAgent: String, headers: Map<String, String>, private val single: Boolean) : HttpDataSource {
+    /**
+     * Waits for the provider here rather than letting ExoPlayer retry. Many providers go on counting the last
+     * connection for a few seconds and answer 401, 403, 429 or 5xx meanwhile. Films need several connections in
+     * a row (the index is often at the end of the file), and when one of those is refused ExoPlayer forgets
+     * where it was going and reads the wrong part of the file, so the film never starts.
+     */
+    private class Source(userAgent: String, headers: Map<String, String>, private val single: Boolean, private val onBusy: () -> Unit) : HttpDataSource {
         @Volatile private var call: Call? = null
         private val inner: HttpDataSource = OkHttpDataSource.Factory(Call.Factory { request ->
             client.newCall(request).also { call = it; open += it }
         }).setUserAgent(userAgent).setDefaultRequestProperties(headers).createDataSource()
 
-        override fun open(dataSpec: DataSpec): Long = try { inner.open(dataSpec) } catch (e: Exception) { drop(); throw e }
+        override fun open(dataSpec: DataSpec): Long {
+            val began = SystemClock.elapsedRealtime()
+            var tries = 0
+            while (true) {
+                try {
+                    return inner.open(dataSpec)
+                } catch (e: HttpDataSource.HttpDataSourceException) {
+                    close()
+                    val waited = SystemClock.elapsedRealtime() - began
+                    val busy = e is HttpDataSource.InvalidResponseCodeException && e.responseCode in BUSY
+                    val refused = e is HttpDataSource.InvalidResponseCodeException
+                    if (Thread.currentThread().isInterrupted || waited > (if (busy) 25_000L else 12_000L) || refused && !busy) throw e
+                    if (busy) onBusy()
+                    try {
+                        Thread.sleep(WAITS[tries.coerceAtMost(WAITS.lastIndex)])
+                    } catch (_: InterruptedException) {
+                        throw InterruptedIOException()
+                    }
+                    tries++
+                }
+            }
+        }
         override fun read(buffer: ByteArray, offset: Int, length: Int): Int = inner.read(buffer, offset, length)
         override fun close() {
             drop()

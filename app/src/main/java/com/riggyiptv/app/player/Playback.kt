@@ -156,7 +156,6 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
             if (playbackState == Player.STATE_READY) {
                 retries = 0
                 triedOtherFormat = false
-                policy.reset()
                 ui = ui.copy(error = null, notice = null, providerBusy = false)
             }
             if (playbackState == Player.STATE_ENDED) onEnded()
@@ -189,8 +188,7 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
                 val item = current ?: return@launch
                 val url = candidates.getOrNull(candidateIndex) ?: return@launch
                 if (item.isLive && p.playbackState != Player.STATE_IDLE && p.currentMediaItemIndex == p.mediaItemCount - 1) {
-                    policy.reset()
-                    p.addMediaSource(mediaSource(item, url, false))
+                        p.addMediaSource(mediaSource(item, url, false))
                     if (p.playbackState == Player.STATE_ENDED) p.seekToNextMediaItem()
                 }
             }
@@ -213,7 +211,7 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         pendingJob?.cancel()
         cancelScrub()
         // Providers often allow one connection at a time: close the old one first. If the provider still
-        // counts it for a moment, the next stream waits and tries again by itself (see BusyPolicy).
+        // counts it for a moment, the next stream waits and tries again by itself (see StreamHttp).
         halt()
         baseMs = 0L
         liveStops = 0
@@ -269,7 +267,6 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
 
     private fun prepare(startAtMs: Long, forceHls: Boolean?) {
         val item = current ?: return
-        policy.reset()
         if (candidates.isEmpty()) {
             candidates = try {
                 host.resolveUrls(item)
@@ -297,7 +294,7 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
 
     private fun mediaSource(item: PlayItem, url: String, hls: Boolean): MediaSource {
         val headers = if (item.ref.referrer.isNotBlank()) mapOf("Referer" to item.ref.referrer) else emptyMap()
-        val http = StreamHttp.factory(item.ref.userAgent.ifBlank { Http.USER_AGENT }, headers, single = !hls)
+        val http = StreamHttp.factory(item.ref.userAgent.ifBlank { Http.USER_AGENT }, headers, single = !hls, onBusy = ::showBusy)
         val dataSource = DefaultDataSource.Factory(context, http)
         val mediaItem = MediaItem.Builder()
             .setUri(url)
@@ -313,35 +310,24 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
     }
 
     /**
-     * What to do when a connection fails, also in the middle of a film.
-     *
-     * IPTV accounts usually allow one connection at a time, and many providers count the last one for a few
-     * seconds after it closes. They answer 401, 403, 429 or 5xx meanwhile, which used to end playback; now
-     * the player waits and asks again. Dropped connections carry on from the same place.
+     * What to do when a connection drops part-way: carry on from the same place, for as long as each new
+     * connection gets somewhere. Refusals are already waited out in [StreamHttp].
      */
-    private inner class BusyPolicy : DefaultLoadErrorHandlingPolicy() {
-        @Volatile private var since = 0L
-        @Volatile private var last = 0L
-        fun reset() { since = 0L }
-        override fun getMinimumLoadableRetryCount(dataType: Int): Int = 14
+    private inner class DropPolicy : DefaultLoadErrorHandlingPolicy() {
+        override fun getMinimumLoadableRetryCount(dataType: Int): Int = 6
         override fun getFallbackSelectionFor(
             options: LoadErrorHandlingPolicy.FallbackOptions, info: LoadErrorHandlingPolicy.LoadErrorInfo
         ): LoadErrorHandlingPolicy.FallbackSelection? = null
         override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
-            val now = System.currentTimeMillis()
-            // A drop long after the last one is a new problem with its own time allowance.
-            if (since == 0L || now - last > 12_000L) since = now
-            last = now
-            val code = (info.exception as? HttpDataSource.InvalidResponseCodeException)?.responseCode
-            if (code == 404 || code == 410 || code == 400 || code == 416) return C.TIME_UNSET
-            val busy = code == 401 || code == 403 || code == 429 || code == 458 || code == 503 || code == 509
-            if (code == null && super.getRetryDelayMsFor(info) == C.TIME_UNSET) return C.TIME_UNSET
-            if (now - since > (if (busy) 25_000L else 15_000L)) return C.TIME_UNSET
-            if (busy) scope.launch { if (isOpen && ui.error == null) ui = ui.copy(providerBusy = true) }
-            return BUSY_WAITS[(info.errorCount - 1).coerceIn(0, BUSY_WAITS.lastIndex)]
+            val e = info.exception
+            if (e is HttpDataSource.HttpDataSourceException && e.type == HttpDataSource.HttpDataSourceException.TYPE_OPEN) return C.TIME_UNSET
+            if (super.getRetryDelayMsFor(info) == C.TIME_UNSET) return C.TIME_UNSET
+            return if (info.errorCount <= 1) 200L else 1_000L
         }
     }
-    private val policy = BusyPolicy()
+    private val policy = DropPolicy()
+
+    private fun showBusy() { scope.launch { if (isOpen && ui.error == null && ui.buffering) ui = ui.copy(providerBusy = true) } }
 
     // ---------- errors ----------
 
@@ -605,7 +591,6 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
 
     companion object {
         private const val MAX_RETRIES = 1
-        private val BUSY_WAITS = longArrayOf(400, 600, 800, 1_000, 1_500, 2_000, 2_000, 3_000)
 
         private val NETWORK_ERRORS = setOf(
             PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
