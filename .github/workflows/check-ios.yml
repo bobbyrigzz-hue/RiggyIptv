@@ -1,5 +1,5 @@
 # Runs the iPhone app in the simulator against a pretend one-connection provider and takes pictures of
-# every screen. A TestFlight build is a separate step (build-ios.yml), started by pushing an ios-* tag.
+# every screen. A TestFlight build is a separate step (build-ios.yml), started by pushing to riggy-2-testflight.
 name: Check RiggyIPTV on iPhone
 
 on:
