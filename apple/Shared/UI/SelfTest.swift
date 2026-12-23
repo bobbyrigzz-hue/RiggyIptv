@@ -32,6 +32,7 @@ enum SelfTest {
         await sleep(0.8)
         guard await until(limit, { (player?.playing ?? false) && player?.buffering == false && (player?.riggy.hasVideo ?? false) && player?.error == nil }) != nil, let c = player else { check(false, what); return }
         let started = Date().timeIntervalSince(t0)
+        if started > 4, let d = try? await Http.data(server! + "/_stats"), let j = try? J.parse(d) { note("      slow: provider said busy \(j["refused"].int(0)) times so far, \(j["connections"].int(0)) connections") }
         let a = c.positionMs
         await sleep(1.6)
         let b = c.positionMs

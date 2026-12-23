@@ -360,6 +360,7 @@ void riggy_io_free(RiggyIO **pr) {
 
 int64_t riggy_io_size(RiggyIO *r) { return r->size; }
 int riggy_io_seekable(RiggyIO *r) { return r->out && r->out->seekable; }
+void riggy_io_hang_up(RiggyIO *r) { hang_up(r); }
 int riggy_io_can_cut(RiggyIO *r) { return r->fd > 0; }
 int riggy_io_connections(RiggyIO *r) { return atomic_load(&r->connections); }
 int riggy_io_reopened(RiggyIO *r) { return atomic_load(&r->reopened); }

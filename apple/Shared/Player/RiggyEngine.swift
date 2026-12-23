@@ -394,6 +394,8 @@ private final class Session {
 
     private func run() {
         defer {
+            // The connection goes first, so the next stream never waits for this one's decoders to stop.
+            if let io = _io { riggy_io_hang_up(io) }
             stopDecoderThreads()
             vq.clear(); aq.clear()
             closeInput()

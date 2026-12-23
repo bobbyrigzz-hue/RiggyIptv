@@ -42,6 +42,8 @@ void riggy_io_free(RiggyIO **r);
 
 int64_t riggy_io_size(RiggyIO *r);          ///< -1 if unknown
 int riggy_io_seekable(RiggyIO *r);
+/// Ends the connection now; everything else is freed later (from the reading thread, when it has finished).
+void riggy_io_hang_up(RiggyIO *r);
 int riggy_io_can_cut(RiggyIO *r);           ///< the connection can be ended at once
 int riggy_io_connections(RiggyIO *r);       ///< how many times it has connected
 int riggy_io_reopened(RiggyIO *r);          ///< how many times a live stream was reopened
