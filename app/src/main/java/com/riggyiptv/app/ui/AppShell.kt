@@ -216,18 +216,18 @@ private fun SideRail(vm: AppViewModel, compact: Boolean, requesters: Map<Section
         Modifier
             .width(width)
             .fillMaxHeight()
-            .background(if (wide) Color(0xFA12080A) else Riggy.Rail)
+            .background(if (wide) Riggy.Rail else Riggy.Rail)
             .drawBehind { drawRect(Color(0x14FFFFFF), Offset(size.width - 1.dp.toPx(), 0f), Size(1.dp.toPx(), size.height)) }
             .onFocusChanged { open = it.hasFocus }
             .focusProperties { enter = { requesters.getValue(current) } }
             .focusGroup()
-            .padding(horizontal = 8.dp, vertical = 14.dp)
+            .padding(horizontal = 8.dp, vertical = 12.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 5.dp, bottom = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 5.dp, bottom = 10.dp)) {
             Image(painterResource(R.drawable.logo), contentDescription = null, modifier = Modifier.size(38.dp))
             if (wide) { Spacer(Modifier.width(11.dp)); Wordmark(19.sp) }
         }
-        Column(Modifier.weight(1f).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (vm.playback.isOpen) {
                 RailItem("Now playing", Icons.Filled.PlayArrow, false, wide, "nav:playing", Modifier) { vm.expandPlayer() }
             }
@@ -244,7 +244,7 @@ private fun SideRail(vm: AppViewModel, compact: Boolean, requesters: Map<Section
 @Composable
 private fun RailItem(label: String, icon: ImageVector, selected: Boolean, wide: Boolean, key: String, modifier: Modifier, onClick: () -> Unit) {
     TvSurface(
-        onClick = onClick, focusKey = key, modifier = modifier.fillMaxWidth().height(45.dp), shape = RoundedCornerShape(14.dp),
+        onClick = onClick, focusKey = key, modifier = modifier.fillMaxWidth().height(42.dp), shape = RoundedCornerShape(14.dp),
         brush = if (selected) Riggy.Selected else null, color = Color.Transparent, focusedColor = Riggy.Panel2,
         scaleOnFocus = 1f, idleBorder = Color.Transparent
     ) { focused ->

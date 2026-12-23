@@ -23,11 +23,13 @@ jobs:
       - name: Build
         run: |
           chmod +x gradlew && ./gradlew --no-daemon assembleDebug
+      - uses: actions/cache@v4
+        with: { path: /tmp/media, key: "tv-media-${{ hashFiles('screenshots/make_media.sh') }}" }
       - name: Start the pretend provider
         run: |
           sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg >/dev/null
           sh screenshots/make_media.sh /tmp/media
-          cp -r screenshots/art /tmp/media/art
+          rm -rf /tmp/media/art; cp -r screenshots/art /tmp/media/art
           nohup python3 screenshots/mock_provider.py 8765 /tmp/media > /tmp/mock.log 2>&1 &
           sleep 2; curl -sSf http://127.0.0.1:8765/_stats
       - name: Enable KVM
@@ -46,6 +48,7 @@ jobs:
           script: |
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             bash screenshots/check_tv.sh /tmp/tvshots
+            cp /tmp/mock.log /tmp/tvshots/mock.log
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: tv-check, path: /tmp/tvshots }

@@ -230,7 +230,7 @@ fun ChannelRow(vm: AppViewModel, ch: Channel, now: Long, focusKey: String, butto
     ) {
         TvSurface(
             onClick = onPlay, focusKey = focusKey, scaleOnFocus = 1.015f, shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.weight(1f).height(58.dp).onFocusChanged { if (it.isFocused) onFocus() },
+            modifier = Modifier.weight(1f).height(66.dp).onFocusChanged { if (it.isFocused) onFocus() },
             color = if (playing) Color(0x47DB1430) else Color.Transparent, idleBorder = Color.Transparent
         ) { _ ->
             Row(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -238,10 +238,10 @@ fun ChannelRow(vm: AppViewModel, ch: Channel, now: Long, focusKey: String, butto
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(ch.name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        Text(ch.name, color = Color.White, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         if (fav) { Spacer(Modifier.width(6.dp)); Icon(Icons.Filled.Favorite, "Favourite", tint = Riggy.AccentBright, modifier = Modifier.size(12.dp)) }
                     }
-                    Text(cur?.title ?: ch.group, color = Riggy.Dim, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(cur?.title ?: ch.group, color = Riggy.Dim, fontSize = 12.5.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (cur != null) {
                         Spacer(Modifier.height(3.dp))
                         ProgressLine(cur.progressAt(now), Modifier.fillMaxWidth(), height = 2.5.dp)

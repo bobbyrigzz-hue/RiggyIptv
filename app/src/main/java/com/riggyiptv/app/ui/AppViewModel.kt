@@ -253,7 +253,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         }
         if (screen.section != Section.HOME) {
             stack = listOf(Screen.Top(Section.HOME))
-            focus.request("nav:HOME")
+            focus.request("first:HOME")
             return true
         }
         return false

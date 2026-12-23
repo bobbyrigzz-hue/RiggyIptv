@@ -64,10 +64,12 @@ class H(BaseHTTPRequestHandler):
         if p.startswith("/t/"):
             real = tokens.pop(p.split("/")[2], None)
             if not real: return self.no(403)
-            if not take(): return self.no(401)
+            rng = self.headers.get("Range", "-")
+            if not take(): print(f"{time.time():.2f} busy   {urlparse(real).path} {rng} active={active}", flush=True); return self.no(401)
+            print(f"{time.time():.2f} open   {urlparse(real).path} {rng}", flush=True)
             try: self.stream(urlparse(real).path)
             except (BrokenPipeError, ConnectionResetError): pass
-            finally: give(); self.close_connection = True
+            finally: print(f"{time.time():.2f} closed {urlparse(real).path} {rng}", flush=True); give(); self.close_connection = True
             return
         self.no(404)
 
