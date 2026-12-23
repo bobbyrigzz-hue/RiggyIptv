@@ -17,7 +17,7 @@ adb logcat -d | grep -E "EventLogger|MediaCodec|OMX|AudioTrack|AudioFlinger|C2|C
 n=10
 for s in home live guide catchup catchupday movies movie series show favourites search settings playlists addplaylist vpn player film mini; do
   open $s
-  for i in $(seq 1 90); do adb logcat -d -s RiggyDemo:I | grep -q "ready $s" && break; sleep 1; done
+  for i in $(seq 1 90); do adb logcat -d -s RiggyDemo:I | grep -qw "ready $s" && break; sleep 1; done
   sleep 1; shot $n-$s
   case $s in
     home) key 21; shot $n-home-menu; key 20 20; shot $n-home-menu-live; key 23; sleep 2; shot $n-from-menu-live; key 22 20 20; shot $n-live-list; key 22 22; shot $n-live-detail; key 4; shot $n-live-back;;

@@ -223,6 +223,7 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         triedOtherFormat = false
         candidates = emptyList()
         ui = PlayerUi(buffering = true)
+        waitingSince = 0L
         current?.let { host.onStarted(it) }
         if (isCatchup) openCatchup(startAtMs, 0L) else prepare(startAtMs, null)
         startTicker()
@@ -240,6 +241,7 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         triedOtherFormat = false
         candidates = emptyList()
         ui = PlayerUi(buffering = true)
+        waitingSince = 0L
         cancelScrub()
         baseMs = 0L
         liveStops = 0
@@ -328,7 +330,22 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
     }
     private val policy = DropPolicy()
 
-    private fun showBusy() { scope.launch { if (isOpen && ui.error == null && ui.buffering) ui = ui.copy(providerBusy = true) } }
+    /** When the player last did something useful while loading a channel; see [unstick]. */
+    private var waitingSince = 0L
+
+    /** A channel that is connected but never gets going is opened afresh, rather than spinning for ever. */
+    private fun unstick(p: ExoPlayer) {
+        val now = System.currentTimeMillis()
+        val waiting = current?.isLive == true && p.playbackState == Player.STATE_BUFFERING && p.playWhenReady
+        if (!waiting || waitingSince == 0L) { waitingSince = now; return }
+        if (now - waitingSince < 10_000L) return
+        waitingSince = now
+        if (!countStop()) return
+        halt()
+        prepare(0L, usingHls)
+    }
+
+    private fun showBusy() { scope.launch { waitingSince = System.currentTimeMillis(); if (isOpen && ui.error == null && ui.buffering) ui = ui.copy(providerBusy = true) } }
 
     // ---------- errors ----------
 
@@ -562,6 +579,7 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
             var ticks = 0
             while (isActive && isOpen) {
                 exo?.let { p ->
+                    unstick(p)
                     val d = p.duration
                     val at = when {
                         scrubTo != null -> ui.positionMs
