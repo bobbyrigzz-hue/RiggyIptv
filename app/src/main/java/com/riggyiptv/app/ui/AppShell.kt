@@ -3,11 +3,32 @@
 package com.riggyiptv.app.ui
 
 import android.app.Activity
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Replay
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import com.riggyiptv.app.R
+import com.riggyiptv.app.player.VideoSurface
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -29,7 +50,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.History
@@ -59,8 +79,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
@@ -78,14 +96,18 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/** The menu down the left side. Playlists, Recently watched and VPN are inside Settings. */
 private val railSections = listOf(
-    Section.HOME, Section.LIVE, Section.MOVIES, Section.SERIES, Section.GUIDE,
-    Section.FAVOURITES, Section.RECENT, Section.PLAYLISTS, Section.VPN, Section.SETTINGS
+    Section.HOME, Section.SEARCH, Section.LIVE, Section.GUIDE, Section.CATCHUP,
+    Section.MOVIES, Section.SERIES, Section.FAVOURITES, Section.SETTINGS
 )
+private val insideSettings = setOf(Section.PLAYLISTS, Section.VPN, Section.RECENT)
+private fun railSection(s: Section) = if (s in insideSettings) Section.SETTINGS else s
 
 fun sectionIcon(s: Section): ImageVector = when (s) {
     Section.HOME -> Icons.Outlined.Home
     Section.LIVE -> Icons.Outlined.LiveTv
+    Section.CATCHUP -> Icons.Outlined.Replay
     Section.MOVIES -> Icons.Outlined.Movie
     Section.SERIES -> Icons.Outlined.VideoLibrary
     Section.GUIDE -> Icons.Outlined.DateRange
@@ -101,22 +123,26 @@ fun sectionIcon(s: Section): ImageVector = when (s) {
 fun RiggyApp(vm: AppViewModel) {
     val context = LocalContext.current
     BackHandler(enabled = true) {
-        if (!vm.back()) (context as? Activity)?.finish()
+        if (!vm.back()) {
+            vm.closePlayer()
+            (context as? Activity)?.finish()
+        }
     }
     CompositionLocalProvider(LocalFocusMemory provides vm.focus) {
         RiggyTheme {
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Riggy.Bg, Riggy.BgDeep)))) {
-                // While the player is open the menus are removed from composition so the remote can't
+                // While the player fills the screen the menus are removed from composition so the remote can't
                 // move focus behind the video. Scroll positions and focus are restored on close.
-                if (vm.playback.isOpen) {
+                if (vm.playback.isOpen && !vm.mini) {
                     PlayerScreen(vm)
                 } else {
                     BoxWithConstraints(Modifier.fillMaxSize()) {
                         val compact = maxWidth < 720.dp
                         Shell(vm, compact)
+                        if (vm.playback.isOpen) MiniPlayer(vm, compact, Modifier.align(Alignment.BottomEnd).padding(18.dp))
                     }
                 }
-                MessageBanner(vm, Modifier.align(Alignment.BottomCenter))
+                if (!vm.inPictureInPicture) MessageBanner(vm, Modifier.align(Alignment.BottomCenter))
             }
         }
     }
@@ -125,152 +151,180 @@ fun RiggyApp(vm: AppViewModel) {
 @Composable
 private fun Shell(vm: AppViewModel, compact: Boolean) {
     val navRequesters = remember { Section.entries.associateWith { FocusRequester() } }
-    var contentHasFocus by remember { mutableStateOf(false) }
     var anyFocus by remember { mutableStateOf(false) }
     val screen = vm.screen
-    val playerOpen = vm.playback.isOpen
 
     // Safety net for remote control use: if nothing is focused shortly after a screen change,
     // put focus on the current section in the menu so the D-pad never "goes dead".
-    LaunchedEffect(screen, playerOpen, vm.focus.pending, anyFocus) {
+    LaunchedEffect(screen, vm.focus.pending, anyFocus) {
         if (anyFocus) return@LaunchedEffect
         delay(700)
-        if (!playerOpen && !anyFocus) {
+        if (!anyFocus) {
             vm.focus.pending = null
-            runCatching { navRequesters.getValue(screen.section.takeIf { it in railSections } ?: Section.HOME).requestFocus() }
+            runCatching { navRequesters.getValue(railSection(screen.section)).requestFocus() }
         }
     }
 
+    Box(Modifier.fillMaxSize().onFocusChanged { anyFocus = it.hasFocus }) {
+        Box(
+            Modifier.fillMaxSize().padding(
+                start = RAIL + if (compact) 10.dp else 22.dp, end = if (compact) 10.dp else 24.dp, top = if (compact) 10.dp else 20.dp
+            )
+        ) {
+            when (val s = screen) {
+                is Screen.Top -> when (s.s) {
+                    Section.HOME -> HomeScreen(vm, compact)
+                    Section.LIVE -> LiveScreen(vm)
+                    Section.CATCHUP -> CatchupChannelsScreen(vm)
+                    Section.MOVIES -> MoviesScreen(vm)
+                    Section.SERIES -> SeriesScreen(vm)
+                    Section.GUIDE -> GuideScreen(vm)
+                    Section.FAVOURITES -> FavouritesScreen(vm)
+                    Section.RECENT -> RecentScreen(vm)
+                    Section.PLAYLISTS -> PlaylistsScreen(vm)
+                    Section.VPN -> VpnScreen(vm)
+                    Section.SETTINGS -> SettingsScreen(vm)
+                    Section.SEARCH -> SearchScreen(vm)
+                }
+                is Screen.MovieDetail -> MovieDetailScreen(vm, s.movie)
+                is Screen.SeriesDetail -> SeriesDetailScreen(vm, s.series)
+                is Screen.EditPlaylist -> EditPlaylistScreen(vm, s.playlistId)
+                is Screen.Catchup -> CatchupScreen(vm, s.channel)
+            }
+        }
+        SideRail(vm, compact, navRequesters)
+    }
+}
+
+// ---------- the side menu ----------
+
+private val RAIL = 64.dp
+
+/**
+ * A slim strip of icons. Moving onto it with the remote opens it up to show the names, over the page
+ * (which doesn't move). Focus always arrives on the section you're in.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun SideRail(vm: AppViewModel, compact: Boolean, requesters: Map<Section, FocusRequester>) {
+    val current = railSection(vm.screen.section)
+    var open by remember { mutableStateOf(false) }
+    val wide = open && !compact
+    val width by animateDpAsState(if (wide) 208.dp else RAIL, label = "rail")
+    val scroll = rememberScrollState()
     Column(
         Modifier
-            .fillMaxSize()
-            .onFocusChanged { anyFocus = it.hasFocus }
-            .padding(start = if (compact) 8.dp else 20.dp, end = if (compact) 8.dp else 24.dp, top = 14.dp, bottom = 12.dp)
+            .width(width)
+            .fillMaxHeight()
+            .background(if (wide) Color(0xFA12080A) else Riggy.Rail)
+            .drawBehind { drawRect(Color(0x14FFFFFF), Offset(size.width - 1.dp.toPx(), 0f), Size(1.dp.toPx(), size.height)) }
+            .onFocusChanged { open = it.hasFocus }
+            .focusProperties { enter = { requesters.getValue(current) } }
+            .focusGroup()
+            .padding(horizontal = 8.dp, vertical = 14.dp)
     ) {
-        Header(vm, compact)
-        Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxSize()) {
-            NavRail(vm, compact, navRequesters)
-            Spacer(Modifier.width(if (compact) 8.dp else 18.dp))
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .onFocusChanged { contentHasFocus = it.hasFocus }
-            ) {
-                when (val s = screen) {
-                    is Screen.Top -> when (s.s) {
-                        Section.HOME -> HomeScreen(vm)
-                        Section.LIVE -> LiveScreen(vm)
-                        Section.MOVIES -> MoviesScreen(vm)
-                        Section.SERIES -> SeriesScreen(vm)
-                        Section.GUIDE -> GuideScreen(vm)
-                        Section.FAVOURITES -> FavouritesScreen(vm)
-                        Section.RECENT -> RecentScreen(vm)
-                        Section.PLAYLISTS -> PlaylistsScreen(vm)
-                        Section.VPN -> VpnScreen(vm)
-                        Section.SETTINGS -> SettingsScreen(vm)
-                        Section.SEARCH -> SearchScreen(vm)
-                    }
-                    is Screen.MovieDetail -> MovieDetailScreen(vm, s.movie)
-                    is Screen.SeriesDetail -> SeriesDetailScreen(vm, s.series)
-                    is Screen.EditPlaylist -> EditPlaylistScreen(vm, s.playlistId)
-                    is Screen.Catchup -> CatchupScreen(vm, s.channel)
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 5.dp, bottom = 12.dp)) {
+            Image(painterResource(R.drawable.logo), contentDescription = null, modifier = Modifier.size(38.dp))
+            if (wide) { Spacer(Modifier.width(11.dp)); Wordmark(19.sp) }
+        }
+        Column(Modifier.weight(1f).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            if (vm.playback.isOpen) {
+                RailItem("Now playing", Icons.Filled.PlayArrow, false, wide, "nav:playing", Modifier) { vm.expandPlayer() }
+            }
+            for (s in railSections) {
+                if (s == Section.SETTINGS) Spacer(Modifier.height(8.dp))
+                RailItem(s.label, sectionIcon(s), s == current, wide, "nav:${s.name}", Modifier.focusRequester(requesters.getValue(s))) {
+                    if (vm.screen != Screen.Top(s)) vm.go(s, focusContent = !compact) else vm.focus.request("first:${s.name}")
                 }
             }
         }
     }
 }
 
-// ---------- header ----------
-
 @Composable
-private fun Header(vm: AppViewModel, compact: Boolean) {
-    Row(Modifier.fillMaxWidth().height(62.dp), verticalAlignment = Alignment.CenterVertically) {
-        Logo(if (compact) 20.sp else 26.sp)
-        Spacer(Modifier.weight(1f))
-        if (!compact) {
-            VpnPill(vm)
-            Spacer(Modifier.width(18.dp))
-            Clock(vm.settings.use24h)
-            Spacer(Modifier.width(18.dp))
-        }
-        RoundIconButton(Icons.Outlined.Search, "Search", focusKey = "header:search") { vm.go(Section.SEARCH, focusContent = true) }
-        Spacer(Modifier.width(10.dp))
-        RoundIconButton(Icons.Outlined.Settings, "Settings", focusKey = "header:settings") { vm.go(Section.SETTINGS, focusContent = true) }
-    }
-}
-
-/** The RiggyIPTV wordmark: a TV glyph, "Riggy" in white and "IPTV" in blue with a swoosh underneath. */
-@Composable
-fun Logo(size: TextUnit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Canvas(Modifier.size((size.value * 1.45f).dp)) {
-            val w = this.size.width
-            val h = this.size.height
-            val stroke = w * 0.09f
-            drawLine(Color.White, Offset(w * 0.35f, h * 0.05f), Offset(w * 0.5f, h * 0.2f), stroke, StrokeCap.Round)
-            drawLine(Color.White, Offset(w * 0.65f, h * 0.05f), Offset(w * 0.5f, h * 0.2f), stroke, StrokeCap.Round)
-            drawRoundRect(
-                Color.White, topLeft = Offset(stroke / 2, h * 0.22f),
-                size = androidx.compose.ui.geometry.Size(w - stroke, h * 0.74f),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.14f), style = Stroke(stroke)
-            )
-            val path = androidx.compose.ui.graphics.Path().apply {
-                moveTo(w * 0.41f, h * 0.42f); lineTo(w * 0.41f, h * 0.78f); lineTo(w * 0.68f, h * 0.6f); close()
-            }
-            drawPath(path, Color.White)
-        }
-        Spacer(Modifier.width(8.dp))
-        Column {
-            Text(
-                buildAnnotatedString {
-                    withStyle(SpanStyle(color = Color.White)) { append("Riggy") }
-                    withStyle(SpanStyle(color = Riggy.BlueBright, fontStyle = FontStyle.Italic)) { append("IPTV") }
-                },
-                fontSize = size, fontWeight = FontWeight.Black
-            )
-            Canvas(Modifier.width((size.value * 4.2f).dp).height(5.dp)) {
-                val w = this.size.width
-                val path = androidx.compose.ui.graphics.Path().apply {
-                    moveTo(w * 0.3f, 0f)
-                    quadraticBezierTo(w * 0.62f, this@Canvas.size.height * 1.6f, w * 0.98f, 0f)
-                }
-                drawPath(path, Riggy.Blue, style = Stroke(width = 3f, cap = StrokeCap.Round))
+private fun RailItem(label: String, icon: ImageVector, selected: Boolean, wide: Boolean, key: String, modifier: Modifier, onClick: () -> Unit) {
+    TvSurface(
+        onClick = onClick, focusKey = key, modifier = modifier.fillMaxWidth().height(45.dp), shape = RoundedCornerShape(14.dp),
+        brush = if (selected) Riggy.Selected else null, color = Color.Transparent, focusedColor = Riggy.Panel2,
+        scaleOnFocus = 1f, idleBorder = Color.Transparent
+    ) { focused ->
+        Row(Modifier.fillMaxSize().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            val tint = if (selected || focused) Color.White else Riggy.Dim
+            Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(23.dp))
+            if (wide) {
+                Spacer(Modifier.width(14.dp))
+                Text(label, color = tint, fontSize = 16.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
             }
         }
     }
 }
 
+/** "RiggyIPTV" in the brand's leaning letters. */
 @Composable
-private fun VpnPill(vm: AppViewModel) {
+fun Wordmark(size: TextUnit) {
+    Text(
+        buildAnnotatedString {
+            withStyle(SpanStyle(color = Color.White)) { append("Riggy") }
+            withStyle(SpanStyle(color = Riggy.AccentBright)) { append("IPTV") }
+        },
+        fontSize = size, fontWeight = FontWeight.Black, fontStyle = FontStyle.Italic, maxLines = 1
+    )
+}
+
+// ---------- the small player ----------
+
+/** What's playing, in the corner, while you look around. OK opens it; the Menu key (≡) closes it. */
+@Composable
+private fun MiniPlayer(vm: AppViewModel, compact: Boolean, modifier: Modifier) {
+    val item = vm.playback.current ?: return
+    val ui = vm.playback.ui
+    TvSurface(
+        onClick = { vm.expandPlayer() }, focusKey = "mini",
+        modifier = modifier
+            .width(if (compact) 190.dp else 264.dp).aspectRatio(16f / 9f)
+            .onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown && it.key == Key.Menu) { vm.closePlayer(); true } else false },
+        shape = RoundedCornerShape(12.dp), color = Color.Black, focusedColor = Color.Black, idleBorder = Riggy.Accent
+    ) { focused ->
+        VideoSurface(vm.playback, Modifier.fillMaxSize())
+        if (ui.buffering) CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.align(Alignment.Center).size(26.dp))
+        Column(
+            Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE0080304)))).padding(horizontal = 10.dp, vertical = 7.dp)
+        ) {
+            Text(ui.error?.let { "Stopped: ${item.title}" } ?: item.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (focused) Text("OK  open     ≡  close", color = Riggy.Muted, fontSize = 11.sp)
+        }
+        if (compact) {
+            Box(Modifier.align(Alignment.TopEnd).padding(4.dp)) { RoundIconButton(Icons.Outlined.Close, "Close", size = 32.dp) { vm.closePlayer() } }
+        }
+    }
+}
+
+// ---------- home header pieces ----------
+
+@Composable
+fun VpnPill(vm: AppViewModel) {
     val status = vm.vpn.status
-    val (label, detail, color) = when (status) {
-        VpnStatus.ROUTED -> Triple("VPN: Active", "This app is using a VPN", Riggy.Green)
-        VpnStatus.RUNNING_NOT_ROUTED -> Triple("VPN: Not for this app", "Check split tunnelling", Riggy.Amber)
-        VpnStatus.NONE -> Triple("VPN: Off", "No VPN detected", Riggy.Muted)
-        VpnStatus.UNKNOWN -> Triple("VPN: Unknown", "Status unavailable", Riggy.Muted)
+    val (label, color) = when (status) {
+        VpnStatus.ROUTED -> "VPN on" to Riggy.Green
+        VpnStatus.RUNNING_NOT_ROUTED -> "VPN not used here" to Riggy.Amber
+        VpnStatus.NONE -> "No VPN" to Riggy.Amber
+        VpnStatus.UNKNOWN -> "VPN unknown" to Riggy.Dim
     }
     TvSurface(
-        onClick = { vm.go(Section.VPN, focusContent = true) }, focusKey = "header:vpn",
-        shape = RoundedCornerShape(16.dp), color = Color(0xFF0D1424), scaleOnFocus = 1.03f, idleBorder = Color(0xFF323C52),
-        modifier = Modifier.widthIn(min = 200.dp)
+        onClick = { vm.go(Section.VPN, focusContent = true) }, focusKey = "home:vpn", shape = RoundedCornerShape(20.dp),
+        color = Riggy.Panel, scaleOnFocus = 1.03f
     ) { _ ->
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                if (status == VpnStatus.ROUTED) Icons.Filled.VerifiedUser else Icons.Outlined.Shield,
-                contentDescription = null, tint = color, modifier = Modifier.size(24.dp)
-            )
-            Spacer(Modifier.width(10.dp))
-            Column {
-                Text(label, color = color, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, lineHeight = 18.sp, maxLines = 1)
-                Text(detail, color = Riggy.Muted, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1)
-            }
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(8.dp).background(color, CircleShape))
+            Spacer(Modifier.width(8.dp))
+            Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
     }
 }
 
 @Composable
-private fun Clock(use24h: Boolean) {
+fun Clock(use24h: Boolean) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -278,62 +332,17 @@ private fun Clock(use24h: Boolean) {
             delay(15_000)
         }
     }
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(formatClock(now, use24h), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        Text(SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(Date(now)), color = Riggy.Muted, fontSize = 13.sp)
+    Column(horizontalAlignment = Alignment.End) {
+        Text(formatClock(now, use24h), color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Text(SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date(now)), color = Riggy.Dim, fontSize = 12.sp)
     }
 }
 
 @Composable
-fun RoundIconButton(icon: ImageVector, label: String, focusKey: String? = null, onClick: () -> Unit) {
-    TvSurface(onClick = onClick, focusKey = focusKey, shape = CircleShape, color = Color(0xFF0D1424), focusedColor = Color.White, scaleOnFocus = 1.08f, idleBorder = Color(0xFF323C52)) { focused ->
-        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = label, tint = if (focused) Color(0xFF0A1020) else Color.White, modifier = Modifier.size(22.dp))
-        }
-    }
-}
-
-// ---------- navigation rail ----------
-
-@Composable
-private fun NavRail(vm: AppViewModel, compact: Boolean, requesters: Map<Section, FocusRequester>) {
-    val current = vm.screen.section
-    Column(
-        Modifier
-            .width(if (compact) 60.dp else 228.dp)
-            .fillMaxHeight()
-            .background(Brush.horizontalGradient(listOf(Color(0xFF0E1B3A), Color(0xFF0A1226))), RoundedCornerShape(16.dp))
-            .verticalScroll(rememberScrollState())
-            .padding(8.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp)
-    ) {
-        for (s in railSections) {
-            val selected = s == current
-            TvSurface(
-                onClick = { if (vm.screen != Screen.Top(s)) vm.go(s) },
-                focusKey = "nav:${s.name}",
-                modifier = Modifier.fillMaxWidth().focusRequester(requesters.getValue(s)),
-                shape = RoundedCornerShape(12.dp),
-                brush = if (selected) Brush.horizontalGradient(listOf(Color(0xFF1E7BFF), Color(0xFF3B8EFF))) else null,
-                color = Color.Transparent,
-                focusedColor = Color(0xFF1A2747),
-                scaleOnFocus = 1.02f,
-                idleBorder = if (selected) Color(0xFF5AA2FF) else Color.Transparent
-            ) { _ ->
-                Row(
-                    Modifier.padding(horizontal = if (compact) 10.dp else 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(sectionIcon(s), contentDescription = s.label, tint = Color.White, modifier = Modifier.size(23.dp))
-                    if (!compact) {
-                        Spacer(Modifier.width(13.dp))
-                        Text(
-                            s.label, color = Color.White, fontSize = 16.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1
-                        )
-                    }
-                }
-            }
+fun RoundIconButton(icon: ImageVector, label: String, focusKey: String? = null, size: Dp = 44.dp, onClick: () -> Unit) {
+    TvSurface(onClick = onClick, focusKey = focusKey, shape = CircleShape, color = Color(0x99000000), focusedColor = Color.White, scaleOnFocus = 1.08f, idleBorder = Color.Transparent) { focused ->
+        Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = label, tint = if (focused) Riggy.Ink else Color.White, modifier = Modifier.size(size / 2))
         }
     }
 }
@@ -354,9 +363,9 @@ private fun MessageBanner(vm: AppViewModel, modifier: Modifier) {
         Box(
             Modifier
                 .widthIn(max = 640.dp)
-                .background(if (m.isError) Color(0xFF3B1219) else Color(0xFF13213F), RoundedCornerShape(12.dp))
-                .border(1.dp, if (m.isError) Riggy.Red else Riggy.Blue, RoundedCornerShape(12.dp))
-                .padding(horizontal = 18.dp, vertical = 11.dp)
+                .background(if (m.isError) Color(0xFF3A2A0A) else Riggy.Panel2, RoundedCornerShape(24.dp))
+                .border(1.dp, if (m.isError) Riggy.Amber else Riggy.AccentBright, RoundedCornerShape(24.dp))
+                .padding(horizontal = 20.dp, vertical = 11.dp)
         ) {
             Text(m.text, color = Color.White, fontSize = 15.sp)
         }

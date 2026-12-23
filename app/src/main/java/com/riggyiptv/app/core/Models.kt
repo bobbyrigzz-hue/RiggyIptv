@@ -11,7 +11,7 @@ enum class PlaylistType(val label: String) {
 enum class ContentKind { LIVE, MOVIE, SERIES, EPISODE, CATCHUP }
 
 /** Live stream container to request from Xtream servers. AUTO follows the account's allowed formats. */
-enum class LiveFormat(val label: String) { AUTO("Automatic"), TS("MPEG-TS (.ts)"), HLS("HLS (.m3u8)") }
+enum class LiveFormat(val label: String) { AUTO("Automatic"), TS("MPEG-TS"), HLS("HLS") }
 
 data class Playlist(
     val id: String,
@@ -111,6 +111,8 @@ data class Programme(
     val serverStart: String = ""
 ) {
     fun isOnAt(t: Long) = t in start until stop
+    /** How far through it is, 0..1. */
+    fun progressAt(t: Long): Float = ((t - start).toFloat() / (stop - start).coerceAtLeast(1L)).coerceIn(0f, 1f)
 }
 
 /** Something the user watched; position is used to resume movies and episodes. */

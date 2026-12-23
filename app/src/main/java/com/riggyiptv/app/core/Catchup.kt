@@ -23,6 +23,41 @@ object Catchup {
         return SimpleDateFormat("yyyy-MM-dd:HH-mm", Locale.US).apply { timeZone = tz }.format(Date(epochMs))
     }
 
+    // ---------- skipping inside a recording ----------
+    // Providers send recordings without byte positions, so skipping asks for the recording again from a
+    // later minute. A recording's id is "<stream>|<start>|<minutes>[|<start in the provider's zone>]" for
+    // Xtream, and "<stream>|<start ms>|<stop ms>" for M3U playlists.
+
+    /** Length of the recording a catch-up id stands for, in ms (0 = unknown). */
+    fun lengthMs(id: String, m3u: Boolean): Long {
+        val parts = id.split('|')
+        if (m3u) {
+            if (parts.size < 3) return 0L
+            val a = parts[parts.size - 2].toLongOrNull() ?: return 0L
+            val b = parts[parts.size - 1].toLongOrNull() ?: return 0L
+            return (b - a).coerceAtLeast(0L)
+        }
+        return if (parts.size >= 3) (parts[2].toLongOrNull() ?: 0L) * 60_000L else 0L
+    }
+
+    /** "2024-01-01:20-00" moved on by some minutes (the provider's own clock, so no time zones). */
+    fun moveStart(s: String, minutes: Int): String {
+        val f = SimpleDateFormat("yyyy-MM-dd:HH-mm", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+        val d = try { f.parse(s) } catch (_: Exception) { null } ?: return s
+        return f.format(Date(d.time + minutes * 60_000L))
+    }
+
+    /** The Xtream id for the same recording from [minutes] later. */
+    fun later(id: String, minutes: Int): String {
+        val parts = id.split('|').toMutableList()
+        val total = parts.getOrNull(2)?.toIntOrNull() ?: return id
+        if (minutes <= 0) return id
+        parts[1] = moveStart(parts[1], minutes)
+        parts[2] = (total - minutes).coerceAtLeast(1).toString()
+        if (parts.size > 3) parts[3] = moveStart(parts[3], minutes)
+        return parts.joinToString("|")
+    }
+
     fun durationMinutes(p: Programme): Int = ((p.stop - p.start + 59_999L) / 60_000L).toInt().coerceAtLeast(1)
 
     /**

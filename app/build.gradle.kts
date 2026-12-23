@@ -9,7 +9,7 @@ plugins {
 
 // Version: bump versionName for each public release. The build number comes from GitHub Actions
 // (GITHUB_RUN_NUMBER) so every cloud build installs as an update over the previous one.
-val appVersionName = "1.1.0"
+val appVersionName = "2.0.0"
 
 // "Add from phone" page, served by GitHub Pages from /docs of the repository that builds the app.
 val pairingPageUrl = System.getenv("GITHUB_REPOSITORY")?.let { repo ->

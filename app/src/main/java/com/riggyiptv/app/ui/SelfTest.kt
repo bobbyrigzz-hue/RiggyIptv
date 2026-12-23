@@ -1,0 +1,139 @@
+package com.riggyiptv.app.ui
+
+import android.util.Log
+import com.riggyiptv.app.core.LiveLibrary
+import com.riggyiptv.app.core.Programme
+import kotlin.math.abs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Drives the real app against the pretend one-connection provider (screenshots/mock_provider.py) the way a
+ * person would, and logs the results as "RiggyTest". Debug builds only (see DemoMode).
+ */
+object SelfTest {
+    private lateinit var vm: AppViewModel
+    private lateinit var server: String
+
+    private fun note(s: String) = Log.i("RiggyTest", s).let { }
+    private fun check(ok: Boolean, what: String) = note((if (ok) "ok    " else "FAIL  ") + what + if (ok) "" else "   [${vm.playback.ui}]")
+    private suspend fun until(limitMs: Long, f: () -> Boolean): Boolean {
+        val t = System.currentTimeMillis()
+        while (System.currentTimeMillis() - t < limitMs) { if (f()) return true; delay(50) }
+        return false
+    }
+    private suspend fun get(path: String): String = withContext(Dispatchers.IO) { runCatching { java.net.URL(server + path).readText() }.getOrDefault("") }
+
+    /** The picture is moving: the clock goes forward by itself. */
+    private suspend fun moving(what: String, limitMs: Long = 25_000) {
+        val pb = vm.playback
+        val t0 = System.currentTimeMillis()
+        delay(800)
+        val ok = until(limitMs) { !pb.isScrubbing && pb.ui.playing && !pb.ui.buffering && pb.ui.error == null && pb.player().videoSize.width > 0 }
+        val took = System.currentTimeMillis() - t0
+        if (!ok) { check(false, what); return }
+        val a = pb.player().currentPosition
+        delay(1_600)
+        val moved = pb.player().currentPosition - a
+        check(moved in 600..3_500 && pb.ui.error == null, "$what (${took / 100 / 10.0} s, clock +$moved ms)")
+        if (took > 5_000) note("      slow: " + get("/_stats").substringBefore("\"log\""))
+    }
+
+    fun run(scope: CoroutineScope, model: AppViewModel, address: String) {
+        vm = model; server = address
+        scope.launch {
+            try { steps() } catch (e: Exception) { note("FAIL  crashed: $e") }
+            note("done")
+        }
+    }
+
+    private suspend fun steps() {
+        val pb = vm.playback
+        if (vm.playlists.isEmpty()) vm.saveXtream(null, "Test TV", server, "u", "p", "")
+        until(30_000) { vm.live is Load.Ready }
+        vm.ensureMovies(); vm.ensureSeries()
+        until(30_000) { vm.movies is Load.Ready && vm.series is Load.Ready }
+        val chans = ((vm.live as? Load.Ready<LiveLibrary>)?.data?.channels).orEmpty()
+        val films = (vm.movies as? Load.Ready)?.data?.movies.orEmpty()
+        if (chans.size < 9 || films.size < 6) { note("FAIL  catalogue ${vm.formError}"); return }
+
+        vm.playChannel(chans[0], chans); moving("a channel starts")
+        for (i in 1..3) { pb.step(1); moving("next channel $i") }
+        repeat(7) { pb.step(1); delay(150) }
+        check(pb.index == 10, "seven quick presses end on the right channel")
+        moving("quick channel changes")
+        pb.togglePlay(); delay(800)
+        val held = pb.player().currentPosition; delay(1_000)
+        check(abs(pb.player().currentPosition - held) < 60, "pause holds the picture")
+        pb.togglePlay(); moving("play carries on")
+        vm.shrinkPlayer(); delay(1_000); moving("mini player keeps playing")
+        check(vm.back() && pb.isOpen, "back in the menus leaves the mini player alone")
+        vm.playChannel(chans[4], chans); moving("another channel opened from the mini player")
+        check(!vm.mini, "a new channel opens full screen")
+
+        get("/_set?livedrop=5")
+        pb.step(1); moving("a channel with drops starts")
+        var stops = 0
+        repeat(40) { delay(500); if (pb.ui.error != null) stops++ }
+        check(stops == 0, "dropping channel never shows an error")
+        get("/_set?livedrop=0")
+        moving("dropping channel still plays")
+
+        listOf("MP4 film", "MKV film", "next film straight away").forEachIndexed { i, name ->
+            if (i > 0) vm.closePlayer()
+            vm.playMovie(films[i]); moving("$name starts")
+        }
+        vm.closePlayer(); vm.playMovie(films[1]); moving("MKV film again")
+        check(abs(pb.ui.durationMs - 900_000) < 5_000, "film length known (${pb.ui.durationMs})")
+        var p = pb.ui.positionMs
+        pb.seekBy(30_000); moving("forward 30")
+        check(pb.ui.positionMs - p in 29_000..48_000, "forward 30 landed ($p → ${pb.ui.positionMs})")
+        p = pb.ui.positionMs
+        pb.seekBy(-10_000); moving("back 10")
+        check(p - pb.ui.positionMs in 1_500..11_000, "back 10 landed ($p → ${pb.ui.positionMs})")
+        p = pb.ui.positionMs
+        repeat(4) { pb.seekBy(30_000); delay(200) }
+        moving("four quick skips")
+        check(pb.ui.positionMs - p in 118_000..142_000, "four quick skips landed ($p → ${pb.ui.positionMs})")
+        pb.seekBy(720_000 - pb.ui.positionMs); moving("skip to 80%")
+        check(abs(pb.ui.positionMs - 722_000) < 14_000, "skip landed (${pb.ui.positionMs})")
+        pb.seekBy(-900_000); moving("skip back to the start")
+        check(pb.subtitleTracks.isNotEmpty() && pb.subtitleTracks.none { it.selected }, "subtitles listed and off")
+        pb.nextSubtitle(); delay(1_000)
+        check(pb.subtitleTracks.any { it.selected }, "subtitles turn on")
+        check(until(9_000) { pb.player().currentCues.cues.any { it.text?.contains("Hello") == true } }, "subtitles show")
+        pb.nextSubtitle(); delay(500)
+        check(pb.subtitleTracks.none { it.selected }, "subtitles turn off")
+        get("/_set?drop=3000000")
+        pb.seekBy(450_000 - pb.ui.positionMs); moving("film on a connection that keeps dropping")
+        stops = 0
+        repeat(70) { delay(500); if (pb.ui.error != null) stops++ }
+        check(stops == 0, "still no error"); moving("dropping film still plays")
+        get("/_set?drop=0")
+
+        val ch = chans[0]
+        vm.closePlayer(); vm.openCatchup(ch); vm.ensureCatchup(ch)
+        until(20_000) { vm.catchupLists[ch.ref.key] is Load.Ready || vm.catchupLists.values.any { it is Load.Ready } }
+        val now = System.currentTimeMillis()
+        val prog: Programme? = (vm.catchupFor(ch) as? Load.Ready)?.data?.lastOrNull { it.hasArchive && it.stop < now && it.stop - it.start >= 3_000_000 }
+        check(prog != null, "catch-up list")
+        if (prog != null) {
+            vm.playCatchup(ch, prog); moving("catch-up starts")
+            check(pb.ui.durationMs == prog.stop - prog.start, "catch-up length known")
+            pb.seekBy(60_000); moving("catch-up forward")
+            check(pb.ui.positionMs in 60_000..80_000, "catch-up forward landed (${pb.ui.positionMs})")
+            val half = pb.ui.durationMs / 2
+            pb.seekBy(half - pb.ui.positionMs); moving("catch-up skip to the middle")
+            check(abs(pb.ui.positionMs - half) < 75_000, "catch-up skip landed (${pb.ui.positionMs} of ${pb.ui.durationMs})")
+            pb.seekBy(-60_000); moving("catch-up back")
+            pb.togglePlay(); delay(1_500); pb.togglePlay(); moving("catch-up pause and play")
+        }
+        vm.closePlayer(); vm.playChannel(ch, chans); moving("live after catch-up")
+        vm.closePlayer()
+        val busy = Regex(""""refused": (\d+)""").find(get("/_stats"))?.groupValues?.get(1)
+        note("      provider said busy $busy times in all")
+    }
+}

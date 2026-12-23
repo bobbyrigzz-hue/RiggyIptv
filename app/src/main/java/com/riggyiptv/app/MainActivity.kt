@@ -1,6 +1,11 @@
 package com.riggyiptv.app
 
+import android.app.PictureInPictureParams
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
+import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
@@ -24,6 +29,22 @@ class MainActivity : ComponentActivity() {
         vm.playback.onStart()
         vm.vpn.refresh()
         vm.checkPhonePlaylists()
+    }
+
+    /** On phones and tablets, leaving the app keeps the picture going in the system's small window. */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        val pm = packageManager
+        if (Build.VERSION.SDK_INT < 26 || pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
+            pm.hasSystemFeature("amazon.hardware.fire_tv") || !pm.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
+        if (!vm.playback.isOpen || !vm.playback.ui.playing) return
+        vm.expandPlayer()
+        runCatching { enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build()) }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        vm.inPictureInPicture = isInPictureInPictureMode
     }
 
     override fun onStop() {

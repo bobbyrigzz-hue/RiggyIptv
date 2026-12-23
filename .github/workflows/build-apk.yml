@@ -175,3 +175,16 @@ jobs:
             --title "RiggyIPTV ${{ steps.collect.outputs.version }} (build ${{ steps.collect.outputs.build }})" \
             --notes "$note Fire TV download link: https://github.com/$GITHUB_REPOSITORY/releases/latest/download/RiggyIPTV.apk" \
             --latest
+
+      # The next version, for trying out before everyone gets it. A pre-release is never "latest",
+      # so the Downloader link above isn't affected.
+      - name: Publish the test version (fire-2 branch)
+        if: github.ref == 'refs/heads/fire-2' && steps.signing.outputs.signed == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete fire-test --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          gh release create fire-test dist/RiggyIPTV.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "RiggyIPTV ${{ steps.collect.outputs.version }} test (build ${{ steps.collect.outputs.build }})" \
+            --notes "Test version of the new design. The normal Downloader link still gives the current version."

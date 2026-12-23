@@ -52,7 +52,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 enum class Section(val label: String) {
-    HOME("Home"), LIVE("Live TV"), MOVIES("Movies"), SERIES("Series"), GUIDE("TV Guide (EPG)"),
+    HOME("Home"), LIVE("Live TV"), GUIDE("TV Guide"), CATCHUP("Catch-up"), MOVIES("Movies"), SERIES("Series"),
     FAVOURITES("Favourites"), RECENT("Recently Watched"), PLAYLISTS("Playlists"), VPN("VPN"),
     SETTINGS("Settings"), SEARCH("Search")
 }
@@ -62,7 +62,7 @@ sealed class Screen(val section: Section) {
     data class MovieDetail(val movie: Movie) : Screen(Section.MOVIES)
     data class SeriesDetail(val series: Series) : Screen(Section.SERIES)
     data class EditPlaylist(val playlistId: String?) : Screen(Section.PLAYLISTS)
-    data class Catchup(val channel: Channel) : Screen(Section.LIVE)
+    data class Catchup(val channel: Channel) : Screen(Section.CATCHUP)
 
     val key: String
         get() = when (this) {
@@ -135,6 +135,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     var movieGroup by mutableStateOf(ALL)
     var seriesGroup by mutableStateOf(ALL)
     var guideGroup by mutableStateOf(ALL)
+    var catchupGroup by mutableStateOf(ALL)
+
+    /** The player is a small window in the corner, so you can browse while watching. */
+    var mini by mutableStateOf(false); private set
+    /** Android's own floating window (where the device has it): only the picture is shown. */
+    var inPictureInPicture by mutableStateOf(false)
 
     // Add from phone
     var pairing by mutableStateOf<PairingIdentity?>(null); private set
@@ -233,10 +239,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
 
     /** Handles the Back button. Returns false when the app should exit (Back on Home). */
     fun back(): Boolean {
-        if (playback.isOpen) { closePlayer(); return true }
+        if (playback.isOpen && !mini) { closePlayer(); return true }
         if (stack.size > 1) {
             stack = stack.dropLast(1)
             focus.restore(screen.key)
+            return true
+        }
+        if (screen.section == Section.PLAYLISTS || screen.section == Section.VPN || screen.section == Section.RECENT) {
+            val last = screen.section
+            stack = listOf(Screen.Top(Section.SETTINGS))
+            focus.request(if (last == Section.PLAYLISTS) "first:SETTINGS" else "settings:link:${last.name}")
             return true
         }
         if (screen.section != Section.HOME) {
@@ -254,7 +266,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             settings = settings.copy(activePlaylistId = p.id)
             persist { repo.saveSettings(settings) }
         }
-        liveGroup = ALL; movieGroup = ALL; seriesGroup = ALL; guideGroup = ALL
+        liveGroup = ALL; movieGroup = ALL; seriesGroup = ALL; guideGroup = ALL; catchupGroup = ALL
         loadLive(p)
         show("Using ${p.name}")
     }
@@ -315,7 +327,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     private fun finishForm(p: Playlist, note: String) {
         stack = listOf(Screen.Top(Section.LIVE))
         focus.request("first:LIVE")
-        liveGroup = ALL; movieGroup = ALL; seriesGroup = ALL; guideGroup = ALL
+        liveGroup = ALL; movieGroup = ALL; seriesGroup = ALL; guideGroup = ALL; catchupGroup = ALL
         loadLive(p, refresh = true)
         show(note)
     }
@@ -674,14 +686,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             MediaRef(p.id, ContentKind.CATCHUP, "${ch.ref.id}|$start|${Catchup.durationMinutes(prog)}|$computed", "ts")
         } else {
             MediaRef(
-                p.id, ContentKind.CATCHUP, "${ch.ref.id}|${prog.start}", "",
+                p.id, ContentKind.CATCHUP, "${ch.ref.id}|${prog.start}|${prog.stop}", "",
                 Catchup.m3uUrl(ch.ref.directUrl, ch.catchupType, ch.catchupSource, prog.start, prog.stop, now),
                 ch.ref.userAgent, ch.ref.referrer
             )
         }
         val pattern = if (settings.use24h) "EEE d MMM, HH:mm" else "EEE d MMM, h:mm a"
         val whenText = java.text.SimpleDateFormat(pattern, java.util.Locale.getDefault()).format(java.util.Date(prog.start))
-        val item = PlayItem(ref, prog.title, "${ch.name}  ·  $whenText", ch.logo)
+        val item = PlayItem(ref, prog.title, "${ch.name}  ·  $whenText", ch.logo, airedFrom = prog.start)
         openPlayer(listOf(item), 0, resumePositionFor(item))
     }
 
@@ -762,17 +774,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
 
     private fun openPlayer(items: List<PlayItem>, index: Int, startAt: Long) {
         focus.save(PLAYER_SLOT)
+        mini = false
         playback.open(items, index, startAt)
     }
 
-    fun closePlayer() {
-        playback.close()
+    /** Shrinks the player to the corner; the menus come back and playback carries on. */
+    fun shrinkPlayer() {
+        mini = true
         focus.restore(PLAYER_SLOT)
+    }
+
+    fun expandPlayer() {
+        if (!playback.isOpen) return
+        focus.save(PLAYER_SLOT)
+        mini = false
+    }
+
+    fun closePlayer() {
+        val wasMini = mini
+        mini = false
+        playback.close()
+        if (!wasMini) focus.restore(PLAYER_SLOT)
     }
 
     private fun Channel.toItem() = PlayItem(ref, name, group, logo)
 
     fun playChannel(ch: Channel, context: List<Channel>) {
+        // Choosing the channel that's already in the corner opens it up again.
+        if (mini && playback.current?.ref?.key == ch.ref.key) { expandPlayer(); return }
         val list = context.ifEmpty { listOf(ch) }
         val idx = list.indexOfFirst { it.ref.key == ch.ref.key }.coerceAtLeast(0)
         openPlayer(list.map { it.toItem() }, idx, 0L)
@@ -822,6 +851,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         return repo.streamUrls(p, item.ref, settings.liveFormat)
     }
 
+    override fun catchupUrls(item: PlayItem, minute: Int): List<String> {
+        if (minute <= 0) return resolveUrls(item)
+        if (item.ref.directUrl.isBlank()) return resolveUrls(item.copy(ref = item.ref.copy(id = Catchup.later(item.ref.id, minute))))
+        val parts = item.ref.id.split('|')
+        val start = parts.getOrNull(parts.size - 2)?.toLongOrNull()
+        val stop = parts.lastOrNull()?.toLongOrNull()
+        val id = parts.dropLast(2).joinToString("|")
+        val ch = (live as? Load.Ready)?.data?.channels?.firstOrNull { it.ref.playlistId == item.ref.playlistId && it.ref.id == id }
+        if (parts.size < 3 || start == null || stop == null || ch == null) return resolveUrls(item)
+        return listOf(Catchup.m3uUrl(ch.ref.directUrl, ch.catchupType, ch.catchupSource, start + minute * 60_000L, stop, System.currentTimeMillis()))
+    }
+
     override fun resumePositionFor(item: PlayItem): Long =
         if (item.isLive) 0L else Library.resumePosition(history.firstOrNull { it.ref.key == item.ref.key })
 
@@ -854,6 +895,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
 
     companion object {
         const val ALL = "All"
+        const val FAVOURITES = "★ Favourites"
         private const val PLAYER_SLOT = "player"
     }
 }

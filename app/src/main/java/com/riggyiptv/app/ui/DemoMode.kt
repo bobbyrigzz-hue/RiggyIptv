@@ -20,14 +20,18 @@ import kotlinx.coroutines.launch
  */
 object DemoMode {
     fun run(scope: LifecycleCoroutineScope, vm: AppViewModel, intent: Intent?) {
-        val url = intent?.getStringExtra("demoPlaylist") ?: return
-        val epg = intent.getStringExtra("demoEpg").orEmpty()
-        val screen = intent.getStringExtra("demoScreen") ?: "home"
+        val server = intent?.getStringExtra("demoServer")
+        if (server != null && intent.getStringExtra("demoScreen") == "selftest") { SelfTest.run(scope, vm, server); return }
+        val url = server ?: intent?.getStringExtra("demoPlaylist") ?: return
+        val epg = intent?.getStringExtra("demoEpg").orEmpty()
+        val screen = intent?.getStringExtra("demoScreen") ?: "home"
         scope.launch {
             if (vm.playlists.isEmpty()) {
                 // saveM3uUrl ignores calls while busy, so retry until it starts.
                 repeat(20) {
-                    if (vm.playlists.isEmpty() && vm.busy == null) vm.saveM3uUrl(null, "My TV", url, epg)
+                    if (vm.playlists.isEmpty() && vm.busy == null) {
+                        if (server != null) vm.saveXtream(null, "My TV", server, "u", "p", "") else vm.saveM3uUrl(null, "My TV", url, epg)
+                    }
                     delay(500)
                     if (vm.playlists.isNotEmpty()) return@repeat
                 }
@@ -59,9 +63,19 @@ object DemoMode {
                     shows.firstOrNull()?.let { vm.push(Screen.SeriesDetail(it)) }
                 }
                 "player" -> channels.firstOrNull()?.let { vm.playChannel(it, channels) }
+                "film" -> films.getOrNull(1)?.let { vm.playMovie(it) }
+                "mini" -> { vm.go(Section.MOVIES, focusContent = true); channels.firstOrNull()?.let { vm.playChannel(it, channels) }; delay(8_000); vm.shrinkPlayer() }
+                "catchup" -> vm.go(Section.CATCHUP, focusContent = true)
+                "catchupday" -> { vm.go(Section.CATCHUP); channels.firstOrNull { it.hasCatchup }?.let { vm.openCatchup(it) } }
+                "favourites" -> vm.go(Section.FAVOURITES, focusContent = true)
+                "search" -> vm.go(Section.SEARCH, focusContent = true)
+                "settings" -> vm.go(Section.SETTINGS, focusContent = true)
+                "playlists" -> vm.go(Section.PLAYLISTS, focusContent = true)
+                "vpn" -> vm.go(Section.VPN, focusContent = true)
+                "addplaylist" -> { vm.go(Section.PLAYLISTS); vm.push(Screen.EditPlaylist(null)) }
                 else -> vm.go(Section.HOME, focusContent = true)
             }
-            delay(if (screen == "player") 15_000 else 6_000)
+            delay(if (screen == "player" || screen == "film") 15_000 else 6_000)
             vm.dismissMessage(vm.message?.id ?: -1)
             Log.i("RiggyDemo", "ready $screen")
         }

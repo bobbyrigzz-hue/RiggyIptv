@@ -239,7 +239,7 @@ fun EditPlaylistScreen(vm: AppViewModel, playlistId: String?) {
         }
         if (busy != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(color = Riggy.BlueBright, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                CircularProgressIndicator(color = Riggy.AccentBright, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(10.dp))
                 Text(busy, color = Riggy.Muted, fontSize = 15.sp)
             }

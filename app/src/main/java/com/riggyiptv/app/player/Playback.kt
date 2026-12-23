@@ -10,16 +10,21 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
+import com.riggyiptv.app.core.Catchup
 import com.riggyiptv.app.core.ContentKind
 import com.riggyiptv.app.core.Errors
 import com.riggyiptv.app.core.MediaRef
@@ -35,7 +40,9 @@ data class PlayItem(
     val title: String,
     val subtitle: String = "",
     val image: String = "",
-    val parentId: String = ""
+    val parentId: String = "",
+    /** Catch-up: when the programme started (ms), so skipping can't go past "now". */
+    val airedFrom: Long = 0L
 ) {
     val isLive: Boolean get() = ref.kind == ContentKind.LIVE
 }
@@ -46,8 +53,13 @@ data class PlayerUi(
     val error: String? = null,
     val notice: String? = null,
     val positionMs: Long = 0L,
-    val durationMs: Long = 0L
+    val durationMs: Long = 0L,
+    /** The provider says the account is still in use; the player keeps trying. */
+    val providerBusy: Boolean = false
 )
+
+/** A sound or subtitle track. */
+data class TrackChoice(val label: String, val selected: Boolean, val apply: () -> Unit)
 
 /**
  * Owns the single ExoPlayer instance. Handles retries for network failures, an automatic
@@ -59,6 +71,8 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
     interface Host {
         /** Stream addresses to try, best first. Throws with a user-facing message if there are none. */
         fun resolveUrls(item: PlayItem): List<String>
+        /** Addresses for a recording from [minute] into it. */
+        fun catchupUrls(item: PlayItem, minute: Int): List<String>
         fun resumePositionFor(item: PlayItem): Long
         fun onStarted(item: PlayItem)
         fun onProgress(item: PlayItem, positionMs: Long, durationMs: Long, final: Boolean)
@@ -73,6 +87,21 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
 
     val current: PlayItem? get() = queue.getOrNull(index)
     val isOpen: Boolean get() = queue.isNotEmpty()
+    val isCatchup: Boolean get() = current?.ref?.kind == ContentKind.CATCHUP
+    val canSeek: Boolean get() = current?.isLive == false && ui.durationMs > 0
+    /** Skipping inside catch-up goes by whole minutes, because that's how providers keep recordings. */
+    val skipBackMs: Long get() = if (isCatchup) 60_000L else 10_000L
+    val skipForwardMs: Long get() = if (isCatchup) 60_000L else 30_000L
+
+    /** Catch-up: how far into the programme the current stream starts. */
+    private var baseMs = 0L
+    /** Where a run of skips is heading; done once the presses stop. */
+    private var scrubTo: Long? = null
+    private var scrubJob: Job? = null
+    private var lastStepAt = 0L
+    private var liveStops = 0
+    private var liveStopsSince = 0L
+    private var pausedAt = 0L
 
     private var exo: ExoPlayer? = null
     private var usingHls = false
@@ -88,18 +117,28 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
 
     private fun build(): ExoPlayer {
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(20_000, 60_000, 2_000, 4_000)
+            // Starts quickly, then reads well ahead so short network hiccups are never noticed.
+            .setBufferDurationsMs(30_000, 60_000, 1_000, 2_500)
+            // What was just played is kept, so skipping back a little needs no new connection.
+            .setBackBuffer(30_000, true)
+            .setTargetBufferBytes(80 * 1024 * 1024)
             .build()
         val audio = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
             .build()
-        return ExoPlayer.Builder(context)
+        // If the TV's own decoder fails on a stream, try the next one instead of giving up.
+        val renderers = DefaultRenderersFactory(context).setEnableDecoderFallback(true)
+        return ExoPlayer.Builder(context, renderers)
             .setLoadControl(loadControl)
             .setAudioAttributes(audio, true)
             .setHandleAudioBecomingNoisy(true)
             .build()
-            .also { it.addListener(listener) }
+            .also {
+                it.addListener(listener)
+                // Subtitles stay off until someone turns them on.
+                it.trackSelectionParameters = it.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+            }
     }
 
     private val listener = object : Player.Listener {
@@ -108,7 +147,8 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
             if (playbackState == Player.STATE_READY) {
                 retries = 0
                 triedOtherFormat = false
-                ui = ui.copy(error = null, notice = null)
+                policy.reset()
+                ui = ui.copy(error = null, notice = null, providerBusy = false)
             }
             if (playbackState == Player.STATE_ENDED) onEnded()
         }
@@ -126,10 +166,13 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         if (items.isEmpty()) return
         saveProgress(final = true)
         pendingJob?.cancel()
-        // Providers often allow one connection at a time: when leaving a live stream, close it and give
-        // the server a moment to release it before opening the next stream (avoids HTTP 503/509).
-        val wasLive = current?.isLive == true && exo?.isPlaying == true
-        if (wasLive) exo?.stop()
+        cancelScrub()
+        // Providers often allow one connection at a time: close the old one first. If the provider still
+        // counts it for a moment, the next stream waits and tries again by itself (see BusyPolicy).
+        exo?.stop()
+        baseMs = 0L
+        liveStops = 0
+        pausedAt = 0L
         queue = items
         index = startIndex.coerceIn(0, items.lastIndex)
         retries = 0
@@ -137,11 +180,7 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         candidates = emptyList()
         ui = PlayerUi(buffering = true)
         current?.let { host.onStarted(it) }
-        if (wasLive && current?.isLive == false) {
-            pendingJob = scope.launch { delay(1_500); prepare(startAtMs, null) }
-        } else {
-            prepare(startAtMs, null)
-        }
+        if (isCatchup) openCatchup(startAtMs, 0L) else prepare(startAtMs, null)
         startTicker()
     }
 
@@ -157,10 +196,18 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         triedOtherFormat = false
         candidates = emptyList()
         ui = PlayerUi(buffering = true)
+        cancelScrub()
+        baseMs = 0L
+        liveStops = 0
+        pausedAt = 0L
         exo?.stop()
         pendingJob?.cancel()
+        // The first press changes at once; a run of presses only opens the channel it ends on.
+        val now = System.currentTimeMillis()
+        val quick = now - lastStepAt < 1_200L
+        lastStepAt = now
         pendingJob = scope.launch {
-            delay(if (item.isLive) 450L else 100L)
+            delay(if (quick) 450L else 60L)
             val next = current ?: return@launch
             host.onStarted(next)
             prepare(if (next.isLive) 0L else host.resumePositionFor(next), null)
@@ -177,6 +224,7 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
 
     private fun prepare(startAtMs: Long, forceHls: Boolean?) {
         val item = current ?: return
+        policy.reset()
         if (candidates.isEmpty()) {
             candidates = try {
                 host.resolveUrls(item)
@@ -215,20 +263,51 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
             .setMimeType(if (hls) MimeTypes.APPLICATION_M3U8 else null)
             .build()
         return if (hls) {
-            HlsMediaSource.Factory(dataSource).createMediaSource(mediaItem)
+            HlsMediaSource.Factory(dataSource).setLoadErrorHandlingPolicy(policy).createMediaSource(mediaItem)
         } else {
             val extractors = DefaultExtractorsFactory()
                 .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES)
-            ProgressiveMediaSource.Factory(dataSource, extractors).createMediaSource(mediaItem)
+            ProgressiveMediaSource.Factory(dataSource, extractors).setLoadErrorHandlingPolicy(policy).createMediaSource(mediaItem)
         }
     }
+
+    /**
+     * What to do when a connection fails, also in the middle of a film.
+     *
+     * IPTV accounts usually allow one connection at a time, and many providers count the last one for a few
+     * seconds after it closes. They answer 401, 403, 429 or 5xx meanwhile, which used to end playback; now
+     * the player waits and asks again. Dropped connections carry on from the same place.
+     */
+    private inner class BusyPolicy : DefaultLoadErrorHandlingPolicy() {
+        @Volatile private var since = 0L
+        @Volatile private var last = 0L
+        fun reset() { since = 0L }
+        override fun getMinimumLoadableRetryCount(dataType: Int): Int = 14
+        override fun getFallbackSelectionFor(
+            options: LoadErrorHandlingPolicy.FallbackOptions, info: LoadErrorHandlingPolicy.LoadErrorInfo
+        ): LoadErrorHandlingPolicy.FallbackSelection? = null
+        override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+            val now = System.currentTimeMillis()
+            // A drop long after the last one is a new problem with its own time allowance.
+            if (since == 0L || now - last > 12_000L) since = now
+            last = now
+            val code = (info.exception as? HttpDataSource.InvalidResponseCodeException)?.responseCode
+            if (code == 404 || code == 410 || code == 400 || code == 416) return C.TIME_UNSET
+            val busy = code == 401 || code == 403 || code == 429 || code == 458 || code == 503 || code == 509
+            if (code == null && super.getRetryDelayMsFor(info) == C.TIME_UNSET) return C.TIME_UNSET
+            if (now - since > (if (busy) 25_000L else 15_000L)) return C.TIME_UNSET
+            if (busy) scope.launch { if (isOpen && ui.error == null) ui = ui.copy(providerBusy = true) }
+            return BUSY_WAITS[(info.errorCount - 1).coerceIn(0, BUSY_WAITS.lastIndex)]
+        }
+    }
+    private val policy = BusyPolicy()
 
     // ---------- errors ----------
 
     private fun handleError(error: PlaybackException) {
         val p = exo ?: return
         if (current == null) return
-        val position = p.currentPosition.coerceAtLeast(0L)
+        val position = if (isCatchup) 0L else p.currentPosition.coerceAtLeast(0L)
         if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
             p.seekToDefaultPosition()
             p.prepare()
@@ -242,7 +321,6 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         }
         val http = (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
         val transient = error.errorCode in NETWORK_ERRORS || (http != null && http >= 500)
-        val isCatchup = current?.ref?.kind == ContentKind.CATCHUP
         val maxRetries = if (isCatchup) 1 else MAX_RETRIES
         // Another address variant to try (catch-up): move on rather than repeating a failing one.
         if (candidateIndex < candidates.lastIndex && (isCatchup || !transient || retries >= maxRetries)) {
@@ -260,7 +338,7 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
             pendingJob?.cancel()
             pendingJob = scope.launch {
                 delay(1_500L * retries)
-                prepare(position, usingHls)
+                if (isCatchup) openCatchup(ui.positionMs, 0L) else prepare(position, usingHls)
             }
             return
         }
@@ -285,14 +363,23 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
     private fun onEnded() {
         val item = current ?: return
         if (item.isLive) {
-            // A live stream shouldn't end; reconnect a few times before giving up.
-            if (retries < MAX_RETRIES) {
-                retries++
+            // A live stream shouldn't end. Open it again straight away; only give up if it keeps stopping.
+            val now = System.currentTimeMillis()
+            if (now - liveStopsSince > 60_000L) { liveStops = 0; liveStopsSince = now }
+            if (++liveStops <= 10) {
+                ui = ui.copy(buffering = true)
                 pendingJob?.cancel()
-                pendingJob = scope.launch { delay(1_000); prepare(0L, usingHls) }
+                pendingJob = scope.launch { delay(if (liveStops < 3) 200L else 1_500L); prepare(0L, usingHls) }
             } else {
                 ui = ui.copy(error = "The live stream stopped.", buffering = false)
             }
+            return
+        }
+        // A recording that was cut off part-way: ask for the rest.
+        if (isCatchup && ui.durationMs > 0 && ui.positionMs < ui.durationMs - 180_000L && retries < 2 &&
+            (item.airedFrom == 0L || item.airedFrom + ui.durationMs < System.currentTimeMillis())) {
+            retries++
+            openCatchup(ui.positionMs, 500L)
             return
         }
         saveProgress(final = true)
@@ -305,40 +392,117 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
     // ---------- controls ----------
 
     fun retry() {
-        val p = exo
+        val at = ui.positionMs
         retries = 0
+        liveStops = 0
         triedOtherFormat = false
         candidates = emptyList()
         ui = ui.copy(error = null, notice = null, buffering = true)
-        prepare(if (current?.isLive == true) 0L else (p?.currentPosition ?: 0L), null)
+        if (isCatchup) openCatchup(at, 0L) else prepare(if (current?.isLive == true) 0L else at, null)
     }
 
     fun togglePlay() {
         val p = exo ?: return
         when {
             ui.error != null -> retry()
-            p.playbackState == Player.STATE_ENDED -> { p.seekTo(0); p.play() }
-            p.isPlaying || p.playWhenReady -> p.pause()
-            else -> {
-                if (current?.isLive == true) p.seekToDefaultPosition()
-                p.play()
-            }
+            p.playbackState == Player.STATE_ENDED -> if (isCatchup) openCatchup(0L, 0L) else { p.seekTo(0); p.play() }
+            p.isPlaying || p.playWhenReady -> { pausedAt = System.currentTimeMillis(); p.pause() }
+            // A channel paused for a while starts again at what's on now.
+            current?.isLive == true && System.currentTimeMillis() - pausedAt > 10_000L -> { p.stop(); ui = ui.copy(buffering = true); prepare(0L, usingHls) }
+            else -> p.play()
         }
     }
 
+    /** Skips by [deltaMs]. Quick or held presses add up and jump once, instead of a jump for each press. */
     fun seekBy(deltaMs: Long) {
-        val p = exo ?: return
-        if (current?.isLive != false) return
-        val dur = p.duration
-        if (dur == C.TIME_UNSET || dur <= 0) return
-        p.seekTo((p.currentPosition + deltaMs).coerceIn(0L, dur))
-        ui = ui.copy(positionMs = p.currentPosition)
+        if (!canSeek) return
+        val from = scrubTo ?: ui.positionMs
+        var to = (from + deltaMs).coerceIn(0L, (ui.durationMs - 1_000L).coerceAtLeast(0L))
+        if (isCatchup) {
+            // A programme that's still on can only be watched up to now.
+            val aired = current?.airedFrom ?: 0L
+            if (aired > 0L) to = to.coerceAtMost((System.currentTimeMillis() - aired - 60_000L).coerceAtLeast(0L))
+        }
+        scrubTo = to
+        ui = ui.copy(positionMs = to)
+        scrubJob?.cancel()
+        scrubJob = scope.launch {
+            delay(450L)
+            val target = scrubTo ?: return@launch
+            scrubTo = null
+            if (isCatchup) openCatchup(target, 0L) else exo?.seekTo(target)
+        }
+    }
+
+    val isScrubbing: Boolean get() = scrubTo != null
+    private fun cancelScrub() { scrubJob?.cancel(); scrubTo = null }
+
+    /** Plays a recording from [atMs] by asking the provider for it from that minute. */
+    private fun openCatchup(atMs: Long, wait: Long) {
+        val item = current ?: return
+        val minute = (atMs / 60_000L).toInt()
+        exo?.stop()
+        val urls = try { host.catchupUrls(item, minute) } catch (e: Exception) { ui = PlayerUi(error = Errors.friendly(e)); return }
+        // Stay with the kind of address that worked.
+        val keep = candidateIndex
+        val same = candidates.size == urls.size
+        candidates = urls
+        candidateIndex = if (same) keep else 0
+        baseMs = minute * 60_000L
+        val length = Catchup.lengthMs(item.ref.id, item.ref.directUrl.isNotBlank())
+        ui = ui.copy(positionMs = baseMs, durationMs = length, buffering = true, error = null)
+        pendingJob?.cancel()
+        pendingJob = scope.launch { delay(wait); prepare(0L, null) }
+    }
+
+    // ---------- sound and subtitles ----------
+
+    private fun tracksOf(type: Int): List<TrackChoice> {
+        val p = exo ?: return emptyList()
+        val off = p.trackSelectionParameters.disabledTrackTypes.contains(type)
+        return p.currentTracks.groups.filter { it.type == type && it.isSupported }.flatMap { g ->
+            (0 until g.length).map { i ->
+                val f = g.getTrackFormat(i)
+                val lang = f.language?.takeIf { it.isNotBlank() && it != "und" }?.let { java.util.Locale.forLanguageTag(it).displayLanguage.ifBlank { it } }
+                TrackChoice(listOfNotNull(lang, f.label).distinct().joinToString(" · "), !off && g.isTrackSelected(i)) {
+                    p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+                        .setTrackTypeDisabled(type, false).setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, i)).build()
+                }
+            }
+        }.mapIndexed { i, t -> if (t.label.isBlank()) t.copy(label = (if (type == C.TRACK_TYPE_TEXT) "Subtitles " else "Track ") + (i + 1)) else t }
+    }
+
+    val audioTracks: List<TrackChoice> get() = tracksOf(C.TRACK_TYPE_AUDIO)
+    val subtitleTracks: List<TrackChoice> get() = tracksOf(C.TRACK_TYPE_TEXT)
+
+    fun nextAudio() {
+        val t = audioTracks
+        if (t.size < 2) return
+        val n = t[(t.indexOfFirst { it.selected } + 1).mod(t.size)]
+        n.apply()
+        flash("Sound: ${n.label}")
+    }
+
+    /** Off, then each subtitle track in turn. */
+    fun nextSubtitle() {
+        val t = subtitleTracks
+        val n = t.getOrNull(t.indexOfFirst { it.selected } + 1)
+        if (n == null) exo?.let { p -> p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build() }
+        else n.apply()
+        flash(if (n == null) "Subtitles off" else "Subtitles: ${n.label}")
+    }
+
+    private fun flash(text: String) {
+        ui = ui.copy(notice = text)
+        scope.launch { delay(2_500L); if (ui.notice == text) ui = ui.copy(notice = null) }
     }
 
     fun close() {
         saveProgress(final = true)
         pendingJob?.cancel()
         tickJob?.cancel()
+        cancelScrub()
+        baseMs = 0L
         exo?.stop()
         exo?.clearMediaItems()
         queue = emptyList()
@@ -354,8 +518,7 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
 
     fun onStart() {
         if (!isOpen || !resumeOnStart) return
-        if (current?.isLive == true) exo?.seekToDefaultPosition()
-        exo?.play()
+        if (current?.isLive == true) { exo?.stop(); prepare(0L, usingHls) } else exo?.play()
     }
 
     fun release() {
@@ -373,14 +536,16 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
             while (isActive && isOpen) {
                 exo?.let { p ->
                     val d = p.duration
-                    ui = ui.copy(
-                        positionMs = p.currentPosition.coerceAtLeast(0L),
-                        durationMs = if (d == C.TIME_UNSET || d < 0) 0L else d
-                    )
+                    val at = when {
+                        scrubTo != null -> ui.positionMs
+                        isCatchup -> if (p.playbackState == Player.STATE_IDLE) ui.positionMs else baseMs + p.currentPosition.coerceAtLeast(0L)
+                        else -> p.currentPosition.coerceAtLeast(0L)
+                    }
+                    ui = ui.copy(positionMs = at, durationMs = if (isCatchup) ui.durationMs else if (d == C.TIME_UNSET || d < 0) 0L else d)
                 }
                 ticks++
-                if (ticks % 15 == 0) saveProgress(final = false)
-                delay(1_000)
+                if (ticks % 30 == 0) saveProgress(final = false)
+                delay(500)
             }
         }
     }
@@ -389,13 +554,18 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         val item = current ?: return
         val p = exo ?: return
         if (item.isLive) return
+        if (isCatchup) {
+            if (ui.durationMs > 0) host.onProgress(item, ui.positionMs, ui.durationMs, final)
+            return
+        }
         val d = p.duration
         if (d == C.TIME_UNSET || d <= 0) return
         host.onProgress(item, p.currentPosition.coerceAtLeast(0L), d, final)
     }
 
     companion object {
-        private const val MAX_RETRIES = 3
+        private const val MAX_RETRIES = 1
+        private val BUSY_WAITS = longArrayOf(400, 600, 800, 1_000, 1_500, 2_000, 2_000, 3_000)
 
         private val NETWORK_ERRORS = setOf(
             PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,

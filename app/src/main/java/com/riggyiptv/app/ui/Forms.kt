@@ -93,7 +93,7 @@ fun TvTextField(
                 unfocusedBorderColor = Riggy.Stroke,
                 focusedLabelColor = Color.White,
                 unfocusedLabelColor = Riggy.Muted,
-                cursorColor = Riggy.BlueBright,
+                cursorColor = Riggy.AccentBright,
                 focusedContainerColor = Riggy.Panel2,
                 unfocusedContainerColor = Riggy.Panel
             ),

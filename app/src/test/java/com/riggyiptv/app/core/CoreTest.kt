@@ -428,6 +428,15 @@ class CatchupTest {
         assertFalse(Catchup.isWatchable(past, 0, now, false))
     }
 
+    @Test fun skippingInRecordings() {
+        assertEquals(3_600_000L, Catchup.lengthMs("5|2024-01-01:23-30|60|2024-01-02:01-30", false))
+        assertEquals(1_800_000L, Catchup.lengthMs("ch|5|1000000|2800000", true))
+        assertEquals(0L, Catchup.lengthMs("5", false))
+        assertEquals("2024-01-02:00-15", Catchup.moveStart("2024-01-01:23-30", 45))
+        assertEquals("5|2024-01-02:00-15|15|2024-01-02:02-15", Catchup.later("5|2024-01-01:23-30|60|2024-01-02:01-30", 45))
+        assertEquals("5|2024-01-01:23-30|60", Catchup.later("5|2024-01-01:23-30|60", 0))
+    }
+
     @Test fun m3uCatchupUrls() {
         val start = at("2024-01-01 20:00"); val stop = at("2024-01-01 21:00"); val now = at("2024-01-02 09:00")
         val s = start / 1000; val e = stop / 1000; val n = now / 1000

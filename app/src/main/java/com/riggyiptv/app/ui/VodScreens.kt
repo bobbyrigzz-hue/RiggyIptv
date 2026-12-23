@@ -81,10 +81,10 @@ private fun <T> WithCatalogue(
 }
 
 @Composable
-private fun GroupColumn(vm: AppViewModel, stateKey: String, groups: List<String>, selected: String, keyPrefix: String, onSelect: (String) -> Unit) {
+fun GroupColumn(vm: AppViewModel, stateKey: String, groups: List<String>, selected: String, keyPrefix: String, onSelect: (String) -> Unit) {
     LazyColumn(
         state = vm.listState(stateKey),
-        modifier = Modifier.width(190.dp).fillMaxHeight(),
+        modifier = Modifier.width(168.dp).fillMaxHeight(),
         verticalArrangement = Arrangement.spacedBy(3.dp),
         contentPadding = PaddingValues(4.dp)
     ) {
@@ -95,14 +95,14 @@ private fun GroupColumn(vm: AppViewModel, stateKey: String, groups: List<String>
 }
 
 @Composable
-private fun PosterCard(title: String, subtitle: String, image: String, focusKey: String, favourite: Boolean, onClick: () -> Unit) {
-    TvSurface(onClick = onClick, focusKey = focusKey, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp), scaleOnFocus = 1.06f) { focused ->
+fun PosterCard(title: String, subtitle: String, image: String, focusKey: String, favourite: Boolean, modifier: Modifier = Modifier.fillMaxWidth(), onClick: () -> Unit) {
+    TvSurface(onClick = onClick, focusKey = focusKey, modifier = modifier, shape = RoundedCornerShape(10.dp), scaleOnFocus = 1.06f) { focused ->
         Column {
             Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f)) {
                 Artwork(image, title, Modifier.fillMaxSize())
                 if (favourite) {
                     androidx.compose.material3.Icon(
-                        Icons.Filled.Favorite, "Favourite", tint = Color(0xFFFF6B8B),
+                        Icons.Filled.Favorite, "Favourite", tint = Riggy.AccentBright,
                         modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(18.dp)
                     )
                 }
@@ -191,19 +191,30 @@ fun SeriesScreen(vm: AppViewModel) {
 
 // ---------- details ----------
 
+/** The film's own artwork, faint, behind its page. */
+@Composable
+private fun DetailBackdrop(image: String) {
+    if (image.isBlank()) return
+    Box(Modifier.fillMaxSize()) {
+        coil.compose.AsyncImage(model = image, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, alpha = 0.22f, modifier = Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Riggy.BgDeep, Color.Transparent))))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Riggy.Bg, Color.Transparent, Riggy.BgDeep))))
+    }
+}
+
 @Composable
 private fun DetailHeader(title: String, meta: String, plot: String, image: String, actions: @Composable () -> Unit) {
     Row(Modifier.fillMaxWidth()) {
-        Artwork(image, title, Modifier.width(150.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp)))
+        Artwork(image, title, Modifier.width(168.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(16.dp)))
         Spacer(Modifier.width(22.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(title, color = Color.White, fontSize = 34.sp, lineHeight = 38.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (meta.isNotBlank()) {
                 Spacer(Modifier.height(4.dp))
                 Text(meta, color = Riggy.Muted, fontSize = 14.sp)
             }
             Spacer(Modifier.height(10.dp))
-            Text(plot.ifBlank { "No description from your provider." }, color = Color(0xFFD3DAE8), fontSize = 15.sp, maxLines = 5, overflow = TextOverflow.Ellipsis)
+            Text(plot.ifBlank { "No description from your provider." }, color = Riggy.Muted, fontSize = 15.sp, maxLines = 5, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { actions() }
         }
@@ -218,7 +229,8 @@ fun MovieDetailScreen(vm: AppViewModel, movie: Movie) {
     val resume = Library.resumePosition(entry)
     val screenKey = Screen.MovieDetail(movie).key
     val fav = vm.isFavourite(m.ref)
-    Column(Modifier.fillMaxSize().padding(top = 6.dp)) {
+    DetailBackdrop(m.poster)
+    Column(Modifier.fillMaxSize().padding(top = 26.dp)) {
         DetailHeader(
             m.name,
             listOf(m.year, if (m.rating.isNotBlank()) "★ ${m.rating}" else "", m.group).filter { it.isNotBlank() }.joinToString("   ·   "),
@@ -255,6 +267,7 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
     val seasons = (load as? Load.Ready)?.data.orEmpty()
     val nextUp = remember(seasons, vm.history) { nextEpisode(vm, series, seasons) }
 
+    DetailBackdrop(series.poster)
     Column(Modifier.fillMaxSize().padding(top = 6.dp)) {
         DetailHeader(
             series.name,

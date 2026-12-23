@@ -3,6 +3,7 @@ package com.riggyiptv.app.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.riggyiptv.app.BuildConfig
@@ -70,8 +72,8 @@ private fun Steps(title: String, steps: List<String>) {
     Spacer(Modifier.height(6.dp))
     steps.forEachIndexed { i, s ->
         Row(Modifier.padding(vertical = 2.dp)) {
-            Text("${i + 1}.", color = Riggy.BlueBright, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(22.dp))
-            Text(s, color = Color(0xFFD3DAE8), fontSize = 14.sp)
+            Text("${i + 1}.", color = Riggy.AccentBright, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(22.dp))
+            Text(s, color = Riggy.Muted, fontSize = 14.sp)
         }
     }
 }
@@ -125,7 +127,7 @@ fun VpnScreen(vm: AppViewModel) {
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(headline, color = color, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    Text(body, color = Color(0xFFD3DAE8), fontSize = 14.sp)
+                    Text(body, color = Riggy.Muted, fontSize = 14.sp)
                 }
                 Spacer(Modifier.width(12.dp))
                 TvButton("Check again", { vm.vpn.refresh(); vm.show("VPN status checked") }, icon = Icons.Filled.Refresh, focusKey = "first:VPN")
@@ -138,7 +140,7 @@ fun VpnScreen(vm: AppViewModel) {
             for ((app, installed) in apps.take(4)) {
                 Panel(Modifier.weight(1f)) {
                     Text(app.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    Text(app.tag, color = Riggy.BlueBright, fontSize = 13.sp, maxLines = 1)
+                    Text(app.tag, color = Riggy.AccentBright, fontSize = 13.sp, maxLines = 1)
                     Text(if (installed) "Installed" else "Not installed", color = if (installed) Riggy.Green else Riggy.Dim, fontSize = 13.sp)
                     Spacer(Modifier.height(10.dp))
                     if (installed) {
@@ -222,7 +224,23 @@ fun VpnScreen(vm: AppViewModel) {
                 "Importing files can be difficult on some TV devices because they lack a file picker. A provider's own app avoids this.",
                 "Connect the VPN before starting RiggyIPTV playback. Switching VPN servers during playback can interrupt the stream.",
                 "RiggyIPTV only reports what Android tells it. It never creates a VPN connection, and it can't confirm your VPN's location."
-            ).forEach { Text("•  $it", color = Color(0xFFD3DAE8), fontSize = 14.sp, modifier = Modifier.padding(vertical = 2.dp).widthIn(max = 760.dp)) }
+            ).forEach { Text("•  $it", color = Riggy.Muted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 2.dp).widthIn(max = 760.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun SettingsLink(vm: AppViewModel, s: Section, detail: String, modifier: Modifier, key: String) {
+    TvSurface(onClick = { vm.go(s, focusContent = true) }, focusKey = key, modifier = modifier.height(70.dp), shape = RoundedCornerShape(16.dp), scaleOnFocus = 1.03f) { _ ->
+        Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(38.dp).background(Riggy.sectionBrush(s), RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
+                Icon(sectionIcon(s), null, tint = Color.White, modifier = Modifier.size(21.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(s.label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(detail, color = Riggy.Dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }
@@ -237,6 +255,13 @@ fun SettingsScreen(vm: AppViewModel) {
         ScreenTitle("Settings", Section.SETTINGS)
         Spacer(Modifier.height(12.dp))
 
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            SettingsLink(vm, Section.PLAYLISTS, vm.activePlaylist?.name ?: "Add your first playlist", Modifier.weight(1f), "first:SETTINGS")
+            SettingsLink(vm, Section.RECENT, "What you've watched", Modifier.weight(1f), "settings:link:RECENT")
+            SettingsLink(vm, Section.VPN, "Status and set-up", Modifier.weight(1f), "settings:link:VPN")
+        }
+        Spacer(Modifier.height(12.dp))
+
         Panel {
             Text("Live stream format", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Text(
@@ -246,7 +271,7 @@ fun SettingsScreen(vm: AppViewModel) {
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 LiveFormat.entries.forEachIndexed { i, f ->
-                    GroupPill(f.label, vm.settings.liveFormat == f, { vm.setLiveFormat(f) }, focusKey = if (i == 0) "first:SETTINGS" else "settings:fmt:${f.name}")
+                    GroupPill(f.label, vm.settings.liveFormat == f, { vm.setLiveFormat(f) }, focusKey = "settings:fmt:${f.name}")
                 }
             }
         }
@@ -298,14 +323,14 @@ fun SettingsScreen(vm: AppViewModel) {
             Text(
                 "RiggyIPTV has no accounts, no ads and no analytics. It connects to the playlist, TV guide, artwork and stream addresses from your playlists, " +
                     "and to the ntfy.sh relay to collect playlists sent from a phone. Those are encrypted on the phone so only this TV can read them. Passwords are never written to logs.",
-                color = Color(0xFFD3DAE8), fontSize = 14.sp
+                color = Riggy.Muted, fontSize = 14.sp
             )
         }
         Spacer(Modifier.height(12.dp))
         Panel(readable = true) {
             Text("About", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(4.dp))
-            Text("RiggyIPTV ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})", color = Color(0xFFD3DAE8), fontSize = 14.sp)
+            Text("RiggyIPTV ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})", color = Riggy.Muted, fontSize = 14.sp)
             Text(
                 "A free player for IPTV playlists you're authorised to use. RiggyIPTV doesn't provide, sell or host any channels or content.",
                 color = Riggy.Muted, fontSize = 14.sp

@@ -87,7 +87,7 @@ fun PhonePairingPanel(vm: AppViewModel, modifier: Modifier = Modifier) {
         Text("Add from your phone", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
         if (id != null) {
             QrCode(vm.pairingLink, Modifier.size(180.dp))
-            Text(id.deviceCode, color = Riggy.BlueBright, fontSize = 19.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+            Text(id.deviceCode, color = Riggy.AccentBright, fontSize = 19.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
         }
         Text(
             "Scan with your phone camera, then tap Send to TV on the page that opens.",

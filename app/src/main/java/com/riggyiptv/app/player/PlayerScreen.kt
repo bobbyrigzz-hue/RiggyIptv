@@ -3,6 +3,24 @@
 package com.riggyiptv.app.player
 
 import android.view.ViewGroup
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.FastRewind
+import androidx.compose.material.icons.outlined.Audiotrack
+import androidx.compose.material.icons.outlined.List
+import androidx.compose.material.icons.outlined.PictureInPictureAlt
+import androidx.compose.material.icons.outlined.Subtitles
+import com.riggyiptv.app.ui.ChannelRow
+import com.riggyiptv.app.ui.GroupPill
+import com.riggyiptv.app.ui.Load
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -24,11 +42,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.outlined.Close
@@ -71,6 +87,30 @@ import com.riggyiptv.app.ui.formatClock
 import com.riggyiptv.app.ui.formatDuration
 import kotlinx.coroutines.delay
 
+/** The picture. The same player is handed from the full screen to the small window and back. */
+@Composable
+fun VideoSurface(pb: Playback, modifier: Modifier, onTap: (() -> Unit)? = null) {
+    AndroidView(
+        factory = { ctx ->
+            PlayerView(ctx).apply {
+                layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                useController = false
+                isFocusable = false
+                isFocusableInTouchMode = false
+                descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                keepScreenOn = true
+                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+                if (onTap != null) setOnClickListener { onTap() } else isClickable = false
+                player = pb.player()
+            }
+        },
+        update = { it.player = pb.player() },
+        onRelease = { it.player = null },
+        modifier = modifier
+    )
+}
+
 @Composable
 fun PlayerScreen(vm: AppViewModel) {
     val pb = vm.playback
@@ -84,8 +124,10 @@ fun PlayerScreen(vm: AppViewModel) {
     val playFocus = remember { FocusRequester() }
     val retryFocus = remember { FocusRequester() }
 
-    // Back hides the controls first; the app-level handler then closes the player.
-    BackHandler(enabled = controls && ui.error == null) { controls = false }
+    var channels by remember { mutableStateOf(false) }
+
+    // Back hides the channel list or the controls first; the app-level handler then closes the player.
+    BackHandler(enabled = (controls || channels) && ui.error == null) { channels = false; controls = false }
 
     LaunchedEffect(item.ref.key) { infoVisible = true; infoTick++ }
     LaunchedEffect(infoTick) {
@@ -94,7 +136,8 @@ fun PlayerScreen(vm: AppViewModel) {
     LaunchedEffect(controls, activity, ui.playing) {
         if (controls && ui.playing) { delay(6_000); controls = false }
     }
-    LaunchedEffect(controls, ui.error) {
+    LaunchedEffect(controls, ui.error, channels) {
+        if (channels && ui.error == null) return@LaunchedEffect
         delay(60)
         runCatching {
             when {
@@ -118,8 +161,8 @@ fun PlayerScreen(vm: AppViewModel) {
                 val live = item.isLive
                 when (ev.key) {
                     Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> { pb.togglePlay(); return@onPreviewKeyEvent true }
-                    Key.MediaFastForward -> { pb.seekBy(30_000); return@onPreviewKeyEvent true }
-                    Key.MediaRewind -> { pb.seekBy(-10_000); return@onPreviewKeyEvent true }
+                    Key.MediaFastForward -> { pb.seekBy(pb.skipForwardMs * held(ev)); showInfo(); return@onPreviewKeyEvent true }
+                    Key.MediaRewind -> { pb.seekBy(-pb.skipBackMs * held(ev)); showInfo(); return@onPreviewKeyEvent true }
                     Key.ChannelUp, Key.MediaNext -> { pb.step(1); showInfo(); return@onPreviewKeyEvent true }
                     Key.ChannelDown, Key.MediaPrevious -> { pb.step(-1); showInfo(); return@onPreviewKeyEvent true }
                     Key.Menu -> {
@@ -127,47 +170,36 @@ fun PlayerScreen(vm: AppViewModel) {
                         return@onPreviewKeyEvent true
                     }
                 }
-                if (controls || ui.error != null) return@onPreviewKeyEvent false // let the buttons take the keys
+                if (channels || controls || ui.error != null) return@onPreviewKeyEvent false // let the buttons take the keys
                 when (ev.key) {
                     Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { controls = true; true }
                     Key.DirectionUp -> { if (live) { pb.step(-1); showInfo() } else controls = true; true }
                     Key.DirectionDown -> { if (live) { pb.step(1); showInfo() } else controls = true; true }
-                    Key.DirectionLeft -> { if (live) showInfo() else { pb.seekBy(-10_000); showInfo() }; true }
-                    Key.DirectionRight -> { if (live) showInfo() else { pb.seekBy(10_000); showInfo() }; true }
+                    Key.DirectionLeft -> { if (live) channels = true else { pb.seekBy(-pb.skipBackMs * held(ev)); showInfo() }; true }
+                    Key.DirectionRight -> { if (live) showInfo() else { pb.seekBy(pb.skipForwardMs * held(ev)); showInfo() }; true }
                     else -> false
                 }
             }
             .focusable()
     ) {
-        AndroidView(
-            factory = { ctx ->
-                PlayerView(ctx).apply {
-                    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                    useController = false
-                    isFocusable = false
-                    isFocusableInTouchMode = false
-                    descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
-                    keepScreenOn = true
-                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                    setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
-                    setOnClickListener { controls = !controls }
-                    player = pb.player()
-                }
-            },
-            update = { it.player = pb.player() },
-            onRelease = { it.player = null },
-            modifier = Modifier.fillMaxSize()
-        )
+        VideoSurface(pb, Modifier.fillMaxSize()) { controls = !controls }
+        if (vm.inPictureInPicture) return@Box
 
         if (ui.buffering && ui.error == null) {
-            CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, modifier = Modifier.align(Alignment.Center).size(52.dp))
+            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, modifier = Modifier.size(52.dp))
+                if (ui.providerBusy) {
+                    Spacer(Modifier.height(12.dp))
+                    Text("Waiting for your provider…", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
         }
 
         ui.notice?.let { n ->
             Text(
                 n, color = Color.White, fontSize = 15.sp,
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 28.dp)
-                    .background(Color(0xCC0B1224), RoundedCornerShape(10.dp)).padding(horizontal = 16.dp, vertical = 8.dp)
+                    .background(Color(0xCC1B0C0F), RoundedCornerShape(10.dp)).padding(horizontal = 16.dp, vertical = 8.dp)
             )
         }
 
@@ -175,7 +207,7 @@ fun PlayerScreen(vm: AppViewModel) {
         if (error != null) {
             Column(
                 Modifier.align(Alignment.Center).widthIn(max = 560.dp)
-                    .background(Color(0xEE0B1224), RoundedCornerShape(16.dp)).padding(24.dp),
+                    .background(Color(0xEE1B0C0F), RoundedCornerShape(16.dp)).padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text("Can't play ${item.title}", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
@@ -191,11 +223,14 @@ fun PlayerScreen(vm: AppViewModel) {
         }
 
         AnimatedVisibility(
-            visible = (controls || infoVisible) && error == null,
+            visible = (controls || infoVisible) && error == null && !channels,
             enter = fadeIn(), exit = fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
-            ControlsOverlay(vm, item, ui, interactive = controls, playFocus = playFocus, onAction = { activity++ })
+            ControlsOverlay(vm, item, ui, interactive = controls, playFocus = playFocus, onAction = { activity++ }, onChannels = { controls = false; channels = true })
+        }
+        AnimatedVisibility(visible = channels && item.isLive && error == null, enter = slideInHorizontally { -it }, exit = slideOutHorizontally { -it }) {
+            ChannelPanel(vm, item) { channels = false; showInfo() }
         }
     }
 }
@@ -207,7 +242,8 @@ private fun ControlsOverlay(
     ui: PlayerUi,
     interactive: Boolean,
     playFocus: FocusRequester,
-    onAction: () -> Unit
+    onAction: () -> Unit,
+    onChannels: () -> Unit
 ) {
     val pb = vm.playback
     val channel = if (item.isLive) vm.channelByRef(item.ref) else null
@@ -216,20 +252,20 @@ private fun ControlsOverlay(
     Column(
         Modifier
             .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6040812), Color(0xF2040812))))
+            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6080304), Color(0xF2080304))))
             .padding(start = 40.dp, end = 40.dp, top = 60.dp, bottom = 28.dp)
     ) {
         Row(verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {
-                if (item.isLive && pb.queue.size > 1) {
-                    Text("${pb.index + 1} / ${pb.queue.size}", color = Riggy.BlueBright, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                if (item.isLive) {
+                    Text("LIVE   ${pb.index + 1} / ${pb.queue.size}", color = Riggy.AccentBright, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
                 Text(item.title, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (item.subtitle.isNotBlank()) Text(item.subtitle, color = Riggy.Muted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (item.isLive) {
                 Text(
-                    if (interactive) "▲ ▼  change channel     ≡  favourite" else "▲ ▼  change channel     OK  controls",
+                    if (interactive) "≡  favourite" else "▲ ▼  change channel     ◀  channels     OK  controls",
                     color = Riggy.Dim, fontSize = 13.sp
                 )
             }
@@ -266,23 +302,27 @@ private fun ControlsOverlay(
         }
         if (interactive) {
             Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (pb.queue.size > 1) {
                     TvButton(if (item.isLive) "Previous" else "Previous episode", { onAction(); pb.step(-1) }, icon = Icons.Filled.SkipPrevious, enabled = pb.canStepPrevious)
                 }
-                if (!item.isLive) TvButton("−10s", { onAction(); pb.seekBy(-10_000) }, icon = Icons.Filled.Replay10)
+                if (pb.canSeek) TvButton(if (pb.isCatchup) "−1 min" else "−10s", { onAction(); pb.seekBy(-pb.skipBackMs) }, icon = Icons.Filled.FastRewind)
                 TvButton(
                     if (ui.playing) "Pause" else "Play", { onAction(); pb.togglePlay() },
                     icon = if (ui.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                     style = ButtonStyle.Primary, modifier = Modifier.focusRequester(playFocus)
                 )
-                if (!item.isLive) TvButton("+10s", { onAction(); pb.seekBy(10_000) }, icon = Icons.Filled.Forward10)
+                if (pb.canSeek) TvButton(if (pb.isCatchup) "+1 min" else "+30s", { onAction(); pb.seekBy(pb.skipForwardMs) }, icon = Icons.Filled.FastForward)
                 if (pb.queue.size > 1) {
                     TvButton(if (item.isLive) "Next" else "Next episode", { onAction(); pb.step(1) }, icon = Icons.Filled.SkipNext, enabled = pb.canStepNext)
                 }
+                if (item.isLive) TvButton("Channels", onChannels, icon = Icons.Outlined.List)
+                TvButton("Mini player", { vm.shrinkPlayer() }, icon = Icons.Outlined.PictureInPictureAlt)
+                if (pb.subtitleTracks.isNotEmpty()) TvButton("Subtitles", { onAction(); pb.nextSubtitle() }, icon = Icons.Outlined.Subtitles)
+                if (pb.audioTracks.size > 1) TvButton("Sound", { onAction(); pb.nextAudio() }, icon = Icons.Outlined.Audiotrack)
                 if (channel != null && channel.hasCatchup) {
-                    if (now != null) TvButton("From start", { onAction(); vm.playCatchup(channel, now) }, icon = Icons.Filled.Replay10)
-                    TvButton("Catch up", { vm.closePlayer(); vm.openCatchup(channel) }, icon = Icons.Outlined.History)
+                    if (now != null) TvButton("Start over", { onAction(); vm.playCatchup(channel, now) }, icon = Icons.Filled.Refresh)
+                    TvButton("Catch-up", { vm.closePlayer(); vm.openCatchup(channel) }, icon = Icons.Outlined.History)
                 }
                 TvButton(
                     if (fav) "Favourite" else "Add favourite",
@@ -290,6 +330,47 @@ private fun ControlsOverlay(
                     icon = if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder
                 )
                 TvButton("Close", { vm.closePlayer() }, icon = Icons.Outlined.Close)
+            }
+        }
+    }
+}
+
+/** Holding the button skips further the longer it's held. */
+private fun held(ev: androidx.compose.ui.input.key.KeyEvent): Long = when (ev.nativeKeyEvent.repeatCount) {
+    in 0..5 -> 1L
+    in 6..20 -> 3L
+    else -> 6L
+}
+
+/** Categories and channels down the left while the channel keeps playing. */
+@Composable
+private fun ChannelPanel(vm: AppViewModel, item: PlayItem, onClose: () -> Unit) {
+    val lib = (vm.live as? Load.Ready)?.data
+    val here = lib?.channels?.firstOrNull { it.ref.key == item.ref.key }
+    var group by remember { mutableStateOf(vm.liveGroup.takeIf { g -> g == AppViewModel.ALL || g == here?.group } ?: here?.group ?: AppViewModel.ALL) }
+    val list = remember(lib, group, vm.favouriteKeys) {
+        when (group) {
+            AppViewModel.ALL -> lib?.channels.orEmpty()
+            AppViewModel.FAVOURITES -> lib?.channels.orEmpty().filter { it.ref.key in vm.favouriteKeys }
+            else -> lib?.channels.orEmpty().filter { it.group == group }
+        }
+    }
+    val now = System.currentTimeMillis()
+    val state = rememberLazyListState()
+    LaunchedEffect(Unit) {
+        val i = list.indexOfFirst { it.ref.key == item.ref.key }.coerceAtLeast(0)
+        state.scrollToItem((i - 3).coerceAtLeast(0))
+        list.getOrNull(i)?.let { vm.focus.request("panel:${it.ref.key}") }
+    }
+    Row(Modifier.fillMaxHeight().background(Color(0xF012080A)).padding(start = 14.dp, top = 18.dp, end = 10.dp)) {
+        LazyColumn(Modifier.width(160.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(3.dp), contentPadding = PaddingValues(4.dp)) {
+            items(listOf(AppViewModel.FAVOURITES, AppViewModel.ALL) + lib?.groups.orEmpty(), key = { "g:$it" }) { g ->
+                GroupPill(g, g == group, { group = g }, focusKey = "panel:g:$g", modifier = Modifier.fillMaxWidth())
+            }
+        }
+        LazyColumn(Modifier.width(300.dp).fillMaxHeight(), state = state, verticalArrangement = Arrangement.spacedBy(3.dp), contentPadding = PaddingValues(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 24.dp)) {
+            items(list, key = { it.ref.key }) { ch ->
+                ChannelRow(vm, ch, now, "panel:${ch.ref.key}", buttons = false) { if (ch.ref.key != item.ref.key) vm.playChannel(ch, list); onClose() }
             }
         }
     }
