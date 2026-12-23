@@ -333,16 +333,21 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
     /** When the player last did something useful while loading a channel; see [unstick]. */
     private var waitingSince = 0L
 
-    /** A channel that is connected but never gets going is opened afresh, rather than spinning for ever. */
+    /**
+     * Opens a stream afresh when it's connected but never gets going, rather than spinning for ever. With
+     * a couple of seconds already loaded there's nothing left to wait for: the video decoder is stuck.
+     */
     private fun unstick(p: ExoPlayer) {
         val now = System.currentTimeMillis()
-        val waiting = current?.isLive == true && p.playbackState == Player.STATE_BUFFERING && p.playWhenReady
+        val waiting = p.playbackState == Player.STATE_BUFFERING && p.playWhenReady && scrubTo == null
         if (!waiting || waitingSince == 0L) { waitingSince = now; return }
-        if (now - waitingSince < 10_000L) return
+        val loaded = p.totalBufferedDuration > 2_000L
+        if (now - waitingSince < (if (loaded) 3_500L else 10_000L) || !loaded && current?.isLive != true) return
         waitingSince = now
         if (!countStop()) return
+        val at = p.currentPosition.coerceAtLeast(0L)
         halt()
-        prepare(0L, usingHls)
+        if (isCatchup) openCatchup(ui.positionMs, 0L) else prepare(if (current?.isLive == true) 0L else at, usingHls)
     }
 
     private fun showBusy() { scope.launch { waitingSince = System.currentTimeMillis(); if (isOpen && ui.error == null && ui.buffering) ui = ui.copy(providerBusy = true) } }
