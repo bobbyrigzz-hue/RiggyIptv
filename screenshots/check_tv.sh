@@ -12,6 +12,7 @@ adb shell am start -n $PKG/com.riggyiptv.app.MainActivity >/dev/null; sleep 12; 
 open selftest
 for i in $(seq 1 700); do adb logcat -d -s RiggyTest:I | grep -q "done" && break; sleep 1; [ $((i % 100)) = 0 ] && shot 02-test-$i; done
 adb logcat -d -s RiggyTest:I AndroidRuntime:E | sed 's/.*RiggyTest: //' | tee "$OUT/selftest.txt"
+adb logcat -d | grep -E "EventLogger|MediaCodec|OMX|AudioTrack|AudioFlinger|C2|Codec|RiggyTest|ExoPlayer|Choreographer" > "$OUT/logcat.txt"
 [ -n "${ONLY_TEST:-}" ] && exit 0
 n=10
 for s in home live guide catchup catchupday movies movie series show favourites search settings playlists addplaylist vpn player film mini; do

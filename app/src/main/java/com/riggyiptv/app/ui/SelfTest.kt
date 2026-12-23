@@ -34,7 +34,12 @@ object SelfTest {
         delay(800)
         val ok = until(limitMs) { !pb.isScrubbing && pb.ui.playing && !pb.ui.buffering && pb.ui.error == null && pb.player().videoSize.width > 0 }
         val took = System.currentTimeMillis() - t0
-        if (!ok) { check(false, what); return }
+        if (!ok) {
+            check(false, what)
+            val p = pb.player()
+            note("      state ${p.playbackState} loading ${p.isLoading} buffered ${p.totalBufferedDuration} items ${p.mediaItemCount} size ${p.videoSize.width} frames ${p.videoDecoderCounters?.renderedOutputBufferCount} dropped ${p.videoDecoderCounters?.droppedBufferCount} audio ${p.audioDecoderCounters?.renderedOutputBufferCount}")
+            return
+        }
         val a = pb.player().currentPosition
         delay(1_600)
         val b = pb.player().currentPosition
@@ -133,7 +138,7 @@ object SelfTest {
             pb.seekBy(-60_000); moving("catch-up back")
             pb.togglePlay(); delay(1_500); pb.togglePlay(); moving("catch-up pause and play")
         }
-        vm.closePlayer(); vm.playChannel(ch, chans); moving("live after catch-up")
+        for (i in 1..10) { vm.closePlayer(); vm.playChannel(chans[i % 3], chans); moving("live from closed $i") }
         vm.closePlayer()
         val busy = Regex(""""refused": (\d+)""").find(get("/_stats"))?.groupValues?.get(1)
         note("      provider said busy $busy times in all")

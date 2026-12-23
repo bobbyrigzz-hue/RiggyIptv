@@ -145,6 +145,7 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
             .also {
                 it.addListener(listener)
                 it.addAnalyticsListener(loads)
+                if (com.riggyiptv.app.BuildConfig.DEBUG) it.addAnalyticsListener(androidx.media3.exoplayer.util.EventLogger())
                 // Subtitles stay off until someone turns them on.
                 it.trackSelectionParameters = it.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
             }
