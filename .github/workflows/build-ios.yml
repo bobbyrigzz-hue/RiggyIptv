@@ -102,7 +102,8 @@ jobs:
   testflight:
     needs: keys
     if: needs.keys.outputs.ready == 'true'
-    runs-on: ${{ vars.MAC_RUNNER || 'xcode-27' }}
+    # Test builds use the kind of Mac that's usually free (Xcode 26). For the App Store: xcode-27.
+    runs-on: macos-26-intel
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
