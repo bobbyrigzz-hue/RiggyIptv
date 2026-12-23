@@ -25,6 +25,6 @@ for s in home live guide catchup catchupday movies movie series show favourites 
     film) key 22; sleep 0.3; shot $n-film-skip; sleep 5; key 23; shot $n-film-controls;;
     mini) key 21; shot $n-mini-menu;;
   esac
+  adb logcat -d -s AndroidRuntime:E | grep -v '^-----' | head -40 | sed "s/^/$s: /" >> "$OUT/crashes.txt"
   n=$((n+1))
 done
-adb logcat -d AndroidRuntime:E '*:S' | tail -30 > "$OUT/crashes.txt"

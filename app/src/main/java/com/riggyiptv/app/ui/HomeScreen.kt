@@ -256,7 +256,7 @@ fun RecentCard(vm: AppViewModel, entry: WatchEntry, focusKey: String = "home:rec
         // Channels and recordings only have a logo, which must not be cropped like film artwork.
         val live = entry.ref.kind == ContentKind.LIVE || entry.ref.kind == ContentKind.CATCHUP
         Box(Modifier.fillMaxSize()) {
-            Artwork(entry.image, if (live) "" else entry.title, Modifier.fillMaxSize().padding(if (live) 16.dp else 0.dp), contentScale = if (live) ContentScale.Fit else ContentScale.Crop,
+            Artwork(entry.image, if (live) "" else entry.title, if (live) Modifier.padding(start = 11.dp, top = 10.dp).size(width = 60.dp, height = 40.dp) else Modifier.fillMaxSize(), contentScale = if (live) ContentScale.Fit else ContentScale.Crop,
                 placeholder = Brush.linearGradient(if (live) listOf(Color.Transparent, Color.Transparent) else listOf(Riggy.Panel2, Color(0xFF3A1A20))))
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6080304)))))
             Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 11.dp, vertical = 9.dp)) {
