@@ -306,9 +306,11 @@ struct ScheduleView: View {
                     HStack(spacing: Theme.gap) {
                         ChannelLogo(url: channel.logo)
                         ScreenTitle(title: channel.name, subtitle: channel.group)
+                    }
+                    HStack(spacing: 10) {
                         Button("Watch live") { model.playChannel(channel, context: [channel]) }.buttonStyle(PillButtonStyle(primary: true))
                         if channel.hasCatchup {
-                            NavigationLink("Catch up") { CatchupView(channel: channel) }.buttonStyle(PillButtonStyle())
+                            NavigationLink("Catch-up") { CatchupView(channel: channel).screenBackground() }.buttonStyle(PillButtonStyle())
                         }
                     }
                     .padding(.bottom, 12)
@@ -466,7 +468,7 @@ struct CatchupView: View {
                                             VStack(alignment: .leading, spacing: 4) {
                                                 HStack {
                                                     Text(p.title).font(Theme.bodyBold).lineLimit(1)
-                                                    if p.isOn(at: now) { Badge(text: "ON NOW · FROM START", color: Theme.accent) }
+                                                    if p.isOn(at: now) { Badge(text: "ON NOW", color: Theme.accent) }
                                                 }
                                                 if !p.description.isEmpty {
                                                     Text(p.description).font(Theme.small).foregroundColor(Theme.dim).lineLimit(2)

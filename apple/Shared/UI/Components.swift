@@ -183,7 +183,7 @@ struct Badge: View {
     let text: String
     var color: Color = Theme.accent
     var body: some View {
-        Text(text).font(Theme.tiny).foregroundColor(.white)
+        Text(text).font(Theme.tiny).foregroundColor(.white).lineLimit(1).fixedSize()
             .padding(.horizontal, 8).padding(.vertical, 3)
             .background(Capsule().fill(color))
     }
