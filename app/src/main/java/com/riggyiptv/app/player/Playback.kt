@@ -12,12 +12,14 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.source.LoadEventInfo
+import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
@@ -115,6 +117,12 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
 
     fun player(): ExoPlayer = exo ?: build().also { exo = it }
 
+    /** Stops and drops the connection at once, so the account is free for the next stream. */
+    private fun halt() {
+        exo?.stop()
+        StreamHttp.hangUp()
+    }
+
     private fun build(): ExoPlayer {
         val loadControl = DefaultLoadControl.Builder()
             // Starts quickly, then reads well ahead so short network hiccups are never noticed.
@@ -136,6 +144,7 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
             .build()
             .also {
                 it.addListener(listener)
+                it.addAnalyticsListener(loads)
                 // Subtitles stay off until someone turns them on.
                 it.trackSelectionParameters = it.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
             }
@@ -157,7 +166,43 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
             ui = ui.copy(playing = isPlaying)
         }
 
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            exo?.let { if (it.currentMediaItemIndex > 0) it.removeMediaItems(0, it.currentMediaItemIndex) }
+        }
+
         override fun onPlayerError(error: PlaybackException) = handleError(error)
+    }
+
+    /**
+     * A live stream that ends was cut off. The next connection is lined up while the last few seconds still
+     * play, so most cuts are never seen.
+     */
+    private val loads = object : AnalyticsListener {
+        override fun onLoadCompleted(eventTime: AnalyticsListener.EventTime, load: LoadEventInfo, data: MediaLoadData) {
+            val p = exo ?: return
+            if (current?.isLive != true || usingHls || data.dataType != C.DATA_TYPE_MEDIA_PROGRESSIVE_LIVE && data.dataType != C.DATA_TYPE_MEDIA) return
+            if (p.currentMediaItemIndex < p.mediaItemCount - 1 || p.playbackState == Player.STATE_IDLE) return
+            if (!countStop()) return
+            relayJob?.cancel()
+            relayJob = scope.launch {
+                delay(if (liveStops < 4) 100L else 1_500L)
+                val item = current ?: return@launch
+                val url = candidates.getOrNull(candidateIndex) ?: return@launch
+                if (item.isLive && p.playbackState != Player.STATE_IDLE && p.currentMediaItemIndex == p.mediaItemCount - 1) {
+                    policy.reset()
+                    p.addMediaSource(mediaSource(item, url, false))
+                    if (p.playbackState == Player.STATE_ENDED) p.seekToNextMediaItem()
+                }
+            }
+        }
+    }
+    private var relayJob: Job? = null
+
+    /** False once a channel has been cut off more than ten times in a minute. */
+    private fun countStop(): Boolean {
+        val now = System.currentTimeMillis()
+        if (now - liveStopsSince > 60_000L) { liveStops = 0; liveStopsSince = now }
+        return ++liveStops <= 10
     }
 
     // ---------- opening and switching ----------
@@ -169,7 +214,7 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         cancelScrub()
         // Providers often allow one connection at a time: close the old one first. If the provider still
         // counts it for a moment, the next stream waits and tries again by itself (see BusyPolicy).
-        exo?.stop()
+        halt()
         baseMs = 0L
         liveStops = 0
         pausedAt = 0L
@@ -200,7 +245,7 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         baseMs = 0L
         liveStops = 0
         pausedAt = 0L
-        exo?.stop()
+        halt()
         pendingJob?.cancel()
         // The first press changes at once; a run of presses only opens the channel it ends on.
         val now = System.currentTimeMillis()
@@ -251,12 +296,8 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
     }
 
     private fun mediaSource(item: PlayItem, url: String, hls: Boolean): MediaSource {
-        val http = DefaultHttpDataSource.Factory()
-            .setUserAgent(item.ref.userAgent.ifBlank { Http.USER_AGENT })
-            .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(15_000)
-            .setReadTimeoutMs(20_000)
-        if (item.ref.referrer.isNotBlank()) http.setDefaultRequestProperties(mapOf("Referer" to item.ref.referrer))
+        val headers = if (item.ref.referrer.isNotBlank()) mapOf("Referer" to item.ref.referrer) else emptyMap()
+        val http = StreamHttp.factory(item.ref.userAgent.ifBlank { Http.USER_AGENT }, headers, single = !hls)
         val dataSource = DefaultDataSource.Factory(context, http)
         val mediaItem = MediaItem.Builder()
             .setUri(url)
@@ -363,13 +404,12 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
     private fun onEnded() {
         val item = current ?: return
         if (item.isLive) {
-            // A live stream shouldn't end. Open it again straight away; only give up if it keeps stopping.
-            val now = System.currentTimeMillis()
-            if (now - liveStopsSince > 60_000L) { liveStops = 0; liveStopsSince = now }
-            if (++liveStops <= 10) {
+            // The next connection is already on its way (see loads).
+            if (relayJob?.isActive == true) { ui = ui.copy(buffering = true); return }
+            if (usingHls && countStop()) {
                 ui = ui.copy(buffering = true)
                 pendingJob?.cancel()
-                pendingJob = scope.launch { delay(if (liveStops < 3) 200L else 1_500L); prepare(0L, usingHls) }
+                pendingJob = scope.launch { delay(if (liveStops < 3) 200L else 1_500L); prepare(0L, true) }
             } else {
                 ui = ui.copy(error = "The live stream stopped.", buffering = false)
             }
@@ -408,7 +448,7 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
             p.playbackState == Player.STATE_ENDED -> if (isCatchup) openCatchup(0L, 0L) else { p.seekTo(0); p.play() }
             p.isPlaying || p.playWhenReady -> { pausedAt = System.currentTimeMillis(); p.pause() }
             // A channel paused for a while starts again at what's on now.
-            current?.isLive == true && System.currentTimeMillis() - pausedAt > 10_000L -> { p.stop(); ui = ui.copy(buffering = true); prepare(0L, usingHls) }
+            current?.isLive == true && System.currentTimeMillis() - pausedAt > 10_000L -> { halt(); ui = ui.copy(buffering = true); prepare(0L, usingHls) }
             else -> p.play()
         }
     }
@@ -435,13 +475,13 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
     }
 
     val isScrubbing: Boolean get() = scrubTo != null
-    private fun cancelScrub() { scrubJob?.cancel(); scrubTo = null }
+    private fun cancelScrub() { scrubJob?.cancel(); relayJob?.cancel(); scrubTo = null }
 
     /** Plays a recording from [atMs] by asking the provider for it from that minute. */
     private fun openCatchup(atMs: Long, wait: Long) {
         val item = current ?: return
         val minute = (atMs / 60_000L).toInt()
-        exo?.stop()
+        halt()
         val urls = try { host.catchupUrls(item, minute) } catch (e: Exception) { ui = PlayerUi(error = Errors.friendly(e)); return }
         // Stay with the kind of address that worked.
         val keep = candidateIndex
@@ -503,7 +543,7 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         tickJob?.cancel()
         cancelScrub()
         baseMs = 0L
-        exo?.stop()
+        halt()
         exo?.clearMediaItems()
         queue = emptyList()
         index = 0
@@ -518,7 +558,7 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
 
     fun onStart() {
         if (!isOpen || !resumeOnStart) return
-        if (current?.isLive == true) { exo?.stop(); prepare(0L, usingHls) } else exo?.play()
+        if (current?.isLive == true) { halt(); prepare(0L, usingHls) } else exo?.play()
     }
 
     fun release() {
