@@ -15,14 +15,21 @@ adb logcat -d -s RiggyTest:I AndroidRuntime:E | sed 's/.*RiggyTest: //' | tee "$
 adb logcat -d | grep -E "EventLogger|MediaCodec|OMX|AudioTrack|AudioFlinger|C2|Codec|RiggyTest|ExoPlayer|Choreographer" > "$OUT/logcat.txt"
 [ -n "${ONLY_TEST:-}" ] && exit 0
 # The opening, stopped at a few points: with nothing saved, then with everything saved.
-opening() { adb logcat -c; adb shell am start -n $PKG/com.riggyiptv.app.MainActivity --es demoServer $S --es demoScreen opening --ef hold $1 >/dev/null
+opening() { adb shell am force-stop $PKG; sleep 1; adb logcat -c; sleep 0.5; adb shell am start -n $PKG/com.riggyiptv.app.MainActivity --es demoServer $S --es demoScreen opening --ef hold $1 >/dev/null
   for i in $(seq 1 60); do adb logcat -d -s RiggyDemo:I | grep -q "ready opening" && break; sleep 0.5; done; shot $2; }
+adb shell settings put global animator_duration_scale 1
 for h in 0.02 0.3 0.6 0.9 1.25 1.6 2.0; do adb shell pm clear $PKG >/dev/null; opening $h 03-opening-full-$h; done
 adb shell pm clear $PKG >/dev/null; open home; sleep 25
 for h in 0.4 1.3; do adb shell am force-stop $PKG; opening $h 04-opening-quick-$h; done
-# And without stopping: pictures as fast as they come, and how smoothly it was drawn.
-adb shell am force-stop $PKG; adb logcat -c; adb shell am start -n $PKG/com.riggyiptv.app.MainActivity >/dev/null; for i in 1 2 3 4; do shot 05-opening-run-$i; done
+# And without stopping, filmed: reopening with saved lists, then a first start.
+film() { adb shell "screenrecord --time-limit $2 --bit-rate 12000000 /sdcard/o.mp4" & sleep 1; eval "$3"; wait $!; sleep 1; adb pull /sdcard/o.mp4 "$OUT/$1.mp4" >/dev/null; }
+adb shell am force-stop $PKG; sleep 1
+film 05-quick 8 "adb shell am start -n $PKG/com.riggyiptv.app.MainActivity >/dev/null"
+adb shell pm clear $PKG >/dev/null; sleep 1
+film 06-first 16 "adb shell am start -n $PKG/com.riggyiptv.app.MainActivity --es demoServer $S --es demoScreen opening >/dev/null"
+shot 06-first-end
 adb logcat -d -s AndroidRuntime:E | grep -v '^-----' | head -40 | sed "s/^/opening: /" >> "$OUT/crashes.txt"
+adb shell settings put global animator_duration_scale 0
 n=10
 for s in home live guide catchup catchupday movies movie series show favourites search settings playlists addplaylist vpn player film mini; do
   open $s
