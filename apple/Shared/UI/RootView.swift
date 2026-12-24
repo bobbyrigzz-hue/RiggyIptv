@@ -270,6 +270,7 @@ struct PhoneShell: View {
 struct SideMenu: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.horizontalSizeClass) private var size
+    @Environment(\.verticalSizeClass) private var height
     @ObservedObject private var downloads = DownloadManager.shared
     @Namespace private var space
     let pick: (AppSection) -> Void
@@ -280,20 +281,21 @@ struct SideMenu: View {
     private var lit: AppSection { [.playlists, .vpn, .recent].contains(model.section) ? .settings : model.section }
 
     var body: some View {
-        let big = size == .regular
+        let low = height == .compact     // a phone held sideways
+        let big = size == .regular && !low
         VStack(spacing: 6) {
-            Image("logo").resizable().scaledToFit().frame(width: big ? 48 : 38, height: big ? 48 : 38)
-                .padding(.top, 8).padding(.bottom, 6)
+            Image("logo").resizable().scaledToFit().frame(width: big ? 48 : low ? 32 : 38, height: big ? 48 : low ? 32 : 38)
+                .padding(.top, low ? 10 : 8).padding(.bottom, low ? 2 : 6)
                 .accessibilityHidden(true)
             ScrollViewReader { proxy in
                 ScrollView(showsIndicators: false) {
-                    VStack(spacing: big ? 8 : 4) { ForEach(Self.top) { item($0, big) } }
+                    VStack(spacing: big ? 8 : low ? 1 : 4) { ForEach(Self.top) { item($0, big) } }
                         .padding(.vertical, 2)
                 }
                 .onAppear { proxy.scrollTo(lit) }
                 .onChange(of: model.section) { _ in withAnimation { proxy.scrollTo(lit) } }
             }
-            item(.settings, big).padding(.bottom, 6)
+            item(.settings, big).padding(.bottom, low ? 2 : 6)
         }
         .frame(width: big ? 92 : 66)
         .background(Theme.rail.opacity(0.6).ignoresSafeArea())
@@ -309,7 +311,7 @@ struct SideMenu: View {
                 Text(short(s)).font(.system(size: big ? 12 : 10, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
             }
             .foregroundColor(on ? .white : Theme.dim)
-            .frame(width: big ? 78 : 58, height: big ? 64 : 52)
+            .frame(width: big ? 78 : 58, height: big ? 64 : height == .compact ? 47 : 52)
             .background {
                 if on {
                     RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.selected)

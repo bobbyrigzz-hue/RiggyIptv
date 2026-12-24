@@ -163,14 +163,25 @@ struct MovieDetailView: View {
 struct BackdropHero: View {
     let image: String
     var blurred = false
+    #if os(iOS)
+    @Environment(\.verticalSizeClass) private var height
+    private var low: Bool { height == .compact }
+    #else
+    private let low = false
+    #endif
     var body: some View {
         Color.clear
             .frame(maxWidth: .infinity)
-            .frame(height: Theme.tv ? 420 : 260)
+            .frame(height: Theme.tv ? 420 : low ? 165 : 260)
             .overlay(RemoteImage(url: image, placeholder: "film").blur(radius: blurred ? 18 : 0))
             .clipped()
             .overlay(LinearGradient(colors: [Color.black.opacity(0.35), .clear, Theme.bg.opacity(0.85), Theme.bg],
                                     startPoint: .top, endPoint: .bottom))
+            .mask {
+                // Sideways the picture stops short of the screen's edges, so it fades out instead.
+                LinearGradient(stops: [.init(color: .black.opacity(low ? 0 : 1), location: 0), .init(color: .black, location: 0.12),
+                                       .init(color: .black, location: 0.88), .init(color: .black.opacity(low ? 0 : 1), location: 1)], startPoint: .leading, endPoint: .trailing)
+            }
             .allowsHitTesting(false)
     }
 }

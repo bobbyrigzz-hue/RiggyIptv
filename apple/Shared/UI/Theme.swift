@@ -20,7 +20,7 @@ enum Theme {
     static let stroke = hex(0x37302F)
     /// The brand red, for fills behind white text, and a lighter one for icons, links and progress on dark.
     static let accent = hex(0xD3142D)
-    static let accentBright = hex(0xFF5A5F)
+    static let accentBright = hex(0xFF4350)
     static let ember = hex(0xC2410C)
     static let green = hex(0x22C55E)
     /// Destructive actions: outlined rather than filled, so they don't look like the main button.

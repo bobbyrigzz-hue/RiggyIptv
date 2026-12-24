@@ -48,8 +48,15 @@ final class SecureStore {
         if SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess, let d = item as? Data, d.count == 32 {
             return SymmetricKey(data: d)
         }
+        #if targetEnvironment(simulator)
+        // Unsigned test builds have no Keychain in the simulator; keep a throwaway key so saved things can be tested.
+        if let d = defaults.data(forKey: "simulator-key") { return SymmetricKey(data: d) }
+        #endif
         let newKey = SymmetricKey(size: .bits256)
         let raw = newKey.withUnsafeBytes { Data($0) }
+        #if targetEnvironment(simulator)
+        defaults.set(raw, forKey: "simulator-key")
+        #endif
         let add: [CFString: Any] = [
             kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: account,
             kSecValueData: raw, kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,

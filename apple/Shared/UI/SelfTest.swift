@@ -49,6 +49,15 @@ enum SelfTest {
         _ = await until(20) { model.movies.value != nil && model.series.value != nil && model.epg.value != nil }
         guard let chans = model.live.value?.channels, let films = model.movies.value?.movies, chans.count > 8, films.count > 5 else { note("FAIL  catalogue"); note("done"); return }
 
+        // Lists saved for the next start
+        if let p = model.activePlaylist {
+            check(CategoryKind.allCases.allSatisfy { model.repo.savedAge(p, $0) != nil }, "lists are saved")
+            let again = Repository()
+            let live = try? await again.live(p, format: .auto, from: .saved), vod = try? await again.movies(p, from: .saved), shows = try? await again.series(p, from: .saved)
+            check(live?.channels == chans && vod?.movies == films && shows?.series == model.series.value?.series, "saved lists open the same as the provider's")
+            check(live?.groups == model.live.value?.groups, "saved categories match")
+        }
+
         // Channels
         model.playChannel(chans[0], context: chans)
         await moving("a channel starts")

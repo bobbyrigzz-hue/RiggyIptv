@@ -99,7 +99,7 @@ struct LiveView: View {
                             let wide = g.size.width > 430
                             HStack(alignment: .top, spacing: 14) {
                                 list(channels, beside: wide)
-                                if wide { LivePane(first: channels[0], context: channels).frame(width: pane) }
+                                if wide { LivePane(first: channels[0], context: channels, width: pane).frame(width: pane, alignment: .leading) }
                             }
                             .padding(.trailing, wide ? 8 : 0)
                         }
@@ -137,6 +137,7 @@ struct LivePane: View {
     @EnvironmentObject var model: AppModel
     let first: Channel
     let context: [Channel]
+    let width: CGFloat
 
     private var channel: Channel {
         guard model.player != nil, let c = model.liveShown.value?.channels.first(where: { $0.ref.key == model.nowPlayingKey }) else { return first }
@@ -160,7 +161,7 @@ struct LivePane: View {
                         }
                     }
                 }
-                .aspectRatio(16 / 9, contentMode: .fit)
+                .frame(width: width, height: width * 9 / 16)
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.metal, lineWidth: 1))
             }
@@ -177,8 +178,9 @@ struct LivePane: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(on?.title ?? ch.name).font(.system(size: 18, weight: .bold)).foregroundColor(.white).lineLimit(2)
                     if let on {
-                        Text("\(ch.name), \(Fmt.clock(on.start, use24h: model.settings.use24h)) to \(Fmt.clock(on.stop, use24h: model.settings.use24h))")
-                            .font(.system(size: 13)).foregroundColor(Theme.dim).lineLimit(1)
+                        Text(ch.name).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.muted).lineLimit(1)
+                        Text("\(Fmt.clock(on.start, use24h: model.settings.use24h)) to \(Fmt.clock(on.stop, use24h: model.settings.use24h))")
+                            .font(.system(size: 13)).monospacedDigit().foregroundColor(Theme.dim).lineLimit(1)
                     }
                 }
                 Spacer(minLength: 0)

@@ -73,6 +73,7 @@ final class Opening: ObservableObject {
         let top: Double = kind == .full ? 0.42 : 1.15              // of the whole ring, per second
         if hurry { progress = min(1, progress + dt * 1.6) }
         else if target > progress { progress = min(target, progress + top * dt * min(1, (target - progress) / 0.05 + 0.12)) }
+        if kind != .intro { describe() }
         countUp()
         let p = min(100, Int((progress * 100).rounded(.down)))
         if p != percent { percent = p }
@@ -95,21 +96,21 @@ final class Opening: ObservableObject {
                 switch model.live {
                 case .ready: settle(0, model.liveShown.value?.channels.count); done = true
                 case .failed(let m): if failure != m { failure = m; canLeave = true }
-                default: say(clock < 0.8 ? "Connecting to your provider" : "Loading your channels")
+                default: break
                 }
             case 1:
                 if case .idle = model.movies { model.ensureMovies() }
                 switch model.movies {
                 case .ready: settle(1, model.moviesShown.value?.movies.count); done = true
                 case .failed: done = true
-                default: say("Loading your films")
+                default: break
                 }
             case 2:
                 if case .idle = model.series { model.ensureSeries() }
                 switch model.series {
                 case .ready: settle(2, model.seriesShown.value?.series.count); done = true
                 case .failed: done = true
-                default: say("Loading your series")
+                default: break
                 }
             default:
                 switch model.epg {
@@ -120,7 +121,7 @@ final class Opening: ObservableObject {
                     done = true
                 case .failed: done = true
                 // The guide can be very large. It carries on loading behind the app.
-                default: say("Getting the TV guide"); done = kind == .quick || clock - stageSince > 6
+                default: done = kind == .quick || clock - stageSince > 6
                 }
             }
             if !done { break }
@@ -132,14 +133,21 @@ final class Opening: ObservableObject {
         return from + (Self.ends[stage] - from) * 0.85 * (1 - exp(-(clock - stageSince) / 3.5))
     }
 
-    private func say(_ s: String) { if message != s { message = s } }
+    /// The words and counts keep step with the ring, even when a list arrives sooner than the ring can turn.
+    private func describe() {
+        let words = ["Loading your channels", "Loading your films", "Loading your series", kind == .quick ? "Almost ready" : "Getting the TV guide"]
+        let band = Self.ends.firstIndex { progress < $0 } ?? 3
+        let s = kind == .full && progress < 0.03 ? "Connecting to your provider" : words[band]
+        if message != s { message = s }
+        for i in parts.indices where parts[i].total != nil && parts[i].since == 0 && progress >= (i == 0 ? 0.05 : Self.ends[i - 1]) { parts[i].since = clock }
+    }
     private func settle(_ i: Int, _ n: Int?) {
         guard parts.indices.contains(i), parts[i].total == nil, let n else { return }
-        parts[i].total = n; parts[i].since = clock
+        parts[i].total = n
     }
     private func countUp() {
         for i in parts.indices {
-            guard let t = parts[i].total, parts[i].shown < t else { continue }
+            guard let t = parts[i].total, parts[i].since > 0, parts[i].shown < t else { continue }
             parts[i].shown = Int((Double(t) * Self.smooth(-0.6, 0.8, clock - parts[i].since)).rounded())
         }
     }
@@ -233,11 +241,11 @@ struct OpeningView: View {
             let p = opening.parts[i]
             VStack(alignment: .leading, spacing: 3) {
                 Text(p.name).font(.system(size: 13 * k)).foregroundColor(Theme.muted)
-                Text(p.total == nil ? "–" : p.shown.formatted() + p.suffix).font(.system(size: 19 * k, weight: .semibold)).monospacedDigit().foregroundColor(.white)
+                Text(p.total == nil || p.since == 0 ? "–" : p.shown.formatted() + p.suffix).font(.system(size: 19 * k, weight: .semibold)).monospacedDigit().foregroundColor(.white)
             }
             .lineLimit(1).minimumScaleFactor(0.7)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .opacity(p.total == nil ? 0.5 : 1)
+            .opacity(p.total == nil || p.since == 0 ? 0.5 : 1)
             .accessibilityElement(children: .combine)
         }
     }

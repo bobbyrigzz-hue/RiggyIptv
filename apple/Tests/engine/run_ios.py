@@ -52,8 +52,10 @@ def opening(u, name, screen):
     for run in ("full", "quick"):
         sh("xcrun", "simctl", "terminate", u, ID, check=False)
         sh("xcrun", "simctl", "launch", u, ID, "-demoServer", base, "-demoScreen", screen)
-        for i in range(8 if run == "full" else 4): shot(u, f"{name}{run}-{i}"); time.sleep(0.25)
+        for i in range(9): shot(u, f"{name}{run}-{i}")
         time.sleep(6)
+sh("xcrun", "simctl", "launch", u, ID, "-demoServer", base, "-demoScreen", "home"); time.sleep(25)   # a first start is slow
+sh("xcrun", "simctl", "uninstall", u, ID); sh("xcrun", "simctl", "install", u, app); docs = os.path.join(sh("xcrun", "simctl", "get_app_container", u, ID, "data").strip(), "Documents")
 opening(u, "opening-tall-", "opening"); opening(u, "opening-wide-", "opening-wide")
 screens(u, docs, ["home-wide", "dock-wide", "live-wide", "movies-wide", "movie-wide", "guide-wide", "settings-wide"], "phone-")
 screens(u, docs, ["home", "schedule", "recordings", "live", "guide", "catchup", "movies", "movie", "show", "mini", "series", "search", "settings", "playlists", "player"], "phone-")
