@@ -82,6 +82,7 @@ final class Opening: ObservableObject {
         #endif
         if model.player != nil { model.opening = nil; return }     // opened from a reminder
         if leaving > 0 {
+            countUp()
             leaving += dt / (kind == .full ? 1.35 : 1.0)
             if leaving >= (calm ? 0.4 : 1.4) { model.opening = nil }
             return
@@ -165,7 +166,7 @@ final class Opening: ObservableObject {
     private func countUp() {
         for i in parts.indices {
             guard let t = parts[i].total, parts[i].since > 0, parts[i].shown < t else { continue }
-            parts[i].shown = Int((Double(t) * Self.smooth(-0.6, 0.8, clock - parts[i].since)).rounded())
+            parts[i].shown = max(1, Int((Double(t) * Self.smooth(-0.6, 0.8, clock - parts[i].since)).rounded()))
         }
     }
 }
