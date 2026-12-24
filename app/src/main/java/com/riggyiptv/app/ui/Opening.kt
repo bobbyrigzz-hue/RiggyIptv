@@ -99,7 +99,9 @@ class Opening(val kind: Kind, private val vm: AppViewModel) {
     val zoom: Float get() = if (calm) 1f else 1 + 1.9f * smooth(0.25f, 1f, leaving).pow(2)
     val textOpacity: Float get() = 1 - smooth(0.05f, 0.4f, leaving)
     val red: Float get() = if (calm) 0f else smooth(0.62f, 0.97f, leaving)
-    val opacity: Float get() = if (calm) 1 - smooth(0f, 0.4f, leaving) else 1 - smooth(0.68f, 1.4f, leaving)
+    /** A hair under solid from the start of leaving, so the app behind is drawn (and its pictures fetched)
+     *  while "Ready" stands still, and not in the middle of the flight. */
+    val opacity: Float get() = if (calm) 1 - smooth(0f, 0.4f, leaving) else min(if (leaving > 0) 0.996f else 1f, 1 - smooth(0.68f, 1.4f, leaving))
     val glow: Float get() = 0.05f + 0.16f * progress
     private var failed = false
 
@@ -114,6 +116,7 @@ class Opening(val kind: Kind, private val vm: AppViewModel) {
         if (BuildConfig.DEBUG && holding()) return
         if (vm.playback.isOpen) { vm.opening = null; return }
         if (leaving > 0) {
+            countUp()
             leaving += dt / if (kind == Kind.FULL) 1.35f else 1f
             if (leaving >= if (calm) 0.4f else 1.4f) vm.opening = null
             return
@@ -136,7 +139,10 @@ class Opening(val kind: Kind, private val vm: AppViewModel) {
         }
     }
 
-    private fun leave() { leaving = 0.0001f; isLeaving = true }
+    private fun leave() {
+        for (i in parts.indices) if (parts[i].total != null && parts[i].since == 0f) change(i) { it.copy(since = clock) }
+        leaving = 0.0001f; isLeaving = true
+    }
 
     /**
      * How far the loading has really got. Inside a list there's no telling how much is left, so the ring
@@ -199,7 +205,7 @@ class Opening(val kind: Kind, private val vm: AppViewModel) {
             val p = parts[i]
             val t = p.total ?: continue
             if (p.since <= 0 || p.shown >= t) continue
-            val n = (t * smooth(-0.6f, 0.8f, clock - p.since)).roundToInt()
+            val n = max(1, (t * smooth(-0.6f, 0.8f, clock - p.since)).roundToInt())
             if (n != p.shown) change(i) { it.copy(shown = n) }
         }
     }
