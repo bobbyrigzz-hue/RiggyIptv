@@ -32,6 +32,11 @@ final class Opening: ObservableObject {
     private let calm = UIAccessibility.isReduceMotionEnabled
     private static let ends: [Double] = [0.40, 0.72, 0.92, 1]
 
+    #if DEBUG
+    private static let hold = DemoMode.value("-openingHold").flatMap { Double($0) }
+    private var heldSince: Date?
+    #endif
+
     init(_ kind: Kind, model: AppModel) {
         self.kind = kind
         self.model = model
@@ -63,6 +68,18 @@ final class Opening: ObservableObject {
         guard let model else { return }
         let dt = min(dt, 0.05)
         clock += dt
+        #if DEBUG
+        // For pictures: stop at a given point (0 to 1 while loading, 1 to 2.4 while leaving).
+        if let h = Self.hold, progress + leaving >= h {
+            if kind != .intro { describe() }
+            countUp()
+            let since = heldSince ?? Date(); heldSince = since
+            if Date().timeIntervalSince(since) > 3 {
+                try? Data().write(to: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("opening-held"))
+            }
+            return
+        }
+        #endif
         if model.player != nil { model.opening = nil; return }     // opened from a reminder
         if leaving > 0 {
             leaving += dt / (kind == .full ? 1.35 : 1.0)

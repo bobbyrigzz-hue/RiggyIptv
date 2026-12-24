@@ -26,13 +26,17 @@ phone = pick("iPhone", "Pro Max"); print(phone["name"])
 u, docs = boot(phone)
 if "--no-test" not in sys.argv:
     sh("xcrun", "simctl", "launch", "--stdout=" + os.path.join(out, "app.log"), "--stderr=" + os.path.join(out, "app.err"), u, ID, "-selfTest", base)
-    f = os.path.join(docs, "selftest.txt"); seen = 0; quiet = time.time()
+    f = os.path.join(docs, "selftest.txt"); seen = 0; quiet = time.time(); sampled = 0
     while time.time() - quiet < 150:
         text = open(f).read().split("\n") if os.path.exists(f) else []
         for l in text[seen:]: print(l, flush=True); quiet = time.time()
         for l in text[seen:]: failed += l.startswith("FAIL")
         seen = len(text)
         if text and text[-1] == "done": break
+        if time.time() - quiet > 30 and time.time() - sampled > 40:
+            # Nothing for half a minute: note what the app is doing.
+            sampled = time.time()
+            subprocess.run(["bash", "-c", f"uptime; sample RiggyIPTV 2 -file {out}/stall-{int(sampled)}.txt >/dev/null 2>&1; ps -Ao pcpu,comm -r | head -6"])
         time.sleep(1)
     else: print("FAIL  the test stopped (crash?)"); failed += 1; shot(u, "stuck")
     subprocess.run(["bash", "-c", f"cp ~/Library/Logs/DiagnosticReports/RiggyIPTV*.ips {out}/ 2>/dev/null"])
@@ -47,16 +51,27 @@ def screens(u, docs, names, pre):
         t = time.time()
         while not os.path.exists(m) and time.time() - t < 60: time.sleep(0.5)
         shot(u, pre + n)
+def fresh(u):
+    sh("xcrun", "simctl", "uninstall", u, ID); sh("xcrun", "simctl", "install", u, app)
+    return os.path.join(sh("xcrun", "simctl", "get_app_container", u, ID, "data").strip(), "Documents")
 def opening(u, name, screen):
-    """The opening, photographed as it goes: first with nothing saved, then again with everything saved."""
-    for run in ("full", "quick"):
-        sh("xcrun", "simctl", "terminate", u, ID, check=False)
-        sh("xcrun", "simctl", "launch", u, ID, "-demoServer", base, "-demoScreen", screen)
-        for i in range(9): shot(u, f"{name}{run}-{i}")
-        time.sleep(6)
+    """The opening, stopped at a few points: with nothing saved (full), then with everything saved (quick)."""
+    for run, stops in (("full", (0.02, 0.3, 0.6, 0.9, 1.25, 1.6, 2.0)), ("quick", (0.4, 1.3))):
+        for h in stops:
+            docs = fresh(u) if run == "full" else os.path.join(sh("xcrun", "simctl", "get_app_container", u, ID, "data").strip(), "Documents")
+            m = os.path.join(docs, "opening-held")
+            if run == "quick":
+                # One undisturbed start saves the lists.
+                if h == stops[0]: sh("xcrun", "simctl", "launch", "--terminate-running-process", u, ID, "-demoServer", base, "-demoScreen", "home"); time.sleep(20)
+                if os.path.exists(m): os.remove(m)
+            sh("xcrun", "simctl", "launch", "--terminate-running-process", u, ID, "-demoServer", base, "-demoScreen", screen, "-openingHold", str(h))
+            t = time.time()
+            while not os.path.exists(m) and time.time() - t < 60: time.sleep(0.5)
+            if not os.path.exists(m): print("no opening for", name, run, h)
+            shot(u, f"{name}{run}-{h}")
 sh("xcrun", "simctl", "launch", u, ID, "-demoServer", base, "-demoScreen", "home"); time.sleep(25)   # a first start is slow
-sh("xcrun", "simctl", "uninstall", u, ID); sh("xcrun", "simctl", "install", u, app); docs = os.path.join(sh("xcrun", "simctl", "get_app_container", u, ID, "data").strip(), "Documents")
 opening(u, "opening-tall-", "opening"); opening(u, "opening-wide-", "opening-wide")
+docs = fresh(u)
 screens(u, docs, ["home-wide", "dock-wide", "live-wide", "movies-wide", "movie-wide", "guide-wide", "settings-wide"], "phone-")
 screens(u, docs, ["home", "schedule", "recordings", "live", "guide", "catchup", "movies", "movie", "show", "mini", "series", "search", "settings", "playlists", "player"], "phone-")
 sh("xcrun", "simctl", "shutdown", u, check=False)

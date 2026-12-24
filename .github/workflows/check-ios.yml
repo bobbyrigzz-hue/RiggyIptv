@@ -63,11 +63,13 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: media, path: /tmp/media }
       - name: Self test and pictures
+        env: { MESSAGE: "${{ github.event.head_commit.message }}" }
         run: |
+          case "$GITHUB_REF_NAME:$MESSAGE" in riggy-2-check:*"[pictures]"*) only=--no-test;; esac
           cp -r apple/Screenshots/art /tmp/media/art
           nohup python3 apple/Tests/engine/mock_provider.py 8799 /tmp/media > /tmp/mock.log 2>&1 &
           sleep 2
-          python3 apple/Tests/engine/run_ios.py /tmp/dd/Build/Products/Debug-iphonesimulator/RiggyIPTV.app http://127.0.0.1:8799 /tmp/shots
+          python3 apple/Tests/engine/run_ios.py /tmp/dd/Build/Products/Debug-iphonesimulator/RiggyIPTV.app http://127.0.0.1:8799 /tmp/shots $only
       - uses: actions/upload-artifact@v4
         if: always()
         with:
