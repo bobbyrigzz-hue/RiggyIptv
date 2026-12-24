@@ -1,0 +1,35 @@
+# GitHub gives up on a job after 15 minutes when none of its Macs is free. This asks again, for up to 5 hours.
+name: Wait for a free Mac
+on:
+  push:
+    branches: [riggy-2-check, riggy-2-testflight]
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: mac-wait-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  wait:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    env:
+      GH_TOKEN: ${{ github.token }}
+      R: ${{ github.repository }}
+      FILE: ${{ github.ref_name == 'riggy-2-testflight' && 'build-ios.yml' || 'check-ios.yml' }}
+    steps:
+      - run: |
+          sleep 60
+          id=$(gh api "repos/$R/actions/workflows/$FILE/runs?head_sha=$GITHUB_SHA&branch=$GITHUB_REF_NAME" -q '.workflow_runs[0].id')
+          echo "run $id"
+          for i in $(seq 1 300); do
+            s=$(gh api "repos/$R/actions/runs/$id" -q '.status+" "+(.conclusion//"")')
+            if [[ "$s" == completed* ]]; then
+              # A Mac job that never started has no steps.
+              ran=$(gh api "repos/$R/actions/runs/$id/jobs" -q '[.jobs[]|select((.labels|join(",")|startswith("macos")) and (.steps|length)>3)]|length')
+              if [ "$s" = "completed success" ] || [ "$ran" -gt 0 ]; then echo "done: $s"; exit 0; fi
+              echo "$(date +%T) no Mac was free, asking again"
+              gh api -X POST "repos/$R/actions/runs/$id/rerun-failed-jobs" || true
+            fi
+            sleep 60
+          done
