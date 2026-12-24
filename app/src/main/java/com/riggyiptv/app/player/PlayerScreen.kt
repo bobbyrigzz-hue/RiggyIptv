@@ -252,7 +252,7 @@ private fun ControlsOverlay(
     Column(
         Modifier
             .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6080304), Color(0xF2080304))))
+            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6050405), Color(0xF2050405))))
             .padding(start = 40.dp, end = 40.dp, top = 60.dp, bottom = 28.dp)
     ) {
         Row(verticalAlignment = Alignment.Bottom) {

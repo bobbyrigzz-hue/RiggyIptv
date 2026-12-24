@@ -33,14 +33,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.LinearGradientShader
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -57,26 +59,36 @@ import kotlinx.coroutines.delay
 // ---------- palette: red on near-black, the same as the iPhone app ----------
 
 object Riggy {
-    val Bg = Color(0xFF17080B)
-    val BgDeep = Color(0xFF070304)
-    val Rail = Color(0xFF12080A)
-    val Panel = Color(0xFF1B1012)
-    val Panel2 = Color(0xFF2B1A1D)
-    val Stroke = Color(0xFF3D262A)
+    val Bg = Color(0xFF080607)
+    val BgDeep = Color(0xFF030304)
+    val Rail = Color(0xFF060506)
+    val Panel = Color(0xFF100E0F)
+    val Panel2 = Color(0xFF1E181A)
+    val Stroke = Color(0xFF37302F)
     /** The brand red, for fills behind white text, and a lighter one for icons and progress on dark. */
-    val Accent = Color(0xFFDB1430)
-    val AccentBright = Color(0xFFFF5A5F)
+    val Accent = Color(0xFFD3142D)
+    val AccentBright = Color(0xFFFF4350)
     val Ember = Color(0xFFC2410C)
     val Green = Color(0xFF22C55E)
     val Red = Color(0xFFFF6B6B)
     val Amber = Color(0xFFF5B83D)
     val Text = Color(0xFFFFFFFF)
-    val Muted = Color(0xFFE0D2D3)
-    val Dim = Color(0xFFB09A9C)
+    val Muted = Color(0xFFD6CFCB)
+    val Dim = Color(0xFFA8A19E)
     val Ink = Color(0xFF1A0508)
     val Focus = Color(0xFFFFFFFF)
-    val Selected = Brush.horizontalGradient(listOf(Color(0xFFDB1430), Color(0xFFE92B3A)))
-    val CardStroke = Color(0xFF352024)
+    val Selected = Brush.horizontalGradient(listOf(Color(0xFFD3142D), Color(0xFFDD2138)))
+    val CardStroke = Color(0xFF2B2625)
+
+    /** Black, with a breath of red from the top right corner. */
+    val Background: Brush = object : ShaderBrush() {
+        override fun createShader(size: Size) = LinearGradientShader(
+            Offset(size.width, 0f), Offset(size.width * 0.35f, size.height * 0.7f), listOf(Color(0xFF1E0B0E), Color(0xFF0B0607), BgDeep)
+        )
+    }
+    /** Brushed metal: the thin edge around cards, and the lettering of big numbers. */
+    val Metal = Brush.linearGradient(0f to Color(0x9EECE6E2), 0.32f to Color(0x4D78726F), 0.62f to Color(0x385A5553), 1f to Color(0x6BCEC7C3))
+    val MetalText = Brush.verticalGradient(0.2f to Color.White, 0.48f to Color(0xFFCFC9C5), 0.58f to Color(0xFF948E8A), 0.82f to Color(0xFFEEE9E5))
 
     private fun two(a: Long, b: Long) = Brush.linearGradient(listOf(Color(a), Color(b)))
 
@@ -91,19 +103,6 @@ object Riggy {
         Section.VPN -> two(0xFF2FA866, 0xFF135C36)
         Section.SETTINGS -> two(0xFF8A7377, 0xFF4A393C)
     }
-}
-
-/** The brand background: red with slanted speed stripes, like the app icon. */
-fun Modifier.speedBackdrop(): Modifier = drawBehind {
-    drawRect(Brush.linearGradient(listOf(Color(0xFFF6313A), Color(0xFFB80C24), Color(0xFF4E0412)), Offset.Zero, Offset(size.width, size.height)))
-    val h = size.height
-    val lean = h * 0.46f
-    fun stripe(x: Float, w: Float) = drawPath(Path().apply {
-        moveTo(x + lean, 0f); lineTo(x + lean + w, 0f); lineTo(x + w, h); lineTo(x, h); close()
-    }, Color(0x4D3D020D))
-    stripe(size.width * 0.5f, h * 0.42f)
-    stripe(size.width * 0.5f + h * 0.58f, h * 0.16f)
-    stripe(size.width * 0.5f + h * 0.86f, h * 0.06f)
 }
 
 /** Screen heading in the app's heavy lettering. */
@@ -166,7 +165,7 @@ fun TvSurface(
     brush: Brush? = null,
     enabled: Boolean = true,
     scaleOnFocus: Float = 1.04f,
-    idleBorder: Color = Riggy.CardStroke,
+    idleBorder: Color = Color.Unspecified,
     content: @Composable BoxScope.(focused: Boolean) -> Unit
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -179,7 +178,13 @@ fun TvSurface(
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(shape)
             .then(if (brush != null) Modifier.background(brush) else Modifier.background(if (focused) focusedColor else color))
-            .border(if (focused) 3.dp else 1.dp, if (focused) Riggy.Focus else idleBorder, shape)
+            .then(
+                when {
+                    focused -> Modifier.border(3.dp, Riggy.Focus, shape)
+                    idleBorder == Color.Unspecified -> Modifier.border(1.dp, Riggy.Metal, shape)
+                    else -> Modifier.border(1.dp, idleBorder, shape)
+                }
+            )
             .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
     ) {
         content(focused)
@@ -229,17 +234,20 @@ fun TvButton(
 
 /** A group/category pill. The selected one is tinted red. */
 @Composable
-fun GroupPill(text: String, selected: Boolean, onClick: () -> Unit, focusKey: String? = null, modifier: Modifier = Modifier) {
+fun GroupPill(text: String, selected: Boolean, onClick: () -> Unit, focusKey: String? = null, modifier: Modifier = Modifier, count: Int? = null) {
     TvSurface(
-        onClick = onClick, modifier = modifier, focusKey = focusKey, shape = RoundedCornerShape(10.dp),
-        color = if (selected) Color(0x66DB1430) else Color.Transparent, focusedColor = if (selected) Riggy.Accent else Riggy.Panel2,
-        scaleOnFocus = 1.02f, idleBorder = if (selected) Color(0x99FF5A5F) else Color.Transparent
+        onClick = onClick, modifier = modifier, focusKey = focusKey, shape = RoundedCornerShape(12.dp),
+        color = Color.Transparent, focusedColor = Riggy.Panel2,
+        brush = if (selected) Brush.horizontalGradient(listOf(Color(0xFF6E0D1B), Color(0xFF26080D))) else null,
+        scaleOnFocus = 1.02f, idleBorder = Color.Transparent
     ) { _ ->
-        Text(
-            text, color = if (selected) Color.White else Riggy.Muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
-        )
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text, color = if (selected) Color.White else Riggy.Muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, modifier = if (count != null) Modifier.weight(1f) else Modifier
+            )
+            if (count != null) { Spacer(Modifier.width(8.dp)); Text("$count", color = if (selected) Color.White else Riggy.Dim, fontSize = 12.sp, maxLines = 1) }
+        }
     }
 }
 
@@ -252,7 +260,7 @@ fun Artwork(
     title: String,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
-    placeholder: Brush = Brush.linearGradient(listOf(Riggy.Panel2, Color(0xFF3A1A20)))
+    placeholder: Brush = Brush.linearGradient(listOf(Riggy.Panel2, Color(0xFF231C1E)))
 ) {
     Box(modifier.background(placeholder), contentAlignment = Alignment.Center) {
         Text(

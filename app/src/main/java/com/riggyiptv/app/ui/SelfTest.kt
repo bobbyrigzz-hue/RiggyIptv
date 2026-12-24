@@ -51,6 +51,7 @@ object SelfTest {
 
     fun run(scope: CoroutineScope, model: AppViewModel, address: String) {
         vm = model; server = address
+        vm.skipOpening = true; vm.opening = null
         scope.launch {
             try { steps() } catch (e: Exception) { note("FAIL  crashed: $e") }
             note("done")
@@ -66,6 +67,19 @@ object SelfTest {
         val chans = ((vm.live as? Load.Ready<LiveLibrary>)?.data?.channels).orEmpty()
         val films = (vm.movies as? Load.Ready)?.data?.movies.orEmpty()
         if (chans.size < 9 || films.size < 6) { note("FAIL  catalogue ${vm.formError}"); return }
+
+        // Lists saved for the next start
+        vm.activePlaylist?.let { p ->
+            check(vm.repo.hasSaved(p), "lists are saved")
+            val again = com.riggyiptv.app.data.Repository(vm.getApplication<android.app.Application>())
+            val from = com.riggyiptv.app.data.Repository.Source.SAVED
+            val l = runCatching { again.live(p, vm.settings.liveFormat, from) }.getOrNull()
+            val m = runCatching { again.movies(p, from) }.getOrNull()
+            val s = runCatching { again.series(p, from) }.getOrNull()
+            check(l == (vm.live as? Load.Ready)?.data && m == (vm.movies as? Load.Ready)?.data && s == (vm.series as? Load.Ready)?.data, "saved lists open the same as the provider's")
+            val raw = java.io.File(vm.getApplication<android.app.Application>().cacheDir, "catalogue").listFiles().orEmpty()
+            check(raw.isNotEmpty() && raw.none { f -> f.name.endsWith(".part") || f.readBytes().toString(Charsets.ISO_8859_1).contains("stream_id") }, "saved lists are complete and encrypted")
+        }
 
         vm.playChannel(chans[0], chans); moving("a channel starts")
         for (i in 1..3) { pb.step(1); moving("next channel $i") }

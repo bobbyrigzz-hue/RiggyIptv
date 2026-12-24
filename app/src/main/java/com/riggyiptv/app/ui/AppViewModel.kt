@@ -124,6 +124,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     val catchupLists = mutableStateMapOf<String, Load<List<Programme>>>()
     val selectedCatchupDay = mutableStateMapOf<String, Int>()
 
+    /** The opening shown while a playlist loads, over everything else. */
+    var opening by mutableStateOf<Opening?>(null)
+    /** Pictures of other screens go without it (see DemoMode). */
+    var skipOpening = false
+    private fun showOpening(kind: Opening.Kind) { if (!skipOpening && !playback.isOpen) opening = Opening(kind, this) }
+    private fun showOpening(p: Playlist) = showOpening(if (repo.hasSaved(p)) Opening.Kind.QUICK else Opening.Kind.FULL)
+    /** Films and series to fetch from the provider next, because the playlist was refreshed. */
+    private val fromProvider = HashSet<String>()
+
     var stack by mutableStateOf<List<Screen>>(listOf(Screen.Top(Section.HOME))); private set
     val screen: Screen get() = stack.last()
 
@@ -189,8 +198,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         viewModelScope.launch { delay(3_000); checkPhonePlaylists(force = true) }
         val active = activePlaylist
         if (active != null) {
+            showOpening(active)
             loadLive(active)
-        }
+        } else showOpening(Opening.Kind.INTRO)
         focus.request("first:HOME")
     }
 
@@ -267,6 +277,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             persist { repo.saveSettings(settings) }
         }
         liveGroup = ALL; movieGroup = ALL; seriesGroup = ALL; guideGroup = ALL; catchupGroup = ALL
+        showOpening(p)
         loadLive(p)
         show("Using ${p.name}")
     }
@@ -276,6 +287,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             settings = settings.copy(activePlaylistId = p.id)
             persist { repo.saveSettings(settings) }
         }
+        showOpening(Opening.Kind.FULL)
         loadLive(p, refresh = true)
         show("Refreshing ${p.name}…")
     }
@@ -328,6 +340,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         stack = listOf(Screen.Top(Section.LIVE))
         focus.request("first:LIVE")
         liveGroup = ALL; movieGroup = ALL; seriesGroup = ALL; guideGroup = ALL; catchupGroup = ALL
+        showOpening(Opening.Kind.FULL)
         loadLive(p, refresh = true)
         show(note)
     }
@@ -447,9 +460,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
 
     private fun loadLive(p: Playlist, refresh: Boolean = false) {
         clearCatalogues()
-        if (refresh) repo.invalidate(p.id)
+        fromProvider.clear()
+        if (refresh) { repo.invalidate(p.id, keepSaved = true); fromProvider += listOf("movies", "series") }
         live = Load.Loading
         liveJob = viewModelScope.launch {
+            // What was saved last time opens at once; a newer list then replaces it quietly.
+            val old = if (refresh) null else saved { repo.live(p, settings.liveFormat, Repository.Source.SAVED) }
+            if (old != null && old.channels.isNotEmpty()) {
+                live = Load.Ready(old)
+                loadEpg(p, old.channels)
+                if ((repo.savedAge(p, ContentKind.LIVE) ?: 0) <= 30 * 60_000L || p.type == PlaylistType.M3U_FILE) return@launch
+                val new = saved { repo.live(p, settings.liveFormat, Repository.Source.FRESH) }
+                if (new != null && new.channels.isNotEmpty()) {
+                    live = Load.Ready(new)
+                    afterCatalogueLoaded(p)
+                }
+                return@launch
+            }
             try {
                 val lib = repo.live(p, settings.liveFormat)
                 live = Load.Ready(lib)
@@ -462,6 +489,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             }
         }
     }
+
+    /** Null when it doesn't work out; the caller has something else to show. */
+    private suspend fun <T> saved(load: suspend () -> T): T? =
+        try { load() } catch (e: CancellationException) { throw e } catch (_: Throwable) { null }
 
     private fun afterCatalogueLoaded(p: Playlist) {
         val auth = repo.cachedAuth(p.id)
@@ -480,6 +511,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         moviesJob?.cancel()
         movies = Load.Loading
         moviesJob = viewModelScope.launch {
+            val skipSaved = fromProvider.remove("movies") || force
+            val old = if (skipSaved) null else saved { repo.movies(p, Repository.Source.SAVED) }
+            if (old != null) {
+                movies = Load.Ready(old)
+                if ((repo.savedAge(p, ContentKind.MOVIE) ?: 0) > 6 * 3600_000L && p.type != PlaylistType.M3U_FILE) {
+                    saved { repo.movies(p) }?.takeIf { it.movies.isNotEmpty() }?.let { movies = Load.Ready(it) }
+                }
+                return@launch
+            }
             movies = try { Load.Ready(repo.movies(p)) } catch (e: CancellationException) { throw e } catch (e: Throwable) { Load.Failed(friendly(e, p)) }
         }
     }
@@ -490,6 +530,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         seriesJob?.cancel()
         series = Load.Loading
         seriesJob = viewModelScope.launch {
+            val skipSaved = fromProvider.remove("series") || force
+            val old = if (skipSaved) null else saved { repo.series(p, Repository.Source.SAVED) }
+            if (old != null) {
+                series = Load.Ready(old)
+                if ((repo.savedAge(p, ContentKind.SERIES) ?: 0) > 6 * 3600_000L && p.type != PlaylistType.M3U_FILE) {
+                    saved { repo.series(p) }?.takeIf { it.series.isNotEmpty() }?.let { series = Load.Ready(it) }
+                }
+                return@launch
+            }
             series = try { Load.Ready(repo.series(p)) } catch (e: CancellationException) { throw e } catch (e: Throwable) { Load.Failed(friendly(e, p)) }
         }
     }

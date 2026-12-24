@@ -4,11 +4,11 @@ name: Check RiggyIPTV on TV
 on:
   workflow_dispatch:
   push:
-    branches: [fire-2]
+    branches: [fire-2, fire-2-check]
     paths-ignore: ["**.md"]
 permissions:
   contents: read
-concurrency: { group: check-tv, cancel-in-progress: true }
+concurrency: { group: "check-tv-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   check:
     runs-on: ubuntu-latest

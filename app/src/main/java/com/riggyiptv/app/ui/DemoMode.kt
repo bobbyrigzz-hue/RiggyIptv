@@ -25,6 +25,13 @@ object DemoMode {
         val url = server ?: intent?.getStringExtra("demoPlaylist") ?: return
         val epg = intent?.getStringExtra("demoEpg").orEmpty()
         val screen = intent?.getStringExtra("demoScreen") ?: "home"
+        if (screen == "opening") {
+            // The opening itself, stopped at a given point; with a playlist already there it's the quick one.
+            Opening.hold = intent?.getFloatExtra("hold", 9f)
+            if (vm.playlists.isEmpty()) scope.launch { while (vm.busy != null) delay(100); vm.saveXtream(null, "My TV", url, "u", "p", "") }
+            return
+        }
+        vm.skipOpening = true; vm.opening = null
         scope.launch {
             if (vm.playlists.isEmpty()) {
                 // saveM3uUrl ignores calls while busy, so retry until it starts.

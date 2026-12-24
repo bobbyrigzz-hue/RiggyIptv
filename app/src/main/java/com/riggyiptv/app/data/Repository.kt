@@ -47,6 +47,11 @@ class Repository(private val context: Context) {
     private val m3uCache = ConcurrentHashMap<String, M3uLibrary>()
     private val authCache = ConcurrentHashMap<String, XtreamAuth>()
 
+    private val saved = SavedLists(context, store)
+
+    /** Where a list comes from: what was saved last time, the provider, or the provider without anything remembered. */
+    enum class Source { SAVED, PROVIDER, FRESH }
+
     val storageUnlockFailed: Boolean get() = store.unlockFailed
 
     // ---------- saved data ----------
@@ -77,6 +82,7 @@ class Repository(private val context: Context) {
 
     fun eraseEverything() {
         store.clearAll()
+        saved.deleteAll()
         playlistDir().deleteRecursively()
         m3uCache.clear(); authCache.clear()
     }
@@ -107,10 +113,17 @@ class Repository(private val context: Context) {
     }
 
     suspend fun fetchM3u(playlistId: String, url: String): M3uLibrary = withContext(Dispatchers.IO) {
-        val result = Http.stream(url, readTimeoutMs = 60_000) { input ->
-            M3uParser.parse(InputStreamReader(input, Charsets.UTF_8).buffered(64 * 1024).lineSequence())
+        val result = run {
+        val copy = saved.Copy(playlistId, "m3u")
+        try {
+            val result = Http.stream(url, readTimeoutMs = 60_000) { input ->
+                M3uParser.parse(InputStreamReader(SavedLists.Tee(input, copy), Charsets.UTF_8).buffered(64 * 1024).lineSequence())
+            }
+            if (result.entries.isEmpty()) throw UserFacingException("No channels or videos were found at that address. Check that it's an M3U playlist link.")
+            copy.keep()
+            result
+        } finally { copy.drop() }
         }
-        if (result.entries.isEmpty()) throw UserFacingException("No channels or videos were found at that address. Check that it's an M3U playlist link.")
         M3uParser.toLibrary(playlistId, result).also { m3uCache[playlistId] = it }
     }
 
@@ -138,77 +151,116 @@ class Repository(private val context: Context) {
         invalidate(p.id)
     }
 
-    fun invalidate(playlistId: String) {
+    fun invalidate(playlistId: String, keepSaved: Boolean = false) {
         m3uCache.remove(playlistId)
         authCache.remove(playlistId)
+        if (!keepSaved) saved.delete(playlistId)
     }
+
+    /** How old the saved list is, in milliseconds; null when nothing is saved. */
+    fun savedAge(p: Playlist, kind: ContentKind): Long? = when (p.type) {
+        PlaylistType.M3U_FILE -> 0L
+        PlaylistType.M3U_URL -> saved.age(p.id, "m3u")
+        PlaylistType.XTREAM -> saved.age(p.id, when (kind) { ContentKind.MOVIE -> "get_vod_streams"; ContentKind.SERIES -> "get_series"; else -> "get_live_streams" })
+    }
+
+    /** Everything is there to open without waiting for the provider. */
+    fun hasSaved(p: Playlist) = listOf(ContentKind.LIVE, ContentKind.MOVIE, ContentKind.SERIES).all { savedAge(p, it) != null }
+
+    private fun nothingSaved(): Nothing = throw java.io.FileNotFoundException("nothing saved")
 
     private fun playlistDir() = File(context.filesDir, "playlists").apply { mkdirs() }
 
     // ---------- catalogues ----------
 
-    private suspend fun m3u(p: Playlist): M3uLibrary = m3uCache[p.id] ?: when (p.type) {
-        PlaylistType.M3U_FILE -> withContext(Dispatchers.IO) { parseLocal(p.id, File(playlistDir(), p.source)) }
-        else -> fetchM3u(p.id, p.source)
+    private suspend fun m3u(p: Playlist, from: Source = Source.PROVIDER): M3uLibrary {
+        if (from != Source.FRESH) m3uCache[p.id]?.let { return it }
+        return when {
+            p.type == PlaylistType.M3U_FILE -> withContext(Dispatchers.IO) { parseLocal(p.id, File(playlistDir(), p.source)) }
+            from == Source.SAVED -> withContext(Dispatchers.IO) {
+                val result = (saved.open(p.id, "m3u") ?: nothingSaved()).bufferedReader(Charsets.UTF_8).use { M3uParser.parse(it.lineSequence()) }
+                M3uParser.toLibrary(p.id, result).also { m3uCache[p.id] = it }
+            }
+            else -> fetchM3u(p.id, p.source)
+        }
     }
 
     private fun account(p: Playlist) = XtreamAccount(p.source, p.username, p.password)
 
-    private suspend fun auth(p: Playlist): XtreamAuth = authCache[p.id] ?: withContext(Dispatchers.IO) {
-        XtreamParser.parseAuth(JsonValue.parse(Http.text(account(p).apiUrl()))).also { authCache[p.id] = it }
+    /** A small reply from the provider, or its saved copy. Only good replies are kept. */
+    private fun <T> reply(p: Playlist, name: String, url: String, from: Source, parse: (JsonValue) -> T): T {
+        if (from == Source.SAVED) return parse(JsonValue.parse((saved.open(p.id, name) ?: nothingSaved()).bufferedReader(Charsets.UTF_8).use { it.readText() }))
+        val text = Http.text(url)
+        val value = parse(JsonValue.parse(text))
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        saved.Copy(p.id, name).apply { write(bytes, 0, bytes.size); keep() }
+        return value
+    }
+
+    private suspend fun auth(p: Playlist, from: Source = Source.PROVIDER): XtreamAuth {
+        if (from != Source.FRESH) authCache[p.id]?.let { return it }
+        return withContext(Dispatchers.IO) { reply(p, "auth", account(p).apiUrl(), from, XtreamParser::parseAuth).also { authCache[p.id] = it } }
     }
 
     fun cachedAuth(playlistId: String): XtreamAuth? = authCache[playlistId]
 
     /** Streams a JSON array endpoint item by item. A non-array reply (error object, empty) yields nothing. */
-    private suspend fun <T> streamList(url: String, map: (JsonValue) -> T?): List<T> = withContext(Dispatchers.IO) {
+    private suspend fun <T> streamList(p: Playlist, action: String, from: Source, map: (JsonValue) -> T?): List<T> = withContext(Dispatchers.IO) {
         val out = ArrayList<T>()
         val ctx = currentCoroutineContext()
-        Http.stream(url, readTimeoutMs = 90_000) { input ->
-            JsonParser(InputStreamReader(input, Charsets.UTF_8)).streamArray { item ->
-                if (!ctx.isActive) throw java.util.concurrent.CancellationException()
-                map(item)?.let { out += it }
-            }
+        fun read(input: java.io.InputStream) = JsonParser(InputStreamReader(input, Charsets.UTF_8)).streamArray { item ->
+            if (!ctx.isActive) throw java.util.concurrent.CancellationException()
+            map(item)?.let { out += it }
+        }
+        if (from == Source.SAVED) {
+            (saved.open(p.id, action) ?: nothingSaved()).use { read(it) }
+        } else {
+            val copy = saved.Copy(p.id, action)
+            try {
+                Http.stream(account(p).apiUrl(action), readTimeoutMs = 90_000) { read(SavedLists.Tee(it, copy)) }
+                // An error message instead of a list must not replace a good copy.
+                if (out.isNotEmpty() || saved.age(p.id, action) == null) copy.keep()
+            } finally { copy.drop() }
         }
         out
     }
 
-    private suspend fun categories(p: Playlist, action: String): Map<String, String> = withContext(Dispatchers.IO) {
-        runCatching { XtreamParser.parseCategories(JsonValue.parse(Http.text(account(p).apiUrl(action)))) }.getOrDefault(emptyMap())
+    private suspend fun categories(p: Playlist, action: String, from: Source): Map<String, String> = withContext(Dispatchers.IO) {
+        runCatching { reply(p, action, account(p).apiUrl(action), from, XtreamParser::parseCategories) }.getOrDefault(emptyMap())
     }
 
-    suspend fun live(p: Playlist, format: LiveFormat): LiveLibrary = when (p.type) {
+    suspend fun live(p: Playlist, format: LiveFormat, from: Source = Source.PROVIDER): LiveLibrary = when (p.type) {
         PlaylistType.XTREAM -> {
-            val a = auth(p)
+            val a = auth(p, from)
             val ext = XtreamUrls.chooseLiveExt(format, a.allowedFormats)
-            val cats = categories(p, "get_live_categories")
-            val channels = streamList(account(p).apiUrl("get_live_streams")) { XtreamParser.parseLive(it, p.id, cats, ext) }
+            val cats = categories(p, "get_live_categories", from)
+            val channels = streamList(p, "get_live_streams", from) { XtreamParser.parseLive(it, p.id, cats, ext) }
                 .distinctBy { it.ref.key }
             LiveLibrary(channels, orderedGroups(channels.asSequence().map { it.group }))
         }
-        else -> m3u(p).live
+        else -> m3u(p, from).live
     }
 
-    suspend fun movies(p: Playlist): VodLibrary = when (p.type) {
+    suspend fun movies(p: Playlist, from: Source = Source.PROVIDER): VodLibrary = when (p.type) {
         PlaylistType.XTREAM -> {
-            auth(p)
-            val cats = categories(p, "get_vod_categories")
-            val items = streamList(account(p).apiUrl("get_vod_streams")) { XtreamParser.parseMovie(it, p.id, cats) }
+            auth(p, from)
+            val cats = categories(p, "get_vod_categories", from)
+            val items = streamList(p, "get_vod_streams", from) { XtreamParser.parseMovie(it, p.id, cats) }
                 .distinctBy { it.ref.key }
             VodLibrary(items, orderedGroups(items.asSequence().map { it.group }))
         }
-        else -> m3u(p).movies
+        else -> m3u(p, from).movies
     }
 
-    suspend fun series(p: Playlist): SeriesLibrary = when (p.type) {
+    suspend fun series(p: Playlist, from: Source = Source.PROVIDER): SeriesLibrary = when (p.type) {
         PlaylistType.XTREAM -> {
-            auth(p)
-            val cats = categories(p, "get_series_categories")
-            val items = streamList(account(p).apiUrl("get_series")) { XtreamParser.parseSeries(it, p.id, cats) }
+            auth(p, from)
+            val cats = categories(p, "get_series_categories", from)
+            val items = streamList(p, "get_series", from) { XtreamParser.parseSeries(it, p.id, cats) }
                 .distinctBy { it.ref.key }
             SeriesLibrary(items, orderedGroups(items.asSequence().map { it.group }))
         }
-        else -> m3u(p).series
+        else -> m3u(p, from).series
     }
 
     suspend fun seasons(p: Playlist, s: Series): List<Season> = when (p.type) {

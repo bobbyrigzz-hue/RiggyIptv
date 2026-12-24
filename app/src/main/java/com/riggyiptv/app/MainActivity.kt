@@ -6,6 +6,7 @@ import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.util.Rational
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
@@ -22,6 +23,17 @@ class MainActivity : ComponentActivity() {
         setContent { RiggyApp(vm) }
         // Store screenshots only (see DemoMode); release builds never include this.
         if (BuildConfig.DEBUG && savedInstanceState == null) DemoMode.run(lifecycleScope, vm, intent)
+    }
+
+    /** During the opening the remote does nothing behind it. Back, or OK after a while, goes on to the app. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val o = vm.opening ?: return super.dispatchKeyEvent(event)
+        if (event.keyCode in SYSTEM_KEYS) return super.dispatchKeyEvent(event)
+        if (event.action == KeyEvent.ACTION_DOWN && !o.isLeaving) when (event.keyCode) {
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> o.leaveNow()
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> if (o.canLeave) o.leaveNow()
+        }
+        return true
     }
 
     override fun onStart() {
@@ -51,5 +63,9 @@ class MainActivity : ComponentActivity() {
         // Pause playback when the user presses Home or the TV switches input, so audio never plays in the background.
         vm.playback.onStop()
         super.onStop()
+    }
+
+    private companion object {
+        val SYSTEM_KEYS = setOf(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE, KeyEvent.KEYCODE_POWER, KeyEvent.KEYCODE_HOME)
     }
 }

@@ -79,6 +79,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
@@ -130,19 +131,22 @@ fun RiggyApp(vm: AppViewModel) {
     }
     CompositionLocalProvider(LocalFocusMemory provides vm.focus) {
         RiggyTheme {
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Riggy.Bg, Riggy.BgDeep)))) {
+            Box(Modifier.fillMaxSize().background(Riggy.Background)) {
                 // While the player fills the screen the menus are removed from composition so the remote can't
                 // move focus behind the video. Scroll positions and focus are restored on close.
                 if (vm.playback.isOpen && !vm.mini) {
                     PlayerScreen(vm)
                 } else {
-                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                    // Behind the opening the app is ready but not drawn, until the camera flies in.
+                    val opening = vm.opening
+                    BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { alpha = if (opening == null || opening.isLeaving) 1f else 0f }) {
                         val compact = maxWidth < 720.dp
                         Shell(vm, compact)
                         if (vm.playback.isOpen) MiniPlayer(vm, compact, Modifier.align(Alignment.BottomEnd).padding(18.dp))
                     }
                 }
-                if (!vm.inPictureInPicture) MessageBanner(vm, Modifier.align(Alignment.BottomCenter))
+                vm.opening?.let { o -> androidx.compose.runtime.key(o) { OpeningView(o) } }
+                if (!vm.inPictureInPicture && vm.opening == null) MessageBanner(vm, Modifier.align(Alignment.BottomCenter))
             }
         }
     }
@@ -289,7 +293,7 @@ private fun MiniPlayer(vm: AppViewModel, compact: Boolean, modifier: Modifier) {
         if (ui.buffering) CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.align(Alignment.Center).size(26.dp))
         Column(
             Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE0080304)))).padding(horizontal = 10.dp, vertical = 7.dp)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE0050405)))).padding(horizontal = 10.dp, vertical = 7.dp)
         ) {
             Text(ui.error?.let { "Stopped: ${item.title}" } ?: item.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (focused) Text("OK  open     ≡  close", color = Riggy.Muted, fontSize = 11.sp)

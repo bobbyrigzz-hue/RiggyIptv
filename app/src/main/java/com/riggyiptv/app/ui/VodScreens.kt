@@ -81,7 +81,7 @@ private fun <T> WithCatalogue(
 }
 
 @Composable
-fun GroupColumn(vm: AppViewModel, stateKey: String, groups: List<String>, selected: String, keyPrefix: String, onSelect: (String) -> Unit) {
+fun GroupColumn(vm: AppViewModel, stateKey: String, groups: List<String>, selected: String, keyPrefix: String, counts: Map<String, Int> = emptyMap(), onSelect: (String) -> Unit) {
     LazyColumn(
         state = vm.listState(stateKey),
         modifier = Modifier.width(168.dp).fillMaxHeight(),
@@ -89,7 +89,7 @@ fun GroupColumn(vm: AppViewModel, stateKey: String, groups: List<String>, select
         contentPadding = PaddingValues(4.dp)
     ) {
         items(groups, key = { "g:$it" }) { g ->
-            GroupPill(g, g == selected, { onSelect(g) }, focusKey = "$keyPrefix:$g", modifier = Modifier.fillMaxWidth())
+            GroupPill(g, g == selected, { onSelect(g) }, focusKey = "$keyPrefix:$g", modifier = Modifier.fillMaxWidth(), count = counts[g])
         }
     }
 }
@@ -119,6 +119,7 @@ fun PosterCard(title: String, subtitle: String, image: String, focusKey: String,
 fun MoviesScreen(vm: AppViewModel) {
     WithCatalogue(vm, vm.movies, "movies", "first:MOVIES", { it.movies.isEmpty() }, { vm.ensureMovies(force = true) }) { lib ->
         val groups = remember(lib) { listOf(AppViewModel.ALL) + lib.groups }
+        val counts = remember(lib) { lib.movies.groupingBy { it.group }.eachCount() + (AppViewModel.ALL to lib.movies.size) }
         val visible = remember(lib, vm.movieGroup) {
             if (vm.movieGroup == AppViewModel.ALL) lib.movies else lib.movies.filter { it.group == vm.movieGroup }
         }
@@ -130,7 +131,7 @@ fun MoviesScreen(vm: AppViewModel) {
             }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxSize()) {
-                GroupColumn(vm, "movies:groups", groups, vm.movieGroup, "movies:group") { vm.movieGroup = it }
+                GroupColumn(vm, "movies:groups", groups, vm.movieGroup, "movies:group", counts) { vm.movieGroup = it }
                 Spacer(Modifier.width(12.dp))
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(120.dp),
@@ -156,6 +157,7 @@ fun MoviesScreen(vm: AppViewModel) {
 fun SeriesScreen(vm: AppViewModel) {
     WithCatalogue(vm, vm.series, "series", "first:SERIES", { it.series.isEmpty() }, { vm.ensureSeries(force = true) }) { lib ->
         val groups = remember(lib) { listOf(AppViewModel.ALL) + lib.groups }
+        val counts = remember(lib) { lib.series.groupingBy { it.group }.eachCount() + (AppViewModel.ALL to lib.series.size) }
         val visible = remember(lib, vm.seriesGroup) {
             if (vm.seriesGroup == AppViewModel.ALL) lib.series else lib.series.filter { it.group == vm.seriesGroup }
         }
@@ -167,7 +169,7 @@ fun SeriesScreen(vm: AppViewModel) {
             }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxSize()) {
-                GroupColumn(vm, "series:groups", groups, vm.seriesGroup, "series:group") { vm.seriesGroup = it }
+                GroupColumn(vm, "series:groups", groups, vm.seriesGroup, "series:group", counts) { vm.seriesGroup = it }
                 Spacer(Modifier.width(12.dp))
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(120.dp),

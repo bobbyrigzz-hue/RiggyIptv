@@ -109,6 +109,7 @@ fun LiveScreen(vm: AppViewModel) {
     WithLiveLibrary(vm, "first:LIVE") { lib ->
         val now = rememberNow()
         val groups = remember(lib) { listOf(AppViewModel.FAVOURITES, AppViewModel.ALL) + lib.groups }
+        val counts = remember(lib) { lib.channels.groupingBy { it.group }.eachCount() + (AppViewModel.ALL to lib.channels.size) }
         val channels = remember(lib, vm.liveGroup, vm.favouriteKeys) {
             when (vm.liveGroup) {
                 AppViewModel.ALL -> lib.channels
@@ -136,7 +137,7 @@ fun LiveScreen(vm: AppViewModel) {
                         contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 24.dp)
                     ) {
                         items(groups, key = { "g:$it" }) { g ->
-                            GroupPill(g, g == vm.liveGroup, { vm.liveGroup = g }, focusKey = "live:group:$g", modifier = Modifier.fillMaxWidth())
+                            GroupPill(g, g == vm.liveGroup, { vm.liveGroup = g }, focusKey = "live:group:$g", modifier = Modifier.fillMaxWidth(), count = if (wide) counts[g] else null)
                         }
                     }
                     Spacer(Modifier.width(12.dp))
@@ -231,7 +232,7 @@ fun ChannelRow(vm: AppViewModel, ch: Channel, now: Long, focusKey: String, butto
         TvSurface(
             onClick = onPlay, focusKey = focusKey, scaleOnFocus = 1.015f, shape = RoundedCornerShape(14.dp),
             modifier = Modifier.weight(1f).height(66.dp).onFocusChanged { if (it.isFocused) onFocus() },
-            color = if (playing) Color(0x47DB1430) else Color.Transparent, idleBorder = Color.Transparent
+            color = if (playing) Color(0x47D3142D) else Color.Transparent, idleBorder = Color.Transparent
         ) { _ ->
             Row(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Artwork(ch.logo, ch.name, Modifier.size(width = 54.dp, height = 40.dp).clip(RoundedCornerShape(8.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
@@ -489,7 +490,7 @@ private fun GuideCell(title: String, onNow: Boolean, modifier: Modifier, key: St
         onClick = onClick, focusKey = key,
         modifier = modifier.onFocusChanged { if (it.isFocused) onFocus() },
         shape = RoundedCornerShape(8.dp),
-        color = if (onNow) Color(0xFF5C1220) else Riggy.Panel, focusedColor = Riggy.Accent, scaleOnFocus = 1f
+        color = if (onNow) Color(0xFF4A0E18) else Riggy.Panel, focusedColor = Riggy.Accent, scaleOnFocus = 1f
     ) { _ ->
         Text(
             title, color = Color.White, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
