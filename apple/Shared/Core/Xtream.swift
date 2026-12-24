@@ -160,7 +160,8 @@ enum XtreamParser {
             poster: item["stream_icon"].str,
             rating: ratingOf(item["rating"]),
             year: item["year"].str.ifBlank(M3uParser.yearOf(name)),
-            plot: item["plot"].str
+            plot: item["plot"].str,
+            added: item["added"].int(0)
         )
     }
 
@@ -176,7 +177,8 @@ enum XtreamParser {
             poster: item["cover"].str,
             rating: ratingOf(item["rating"]),
             year: (y.count == 4 && y.allSatisfy(\.isNumber)) ? y : "",
-            plot: item["plot"].str
+            plot: item["plot"].str,
+            added: item["last_modified"].int(0)
         )
     }
 

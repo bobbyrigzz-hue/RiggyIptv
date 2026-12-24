@@ -142,6 +142,8 @@ struct Movie: Identifiable, Hashable {
     var year: String = ""
     var plot: String = ""
     var extras = MediaExtras()
+    /// When the provider added it (seconds), 0 if unknown.
+    var added: Int = 0
     var id: String { ref.key }
 }
 
@@ -153,6 +155,7 @@ struct Series: Identifiable, Hashable {
     var rating: String = ""
     var year: String = ""
     var plot: String = ""
+    var added: Int = 0
     var id: String { ref.key }
 }
 

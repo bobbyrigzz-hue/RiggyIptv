@@ -7,6 +7,11 @@ enum Load<T> {
     var isLoading: Bool { if case .loading = self { return true }; return false }
 }
 
+enum VodSort: String, CaseIterable, Identifiable {
+    case newest = "Newest", rating = "Rating", name = "A to Z"
+    var id: String { rawValue }
+}
+
 enum AppSection: String, CaseIterable, Identifiable {
     case home, live, guide, catchup, movies, series, search, favourites, recent, downloads, playlists, vpn, settings
     var id: String { rawValue }
@@ -120,13 +125,34 @@ final class AppModel: ObservableObject {
     @Published var movieInfo: [String: Movie] = [:]
     @Published var seriesExtras: [String: MediaExtras] = [:]
 
-    @Published var player: PlayerRequest? { didSet { if player?.id != oldValue?.id { playerMini = false } } }
+    @Published var player: PlayerRequest? { didSet {
+        guard player?.id != oldValue?.id else { return }
+        playerMini = false
+        if let p = player, p.items.indices.contains(p.index) { nowPlayingKey = p.items[p.index].ref.key }
+    } }
+    #if os(iOS)
+    /// The opening shown while a playlist loads, over everything else.
+    @Published var opening: Opening?
+    /// Where the Live TV page wants the small player (in screen coordinates), instead of in a corner.
+    @Published var liveDock: CGRect?
+
+    private func showOpening(_ kind: Opening.Kind) {
+        #if DEBUG
+        if DemoMode.active && !DemoMode.opening { return }
+        #endif
+        if player == nil { opening = Opening(kind, model: self) }
+    }
+    #endif
+
     /// The player is a small window over the app, so you can browse while watching.
     @Published var playerMini = false
     /// The channel or film in the player, to mark it in lists.
     @Published var nowPlayingKey = ""
     @Published var toast: Toast?
     @Published var section: AppSection = .home
+    /// How many items each category has, for the category lists.
+    @Published var groupCounts: [AppSection: [String: Int]] = [:]
+    @Published var vodSort: VodSort = .newest
     /// A channel's catch-up or schedule page, opened from its menu in a list.
     struct ChannelPage { let channel: Channel; let catchup: Bool }
     @Published var channelPage: ChannelPage?
@@ -142,6 +168,8 @@ final class AppModel: ObservableObject {
     @Published var busy = false
 
     private var pairingSince = ""
+    /// Lists that a refresh wants from the provider even though a saved copy exists.
+    private var fromProvider: Set<String> = []
     private var lastPhoneCheck = Date.distantPast
     private var phoneTask: Task<Void, Never>?
     private var catalogueTasks: [String: Task<Void, Never>] = [:]
@@ -164,6 +192,12 @@ final class AppModel: ObservableObject {
         refreshVpn()
         if let p = activePlaylist { loadLive(p) }
         #if os(iOS)
+        if let p = activePlaylist {
+            let ready = CategoryKind.allCases.allSatisfy { repo.savedAge(p, $0) != nil }
+            showOpening(ready ? .quick : .full)
+        } else {
+            showOpening(.intro)
+        }
         DownloadManager.shared.addressFor = { [weak self] ref in
             MainActor.assumeIsolated {
                 guard let self, let p = self.playlists.first(where: { $0.id == ref.playlistId }) else { return nil }
@@ -196,16 +230,25 @@ final class AppModel: ObservableObject {
         repo.saveSettings(settings)
         clearCatalogues()
         loadLive(p)
+        #if os(iOS)
+        showOpening(CategoryKind.allCases.allSatisfy { repo.savedAge(p, $0) != nil } ? .quick : .full)
+        #else
         show("Now using \(p.name)")
+        #endif
     }
 
     func refreshPlaylist(_ p: Playlist) {
-        repo.invalidate(p.id)
+        repo.invalidate(p.id, keepSaved: true)
         if p.id == settings.activePlaylistId {
             clearCatalogues()
             loadLive(p, refresh: true)
+            #if os(iOS)
+            showOpening(.full)
+            #endif
+        } else {
+            repo.invalidate(p.id)
+            show("\(p.name) will load again next time you use it")
         }
-        show("Refreshing \(p.name)…")
     }
 
     func deletePlaylist(_ p: Playlist) {
@@ -242,6 +285,9 @@ final class AppModel: ObservableObject {
             repo.saveSettings(settings)
             clearCatalogues()
             loadLive(p)
+            #if os(iOS)
+            showOpening(.full)
+            #endif
         }
     }
 
@@ -332,18 +378,27 @@ final class AppModel: ObservableObject {
 
     func loadLive(_ p: Playlist, refresh: Bool = false) {
         live = .loading
+        fromProvider = refresh ? ["movies", "series"] : []
         let format = settings.liveFormat
         run("live") { [weak self] in
             guard let self else { return }
+            // What was saved last time opens at once; a newer list then replaces it quietly.
+            if !refresh, let lib = try? await self.repo.live(p, format: format, from: .saved), !lib.channels.isEmpty {
+                if Task.isCancelled { return }
+                self.live = .ready(lib)
+                self.ensureEpg()
+                guard (self.repo.savedAge(p, .live) ?? 0) > 1_800 else { return }
+                if let new = try? await self.repo.live(p, format: format, from: .fresh), !new.channels.isEmpty, !Task.isCancelled {
+                    self.live = .ready(new)
+                    self.noteExpiry(p)
+                }
+                return
+            }
             do {
                 let lib = try await self.repo.live(p, format: format)
                 if Task.isCancelled { return }
                 self.live = .ready(lib)
-                if let a = self.repo.cachedAuth(p.id), a.expiresAt != p.expiresAt,
-                   let i = self.playlists.firstIndex(where: { $0.id == p.id }) {
-                    self.playlists[i].expiresAt = a.expiresAt
-                    self.repo.savePlaylists(self.playlists)
-                }
+                self.noteExpiry(p)
                 self.ensureEpg(force: refresh)
             } catch {
                 if Task.isCancelled || error is CancellationError { return }
@@ -352,7 +407,13 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func retryLive() { if let p = activePlaylist { repo.invalidate(p.id); loadLive(p, refresh: true) } }
+    private func noteExpiry(_ p: Playlist) {
+        guard let a = repo.cachedAuth(p.id), let i = playlists.firstIndex(where: { $0.id == p.id }), playlists[i].expiresAt != a.expiresAt else { return }
+        playlists[i].expiresAt = a.expiresAt
+        repo.savePlaylists(playlists)
+    }
+
+    func retryLive() { if let p = activePlaylist { repo.invalidate(p.id, keepSaved: true); loadLive(p, refresh: true) } }
 
     func ensureMovies(force: Bool = false) {
         guard let p = activePlaylist else { return }
@@ -360,6 +421,14 @@ final class AppModel: ObservableObject {
         movies = .loading
         run("movies") { [weak self] in
             guard let self else { return }
+            let skipSaved = force || self.fromProvider.remove("movies") != nil
+            if !skipSaved, let lib = try? await self.repo.movies(p, from: .saved) {
+                if Task.isCancelled { return }
+                self.movies = .ready(lib)
+                guard (self.repo.savedAge(p, .movie) ?? 0) > 6 * 3_600 else { return }
+                if let new = try? await self.repo.movies(p, from: .provider), !new.movies.isEmpty, !Task.isCancelled { self.movies = .ready(new) }
+                return
+            }
             do {
                 let lib = try await self.repo.movies(p)
                 if !Task.isCancelled { self.movies = .ready(lib) }
@@ -375,6 +444,14 @@ final class AppModel: ObservableObject {
         series = .loading
         run("series") { [weak self] in
             guard let self else { return }
+            let skipSaved = force || self.fromProvider.remove("series") != nil
+            if !skipSaved, let lib = try? await self.repo.series(p, from: .saved) {
+                if Task.isCancelled { return }
+                self.series = .ready(lib)
+                guard (self.repo.savedAge(p, .series) ?? 0) > 6 * 3_600 else { return }
+                if let new = try? await self.repo.series(p, from: .provider), !new.series.isEmpty, !Task.isCancelled { self.series = .ready(new) }
+                return
+            }
             do {
                 let lib = try await self.repo.series(p)
                 if !Task.isCancelled { self.series = .ready(lib) }

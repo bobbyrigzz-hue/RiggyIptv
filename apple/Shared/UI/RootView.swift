@@ -67,7 +67,6 @@ struct RiggyApp: App {
 
 struct RootView: View {
     @EnvironmentObject var model: AppModel
-    @State private var showIntro = true
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -86,10 +85,8 @@ struct RootView: View {
             #endif
             ToastView().zIndex(9)
             #if os(iOS)
-            if showIntro {
-                SplashView { showIntro = false }
-                    .transition(.opacity)
-                    .zIndex(10)
+            if let o = model.opening {
+                OpeningView(opening: o).id(ObjectIdentifier(o)).zIndex(10)
             }
             #endif
         }
@@ -105,7 +102,6 @@ struct RootView: View {
         }
         #if DEBUG
         .modifier(DemoScreenRunner())
-        .onAppear { if DemoMode.active { showIntro = false } }
         #endif
         #if os(iOS)
         .onReceive(NotificationCenter.default.publisher(for: .riggyOpenChannel)) { _ in openReminderChannel() }
@@ -300,8 +296,7 @@ struct SideMenu: View {
             item(.settings, big).padding(.bottom, 6)
         }
         .frame(width: big ? 92 : 66)
-        .background(Theme.rail.ignoresSafeArea())
-        .overlay(alignment: .trailing) { Rectangle().fill(Color.white.opacity(0.07)).frame(width: 1).ignoresSafeArea() }
+        .background(Theme.rail.opacity(0.6).ignoresSafeArea())
         .animation(.spring(response: 0.32, dampingFraction: 0.82), value: lit)
     }
 
@@ -309,7 +304,7 @@ struct SideMenu: View {
         let on = lit == s
         return Button { pick(s) } label: {
             VStack(spacing: 4) {
-                Image(systemName: s.icon).font(.system(size: big ? 22 : 18, weight: .semibold))
+                Image(systemName: s.icon).font(.system(size: big ? 21 : 17, weight: .medium))
                     .frame(height: big ? 26 : 21)
                 Text(short(s)).font(.system(size: big ? 12 : 10, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
             }
@@ -318,7 +313,6 @@ struct SideMenu: View {
             .background {
                 if on {
                     RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.selected)
-                        .shadow(color: Theme.accent.opacity(0.45), radius: 10, y: 3)
                         .matchedGeometryEffect(id: "lit", in: space)
                 }
             }
@@ -350,7 +344,7 @@ struct SectionHeader: View {
     let section: AppSection
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             if [.playlists, .vpn, .recent].contains(section) {
                 Button { model.section = .settings } label: {
                     Image(systemName: "chevron.left").font(.system(size: 15, weight: .bold)).foregroundColor(.white)
@@ -363,6 +357,7 @@ struct SectionHeader: View {
                 .font(.system(size: 26, weight: .heavy)).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.7)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 4)
+            if section == .movies || section == .series { SortPicker() }
             if section == .home || section == .live {
                 if model.playlists.count > 1 { PlaylistSwitcher(compact: true) }
                 if section == .home { VpnPill() }
@@ -377,6 +372,36 @@ struct SectionHeader: View {
         case 5..<12: return "Good morning"
         case 12..<18: return "Good afternoon"
         default: return "Good evening"
+        }
+    }
+}
+
+/// Newest, rating or A to Z: buttons where there's room, otherwise a menu.
+struct SortPicker: View {
+    @EnvironmentObject var model: AppModel
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                ForEach(VodSort.allCases) { v in
+                    let on = model.vodSort == v
+                    Button { model.vodSort = v } label: {
+                        Text(v.rawValue).font(.system(size: 14, weight: .semibold)).foregroundColor(on ? .white : Theme.dim)
+                            .padding(.horizontal, 15).frame(height: 36)
+                            .background { if on { Capsule().fill(Theme.panel2).overlay(Capsule().strokeBorder(Theme.metal, lineWidth: 1)) } }
+                            .frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+            .fixedSize()
+            Menu {
+                Picker("Order", selection: $model.vodSort) { ForEach(VodSort.allCases) { Text($0.rawValue).tag($0) } }
+            } label: {
+                Label(model.vodSort.rawValue, systemImage: "arrow.up.arrow.down").font(.system(size: 13, weight: .semibold)).foregroundColor(.white)
+                    .fixedSize().padding(.horizontal, 12).frame(height: 36)
+                    .background(Capsule().fill(Theme.panel2).overlay(Capsule().strokeBorder(Theme.metal, lineWidth: 1)))
+            }
         }
     }
 }

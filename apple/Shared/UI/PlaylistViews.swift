@@ -196,7 +196,7 @@ struct AddPlaylistView: View {
             #endif
             .padding(Theme.tv ? 16 : 12)
             .background(RoundedRectangle(cornerRadius: 12).fill(Theme.panel2))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.stroke, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.metal, lineWidth: 1))
         }
     }
 

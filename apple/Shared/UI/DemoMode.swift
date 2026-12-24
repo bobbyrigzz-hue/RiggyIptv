@@ -13,6 +13,8 @@ enum DemoMode {
         return args[i + 1]
     }
     static var screen: String? { value("-demoScreen") }
+    /// Shows the real opening too (it is skipped for the other pictures).
+    static var opening: Bool { screen?.hasPrefix("opening") == true }
     static var active: Bool { screen != nil || value("-selfTest") != nil }
 }
 
@@ -85,13 +87,28 @@ struct DemoScreenRunner: ViewModifier {
                 #if os(iOS)
                 if SelfTest.server != nil { await SelfTest.run(model); return }
                 #endif
-                guard let screen = DemoMode.screen else { return }
+                guard var screen = DemoMode.screen else { return }
+                #if os(iOS)
+                // "-wide" at the end of a name: the same screen with the phone held sideways.
+                if screen.hasSuffix("-wide") {
+                    screen.removeLast(5)
+                    try? await Task.sleep(nanoseconds: 300_000_000)
+                    if let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene {
+                        scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
+                    }
+                }
+                #endif
                 let marker = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("demo-ready")
                 try? FileManager.default.removeItem(at: marker)
                 await model.runDemo()
                 try? await Task.sleep(nanoseconds: 500_000_000)
                 switch screen {
+                case "opening": break
                 case "live": model.section = .live
+                case "dock":
+                    model.section = .live
+                    try? await Task.sleep(nanoseconds: 1_500_000_000)
+                    if let lib = model.live.value, let c = lib.channels.first { model.playChannel(c, context: lib.channels); model.playerMini = true }
                 case "guide": model.section = .guide
                 case "movies": model.section = .movies
                 case "series": model.section = .series
@@ -126,8 +143,9 @@ struct DemoScreenRunner: ViewModifier {
                     }
                 default: model.section = .home
                 }
+                if screen == "opening" { try? Data(screen.utf8).write(to: marker); return }
                 // Give pictures and video time to appear, then tell the screenshot script it can shoot.
-                try? await Task.sleep(nanoseconds: screen == "player" ? 14_000_000_000 : 6_000_000_000)
+                try? await Task.sleep(nanoseconds: screen == "player" || screen == "dock" ? 14_000_000_000 : 6_000_000_000)
                 try? Data(screen.utf8).write(to: marker)
             }
     }

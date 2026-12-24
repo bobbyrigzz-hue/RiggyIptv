@@ -5,6 +5,8 @@ struct GroupedLayout<Content: View>: View {
     let groups: [String]
     @Binding var selected: String
     var extra: [String] = []
+    /// Whose item counts to show beside the names when there's room.
+    var section: AppSection = .live
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -15,9 +17,12 @@ struct GroupedLayout<Content: View>: View {
         }
         .padding(.horizontal, Theme.pad)
         #else
-        HStack(spacing: 0) {
-            CategoryColumn(groups: extra + [AppModel.all] + groups, selected: $selected)
-            content.frame(maxWidth: .infinity, maxHeight: .infinity)
+        GeometryReader { g in
+            HStack(spacing: 0) {
+                CategoryColumn(groups: extra + [AppModel.all] + groups, selected: $selected, section: section,
+                               width: g.size.width > 900 ? 216 : g.size.width > 560 ? 168 : 98)
+                content.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
         #endif
     }
@@ -26,9 +31,11 @@ struct GroupedLayout<Content: View>: View {
 #if os(iOS)
 /// The categories, between the menu and the list.
 struct CategoryColumn: View {
-    @Environment(\.horizontalSizeClass) private var size
+    @EnvironmentObject var model: AppModel
     let groups: [String]
     @Binding var selected: String
+    let section: AppSection
+    let width: CGFloat
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -37,17 +44,20 @@ struct CategoryColumn: View {
                     ForEach(groups, id: \.self) { g in
                         let on = g == selected
                         Button { selected = g } label: {
-                            Text(g).font(.system(size: size == .regular ? 16 : 13, weight: on ? .bold : .medium))
-                                .foregroundColor(on ? .white : Theme.dim)
-                                .lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
-                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                                .padding(.leading, 12).padding(.trailing, 4)
+                            HStack(spacing: 6) {
+                                Text(g).font(.system(size: width > 100 ? 15 : 13, weight: on ? .bold : .medium))
+                                    .foregroundColor(on ? .white : Theme.dim)
+                                    .lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
+                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                if width > 100, let n = model.groupCounts[section]?[g] {
+                                    Text(n.formatted()).font(.system(size: 12, weight: .medium)).monospacedDigit().foregroundColor(on ? .white : Theme.dim)
+                                }
+                            }
+                                .padding(.leading, 12).padding(.trailing, width > 100 ? 12 : 4)
                                 .background(alignment: .leading) {
                                     if on {
-                                        ZStack(alignment: .leading) {
-                                            LinearGradient(colors: [Theme.accent.opacity(0.38), Theme.accent.opacity(0.04)], startPoint: .leading, endPoint: .trailing)
-                                            Capsule().fill(Theme.accentBright).frame(width: 3, height: 24)
-                                        }
+                                        RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                            .fill(LinearGradient(colors: [Theme.accent.opacity(0.52), Theme.accent.opacity(0.12)], startPoint: .leading, endPoint: .trailing))
                                     }
                                 }
                                 .contentShape(Rectangle())
@@ -62,8 +72,7 @@ struct CategoryColumn: View {
             }
             .onAppear { proxy.scrollTo(selected, anchor: .center) }
         }
-        .frame(width: size == .regular ? 190 : 98)
-        .background(Color.white.opacity(0.025).ignoresSafeArea())
+        .frame(width: width)
     }
 }
 #endif
@@ -83,18 +92,35 @@ struct LiveView: View {
                     if channels.isEmpty {
                         MessageView(icon: "tv", title: group == favouritesGroup ? "No favourite channels yet" : "No channels here")
                     } else {
-                        ScrollView {
-                            LazyVStack(spacing: Theme.tv ? 8 : 4) {
-                                ForEach(channels) { c in ChannelRow(channel: c, context: channels) }
+                        #if os(iOS)
+                        // Held sideways there's room for the picture beside the list.
+                        GeometryReader { g in
+                            let pane = min(380, g.size.width * 0.47)
+                            let wide = g.size.width > 430
+                            HStack(alignment: .top, spacing: 14) {
+                                list(channels, beside: wide)
+                                if wide { LivePane(first: channels[0], context: channels).frame(width: pane) }
                             }
-                            .padding(.vertical, 8)
-                            #if os(iOS)
-                            .padding(.horizontal, 4)
-                            #endif
+                            .padding(.trailing, wide ? 8 : 0)
                         }
+                        #else
+                        list(channels, beside: false)
+                        #endif
                     }
                 }
             }
+        }
+    }
+
+    private func list(_ channels: [Channel], beside: Bool) -> some View {
+        ScrollView {
+            LazyVStack(spacing: Theme.tv ? 8 : 4) {
+                ForEach(channels) { c in ChannelRow(channel: c, context: channels, beside: beside) }
+            }
+            .padding(.vertical, 8)
+            #if os(iOS)
+            .padding(.horizontal, 4)
+            #endif
         }
     }
 
@@ -105,10 +131,97 @@ struct LiveView: View {
     }
 }
 
+#if os(iOS)
+/// Live TV held sideways: the chosen channel plays here, with what's on. Tap the picture for full screen.
+struct LivePane: View {
+    @EnvironmentObject var model: AppModel
+    let first: Channel
+    let context: [Channel]
+
+    private var channel: Channel {
+        guard model.player != nil, let c = model.liveShown.value?.channels.first(where: { $0.ref.key == model.nowPlayingKey }) else { return first }
+        return c
+    }
+
+    var body: some View {
+        let ch = channel
+        let playing = model.player != nil && model.nowPlayingKey == ch.ref.key
+        let now = nowMs()
+        let on = model.nowNext(ch, now: now).0
+        let later = model.programmes(for: ch).filter { $0.start > now }.prefix(4)
+        VStack(alignment: .leading, spacing: 9) {
+            Button { model.playChannel(ch, context: context); model.playerMini = true } label: {
+                ZStack {
+                    Theme.panel
+                    if !playing {
+                        VStack(spacing: 8) {
+                            ChannelLogo(url: ch.logo)
+                            Label("Watch", systemImage: "play.fill").font(.system(size: 14, weight: .bold)).foregroundColor(.white)
+                        }
+                    }
+                }
+                .aspectRatio(16 / 9, contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.metal, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .disabled(playing)
+            .accessibilityLabel("Watch \(ch.name)")
+            .background(GeometryReader { g in
+                Color.clear
+                    .onAppear { model.liveDock = g.frame(in: .global) }
+                    .onChange(of: g.frame(in: .global)) { model.liveDock = $0 }
+                    .onDisappear { model.liveDock = nil }
+            })
+            HStack(alignment: .top, spacing: 6) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(on?.title ?? ch.name).font(.system(size: 18, weight: .bold)).foregroundColor(.white).lineLimit(2)
+                    if let on {
+                        Text("\(ch.name), \(Fmt.clock(on.start, use24h: model.settings.use24h)) to \(Fmt.clock(on.stop, use24h: model.settings.use24h))")
+                            .font(.system(size: 13)).foregroundColor(Theme.dim).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 0)
+                if ch.hasCatchup {
+                    round("clock.arrow.circlepath", "Catch-up") { model.channelPage = .init(channel: ch, catchup: true) }
+                }
+                round(model.isFavourite(ch.ref) ? "heart.fill" : "heart", "Favourite") { model.toggleFavourite(ch) }
+            }
+            if let on { ProgressView(value: on.progress(at: now)).tint(Theme.accentBright) }
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 7) {
+                    ForEach(Array(later)) { p in
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text(Fmt.clock(p.start, use24h: model.settings.use24h)).monospacedDigit().foregroundColor(Theme.dim).frame(width: model.settings.use24h ? 42 : 64, alignment: .leading)
+                            Text(p.title).foregroundColor(Theme.muted).lineLimit(1)
+                        }
+                        .font(.system(size: 14))
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .padding(.top, 8)
+    }
+
+    private func round(_ icon: String, _ label: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 16, weight: .semibold)).foregroundColor(.white)
+                .frame(width: 38, height: 38).background(Circle().fill(Theme.panel)).overlay(Circle().strokeBorder(Theme.metal, lineWidth: 1))
+                .frame(width: 42, height: 42).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+}
+#endif
+
 struct ChannelRow: View {
     @EnvironmentObject var model: AppModel
     let channel: Channel
     let context: [Channel]
+    /// The picture is shown beside the list: the first tap plays there, the second opens it full screen.
+    var beside = false
 
     var body: some View {
         #if os(iOS)
@@ -158,7 +271,11 @@ struct ChannelRow: View {
     private var phone: some View {
         let playing = model.player != nil && model.nowPlayingKey == channel.ref.key
         return HStack(spacing: 0) {
-            Button { model.playChannel(channel, context: context) } label: {
+            Button {
+                if playing { withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) { model.playerMini = false }; return }
+                model.playChannel(channel, context: context)
+                if beside { model.playerMini = true }
+            } label: {
                 HStack(spacing: 10) {
                     ChannelLogo(url: channel.logo)
                     VStack(alignment: .leading, spacing: 3) {
@@ -188,7 +305,12 @@ struct ChannelRow: View {
             }
             .accessibilityLabel("More for \(channel.name)")
         }
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(playing ? Theme.accent.opacity(0.28) : .clear))
+        .background {
+            if playing {
+                RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.hex(0x1B1214))
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.metal, lineWidth: 1))
+            }
+        }
         .contextMenu { actions }
     }
 
@@ -229,7 +351,7 @@ struct GuideView: View {
         } else {
             LoadSwitch(load: model.liveShown, loadingText: "Loading channels…", retry: model.retryLive) { lib in
                 let channels = group == AppModel.all ? lib.channels : lib.channels.filter { $0.group == group }
-                GroupedLayout(groups: lib.groups, selected: model.groupBinding(.guide)) {
+                GroupedLayout(groups: lib.groups, selected: model.groupBinding(.guide), section: .guide) {
                     VStack(alignment: .leading, spacing: 8) {
                         guideStatus
                         ScrollView {
@@ -395,7 +517,7 @@ struct CatchupChannelsView: View {
                     MessageView(icon: "clock.arrow.circlepath", title: "No catch-up in this playlist",
                                 text: "Your provider doesn't keep recordings for these channels.")
                 } else {
-                    GroupedLayout(groups: groups, selected: model.groupBinding(.catchup)) {
+                    GroupedLayout(groups: groups, selected: model.groupBinding(.catchup), section: .catchup) {
                         ScrollView {
                             LazyVStack(spacing: Theme.tv ? 8 : 4) {
                                 ForEach(channels) { c in

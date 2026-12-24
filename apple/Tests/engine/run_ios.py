@@ -47,8 +47,17 @@ def screens(u, docs, names, pre):
         t = time.time()
         while not os.path.exists(m) and time.time() - t < 60: time.sleep(0.5)
         shot(u, pre + n)
+def opening(u, name, screen):
+    """The opening, photographed as it goes: first with nothing saved, then again with everything saved."""
+    for run in ("full", "quick"):
+        sh("xcrun", "simctl", "terminate", u, ID, check=False)
+        sh("xcrun", "simctl", "launch", u, ID, "-demoServer", base, "-demoScreen", screen)
+        for i in range(8 if run == "full" else 4): shot(u, f"{name}{run}-{i}"); time.sleep(0.25)
+        time.sleep(6)
+opening(u, "opening-tall-", "opening"); opening(u, "opening-wide-", "opening-wide")
+screens(u, docs, ["home-wide", "dock-wide", "live-wide", "movies-wide", "movie-wide", "guide-wide", "settings-wide"], "phone-")
 screens(u, docs, ["home", "schedule", "recordings", "live", "guide", "catchup", "movies", "movie", "show", "mini", "series", "search", "settings", "playlists", "player"], "phone-")
 sh("xcrun", "simctl", "shutdown", u, check=False)
 u, docs = boot(pick("iPad Pro", "13-inch"))
-screens(u, docs, ["home", "live", "movies", "player"], "ipad-")
+screens(u, docs, ["home", "live", "dock", "movies", "opening", "home-wide", "dock-wide"], "ipad-")
 print("failed:", failed); sys.exit(1 if failed else 0)

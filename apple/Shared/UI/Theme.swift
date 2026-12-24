@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Colours and sizes of the RiggyIPTV design: red on near-black.
+/// Colours and sizes of the RiggyIPTV design: black, thin metal edges and the brand red.
 enum Theme {
     #if os(tvOS)
     static let tv = true
@@ -12,14 +12,14 @@ enum Theme {
         Color(.sRGB, red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255, opacity: a)
     }
 
-    static let bg = hex(0x0D0708)
-    static let bgDeep = hex(0x070304)
-    static let rail = hex(0x140A0C)
-    static let panel = hex(0x1B1012)
-    static let panel2 = hex(0x2B1A1D)
-    static let stroke = hex(0x3D262A)
+    static let bg = hex(0x080607)
+    static let bgDeep = hex(0x030304)
+    static let rail = hex(0x060506)
+    static let panel = hex(0x100E0F)
+    static let panel2 = hex(0x1E181A)
+    static let stroke = hex(0x37302F)
     /// The brand red, for fills behind white text, and a lighter one for icons, links and progress on dark.
-    static let accent = hex(0xDB1430)
+    static let accent = hex(0xD3142D)
     static let accentBright = hex(0xFF5A5F)
     static let ember = hex(0xC2410C)
     static let green = hex(0x22C55E)
@@ -27,11 +27,18 @@ enum Theme {
     static let red = hex(0xFF6B6B)
     static let amber = hex(0xF5B83D)
     static let pink = hex(0xFF6B8B)
-    static let muted = hex(0xE0D2D3)
-    static let dim = hex(0xB09A9C)
+    static let muted = hex(0xD6CFCB)
+    static let dim = hex(0xA8A19E)
 
-    static let selected = LinearGradient(colors: [hex(0xDB1430), hex(0xE92B3A)], startPoint: .leading, endPoint: .trailing)
-    static let background = LinearGradient(colors: [hex(0x24090E), bg, bgDeep], startPoint: .top, endPoint: .bottom)
+    static let selected = LinearGradient(colors: [hex(0xD3142D), hex(0xDD2138)], startPoint: .leading, endPoint: .trailing)
+    static let background = LinearGradient(colors: [hex(0x1E0B0E), hex(0x0B0607), bgDeep], startPoint: .topTrailing, endPoint: .init(x: 0.35, y: 0.7))
+    /// Brushed metal: the thin edge around cards, and the lettering of big numbers.
+    static let metal = LinearGradient(stops: [.init(color: hex(0xECE6E2, 0.62), location: 0), .init(color: hex(0x78726F, 0.30), location: 0.32),
+                                              .init(color: hex(0x5A5553, 0.22), location: 0.62), .init(color: hex(0xCEC7C3, 0.42), location: 1)],
+                                      startPoint: .topLeading, endPoint: .bottomTrailing)
+    static let metalText = LinearGradient(stops: [.init(color: .white, location: 0.08), .init(color: hex(0xCFC9C5), location: 0.46),
+                                                  .init(color: hex(0x948E8A), location: 0.57), .init(color: hex(0xEEE9E5), location: 0.94)],
+                                          startPoint: .top, endPoint: .bottom)
 
     /// Every section has its own shade of the brand's reds, from ember to garnet.
     static func sectionGradient(_ s: AppSection) -> LinearGradient {

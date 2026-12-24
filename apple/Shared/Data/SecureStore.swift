@@ -23,6 +23,13 @@ final class SecureStore {
         defaults.set(combined.base64EncodedString(), forKey: prefix + name)
     }
 
+    /// The same protection for bigger things kept in files (the saved channel and film lists).
+    func seal(_ data: Data) -> Data? { try? AES.GCM.seal(data, using: key).combined }
+    func unseal(_ data: Data) -> Data? {
+        guard let box = try? AES.GCM.SealedBox(combined: data) else { return nil }
+        return try? AES.GCM.open(box, using: key)
+    }
+
     func delete(_ name: String) { defaults.removeObject(forKey: prefix + name) }
 
     /// Erases every stored value and the key itself.

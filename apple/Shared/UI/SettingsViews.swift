@@ -109,7 +109,7 @@ struct SettingsView: View {
                     link(.vpn, model.vpn.label)
                 }
                 .background(RoundedRectangle(cornerRadius: Theme.corner, style: .continuous).fill(Theme.panel))
-                .overlay(RoundedRectangle(cornerRadius: Theme.corner, style: .continuous).stroke(Theme.stroke, lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: Theme.corner, style: .continuous).strokeBorder(Theme.metal, lineWidth: 1))
                 #endif
 
                 Panel {
@@ -162,7 +162,7 @@ struct SettingsView: View {
                     }
                     .padding(16)
                     .background(RoundedRectangle(cornerRadius: Theme.corner).fill(Theme.panel))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.corner).stroke(Theme.stroke, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.corner).strokeBorder(Theme.metal, lineWidth: 1))
                 }
                 .buttonStyle(.plain)
 

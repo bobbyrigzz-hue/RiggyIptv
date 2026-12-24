@@ -73,7 +73,7 @@ struct PillButtonStyle: ButtonStyle {
                 .background(Capsule().fill(
                     focused || light ? AnyShapeStyle(Color.white)
                         : primary ? AnyShapeStyle(Theme.selected) : AnyShapeStyle(Theme.panel2)))
-                .overlay(Capsule().stroke(destructive ? Theme.red.opacity(0.6) : Theme.stroke, lineWidth: primary || focused || light ? 0 : 1))
+                .overlay(Capsule().strokeBorder(destructive ? AnyShapeStyle(Theme.red.opacity(0.6)) : AnyShapeStyle(Theme.metal), lineWidth: primary || focused || light ? 0 : 1))
                 .scaleEffect(focused ? 1.06 : configuration.isPressed ? 0.96 : 1)
                 .opacity(enabled ? 1 : 0.45)
                 .animation(.easeOut(duration: 0.15), value: focused)
@@ -107,6 +107,8 @@ struct RemoteImage: View {
     let url: String
     var fit = false
     var placeholder = "photo"
+    /// Shown in metal lettering while there's no picture (posters).
+    var title = ""
 
     var body: some View {
         if let u = URL(string: url), XtreamUrls.hasScheme(url) {
@@ -122,10 +124,23 @@ struct RemoteImage: View {
         }
     }
 
-    private var fallback: some View {
-        ZStack {
-            Theme.panel2
-            Image(systemName: placeholder).font(.system(size: Theme.tv ? 34 : 18)).foregroundColor(Theme.dim)
+    @ViewBuilder private var fallback: some View {
+        if title.isEmpty {
+            ZStack {
+                Theme.panel2
+                Image(systemName: placeholder).font(.system(size: Theme.tv ? 34 : 18)).foregroundColor(Theme.dim)
+            }
+        } else {
+            VStack(alignment: .leading) {
+                Text(title).font(.system(size: Theme.tv ? 26 : 14, weight: .semibold)).foregroundStyle(Theme.metalText)
+                    .multilineTextAlignment(.leading).lineLimit(5).minimumScaleFactor(0.8)
+                Spacer(minLength: 4)
+                Image("logo").resizable().scaledToFit().frame(width: Theme.tv ? 40 : 20, height: Theme.tv ? 40 : 20)
+            }
+            .padding(Theme.tv ? 20 : 11)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Theme.panel)
+            .overlay(RoundedRectangle(cornerRadius: Theme.corner, style: .continuous).strokeBorder(Theme.metal, lineWidth: 1))
         }
     }
 }
@@ -160,7 +175,7 @@ struct Panel<Content: View>: View {
             .padding(Theme.tv ? 28 : 16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: Theme.corner).fill(Theme.panel))
-            .overlay(RoundedRectangle(cornerRadius: Theme.corner).stroke(Theme.stroke, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: Theme.corner).strokeBorder(Theme.metal, lineWidth: 1))
     }
 }
 

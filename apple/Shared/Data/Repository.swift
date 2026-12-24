@@ -7,6 +7,9 @@ final class Repository {
     private var m3uCache: [String: M3uLibrary] = [:]
     private var authCache: [String: XtreamAuth] = [:]
 
+    /// Where a catalogue comes from: what was saved last time, the provider (reusing this session's login), or everything anew.
+    enum Source { case saved, provider, fresh }
+
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
 
@@ -45,6 +48,7 @@ final class Repository {
     func eraseEverything() {
         store.wipe()
         try? FileManager.default.removeItem(at: playlistDir())
+        try? FileManager.default.removeItem(at: savedDir())
         locked { m3uCache.removeAll(); authCache.removeAll() }
     }
 
@@ -72,6 +76,12 @@ final class Repository {
 
     func fetchM3u(playlistId: String, url: String) async throws -> M3uLibrary {
         let text = try await Http.text(url, timeout: 90)
+        let lib = try library(playlistId, text)
+        keep(Data(text.utf8), playlistId, "m3u")
+        return lib
+    }
+
+    private func library(_ playlistId: String, _ text: String) throws -> M3uLibrary {
         let result = M3uParser.parse(text)
         if result.entries.isEmpty {
             throw UserFacingError("No channels or videos were found at that address. Check that it's an M3U playlist link.")
@@ -110,8 +120,49 @@ final class Repository {
         invalidate(p.id)
     }
 
-    func invalidate(_ playlistId: String) {
+    /// Forgets the login and lists of this session, and unless `keepSaved`, the ones saved for the next start too.
+    func invalidate(_ playlistId: String, keepSaved: Bool = false) {
         locked { m3uCache[playlistId] = nil; authCache[playlistId] = nil }
+        if keepSaved { return }
+        store.delete("auth.\(playlistId)")
+        for f in (try? FileManager.default.contentsOfDirectory(at: savedDir(), includingPropertiesForKeys: nil)) ?? [] where f.lastPathComponent.hasPrefix("\(playlistId).") {
+            try? FileManager.default.removeItem(at: f)
+        }
+    }
+
+    // MARK: lists saved for the next start (encrypted; iOS may clear them when space is short)
+
+    private func savedDir() -> URL {
+        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("catalogue", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+    private func savedFile(_ playlistId: String, _ name: String) -> URL { savedDir().appendingPathComponent("\(playlistId).\(name)") }
+
+    private func keep(_ data: Data, _ playlistId: String, _ name: String) {
+        guard let sealed = store.seal(data) else { return }
+        try? sealed.write(to: savedFile(playlistId, name), options: .atomic)
+    }
+
+    private func saved(_ playlistId: String, _ name: String) throws -> Data {
+        guard let d = try? Data(contentsOf: savedFile(playlistId, name)), let plain = store.unseal(d) else { throw UserFacingError("Nothing saved yet.") }
+        return plain
+    }
+
+    private func savedName(_ p: Playlist, _ kind: CategoryKind) -> String {
+        if p.type != .xtream { return "m3u" }
+        switch kind {
+        case .live: return "get_live_streams"
+        case .movie: return "get_vod_streams"
+        case .series: return "get_series"
+        }
+    }
+
+    /// How long ago a list was saved, in seconds, or nil if it isn't.
+    func savedAge(_ p: Playlist, _ kind: CategoryKind) -> TimeInterval? {
+        if p.type == .m3uFile { return 0 }
+        let a = try? FileManager.default.attributesOfItem(atPath: savedFile(p.id, savedName(p, kind)).path)
+        return (a?[.modificationDate] as? Date).map { max(0, Date().timeIntervalSince($0)) }
     }
 
     private func playlistDir() -> URL {
@@ -123,57 +174,74 @@ final class Repository {
 
     // MARK: catalogues
 
-    private func m3u(_ p: Playlist) async throws -> M3uLibrary {
-        if let c = locked({ m3uCache[p.id] }) { return c }
+    private func m3u(_ p: Playlist, _ from: Source = .provider) async throws -> M3uLibrary {
+        if from != .fresh, let c = locked({ m3uCache[p.id] }) { return c }
+        if from == .saved, p.type == .m3uUrl { return try library(p.id, String(decoding: try saved(p.id, "m3u"), as: UTF8.self)) }
         if p.type == .m3uFile { return try parseLocal(playlistId: p.id, file: playlistDir().appendingPathComponent(p.source)) }
         return try await fetchM3u(playlistId: p.id, url: p.source)
     }
 
     private func account(_ p: Playlist) -> XtreamAccount { XtreamAccount(server: p.source, username: p.username, password: p.password) }
 
-    func auth(_ p: Playlist) async throws -> XtreamAuth {
-        if let a = locked({ authCache[p.id] }) { return a }
-        let a = try XtreamParser.parseAuth(try J.parse(try await Http.text(account(p).apiUrl())))
+    func auth(_ p: Playlist, _ from: Source = .provider) async throws -> XtreamAuth {
+        if from != .fresh, let a = locked({ authCache[p.id] }) { return a }
+        let text: String
+        if from == .saved {
+            guard let t = store.read("auth.\(p.id)") else { throw UserFacingError("Nothing saved yet.") }
+            text = t
+        } else {
+            text = try await Http.text(account(p).apiUrl())
+        }
+        let a = try XtreamParser.parseAuth(try J.parse(text))
+        if from != .saved { store.write("auth.\(p.id)", text) }
         locked { authCache[p.id] = a }
         return a
     }
 
     func cachedAuth(_ playlistId: String) -> XtreamAuth? { locked { authCache[playlistId] } }
 
-    private func list(_ url: String) async throws -> [J] {
-        let data = try await Http.data(url, timeout: 120)
-        return (try? J.parse(data))?.array ?? []
+    private func list(_ p: Playlist, _ action: String, _ from: Source) async throws -> [J] {
+        let data = from == .saved ? try saved(p.id, action) : try await Http.data(account(p).apiUrl(action), timeout: 120)
+        let items = (try? J.parse(data))?.array ?? []
+        if from != .saved && !items.isEmpty { keep(data, p.id, action) }
+        return items
     }
 
-    private func categories(_ p: Playlist, _ action: String) async -> [String: String] {
+    private func categories(_ p: Playlist, _ action: String, _ from: Source) async -> [String: String] {
+        if from == .saved {
+            guard let d = try? saved(p.id, action), let j = try? J.parse(d) else { return [:] }
+            return XtreamParser.parseCategories(j)
+        }
         guard let d = try? await Http.data(account(p).apiUrl(action)), let j = try? J.parse(d) else { return [:] }
-        return XtreamParser.parseCategories(j)
+        let cats = XtreamParser.parseCategories(j)
+        if !cats.isEmpty { keep(d, p.id, action) }
+        return cats
     }
 
-    func live(_ p: Playlist, format: LiveFormat) async throws -> LiveLibrary {
-        guard p.type == .xtream else { return try await m3u(p).live }
-        let a = try await auth(p)
+    func live(_ p: Playlist, format: LiveFormat, from: Source = .provider) async throws -> LiveLibrary {
+        guard p.type == .xtream else { return try await m3u(p, from).live }
+        let a = try await auth(p, from)
         let ext = XtreamUrls.chooseLiveExt(format, allowed: a.allowedFormats)
-        let cats = await categories(p, "get_live_categories")
-        let channels = try await list(account(p).apiUrl("get_live_streams"))
+        let cats = await categories(p, "get_live_categories", from)
+        let channels = try await list(p, "get_live_streams", from)
             .compactMap { XtreamParser.parseLive($0, playlistId: p.id, cats: cats, ext: ext) }.distinctBy { $0.id }
         return LiveLibrary(channels: channels, groups: orderedGroups(channels.map(\.group)))
     }
 
-    func movies(_ p: Playlist) async throws -> VodLibrary {
-        guard p.type == .xtream else { return try await m3u(p).movies }
-        _ = try await auth(p)
-        let cats = await categories(p, "get_vod_categories")
-        let items = try await list(account(p).apiUrl("get_vod_streams"))
+    func movies(_ p: Playlist, from: Source = .provider) async throws -> VodLibrary {
+        guard p.type == .xtream else { return try await m3u(p, from).movies }
+        _ = try await auth(p, from)
+        let cats = await categories(p, "get_vod_categories", from)
+        let items = try await list(p, "get_vod_streams", from)
             .compactMap { XtreamParser.parseMovie($0, playlistId: p.id, cats: cats) }.distinctBy { $0.id }
         return VodLibrary(movies: items, groups: orderedGroups(items.map(\.group)))
     }
 
-    func series(_ p: Playlist) async throws -> SeriesLibrary {
-        guard p.type == .xtream else { return try await m3u(p).series }
-        _ = try await auth(p)
-        let cats = await categories(p, "get_series_categories")
-        let items = try await list(account(p).apiUrl("get_series"))
+    func series(_ p: Playlist, from: Source = .provider) async throws -> SeriesLibrary {
+        guard p.type == .xtream else { return try await m3u(p, from).series }
+        _ = try await auth(p, from)
+        let cats = await categories(p, "get_series_categories", from)
+        let items = try await list(p, "get_series", from)
             .compactMap { XtreamParser.parseSeries($0, playlistId: p.id, cats: cats) }.distinctBy { $0.id }
         return SeriesLibrary(series: items, groups: orderedGroups(items.map(\.group)))
     }

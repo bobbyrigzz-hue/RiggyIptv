@@ -121,28 +121,38 @@ struct PlayerView: View {
 
     var body: some View {
         GeometryReader { g in
-            let w = mini ? min(270, max(190, g.size.width * 0.5)) : g.size.width
-            let h = mini ? w * 9 / 16 : g.size.height
-            let x = mini ? (corner.x < 0.5 ? w / 2 + 12 : g.size.width - w / 2 - 12) + drag.width : g.size.width / 2
-            let y = mini ? (corner.y < 0.5 ? h / 2 + 12 : g.size.height - h / 2 - 12) + drag.height : g.size.height / 2
+            // On the Live TV page held sideways the small player has its own place; elsewhere it sits in a corner.
+            let here = g.frame(in: .global)
+            let dock = mini && c.isLive ? model.liveDock.flatMap { $0.width > 100 && here.intersects($0) ? $0 : nil } : nil
+            let w = dock?.width ?? (mini ? min(270, max(190, g.size.width * 0.5)) : g.size.width)
+            let h = dock?.height ?? (mini ? w * 9 / 16 : g.size.height)
+            let x = dock.map { $0.midX - here.minX } ?? (mini ? (corner.x < 0.5 ? w / 2 + 12 : g.size.width - w / 2 - 12) + drag.width : g.size.width / 2)
+            let y = dock.map { $0.midY - here.minY } ?? (mini ? (corner.y < 0.5 ? h / 2 + 12 : g.size.height - h / 2 - 12) + drag.height : g.size.height / 2)
             screen
                 .frame(width: w, height: h)
                 .clipShape(PlayerClip(mini: mini))
-                .overlay { if mini { miniControls(g.size) } }
-                .shadow(color: .black.opacity(mini ? 0.6 : 0), radius: 18, y: 8)
+                .overlay { if mini { miniControls(g.size, docked: dock != nil) } }
+                .shadow(color: .black.opacity(mini && dock == nil ? 0.6 : 0), radius: 18, y: 8)
                 .position(x: x, y: y)
         }
         .accessibilityAddTraits(mini ? [] : .isModal)
+        // Opened again from a list rather than from the small window itself.
+        .onChange(of: model.playerMini) { small in
+            showChannels = false
+            controlsVisible = !small
+            if !small { scheduleHide() }
+        }
     }
 
     /// The small window's own controls: tap to open it, drag it to any corner.
-    private func miniControls(_ size: CGSize) -> some View {
+    private func miniControls(_ size: CGSize, docked: Bool) -> some View {
         ZStack {
             Color.black.opacity(0.001)
                 .onTapGesture { setMini(false) }
                 .gesture(DragGesture(minimumDistance: 8, coordinateSpace: .global)
-                    .onChanged { drag = $0.translation }
+                    .onChanged { if !docked { drag = $0.translation } }
                     .onEnded { v in
+                        if docked { return }
                         withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
                             corner = UnitPoint(x: v.predictedEndLocation.x < size.width / 2 ? 0 : 1, y: v.predictedEndLocation.y < size.height / 2 ? 0 : 1)
                             drag = .zero

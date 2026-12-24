@@ -115,6 +115,14 @@ extension AppModel {
         case .loading: seriesShown = .loading
         case .failed(let m): seriesShown = .failed(m)
         }
+        func count(_ groups: [String]) -> [String: Int] {
+            var n: [String: Int] = [AppModel.all: groups.count]
+            for g in groups { n[g, default: 0] += 1 }
+            return n
+        }
+        let channels = liveShown.value?.channels ?? []
+        groupCounts = [.live: count(channels.map(\.group)), .guide: count(channels.map(\.group)), .catchup: count(channels.filter(\.hasCatchup).map(\.group)),
+                       .movies: count((moviesShown.value?.movies ?? []).map(\.group)), .series: count((seriesShown.value?.series ?? []).map(\.group))]
     }
 
     /// True when the item sits in a locked category and the PIN hasn't been entered.

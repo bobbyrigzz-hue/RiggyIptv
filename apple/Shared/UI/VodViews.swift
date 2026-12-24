@@ -11,7 +11,7 @@ struct PosterCard: View {
         let w: CGFloat? = fluid ? nil : Theme.posterWidth
         VStack(alignment: .leading, spacing: 6) {
             Color.clear.aspectRatio(2 / 3, contentMode: .fit)
-                .overlay(RemoteImage(url: image, placeholder: "film"))
+                .overlay(RemoteImage(url: image, placeholder: "film", title: title))
                 .background(Theme.panel2)
                 .clipShape(RoundedRectangle(cornerRadius: Theme.corner, style: .continuous))
                 .frame(width: w)
@@ -27,6 +27,31 @@ struct PosterCard: View {
     }
 }
 
+/// Remembers a sorted list, so scrolling a big catalogue doesn't sort it again and again.
+final class SortMemo<T> {
+    private var key = ""
+    private var value: [T] = []
+    func get(_ k: String, _ make: () -> [T]) -> [T] {
+        if k != key { value = make(); key = k }
+        return value
+    }
+}
+
+extension VodSort {
+    func apply<T>(_ items: [T], added: (T) -> Int, rating: (T) -> String, name: (T) -> String) -> [T] {
+        switch self {
+        case .newest:
+            if !items.contains(where: { added($0) > 0 }) { return items }      // the provider doesn't say: keep its order
+            return items.enumerated().sorted { (added($0.element), $1.offset) > (added($1.element), $0.offset) }.map(\.element)
+        case .rating:
+            let r = items.map { Double(rating($0)) ?? 0 }
+            return items.indices.sorted { (r[$0], $1) > (r[$1], $0) }.map { items[$0] }
+        case .name:
+            return items.map { (Fmt.fold(name($0)), $0) }.sorted { $0.0 < $1.0 }.map(\.1)
+        }
+    }
+}
+
 private var posterColumns: [GridItem] {
     #if os(tvOS)
     [GridItem(.adaptive(minimum: Theme.posterWidth, maximum: Theme.posterWidth + 20), spacing: Theme.gap, alignment: .top)]
@@ -38,14 +63,17 @@ private var posterColumns: [GridItem] {
 struct MoviesView: View {
     @EnvironmentObject var model: AppModel
     private var group: String { model.lastGroup[.movies] ?? AppModel.all }
+    @State private var memo = SortMemo<Movie>()
 
     var body: some View {
         if model.activePlaylist == nil {
             NoPlaylistView()
         } else {
             LoadSwitch(load: model.moviesShown, loadingText: "Loading movies…", retry: { model.ensureMovies(force: true) }) { lib in
-                let items = group == AppModel.all ? lib.movies : lib.movies.filter { $0.group == group }
-                GroupedLayout(groups: lib.groups, selected: model.groupBinding(.movies)) {
+                let items = memo.get("\(group)|\(model.vodSort.rawValue)|\(lib.movies.count)|\(lib.movies.first?.id ?? "")|\(lib.movies.last?.id ?? "")") {
+                    model.vodSort.apply(group == AppModel.all ? lib.movies : lib.movies.filter { $0.group == group }, added: \.added, rating: \.rating, name: \.name)
+                }
+                GroupedLayout(groups: lib.groups, selected: model.groupBinding(.movies), section: .movies) {
                     if items.isEmpty {
                         MessageView(icon: "film", title: "No movies here", text: "Your provider doesn't list any movies in this playlist.")
                     } else {
@@ -251,14 +279,17 @@ func detailLayout<C: View, H: View>(poster: String, @ViewBuilder heading: () -> 
 struct SeriesListView: View {
     @EnvironmentObject var model: AppModel
     private var group: String { model.lastGroup[.series] ?? AppModel.all }
+    @State private var memo = SortMemo<Series>()
 
     var body: some View {
         if model.activePlaylist == nil {
             NoPlaylistView()
         } else {
             LoadSwitch(load: model.seriesShown, loadingText: "Loading series…", retry: { model.ensureSeries(force: true) }) { lib in
-                let items = group == AppModel.all ? lib.series : lib.series.filter { $0.group == group }
-                GroupedLayout(groups: lib.groups, selected: model.groupBinding(.series)) {
+                let items = memo.get("\(group)|\(model.vodSort.rawValue)|\(lib.series.count)|\(lib.series.first?.id ?? "")|\(lib.series.last?.id ?? "")") {
+                    model.vodSort.apply(group == AppModel.all ? lib.series : lib.series.filter { $0.group == group }, added: \.added, rating: \.rating, name: \.name)
+                }
+                GroupedLayout(groups: lib.groups, selected: model.groupBinding(.series), section: .series) {
                     if items.isEmpty {
                         MessageView(icon: "play.rectangle.on.rectangle", title: "No series here", text: "Your provider doesn't list any series in this playlist.")
                     } else {

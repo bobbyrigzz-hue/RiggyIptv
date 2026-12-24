@@ -19,13 +19,18 @@ struct HomeView: View {
                     #else
                     if model.activePlaylist == nil {
                         welcome
-                    } else if wide {
-                        HStack(alignment: .top, spacing: 16) {
-                            spotlight.frame(width: geo.size.width * 0.5)
-                            channelGrid
-                        }
                     } else {
-                        spotlight
+                        // The three big cards and what you were watching fill the first screen.
+                        VStack(spacing: 12) {
+                            if wide {
+                                let h = min(420, max(150, geo.size.height - 66 - 12 - 14))
+                                HStack(spacing: 12) { ForEach(Self.big) { card($0, tall: true).frame(height: h) } }
+                            } else {
+                                let h = min(230, max(118, (geo.size.height - 66 - 36 - 14) / 3))
+                                ForEach(Self.big) { card($0, tall: false).frame(height: h) }
+                            }
+                            resumeBar
+                        }
                         channelGrid
                     }
                     #endif
@@ -41,6 +46,28 @@ struct HomeView: View {
     // MARK: your channels
 
     #if os(iOS)
+    private static let big: [AppSection] = [.live, .movies, .series]
+
+    private func card(_ s: AppSection, tall: Bool) -> some View {
+        PictureCard(title: s.title, detail: detail(s), picture: "card-\(s.rawValue)-\(tall ? "tall" : "wide")") { model.section = s }
+    }
+
+    @ViewBuilder private var resumeBar: some View {
+        if let e = spotlightEntry {
+            ResumeBar(entry: e) { model.playEntry(e) }
+        } else if case .failed(let m) = model.live {
+            HStack(spacing: 12) {
+                Text(m).font(Theme.small).foregroundColor(Theme.muted).lineLimit(3)
+                Spacer(minLength: 0)
+                Button("Try again", action: model.retryLive).buttonStyle(PillButtonStyle(primary: true))
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, minHeight: 66)
+            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.panel))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.metal, lineWidth: 1))
+        }
+    }
+
     /// The channels watched most recently, with what's on now. Before any, the first few of the playlist.
     private var myChannels: [WatchEntry] {
         let seen = Array(recentChannels.prefix(6))
@@ -70,8 +97,15 @@ struct HomeView: View {
             Button("Add a playlist") { model.section = .playlists }.buttonStyle(PillButtonStyle(light: true))
         }
         .padding(Theme.tv ? 40 : 22)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: Theme.tv ? 0 : 230, alignment: .bottomLeading)
+        #if os(iOS)
+        .background {
+            Image("card-live-wide").resizable().scaledToFill()
+            LinearGradient(colors: [.black.opacity(0.25), .black.opacity(0.88)], startPoint: .top, endPoint: .bottom)
+        }
+        #else
         .background(SpeedBackdrop())
+        #endif
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 
@@ -226,6 +260,73 @@ struct SpeedBackdrop: View {
     }
 }
 
+#if os(iOS)
+/// A part of the app as a big picture: a camera lens for Live TV, a film reel for Movies, a television for Series.
+struct PictureCard: View {
+    let title: String
+    let detail: String
+    let picture: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Color.black
+                .overlay { Image(picture).resizable().scaledToFill() }
+                .overlay { LinearGradient(stops: [.init(color: .clear, location: 0.42), .init(color: .black.opacity(0.88), location: 1)], startPoint: .top, endPoint: .bottom) }
+                .overlay(alignment: .bottomLeading) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(title).font(.system(size: 23, weight: .bold)).foregroundColor(.white)
+                        Text(detail).font(.system(size: 14)).foregroundColor(Theme.muted)
+                    }
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .padding(.horizontal, 17).padding(.bottom, 14)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.metal, lineWidth: 1))
+                .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        }
+        .buttonStyle(CardButtonStyle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(title), \(detail)")
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// What you were watching, in one slim bar.
+struct ResumeBar: View {
+    @EnvironmentObject var model: AppModel
+    let entry: WatchEntry
+    let action: () -> Void
+
+    var body: some View {
+        let live = entry.ref.kind == .live
+        let on = live ? model.channel(for: entry.ref).flatMap { model.nowNext($0).0 } : nil
+        let left = entry.durationMs > 0 ? max(1, (entry.durationMs - entry.positionMs) / 60_000) : 0
+        Button(action: action) {
+            HStack(spacing: 13) {
+                Image(systemName: "play.fill").font(.system(size: 16, weight: .bold)).foregroundColor(Theme.hex(0x140709)).offset(x: 1)
+                    .frame(width: 42, height: 42).background(Circle().fill(Theme.hex(0xF6F2EF)))
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 8) {
+                        Text(on.map { "\(entry.title): \($0.title)" } ?? entry.title).font(.system(size: 15, weight: .semibold)).foregroundColor(.white).lineLimit(1)
+                        Spacer(minLength: 0)
+                        Text(live ? "Live" : left > 0 ? "\(left) min left" : "Play").font(.system(size: 14, weight: .medium)).foregroundColor(Theme.muted).fixedSize()
+                    }
+                    ProgressView(value: min(1, on?.progress(at: nowMs()) ?? entry.progress)).tint(Theme.accentBright)
+                        .opacity(live && on == nil ? 0 : 1)
+                }
+            }
+            .padding(.leading, 11).padding(.trailing, 17)
+            .frame(maxWidth: .infinity, minHeight: 66)
+            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.panel))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.metal, lineWidth: 1))
+        }
+        .buttonStyle(CardButtonStyle())
+        .accessibilityLabel("\(live ? "Watch" : "Resume") \(entry.title)")
+    }
+}
+#endif
+
 /// The big card at the top of Home: what you were watching, playing again with one tap.
 struct SpotlightCard: View {
     @EnvironmentObject var model: AppModel
@@ -308,7 +409,7 @@ struct HomeTile: View {
             .padding(Theme.tv ? 24 : 12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.panel))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.stroke, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.metal, lineWidth: 1))
         }
         .buttonStyle(CardButtonStyle())
         .accessibilityLabel("\(section.title), \(detail)")
@@ -339,7 +440,7 @@ struct ChannelNowCard: View {
             .frame(width: w, alignment: .leading)
             .frame(maxWidth: fluid ? .infinity : nil, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.panel))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.stroke, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.metal, lineWidth: 1))
         }
         .buttonStyle(CardButtonStyle())
     }
