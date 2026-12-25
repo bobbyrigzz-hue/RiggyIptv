@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -84,7 +85,7 @@ private fun <T> WithCatalogue(
 fun GroupColumn(vm: AppViewModel, stateKey: String, groups: List<String>, selected: String, keyPrefix: String, counts: Map<String, Int> = emptyMap(), onSelect: (String) -> Unit) {
     LazyColumn(
         state = vm.listState(stateKey),
-        modifier = Modifier.width(168.dp).fillMaxHeight(),
+        modifier = Modifier.width(if (LocalConfiguration.current.screenWidthDp > 700) 240.dp else 168.dp).fillMaxHeight(),
         verticalArrangement = Arrangement.spacedBy(3.dp),
         contentPadding = PaddingValues(4.dp)
     ) {
@@ -134,7 +135,7 @@ fun MoviesScreen(vm: AppViewModel) {
                 GroupColumn(vm, "movies:groups", groups, vm.movieGroup, "movies:group", counts) { vm.movieGroup = it }
                 Spacer(Modifier.width(12.dp))
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(120.dp),
+                    columns = GridCells.Adaptive(108.dp),
                     state = vm.gridState("movies:${vm.movieGroup}"),
                     modifier = Modifier.weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -172,7 +173,7 @@ fun SeriesScreen(vm: AppViewModel) {
                 GroupColumn(vm, "series:groups", groups, vm.seriesGroup, "series:group", counts) { vm.seriesGroup = it }
                 Spacer(Modifier.width(12.dp))
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(120.dp),
+                    columns = GridCells.Adaptive(108.dp),
                     state = vm.gridState("series:${vm.seriesGroup}"),
                     modifier = Modifier.weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),

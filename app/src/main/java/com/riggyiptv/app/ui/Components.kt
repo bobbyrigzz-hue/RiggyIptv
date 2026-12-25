@@ -243,7 +243,7 @@ fun GroupPill(text: String, selected: Boolean, onClick: () -> Unit, focusKey: St
     ) { _ ->
         Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text, color = if (selected) Color.White else Riggy.Muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                text, color = if (selected) Color.White else Riggy.Muted, fontSize = 14.sp, lineHeight = 18.sp, maxLines = if (count != null) 2 else 1, overflow = TextOverflow.Ellipsis,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, modifier = if (count != null) Modifier.weight(1f) else Modifier
             )
             if (count != null) { Spacer(Modifier.width(8.dp)); Text("$count", color = if (selected) Color.White else Riggy.Dim, fontSize = 12.sp, maxLines = 1) }

@@ -132,7 +132,7 @@ fun LiveScreen(vm: AppViewModel) {
                 Row(Modifier.fillMaxSize()) {
                     LazyColumn(
                         state = vm.listState("live:groups"),
-                        modifier = Modifier.width(if (wide) 168.dp else 110.dp).fillMaxHeight(),
+                        modifier = Modifier.width(if (wide) 214.dp else 110.dp).fillMaxHeight(),
                         verticalArrangement = Arrangement.spacedBy(3.dp),
                         contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 24.dp)
                     ) {

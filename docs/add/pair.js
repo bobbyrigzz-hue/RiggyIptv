@@ -2,7 +2,8 @@
 // Scheme: ECDH P-256 (ephemeral key) + HKDF-SHA256 (32 zero-byte salt, info "riggyiptv-pairing-v1") + AES-256-GCM.
 // The TV's public key and relay topic come from the URL fragment, which is never sent to any server.
 
-export const RELAY = "https://ntfy.sh";
+// Our own small server (relay/ in this repository) hands the encrypted message to ntfy.sh, where the TV reads it.
+export const RELAY = "https://riggyiptv-relay.netlify.app/send";
 const INFO = new TextEncoder().encode("riggyiptv-pairing-v1");
 
 export function b64urlEncode(bytes) {
@@ -39,7 +40,14 @@ export async function encryptPlaylist(tvKeyB64, playlist, subtle = globalThis.cr
 }
 
 export async function sendPlaylist(topic, tvKeyB64, playlist) {
-  const body = await encryptPlaylist(tvKeyB64, playlist);
-  const res = await fetch(`${RELAY}/${topic}`, { method: "POST", body });
-  if (!res.ok) throw new Error(`The relay answered ${res.status}. Please try again in a minute.`);
+  const message = await encryptPlaylist(tvKeyB64, playlist);
+  if (message.length > 4000) throw new Error("That link is too long to send. Please shorten it, or type it on the TV.");
+  let res;
+  try {
+    res = await fetch(RELAY, { method: "POST", body: JSON.stringify({ topic, message }) });
+  } catch (_) {
+    throw new Error("Couldn't send. Check this phone's internet connection and try again.");
+  }
+  if (res.status === 429) throw new Error("Too many tries. Please wait a minute and try again.");
+  if (!res.ok) throw new Error(`Couldn't send (${res.status}). Please try again in a minute.`);
 }
