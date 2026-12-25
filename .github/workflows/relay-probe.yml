@@ -1,0 +1,14 @@
+name: Relay probe
+on: { push: { branches: [relay-probe] } }
+permissions: { contents: read }
+jobs:
+  probe:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          T=rgy$(openssl rand -hex 16)
+          curl -sS -w " %{http_code}\n" -X POST -d hello -H "Origin: https://bobbyrigzz-hue.github.io" https://ntfy.sh/$T | tee a.txt
+          curl -sS -w " %{http_code}\n" -X POST -d hello https://ntfy.sh/$T
+          sleep 2; curl -sS -w " %{http_code}\n" "https://ntfy.sh/$T/json?poll=1&since=12h"
