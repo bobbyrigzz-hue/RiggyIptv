@@ -265,7 +265,7 @@ struct CatchupScreen: View {
             MessageView(icon: "clock.arrow.circlepath", title: group == AppModel.all ? "No catch-up in this playlist" : "Nothing here",
                         text: group == AppModel.all ? "Your provider doesn't keep recordings for these channels." : "No channel in this category keeps recordings.", art: "clock")
         } else {
-            BigList(count: items.count, stamp: shelf.key, pulse: "\(model.settings.tidyNames)", height: 62, insets: UIEdgeInsets(top: 4, left: 0, bottom: 30, right: 0)) { i in
+            BigList(count: items.count, stamp: shelf.key, pulse: "\(model.settings.tidyNames)", height: 62, insets: UIEdgeInsets(top: 4, left: 0, bottom: 30, right: 0), clear: model.player != nil) { i in
                 if i < items.count {
                     let c = items[i]
                     Button { Knock.light(); model.channelPage = .init(channel: c, catchup: true) } label: {

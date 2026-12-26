@@ -17,6 +17,8 @@ struct BigList<Row: View>: UIViewRepresentable {
     var go: (() -> Int?)?
     var goKey = ""
     var insets = UIEdgeInsets(top: 4, left: 0, bottom: 24, right: 0)
+    /// The small player floats over the end of the list.
+    var clear = false
     @ViewBuilder let row: (Int) -> Row
 
     func makeCoordinator() -> Keeper { Keeper(self) }
@@ -36,6 +38,9 @@ struct BigList<Row: View>: UIViewRepresentable {
     func updateUIView(_ t: UITableView, context: Context) {
         let k = context.coordinator, old = k.list
         k.list = self
+        // Keeps clear of the small player while it's there.
+        let foot = insets.bottom + (clear ? 150 : 0)
+        if t.contentInset.bottom != foot { t.contentInset.bottom = foot }
         if old.stamp != stamp || old.count != count {
             t.reloadData()
             if old.stamp != stamp { t.setContentOffset(CGPoint(x: 0, y: -t.adjustedContentInset.top), animated: false) }

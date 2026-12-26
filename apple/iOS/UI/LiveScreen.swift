@@ -18,10 +18,15 @@ struct LiveScreen: View {
                     let room = g.size.width - rail
                     let beside = room > 430
                     let pane = min(420, room * 0.48)
+                    // On an upright phone the small player stands above the list instead of floating over it.
+                    let docked = !beside && model.player != nil && model.playerMini && model.nowPlayingChannel != nil
                     HStack(alignment: .top, spacing: 0) {
                         CategoryRail(groups: lib.groups, extra: [AppModel.favouritesGroup], selected: model.groupBinding(.live), section: .live, width: rail)
-                        content(beside: beside, dots: !beside && room > 300 || beside && room - pane > 300)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        VStack(spacing: 6) {
+                            if docked { LiveWindow(channel: shown, context: shelf.items, width: room - 14, radius: 15).padding(.top, 4) }
+                            content(beside: beside || docked, dots: !beside && room > 300 || beside && room - pane > 300)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                         if beside, !shelf.items.isEmpty {
                             LivePane(channel: shown, context: shelf.items, width: pane).frame(width: pane, alignment: .leading).padding(.trailing, 12)
                         }
@@ -53,7 +58,7 @@ struct LiveScreen: View {
             BigList(count: items.count, stamp: shelf.key, pulse: model.rowPulse(minute.now), height: 64,
                     tall: { Names.isHeading(items[$0].name) ? 44 : nil },
                     go: { model.placeOfPlaying(items) }, goKey: "\(shelf.key)|\(model.player == nil ? "" : model.nowPlayingKey)",
-                    insets: UIEdgeInsets(top: 4, left: 0, bottom: 30, right: 0)) { i in
+                    insets: UIEdgeInsets(top: 4, left: 0, bottom: 30, right: 0), clear: model.player != nil && !beside) { i in
                 if i < items.count {
                     ChannelLine(model: model, channel: items[i], context: items, beside: beside, dots: dots)
                 }

@@ -10,7 +10,9 @@ import SwiftUI
     @Published private(set) var found = Found()
     /// What `found` belongs to.
     @Published private(set) var answered = ""
-    private var names: (stamp: String, channels: [String], movies: [String], series: [String]) = ("", [], [], [])
+    /// Every name without accents and capitals, made once per playlist.
+    private struct Index { var stamp = "", channels: [String] = [], movies: [String] = [], series: [String] = [] }
+    private var names = Index()
     private var task: Task<Void, Never>?
 
     func look(for text: String, in model: AppModel) {
@@ -23,40 +25,47 @@ import SwiftUI
         task = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 110_000_000)
             if Task.isCancelled { return }
-            let work = Task.detached(priority: .userInitiated) { () -> ((String, [String], [String], [String]), Found)? in
-                var n = kept
-                if n.stamp != stamp { n = (stamp, channels.map { Fmt.fold($0.name) }, movies.map { Fmt.fold($0.name) }, series.map { Fmt.fold($0.name) }) }
-                if Task.isCancelled { return nil }
-                var f = Found()
-                f.channels = Self.best(n.channels, words, 60).map { channels[$0] }.filter { !Names.isHeading($0.name) }
-                f.movies = Self.best(n.movies, words, 60).map { movies[$0] }
-                f.series = Self.best(n.series, words, 60).map { series[$0] }
-                return Task.isCancelled ? nil : (n, f)
-            }
+            let work = Task.detached(priority: .userInitiated) { Self.names(kept, stamp, words, channels, movies, series) }
             let first = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
-            guard let self, !Task.isCancelled, let (n, f) = first else { return }
-            self.names = n
-            var next = f
+            guard let self, !Task.isCancelled, let first else { return }
+            self.names = first.index
+            var next = first.found
             next.showings = self.answered.isEmpty ? [] : self.found.showings.filter { s in words.allSatisfy { Fmt.fold(s.programme.title).contains($0) } }
             self.found = next; self.answered = text
             // Then what's on or coming up, which takes longer to go through.
             guard text.count >= 3, !guide.isEmpty else { return }
-            let more = Task.detached(priority: .utility) { () -> [Showing]? in
-                var out: [Showing] = [], used = Set<String>()
-                for c in channels {
-                    if Task.isCancelled { return nil }
-                    guard let id = match[c.id], used.insert(id).inserted, let list = guide[id] else { continue }
-                    for p in list where p.stop > now && p.start < now + 48 * 3_600_000 {
-                        if words.allSatisfy({ p.title.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil }) { out.append(Showing(channel: c, programme: p)) }
-                    }
-                    if out.count > 200 { break }
-                }
-                return Array(out.sorted { ($0.programme.start, $0.channel.number) < ($1.programme.start, $1.channel.number) }.prefix(20))
-            }
+            let more = Task.detached(priority: .utility) { Self.showings(words, channels, guide, match, now) }
             let shows = await withTaskCancellationHandler { await more.value } onCancel: { more.cancel() }
             guard !Task.isCancelled, let shows, self.answered == text else { return }
             self.found.showings = shows
         }
+    }
+
+    nonisolated private static func names(_ kept: Index, _ stamp: String, _ words: [String], _ channels: [Channel], _ movies: [Movie], _ series: [Series]) -> (index: Index, found: Found)? {
+        var n = kept
+        if n.stamp != stamp {
+            n = Index(stamp: stamp, channels: channels.map { Fmt.fold($0.name) }, movies: movies.map { Fmt.fold($0.name) }, series: series.map { Fmt.fold($0.name) })
+        }
+        if Task.isCancelled { return nil }
+        var f = Found()
+        f.channels = best(n.channels, words, 60).map { channels[$0] }.filter { !Names.isHeading($0.name) }
+        f.movies = best(n.movies, words, 60).map { movies[$0] }
+        f.series = best(n.series, words, 60).map { series[$0] }
+        return Task.isCancelled ? nil : (n, f)
+    }
+
+    /// What's on now or in the next two days with these words in its title.
+    nonisolated private static func showings(_ words: [String], _ channels: [Channel], _ guide: [String: [Programme]], _ match: [String: String], _ now: Int) -> [Showing]? {
+        var out: [Showing] = [], used = Set<String>()
+        for c in channels {
+            if Task.isCancelled { return nil }
+            guard let id = match[c.id], used.insert(id).inserted, let list = guide[id] else { continue }
+            for p in list where p.stop > now && p.start < now + 48 * 3_600_000 {
+                if words.allSatisfy({ p.title.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil }) { out.append(Showing(channel: c, programme: p)) }
+            }
+            if out.count > 200 { break }
+        }
+        return Array(out.sorted { ($0.programme.start, $0.channel.number) < ($1.programme.start, $1.channel.number) }.prefix(20))
     }
 
     /// Places of the names with every word in them: those that begin with it first, then those with a word that does.
