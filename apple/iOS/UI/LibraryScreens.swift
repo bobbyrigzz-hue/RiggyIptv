@@ -130,7 +130,7 @@ struct RecentScreen: View {
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     if live { ChannelName(name: e.title, size: 16) } else { Text(Tidy.film(e.title).title).font(.system(size: 16, weight: .semibold)).foregroundColor(.white).lineLimit(1) }
-                    Text(live ? Tidy.group(e.subtitle).title : e.subtitle).font(.system(size: 13)).foregroundColor(Theme.dim).lineLimit(1)
+                    Text(live ? Tidy.group(e.subtitle).title : e.subtitle.plainFacts).font(.system(size: 13)).foregroundColor(Theme.dim).lineLimit(1)
                     if e.progress > 0.01 && e.progress < 0.97 { Meter(value: e.progress, height: 2.5).frame(maxWidth: 220) }
                 }
                 Spacer(minLength: 0)
@@ -205,7 +205,7 @@ struct DownloadsScreen: View {
                         .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(.white.opacity(0.12), lineWidth: 0.8))
                     VStack(alignment: .leading, spacing: 5) {
                         Text(Tidy.film(r.title).title).font(.system(size: 16, weight: .semibold)).foregroundColor(.white).lineLimit(2)
-                        if !r.subtitle.isEmpty { Text(r.subtitle).font(.system(size: 13)).foregroundColor(Theme.dim).lineLimit(1) }
+                        if !r.subtitle.isEmpty { Text(r.subtitle.plainFacts).font(.system(size: 13)).foregroundColor(Theme.dim).lineLimit(1) }
                         if let p {
                             if p >= 0 { Meter(value: p, lit: true, height: 4) }
                             Text(p >= 0 ? "Saving, \(Int(p * 100))%" : "Saving…").font(.system(size: 13)).monospacedDigit().foregroundColor(Theme.muted)

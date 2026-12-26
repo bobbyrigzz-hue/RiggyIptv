@@ -119,7 +119,7 @@ class H(BaseHTTPRequestHandler):
     CH = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../Screenshots/catalogue.json")))
     def api(self, q):
         a = q.get("action", ""); base = f"http://{self.headers['Host']}"
-        if cfg["big"] and a in BIG: return self.raw(BIG[a](base))
+        if cfg["big"] and a in BIG: return self.raw(made(a, base))
         cats = []
         for c in self.CH["channels"]:
             if c[3] not in cats: cats.append(c[3])
@@ -143,7 +143,7 @@ class H(BaseHTTPRequestHandler):
             return self.js({"epg_listings": out})
         self.js([])
     def guide(self):
-        if cfg["big"]: return self.raw(big_guide(), "application/xml")
+        if cfg["big"]: return self.raw(made("guide", ""), "application/xml")
         x = ['<?xml version="1.0"?><tv>']; f = lambda s: datetime.datetime.fromtimestamp(s, datetime.timezone.utc).strftime("%Y%m%d%H%M%S +0000")
         for i, c in enumerate(self.CH["channels"]): x.append(f'<channel id="ch{i+1}"><display-name>{c[0]}</display-name></channel>')
         for i, c in enumerate(self.CH["channels"]):
@@ -193,6 +193,13 @@ def big_guide():
             d = [1800, 3600, 2700, 3600, 5400][(k + i) % 5]; n = names[(k * 7 + i) % len(names)]; x.append(f'<programme start="{f(t)}" stop="{f(t + d)}" channel="big{i}"><title>{n}</title><desc>A new episode of {n}.</desc></programme>'); t += d
     return "".join(x + ["</tv>"]).encode()
 FILMS = "ACTION,COMEDY,DRAMA,THRILLER,HORROR,SCI-FI,ROMANCE,FAMILY,WESTERN,DOCUMENTARY".split(",")
+MADE = {}
+MAKING = threading.Lock()
+def made(a, base):
+    """Written once and kept: making these lists takes a slow machine longer than the app waits for an answer."""
+    with MAKING:
+        if a not in MADE: MADE[a] = big_guide() if a == "guide" else BIG[a](base)
+    return MADE[a]
 BIG = {"get_live_categories": lambda b: json.dumps([{"category_id": str(i + 1), "category_name": c} for i, c in enumerate(CATS)]).encode(), "get_live_streams": big_live,
        "get_vod_categories": lambda b: json.dumps([{"category_id": str(i + 1), "category_name": f"{['EN', 'NL', 'DE', 'FR', '4K', 'TR'][i // 10]}| {FILMS[i % 10]}"} for i in range(60)]).encode(), "get_vod_streams": big_films,
        "get_series_categories": lambda b: json.dumps([{"category_id": str(i + 1), "category_name": f"{['EN', 'NL', 'DE', 'FR'][i // 10]}| {FILMS[i % 10]}"} for i in range(40)]).encode(), "get_series": big_series}

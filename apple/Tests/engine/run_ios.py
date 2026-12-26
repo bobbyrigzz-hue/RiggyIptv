@@ -2,7 +2,7 @@
 """Runs the app in the simulator: run_ios.py APP BASE_URL OUT_DIR SET [SET …] [--names home,live]
 Sets: test (the self test), perf (a very large playlist), phone (or a third of it: one, two, three), wide, ipad, box, ipadbox (pictures of every screen),
 films (Home, a film's page and the Classic box's row, filmed), opening (the opening, stopped at a few points)."""
-import json, os, subprocess, sys, time
+import json, os, subprocess, sys, time, urllib.request
 app, base, out = sys.argv[1:4]
 args = sys.argv[4:]
 NAMES = set(args[args.index("--names") + 1].split(",")) if "--names" in args else None
@@ -90,7 +90,12 @@ failed = 0
 if set(SETS) & {"test", "perf", "phone", "one", "two", "three", "wide", "box", "films", "opening"}:
     u = boot(pick("iPhone", "Pro Max"))
     if "test" in SETS: failed += written(u, "-selfTest", "selftest.txt")
-    if "perf" in SETS: failed += written(u, "-perfTest", "perftest.txt")
+    if "perf" in SETS:
+        # The very large lists are written before anyone asks for them.
+        q = "/player_api.php?username=u&password=p&action="
+        for a in ("/_set?big=1", q + "get_live_streams", q + "get_vod_streams", q + "get_series", "/xmltv.php?username=u&password=p", "/_set?big=0"):
+            t = time.time(); n = len(urllib.request.urlopen(base + a, timeout=300).read()); print(a.split("=")[-1], n // 1000, "KB", round(time.time() - t, 1), "s", flush=True)
+        failed += written(u, "-perfTest", "perftest.txt")
     warm(u)
     if "phone" in SETS: screens(u, UPRIGHT, "phone-")
     # The same in three parts, to run side by side.

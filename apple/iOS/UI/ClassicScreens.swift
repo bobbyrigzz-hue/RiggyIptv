@@ -209,7 +209,7 @@ struct ClassicHome: View {
                 else { RemoteImage(url: e.image, placeholder: "film").frame(width: 40, height: 40).clipShape(RoundedRectangle(cornerRadius: 9.5, style: .continuous)) }
                 VStack(alignment: .leading, spacing: 3) {
                     if live { ChannelName(name: e.title, size: 15.5) } else { Text(Tidy.film(e.title).title).font(.system(size: 15.5, weight: .semibold)).foregroundColor(.white) }
-                    Text(on?.title ?? (live ? Tidy.group(e.subtitle).title : e.subtitle)).font(.system(size: 13)).foregroundColor(Theme.dim)
+                    Text(on?.title ?? (live ? Tidy.group(e.subtitle).title : e.subtitle.plainFacts)).font(.system(size: 13)).foregroundColor(Theme.dim)
                 }
                 .lineLimit(1)
                 Spacer(minLength: 0)

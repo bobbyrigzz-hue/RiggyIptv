@@ -301,7 +301,7 @@ struct FilmScreen: View {
                     let saved = model.isFavourite(m.ref)
                     ActionButton(icon: saved ? "heart.fill" : "heart", label: saved ? "Saved" : "Favourite", on: saved) { model.toggleFavourite(m) }
                     DownloadAction(item: item)
-                    if let u = m.extras.trailerUrl { ActionButton(icon: "movieclapper", label: "Trailer") { openURL(u) } }
+                    if let u = m.extras.trailerUrl { ActionButton(icon: "play.rectangle", label: "Trailer") { openURL(u) } }
                     if resume > 0 { ActionButton(icon: "arrow.counterclockwise", label: "Start over") { model.open([item], index: 0, startAt: 0) } }
                 }
             }
@@ -406,7 +406,7 @@ struct SeriesPage: View {
                 HStack(spacing: 4) {
                     let saved = model.isFavourite(series.ref)
                     ActionButton(icon: saved ? "heart.fill" : "heart", label: saved ? "Saved" : "Favourite", on: saved) { model.toggleFavourite(series) }
-                    if let u = x.trailerUrl { ActionButton(icon: "movieclapper", label: "Trailer") { openURL(u) } }
+                    if let u = x.trailerUrl { ActionButton(icon: "play.rectangle", label: "Trailer") { openURL(u) } }
                 }
             }
             .frame(maxWidth: 460)
@@ -510,7 +510,7 @@ private struct EpisodeLine: View {
                 .padding(8).contentShape(Rectangle())
             }
             .buttonStyle(RowPress())
-            EpisodeDownloadIcon(item: PlayItem(ref: episode.ref, title: episode.title, subtitle: "\(series.name)  ·  S\(episode.season) E\(episode.number)", image: episode.image.ifBlank(series.poster), parentId: series.id))
+            EpisodeDownloadIcon(item: PlayItem(ref: episode.ref, title: episode.title, subtitle: "\(model.shownFilm(series.name)), S\(episode.season) E\(episode.number)", image: episode.image.ifBlank(series.poster), parentId: series.id))
         }
         .background { if playing { Chosen(radius: 16) } }
     }

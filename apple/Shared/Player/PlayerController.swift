@@ -286,7 +286,7 @@ final class PlayerController: ObservableObject {
 
     func startOver() {
         guard let ch = currentChannel, let model, let prog = model.nowNext(ch).0,
-              let item = model.catchupItem(ch, prog, subtitle: "\(ch.name)  ·  From the start") else { return }
+              let item = model.catchupItem(ch, prog, subtitle: "\(model.shownName(ch)), from the start") else { return }
         switchToEarlier(item)
         notice = "Watching from the start"
     }
@@ -299,7 +299,7 @@ final class PlayerController: ObservableObject {
         let onNow = model.nowNext(ch).0
         let stop = max(onNow?.stop ?? 0, now) + 60 * 60_000
         let prog = Programme(channelId: ch.epgId, start: start, stop: stop, title: ch.name)
-        guard let item = model.catchupItem(ch, prog, subtitle: "Paused at \(Fmt.clock(start, use24h: model.settings.use24h))  ·  Behind live") else { return false }
+        guard let item = model.catchupItem(ch, prog, subtitle: "Paused at \(Fmt.clock(start, use24h: model.settings.use24h)), behind live") else { return false }
         switchToEarlier(item)
         return true
     }

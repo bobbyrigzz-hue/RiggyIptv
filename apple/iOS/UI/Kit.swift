@@ -182,6 +182,11 @@ struct Shimmer: UIViewRepresentable {
     }
 }
 
+extension String {
+    /// Older versions of the app joined facts with dots.
+    var plainFacts: String { contains("  ·  ") ? replacingOccurrences(of: "  ·  ", with: ", ") : self }
+}
+
 /// A channel's name with the kind of picture beside it.
 struct ChannelName: View {
     let name: String

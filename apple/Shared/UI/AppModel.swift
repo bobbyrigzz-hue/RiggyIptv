@@ -573,7 +573,7 @@ final class AppModel: ObservableObject {
             ref = MediaRef(playlistId: p.id, kind: .catchup, id: "\(ch.ref.id)|\(prog.start)|\(prog.stop)", directUrl: url,
                            userAgent: ch.ref.userAgent, referrer: ch.ref.referrer)
         }
-        return PlayItem(ref: ref, title: prog.title, subtitle: subtitle ?? "\(ch.name)  ·  \(Fmt.dayTime(prog.start, use24h: settings.use24h))", image: ch.logo, airedFrom: prog.start)
+        return PlayItem(ref: ref, title: prog.title, subtitle: subtitle ?? "\(shownName(ch)), \(Fmt.dayTime(prog.start, use24h: settings.use24h))", image: ch.logo, airedFrom: prog.start)
     }
 
     /// Length of a recording in ms, 0 if unknown.
@@ -751,6 +751,18 @@ final class AppModel: ObservableObject {
         }
     }
 
+    // MARK: names as they're shown
+
+    #if os(iOS)
+    func shownName(_ c: Channel) -> String { Tidy.channel(c.name).title }
+    func shownGroup(_ g: String) -> String { Tidy.group(g).title }
+    func shownFilm(_ n: String) -> String { Tidy.film(n).title }
+    #else
+    func shownName(_ c: Channel) -> String { c.name }
+    func shownGroup(_ g: String) -> String { g }
+    func shownFilm(_ n: String) -> String { n }
+    #endif
+
     // MARK: playback
 
     func open(_ items: [PlayItem], index: Int, startAt: Int) {
@@ -798,14 +810,14 @@ final class AppModel: ObservableObject {
     }
 
     func playMovie(_ m: Movie) {
-        let it = PlayItem(ref: m.ref, title: m.name, subtitle: [m.year, m.group].filter { !$0.isBlank }.joined(separator: "  ·  "), image: m.poster)
+        let it = PlayItem(ref: m.ref, title: m.name, subtitle: [m.year, shownGroup(m.group)].filter { !$0.isBlank }.joined(separator: ", "), image: m.poster)
         open([it], index: 0, startAt: resumePosition(it))
     }
 
     func playEpisode(_ s: Series, all: [Season], _ ep: Episode) {
         let items = all.flatMap { season in
             season.episodes.map { e in
-                PlayItem(ref: e.ref, title: e.title, subtitle: "\(s.name)  ·  S\(season.number) E\(e.number)",
+                PlayItem(ref: e.ref, title: e.title, subtitle: "\(shownFilm(s.name)), S\(season.number) E\(e.number)",
                          image: e.image.ifBlank(s.poster), parentId: s.id)
             }
         }

@@ -204,7 +204,7 @@ struct ResumeStrip: View {
                 }
                 VStack(alignment: .leading, spacing: 5) {
                     Text(on?.title ?? title).font(.system(size: 15.5, weight: .semibold)).foregroundColor(.white).lineLimit(1)
-                    Text(live ? (on == nil ? "Carry on watching" : title) : left > 0 ? (left >= 60 ? "\(left / 60) h \(left % 60) min left" : "\(left) min left") : entry.subtitle)
+                    Text(live ? (on == nil ? "Carry on watching" : title) : left > 0 ? (left >= 60 ? "\(left / 60) h \(left % 60) min left" : "\(left) min left") : entry.subtitle.plainFacts)
                         .font(.system(size: 13)).foregroundColor(Theme.dim).lineLimit(1)
                     if on != nil || (!live && entry.progress > 0) { Meter(value: on?.progress(at: minute.now) ?? entry.progress, lit: true, height: 3) }
                 }
@@ -237,7 +237,7 @@ struct ContinueCard: View {
                     .shadow(color: .black.opacity(0.5), radius: 8, y: 4)
                 VStack(alignment: .leading, spacing: 5) {
                     Text(Tidy.film(entry.title).title).font(.system(size: 15.5, weight: .semibold)).foregroundColor(.white).lineLimit(2).multilineTextAlignment(.leading)
-                    if !entry.subtitle.isBlank { Text(entry.subtitle).font(.system(size: 12.5)).foregroundColor(Theme.muted).lineLimit(1) }
+                    if !entry.subtitle.isBlank { Text(entry.subtitle.plainFacts).font(.system(size: 12.5)).foregroundColor(Theme.muted).lineLimit(1) }
                     Spacer(minLength: 0)
                     if left > 0 { Text(left >= 60 ? "\(left / 60) h \(left % 60) min left" : "\(left) min left").font(.system(size: 12.5)).monospacedDigit().foregroundColor(Theme.muted) }
                     Meter(value: entry.progress, lit: true, height: 3)
