@@ -1,0 +1,41 @@
+# Renders the app's moving pictures (Blender) and makes the finished films. Nothing here is published.
+name: Render films
+on: { push: { branches: [iris-render] } }
+permissions: { contents: read }
+concurrency: { group: films, cancel-in-progress: true }
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 200
+    strategy:
+      fail-fast: false
+      max-parallel: 18
+      matrix: { object: [lens, reel, tv, guide, clock, heart, search, download, gear], part: [0, 1] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq libxrender1 libxxf86vm1 libxfixes3 libxi6 libxkbcommon0 libsm6 libgl1 libegl1 libcairo2 >/dev/null
+          pip install -q bpy==5.3.1 numpy shapely cairocffi opencv-python-headless || pip install -q bpy==5.3.1 numpy shapely cairocffi opencv-python-headless --extra-index-url https://download.blender.org/pypi/
+          nproc; [ ${{ matrix.object }} = tv ] && python scene.py
+          python live2.py ${{ matrix.object }} 1080 56 ${{ matrix.part }} 2 180 raw | grep "^T "
+          python grade16.py raw graded; ls graded | wc -l
+      - uses: actions/upload-artifact@v4
+        with: { name: "steps-${{ matrix.object }}-${{ matrix.part }}", path: graded, retention-days: 3, compression-level: 0 }
+  film:
+    needs: render
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy: { fail-fast: false, matrix: { object: [lens, reel, tv, guide, clock, heart, search, download, gear] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - uses: actions/download-artifact@v4
+        with: { pattern: "steps-${{ matrix.object }}-*", path: graded, merge-multiple: true }
+      - run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg >/dev/null; pip install -q numpy opencv-python-headless
+          ls graded | wc -l; python film2.py ${{ matrix.object }} graded 180 film
+      - uses: actions/upload-artifact@v4
+        with: { name: "film-${{ matrix.object }}", path: film, retention-days: 7, compression-level: 0 }

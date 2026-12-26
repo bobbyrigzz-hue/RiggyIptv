@@ -15,8 +15,8 @@ for f in sorted(glob.glob(I+'/*.png')):
     x=x+(1-ss(0,.35,l))*l*np.array([.16,.02,-.10],np.float32)+ss(.35,.95,l)*np.array([-.045,.004,.03],np.float32)      # cool shadows, warm lights (BGR)
     x=l+(x-l)*1.06; x=np.clip(x,0,1); x=x*x*(3-2*x)*.35+x*.65                                     # gentle S curve
     yy,xx=np.mgrid[0:h,0:w].astype(np.float32); r=np.hypot((xx/w-.5)*1.05,(yy/h-.46)); x=x*(1-.42*ss(.38,.78,r))[...,None]
-    g=np.random.default_rng(5+len(f)).normal(0,.010,(h,w,1)).astype(np.float32); x=x+cv2.GaussianBlur(g,(0,0),.7)[...,None]*(1-.6*l)*1.4
-    o=(np.clip(x,0,1)*255+np.random.default_rng(1).random((h,w,1))-.0)
-    o=np.clip(o,0,255).astype(np.uint8)
+    x=x*(1-.62*ss(.60,.92,yy/h)*(1-.5*ss(.45,.9,xx/w)))[...,None]                                  # quiet where the words go
+    g=np.random.default_rng(abs(hash(os.path.basename(f)))%9999).normal(0,0,(h,w,1)).astype(np.float32); x=x+cv2.GaussianBlur(g,(0,0),.7)[...,None]*(1-.6*l)*1.4
+    o=(np.clip(x,0,1)*65535+.5).astype(np.uint16)
     if SZ and SZ!=w: o=cv2.resize(o,(SZ,SZ),interpolation=cv2.INTER_AREA)
-    cv2.imwrite(f"{O}/{os.path.basename(f)[:-4]}.jpg",o,[cv2.IMWRITE_JPEG_QUALITY,Q])
+    cv2.imwrite(f"{O}/{os.path.basename(f)[:-4]}.png",o)
