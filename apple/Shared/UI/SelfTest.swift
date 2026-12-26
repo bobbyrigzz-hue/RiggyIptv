@@ -65,6 +65,23 @@ enum SelfTest {
         await moving("an address with a capital H plays in our engine")
         model.closePlayer()
 
+        // The same provider over https (the port after)
+        if var c = URLComponents(string: server) {
+            c.scheme = "https"; c.port = (c.port ?? 0) + 1
+            let base = c.string ?? ""
+            func secure(_ path: String, _ kind: ContentKind, _ ext: String) -> PlayItem {
+                PlayItem(ref: MediaRef(playlistId: chans[0].ref.playlistId, kind: kind, id: "s" + path, ext: ext, directUrl: base + path), title: "https")
+            }
+            model.player = PlayerRequest(items: (1...3).map { secure("/live/u/p/\($0).ts", .live, "ts") }, index: 0, startAtMs: 0)
+            await moving("an https channel plays in our engine")
+            player?.next(); await moving("the next https channel")
+            model.closePlayer()
+            model.player = PlayerRequest(items: [secure("/movie/u/p/101.mkv", .movie, "mkv")], index: 0, startAtMs: 0)
+            await moving("an https film plays in our engine")
+            player?.seek(bySeconds: 300); await moving("skipping in an https film")
+            model.closePlayer()
+        }
+
         // Channels
         model.playChannel(chans[0], context: chans)
         await moving("a channel starts")

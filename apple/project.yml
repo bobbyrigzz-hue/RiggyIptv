@@ -35,6 +35,9 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SWIFT_OBJC_BRIDGING_HEADER: iOS/Engine/Bridging.h
         SUPPORTS_MACCATALYST: NO
+        # MobileVLCKit has its own, smaller FFmpeg inside with the same function names and no https.
+        # Whatever is named first is what our engine uses, so ours comes before it (checked by Tests/engine/check_link.sh).
+        OTHER_LDFLAGS: ["-framework", "Libavcodec", "-framework", "Libavformat", "-framework", "Libavutil", "-framework", "Libswresample", "-framework", "Libswscale", "-framework", "Libavfilter", "-framework", "Libavdevice", "-framework", "Libmpv", "-framework", "gnutls", "-framework", "nettle", "-framework", "hogweed", "-framework", "gmp", "-framework", "Libssl", "-framework", "Libcrypto", "-framework", "Libass", "-framework", "Libfreetype", "-framework", "Libfribidi", "-framework", "Libharfbuzz", "-framework", "Libplacebo", "-framework", "Libdav1d", "-framework", "Libuavs3d", "-framework", "lcms2", "$(inherited)"]
     info:
       path: iOS/Info.plist
       properties:

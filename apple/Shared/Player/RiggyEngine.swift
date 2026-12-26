@@ -585,6 +585,7 @@ private final class Session {
             av_dict_set(&opts, "user_agent", userAgent, 0)
             if !referrer.isEmpty { av_dict_set(&opts, "referer", referrer, 0) }
             av_dict_set(&opts, "icy", "0", 0)
+            av_dict_set(&opts, "tls_verify", "0", 0)
             av_dict_set(&opts, "rw_timeout", "15000000", 0)
             av_dict_set(&opts, "http_multiple", "0", 0)
             av_dict_set(&opts, "http_persistent", "0", 0)

@@ -114,6 +114,9 @@ static int dial_once(RiggyIO *r, int64_t offset) {
     if (r->ref && *r->ref) av_dict_set(&o, "referer", r->ref, 0);
     av_dict_set(&o, "icy", "0", 0);
     av_dict_set(&o, "multiple_requests", "0", 0);
+    // FFmpeg can't read the phone's list of trusted certificates, so with checking on every https stream
+    // would be refused. (Signing in to the provider goes through iOS, which does check.)
+    av_dict_set(&o, "tls_verify", "0", 0);
     av_dict_set(&o, "rw_timeout", r->live ? "12000000" : "20000000", 0);
     // Live streams get a plain request; files ask for "from byte N", which also shows whether skipping works.
     av_dict_set(&o, "seekable", r->live ? "0" : "-1", 0);

@@ -60,6 +60,7 @@ jobs:
             ARCHS=$(uname -m) CODE_SIGNING_ALLOWED=NO build > /tmp/sim.log 2>&1 || true
           grep -E -A4 "error:" /tmp/sim.log | head -200 || true
           grep -q "BUILD SUCCEEDED" /tmp/sim.log
+          sh Tests/engine/check_link.sh /tmp/dd/Build/Products/Debug-iphonesimulator/RiggyIPTV.app
       - uses: actions/download-artifact@v4
         with: { name: media, path: /tmp/media }
       - name: Self test and pictures

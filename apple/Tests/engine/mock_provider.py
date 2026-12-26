@@ -60,7 +60,7 @@ class H(BaseHTTPRequestHandler):
         if re.match(r"^/(live|movie|series|timeshift)/", p):
             t = secrets.token_hex(8); tokens[t] = self.path
             stats["log"].append(p)
-            self.send_response(302); self.send_header("Location", f"http://{self.headers['Host']}/t/{t}/x"); self.send_header("Content-Length", "0"); self.send_header("Connection", "close"); self.end_headers(); self.close_connection = True; return
+            self.send_response(302); self.send_header("Location", f"{self.server.scheme}://{self.headers['Host']}/t/{t}/x"); self.send_header("Content-Length", "0"); self.send_header("Connection", "close"); self.end_headers(); self.close_connection = True; return
         if p.startswith("/t/"):
             real = tokens.pop(p.split("/")[2], None)
             if not real: return self.no(403)
@@ -155,4 +155,20 @@ def shows(i, days):
     return out
 
 ThreadingHTTPServer.daemon_threads = True
+ThreadingHTTPServer.scheme = "http"
+# The same provider over https on the next port, with a certificate made on the spot.
+import ssl, subprocess, tempfile
+pem = os.path.join(tempfile.mkdtemp(), "mock.pem")
+subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "3", "-subj", "/CN=127.0.0.1", "-keyout", pem + ".key", "-out", pem], check=True, capture_output=True)
+class Secure(ThreadingHTTPServer):
+    scheme = "https"
+    def finish_request(self, request, client_address):
+        # The handshake belongs to the connection's own thread.
+        try: request.do_handshake()
+        except OSError: return
+        super().finish_request(request, client_address)
+ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); ctx.load_cert_chain(pem, pem + ".key")
+secure = Secure(("0.0.0.0", port + 1), H)
+secure.socket = ctx.wrap_socket(secure.socket, server_side=True, do_handshake_on_connect=False)
+threading.Thread(target=secure.serve_forever, daemon=True).start()
 ThreadingHTTPServer(("0.0.0.0", port), H).serve_forever()
