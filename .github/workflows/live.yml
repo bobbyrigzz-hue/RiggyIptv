@@ -1,12 +1,12 @@
-# Renders the loading screen's 3D frames for the app. Nothing here is published.
-name: Render loading screen
+# Renders the Home pictures' camera moves for the app. Nothing here is published.
+name: Render Home pictures
 on: { push: { branches: [iris-render] } }
 permissions: { contents: read }
 jobs:
   render:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
-    strategy: { fail-fast: false, matrix: { part: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14] } }
+    strategy: { fail-fast: false, matrix: { which: [lens, reel, tv], part: [0,1,2,3,4,5,6,7] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -14,7 +14,7 @@ jobs:
       - run: |
           sudo apt-get update -qq; sudo apt-get install -y -qq libxrender1 libxxf86vm1 libxfixes3 libxi6 libxkbcommon0 libsm6 libgl1 libegl1 >/dev/null
           pip install -q bpy==5.3.1 numpy svgpathtools || pip install -q bpy==5.3.1 numpy svgpathtools --extra-index-url https://download.blender.org/pypi/
-          python iris.py 1080 56 ${{ matrix.part }} 147 15 | grep "^T "
-          ls fr1080
+          python live.py ${{ matrix.which }} 960 110 ${{ matrix.part }} 8 45 out | grep "^T "
+          ls out
       - uses: actions/upload-artifact@v4
-        with: { name: "iris-${{ matrix.part }}", path: fr1080, retention-days: 3 }
+        with: { name: "${{ matrix.which }}-${{ matrix.part }}", path: out, retention-days: 3 }
