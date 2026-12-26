@@ -56,7 +56,7 @@ object Codec {
     }
 
     fun settingsToJson(s: AppSettings): String = jsonOf(
-        "active" to s.activePlaylistId, "liveFormat" to s.liveFormat.name, "use24h" to s.use24h
+        "active" to s.activePlaylistId, "liveFormat" to s.liveFormat.name, "use24h" to s.use24h, "layout" to s.layout.name
     ).toJson()
 
     fun settingsFromJson(text: String): AppSettings {
@@ -64,7 +64,8 @@ object Codec {
         return AppSettings(
             activePlaylistId = o["active"].str(),
             liveFormat = runCatching { LiveFormat.valueOf(o["liveFormat"].str()) }.getOrDefault(LiveFormat.AUTO),
-            use24h = o["use24h"].bool(true)
+            use24h = o["use24h"].bool(true),
+            layout = runCatching { AppLayout.valueOf(o["layout"].str()) }.getOrDefault(AppLayout.MODERN)
         )
     }
 }

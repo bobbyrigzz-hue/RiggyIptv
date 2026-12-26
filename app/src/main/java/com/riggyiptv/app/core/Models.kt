@@ -139,10 +139,14 @@ data class Favourite(
     val addedAt: Long = 0L
 )
 
+/** How the app is laid out: the side menu, or one row of pictures and numbered channels. */
+enum class AppLayout(val label: String) { MODERN("Modern"), CLASSIC("Classic box") }
+
 data class AppSettings(
     val activePlaylistId: String = "",
     val liveFormat: LiveFormat = LiveFormat.AUTO,
-    val use24h: Boolean = true
+    val use24h: Boolean = true,
+    val layout: AppLayout = AppLayout.MODERN
 )
 
 data class LiveLibrary(val channels: List<Channel>, val groups: List<String>)

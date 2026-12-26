@@ -220,7 +220,7 @@ private fun ResumeBar(vm: AppViewModel, entry: WatchEntry?, now: Long) {
 }
 
 @Composable
-private fun ChannelCard(vm: AppViewModel, e: WatchEntry, now: Long) {
+internal fun ChannelCard(vm: AppViewModel, e: WatchEntry, now: Long) {
     val on = vm.channelByRef(e.ref)?.let { vm.nowNext(it, now).first }
     TvSurface(onClick = { vm.playEntry(e) }, focusKey = "home:ch:${e.ref.key}", modifier = Modifier.width(210.dp).height(72.dp), shape = RoundedCornerShape(16.dp), scaleOnFocus = 1.04f) { _ ->
         Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {

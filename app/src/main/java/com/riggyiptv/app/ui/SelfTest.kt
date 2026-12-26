@@ -154,6 +154,22 @@ object SelfTest {
         }
         for (i in 1..10) { vm.closePlayer(); vm.playChannel(chans[i % 3], chans); moving("live from closed $i") }
         vm.closePlayer()
+
+        // The Classic box layout
+        vm.setLayout(com.riggyiptv.app.core.AppLayout.CLASSIC)
+        vm.go(Section.LIVE, focusContent = true); delay(1_500)
+        vm.playChannel(chans[2], chans, small = true); moving("classic box: a channel plays beside the list")
+        check(vm.mini, "classic box: it stays beside the list")
+        vm.playChannel(chans[2], chans, small = true); delay(1_000)
+        check(!vm.mini, "classic box: OK again fills the screen"); moving("classic box: full screen")
+        vm.back(); delay(1_000)
+        check(vm.mini && pb.isOpen, "classic box: Back returns to the list, still playing"); moving("classic box: beside the list again")
+        val numbered = chans.first { it.number > 0 && it.ref.key != chans[2].ref.key }
+        "${numbered.number}".forEach { vm.typeDigit(it.digitToInt()) }; delay(3_500)
+        check(vm.channelNumbered(numbered.number)?.number == numbered.number && pb.current?.ref?.key == vm.channelNumbered(numbered.number)?.ref?.key, "classic box: a typed number changes channel")
+        moving("classic box: the typed channel plays")
+        vm.closePlayer(); vm.setLayout(com.riggyiptv.app.core.AppLayout.MODERN)
+        vm.closePlayer()
         val busy = Regex(""""refused": (\d+)""").find(get("/_stats"))?.groupValues?.get(1)
         note("      provider said busy $busy times in all")
     }

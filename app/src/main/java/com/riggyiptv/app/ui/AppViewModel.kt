@@ -247,9 +247,61 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         focus.request(focusKey ?: "first:${s.key}")
     }
 
+    // ---------- the Classic box layout ----------
+
+    val classic: Boolean get() = settings.layout == com.riggyiptv.app.core.AppLayout.CLASSIC
+    /** Which picture is in the middle of the row. */
+    var boxSpot by mutableStateOf(0)
+    /** A channel number being typed. */
+    var typed by mutableStateOf(""); private set
+
+    fun setLayout(l: com.riggyiptv.app.core.AppLayout) {
+        if (settings.layout == l) return
+        settings = settings.copy(layout = l)
+        persist { repo.saveSettings(settings) }
+        boxSpot = 0
+        go(Section.HOME, focusContent = true)
+    }
+
+    fun channelsIn(group: String): List<Channel> {
+        val all = (live as? Load.Ready)?.data?.channels.orEmpty()
+        return when (group) {
+            ALL -> all
+            FAVOURITES -> all.filter { it.ref.key in favouriteKeys }
+            else -> all.filter { it.group == group }
+        }
+    }
+
+    /** The channel with a number: in the category being looked at first, then anywhere. */
+    fun channelNumbered(n: Int): Channel? {
+        val here = channelsIn(liveGroup)
+        return here.firstOrNull { it.number == n } ?: channelsIn(ALL).firstOrNull { it.number == n } ?: here.getOrNull(n - 1)?.takeIf { it.number == 0 }
+    }
+
+    /** Numbers count on the channel list and while a channel fills the screen, not in search boxes. */
+    val takesNumbers: Boolean get() = classic && (if (playback.isOpen && !mini) playback.current?.isLive == true else screen == Screen.Top(Section.LIVE))
+
+    fun typeDigit(d: Int) { if (typed.length < 6 && !(typed.isEmpty() && d == 0)) typed += d }
+
+    fun tuneTyped() {
+        val c = typed.toIntOrNull()?.let { channelNumbered(it) }
+        typed = ""
+        if (c == null) return
+        val small = !(playback.isOpen && !mini)
+        if (channelsIn(liveGroup).none { it.ref.key == c.ref.key }) liveGroup = c.group
+        if (playback.current?.ref?.key != c.ref.key) playChannel(c, channelsIn(liveGroup), small = small)
+        if (small) focus.request("first:LIVE")
+    }
+
     /** Handles the Back button. Returns false when the app should exit (Back on Home). */
     fun back(): Boolean {
-        if (playback.isOpen && !mini) { closePlayer(); return true }
+        if (typed.isNotEmpty()) { typed = ""; return true }
+        if (playback.isOpen && !mini) {
+            // In the Classic box a channel goes back to the picture beside the list, still playing.
+            if (classic && screen == Screen.Top(Section.LIVE) && playback.current?.isLive == true && playback.ui.error == null) { shrinkPlayer(); focus.request("first:LIVE") }
+            else closePlayer()
+            return true
+        }
         if (stack.size > 1) {
             stack = stack.dropLast(1)
             focus.restore(screen.key)
@@ -821,9 +873,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
 
     // ---------- playback ----------
 
-    private fun openPlayer(items: List<PlayItem>, index: Int, startAt: Long) {
+    private fun openPlayer(items: List<PlayItem>, index: Int, startAt: Long, small: Boolean = false) {
         focus.save(PLAYER_SLOT)
-        mini = false
+        mini = small
         playback.open(items, index, startAt)
     }
 
@@ -848,12 +900,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
 
     private fun Channel.toItem() = PlayItem(ref, name, group, logo)
 
-    fun playChannel(ch: Channel, context: List<Channel>) {
+    fun playChannel(ch: Channel, context: List<Channel>, small: Boolean = false) {
         // Choosing the channel that's already in the corner opens it up again.
         if (mini && playback.current?.ref?.key == ch.ref.key) { expandPlayer(); return }
         val list = context.ifEmpty { listOf(ch) }
         val idx = list.indexOfFirst { it.ref.key == ch.ref.key }.coerceAtLeast(0)
-        openPlayer(list.map { it.toItem() }, idx, 0L)
+        openPlayer(list.map { it.toItem() }, idx, 0L, small)
     }
 
     fun playMovie(m: Movie) {

@@ -131,7 +131,17 @@ fun RiggyApp(vm: AppViewModel) {
     }
     CompositionLocalProvider(LocalFocusMemory provides vm.focus) {
         RiggyTheme {
-            Box(Modifier.fillMaxSize().background(Riggy.Background)) {
+            Box(Modifier.fillMaxSize().background(Riggy.Background).onPreviewKeyEvent {
+                val code = it.nativeKeyEvent.keyCode
+                val digit = when (code) {
+                    in android.view.KeyEvent.KEYCODE_0..android.view.KeyEvent.KEYCODE_9 -> code - android.view.KeyEvent.KEYCODE_0
+                    in android.view.KeyEvent.KEYCODE_NUMPAD_0..android.view.KeyEvent.KEYCODE_NUMPAD_9 -> code - android.view.KeyEvent.KEYCODE_NUMPAD_0
+                    else -> return@onPreviewKeyEvent false
+                }
+                if (!vm.takesNumbers) return@onPreviewKeyEvent false
+                if (it.type == KeyEventType.KeyDown) vm.typeDigit(digit)
+                true
+            }) {
                 // While the player fills the screen the menus are removed from composition so the remote can't
                 // move focus behind the video. Scroll positions and focus are restored on close.
                 if (vm.playback.isOpen && !vm.mini) {
@@ -142,9 +152,11 @@ fun RiggyApp(vm: AppViewModel) {
                     BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { alpha = if (opening == null || opening.isLeaving) 1f else 0f }) {
                         val compact = maxWidth < 720.dp
                         Shell(vm, compact)
-                        if (vm.playback.isOpen) MiniPlayer(vm, compact, Modifier.align(Alignment.BottomEnd).padding(18.dp))
+                        // The Classic box's Live TV page shows the picture itself.
+                        if (vm.playback.isOpen && !(vm.classic && vm.screen == Screen.Top(Section.LIVE) && vm.playback.current?.isLive == true)) MiniPlayer(vm, compact, Modifier.align(Alignment.BottomEnd).padding(18.dp))
                     }
                 }
+                TypedNumber(vm, Modifier.align(Alignment.TopEnd).padding(28.dp))
                 vm.opening?.let { o -> androidx.compose.runtime.key(o) { OpeningView(o) } }
                 if (!vm.inPictureInPicture && vm.opening == null) MessageBanner(vm, Modifier.align(Alignment.BottomCenter))
             }
@@ -165,20 +177,21 @@ private fun Shell(vm: AppViewModel, compact: Boolean) {
         delay(700)
         if (!anyFocus) {
             vm.focus.pending = null
-            runCatching { navRequesters.getValue(railSection(screen.section)).requestFocus() }
+            if (vm.classic) vm.focus.request("first:" + ((screen as? Screen.Top)?.s?.name ?: screen.key))
+            else runCatching { navRequesters.getValue(railSection(screen.section)).requestFocus() }
         }
     }
 
     Box(Modifier.fillMaxSize().onFocusChanged { anyFocus = it.hasFocus }) {
         Box(
             Modifier.fillMaxSize().padding(
-                start = RAIL + if (compact) 10.dp else 22.dp, end = if (compact) 10.dp else 24.dp, top = if (compact) 10.dp else 20.dp
+                start = if (vm.classic) (if (compact) 10.dp else 28.dp) else RAIL + if (compact) 10.dp else 22.dp, end = if (compact) 10.dp else 24.dp, top = if (compact) 10.dp else 20.dp
             )
         ) {
             when (val s = screen) {
                 is Screen.Top -> when (s.s) {
-                    Section.HOME -> HomeScreen(vm, compact)
-                    Section.LIVE -> LiveScreen(vm)
+                    Section.HOME -> if (vm.classic) ClassicHome(vm) else HomeScreen(vm, compact)
+                    Section.LIVE -> if (vm.classic) ClassicLive(vm) else LiveScreen(vm)
                     Section.CATCHUP -> CatchupChannelsScreen(vm)
                     Section.MOVIES -> MoviesScreen(vm)
                     Section.SERIES -> SeriesScreen(vm)
@@ -196,7 +209,7 @@ private fun Shell(vm: AppViewModel, compact: Boolean) {
                 is Screen.Catchup -> CatchupScreen(vm, s.channel)
             }
         }
-        SideRail(vm, compact, navRequesters)
+        if (!vm.classic) SideRail(vm, compact, navRequesters)
     }
 }
 

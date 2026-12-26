@@ -216,7 +216,7 @@ private fun ChannelDetail(vm: AppViewModel, ch: Channel, now: Long, modifier: Mo
 }
 
 @Composable
-fun ChannelRow(vm: AppViewModel, ch: Channel, now: Long, focusKey: String, buttons: Boolean = true, onFocus: () -> Unit = {}, onPlay: () -> Unit) {
+fun ChannelRow(vm: AppViewModel, ch: Channel, now: Long, focusKey: String, buttons: Boolean = true, onFocus: () -> Unit = {}, number: Int = 0, onPlay: () -> Unit) {
     val cur = vm.nowNext(ch, now).first
     val fav = vm.isFavourite(ch.ref)
     val playing = vm.playback.current?.ref?.key == ch.ref.key
@@ -235,6 +235,7 @@ fun ChannelRow(vm: AppViewModel, ch: Channel, now: Long, focusKey: String, butto
             color = if (playing) Color(0x47D3142D) else Color.Transparent, idleBorder = Color.Transparent
         ) { _ ->
             Row(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (number > 0) Text("$number", color = Riggy.AccentBright, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.width(48.dp))
                 Artwork(ch.logo, ch.name, Modifier.size(width = 54.dp, height = 40.dp).clip(RoundedCornerShape(8.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {

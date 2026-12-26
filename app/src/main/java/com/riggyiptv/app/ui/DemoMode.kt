@@ -56,7 +56,8 @@ object DemoMode {
                 films.takeLast(2).forEach { vm.toggleFavourite(it) }
             }
             vm.dismissMessage(vm.message?.id ?: -1)
-            when (screen) {
+            if (screen.startsWith("box")) vm.setLayout(com.riggyiptv.app.core.AppLayout.CLASSIC)
+            when (screen.removePrefix("box")) {
                 "live" -> vm.go(Section.LIVE, focusContent = true)
                 "guide" -> vm.go(Section.GUIDE, focusContent = true)
                 "movies" -> vm.go(Section.MOVIES, focusContent = true)

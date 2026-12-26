@@ -277,6 +277,15 @@ fun SettingsScreen(vm: AppViewModel) {
         }
         Spacer(Modifier.height(12.dp))
         Panel {
+            Text("Layout", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text("Classic box has one row of big pictures, a numbered channel list beside the picture, and channel numbers. Modern has the menu down the side.", color = Riggy.Muted, fontSize = 14.sp)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                com.riggyiptv.app.core.AppLayout.entries.forEach { l -> GroupPill(l.label, vm.settings.layout == l, { vm.setLayout(l) }, focusKey = "settings:layout:${l.name}") }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Panel {
             Text("Clock", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

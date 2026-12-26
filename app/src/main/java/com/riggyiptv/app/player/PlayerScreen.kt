@@ -172,11 +172,12 @@ fun PlayerScreen(vm: AppViewModel) {
                 }
                 if (channels || controls || ui.error != null) return@onPreviewKeyEvent false // let the buttons take the keys
                 when (ev.key) {
-                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { controls = true; true }
+                    // The Classic box: OK for the channel list, right for the controls.
+                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { if (live && vm.classic) channels = true else controls = true; true }
                     Key.DirectionUp -> { if (live) { pb.step(-1); showInfo() } else controls = true; true }
                     Key.DirectionDown -> { if (live) { pb.step(1); showInfo() } else controls = true; true }
                     Key.DirectionLeft -> { if (live) channels = true else { pb.seekBy(-pb.skipBackMs * held(ev)); showInfo() }; true }
-                    Key.DirectionRight -> { if (live) showInfo() else { pb.seekBy(pb.skipForwardMs * held(ev)); showInfo() }; true }
+                    Key.DirectionRight -> { if (live) { if (vm.classic) controls = true else showInfo() } else { pb.seekBy(pb.skipForwardMs * held(ev)); showInfo() }; true }
                     else -> false
                 }
             }
@@ -255,9 +256,11 @@ private fun ControlsOverlay(
             .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6050405), Color(0xF2050405))))
             .padding(start = 40.dp, end = 40.dp, top = 60.dp, bottom = 28.dp)
     ) {
+        val box = vm.classic && item.isLive
         Row(verticalAlignment = Alignment.Bottom) {
+            if (box && (channel?.number ?: 0) > 0) { com.riggyiptv.app.ui.MetalNumber("${channel?.number}", 52.sp); Spacer(Modifier.width(20.dp)) }
             Column(Modifier.weight(1f)) {
-                if (item.isLive) {
+                if (item.isLive && !box) {
                     Text("LIVE   ${pb.index + 1} / ${pb.queue.size}", color = Riggy.AccentBright, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
                 Text(item.title, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -265,7 +268,7 @@ private fun ControlsOverlay(
             }
             if (item.isLive) {
                 Text(
-                    if (interactive) "≡  favourite" else "▲ ▼  change channel     ◀  channels     OK  controls",
+                    if (interactive) "≡  favourite" else if (box) "▲ ▼  change channel     OK  channels     ▶  controls" else "▲ ▼  change channel     ◀  channels     OK  controls",
                     color = Riggy.Dim, fontSize = 13.sp
                 )
             }
@@ -370,7 +373,7 @@ private fun ChannelPanel(vm: AppViewModel, item: PlayItem, onClose: () -> Unit) 
         }
         LazyColumn(Modifier.width(300.dp).fillMaxHeight(), state = state, verticalArrangement = Arrangement.spacedBy(3.dp), contentPadding = PaddingValues(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 24.dp)) {
             items(list, key = { it.ref.key }) { ch ->
-                ChannelRow(vm, ch, now, "panel:${ch.ref.key}", buttons = false) { if (ch.ref.key != item.ref.key) vm.playChannel(ch, list); onClose() }
+                ChannelRow(vm, ch, now, "panel:${ch.ref.key}", buttons = false, number = if (vm.classic) ch.number else 0) { if (ch.ref.key != item.ref.key) vm.playChannel(ch, list); onClose() }
             }
         }
     }

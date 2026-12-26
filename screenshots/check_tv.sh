@@ -31,7 +31,7 @@ shot 06-first-end
 adb logcat -d -s AndroidRuntime:E | grep -v '^-----' | head -40 | sed "s/^/opening: /" >> "$OUT/crashes.txt"
 adb shell settings put global animator_duration_scale 0
 n=10
-for s in home live guide catchup catchupday movies movie series show favourites search settings playlists addplaylist vpn player film mini; do
+for s in home live guide catchup catchupday movies movie series show favourites search settings playlists addplaylist vpn player film mini boxhome boxlive boxmovies boxguide boxsettings boxplayer; do
   open $s
   for i in $(seq 1 90); do adb logcat -d -s RiggyDemo:I | grep -qw "ready $s" && break; sleep 1; done
   sleep 1; shot $n-$s
@@ -39,6 +39,8 @@ for s in home live guide catchup catchupday movies movie series show favourites 
     home) key 21; shot $n-home-menu; key 20 20; shot $n-home-menu-live; key 23; sleep 2; shot $n-from-menu-live; key 22 20 20; shot $n-live-list; key 22 22; shot $n-live-detail; key 4; shot $n-live-back;;
     live) key 23; sleep 7; key 21; sleep 1.5; shot $n-player-channels; key 20 20 23; sleep 6; key 23; shot $n-player-controls;;
     film) key 22; sleep 0.3; shot $n-film-skip; sleep 5; key 23; shot $n-film-controls;;
+    boxhome) key 22; shot $n-box-moved; key 22 22 22; shot $n-box-later; key 20; shot $n-box-last;;
+    boxlive) key 23; sleep 7; shot $n-box-picture; key 20 20; shot $n-box-list; key 21; sleep 1; shot $n-box-groups; key 22; key 22; shot $n-box-buttons; key 21; key 19 19 23; sleep 5; shot $n-box-full; key 23; sleep 1; shot $n-box-panel; key 4; key 22; shot $n-box-controls; key 4 4; sleep 2; shot $n-box-back; key 10; shot $n-box-typed; sleep 7; shot $n-box-tuned;;
     mini) key 21; shot $n-mini-menu;;
   esac
   adb logcat -d -s AndroidRuntime:E | grep -v '^-----' | head -40 | sed "s/^/$s: /" >> "$OUT/crashes.txt"
