@@ -102,6 +102,7 @@ struct PlayerView: View {
     @StateObject private var c: PlayerController
     @State private var controlsVisible = true
     @State private var showChannels = false
+    @State private var showKeypad = false
     @State private var hideTask: Task<Void, Never>?
     @FocusState private var surfaceFocused: Bool
     @Environment(\.scenePhase) private var scenePhase
@@ -136,6 +137,15 @@ struct PlayerView: View {
                 .position(x: x, y: y)
         }
         .accessibilityAddTraits(mini ? [] : .isModal)
+        .sheet(isPresented: $showKeypad) {
+            let near = model.liveChannelsForPanel(channel?.group)
+            ClassicKeypad(find: { model.channel(numbered: $0, in: near) }) { ch in
+                showKeypad = false
+                let list = model.liveChannelsForPanel(ch.group)
+                c.playFromList(model.panelItems(list), index: list.firstIndex { $0.id == ch.id } ?? 0)
+                showControls()
+            }
+        }
         // Opened again from a list rather than from the small window itself.
         .onChange(of: model.playerMini) { small in
             showChannels = false
@@ -324,11 +334,12 @@ struct PlayerView: View {
     private var phoneControls: some View {
         GeometryReader { g in
             let wide = g.size.width > 600
+            let box = c.isLive && model.settings.layout == .classic
             ZStack {
                 VStack(spacing: 0) {
                     HStack(spacing: 10) {
                         roundButton("chevron.down", "Shrink the player") { setMini(true) }
-                        if wide { titleBlock }
+                        if wide && !box { titleBlock }
                         Spacer(minLength: 4)
                         if let s = c.sleepAt {
                             Label(Fmt.clock(Int(s.timeIntervalSince1970 * 1000), use24h: model.settings.use24h), systemImage: "moon.fill")
@@ -352,8 +363,9 @@ struct PlayerView: View {
                     Spacer(minLength: 0)
 
                     VStack(alignment: .leading, spacing: 10) {
-                        if !wide { titleBlock }
-                        if c.isLive { liveBar } else if c.canSeek { scrubBar }
+                        if !wide && !box { titleBlock }
+                        if box { ClassicInfoBar(channel: channel, title: c.current?.title ?? "", wide: wide) }
+                        else if c.isLive { liveBar } else if c.canSeek { scrubBar }
                         actionRow
                     }
                     .padding(.horizontal, 20).padding(.top, 36).padding(.bottom, wide ? 8 : 20)
@@ -425,6 +437,9 @@ struct PlayerView: View {
                 if c.isLive {
                     Button { withAnimation(.easeOut(duration: 0.2)) { showChannels = true }; hideControls() } label: { Label("Channels", systemImage: "list.bullet") }
                         .buttonStyle(PillButtonStyle(primary: true))
+                    if model.settings.layout == .classic {
+                        Button { showKeypad = true } label: { Label("Number", systemImage: "circle.grid.3x3.fill") }.buttonStyle(PillButtonStyle())
+                    }
                     if c.canStartOver {
                         Button { c.startOver(); showControls() } label: { Label("Start over", systemImage: "arrow.uturn.backward") }.buttonStyle(PillButtonStyle())
                     }

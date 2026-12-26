@@ -107,13 +107,15 @@ import UIKit
 /// 45 steps of one camera move, and only the few around the current step are in memory.
 struct LivingPicture: UIViewRepresentable {
     let name: String
-    func makeUIView(context: Context) -> LivingPictureView { LivingPictureView(name) }
+    /// How many pictures it has; one is a still that only shifts with the phone.
+    var count = LivingPictureView.count
+    func makeUIView(context: Context) -> LivingPictureView { LivingPictureView(name, count) }
     func updateUIView(_ v: LivingPictureView, context: Context) {}
 }
 
 final class LivingPictureView: UIView, StageMember {
     static let count = 45
-    private let name: String
+    private let name: String, many: Int
     private let under = CALayer(), over = CALayer(), soft = CALayer()
     private var pictures: [Int: CGImage] = [:]
     private var loading: Set<Int> = []
@@ -121,8 +123,8 @@ final class LivingPictureView: UIView, StageMember {
     private var settled = false
     private static let work = DispatchQueue(label: "riggy.living", qos: .userInitiated)
 
-    init(_ name: String) {
-        self.name = name
+    init(_ name: String, _ many: Int = LivingPictureView.count) {
+        self.name = name; self.many = many
         super.init(frame: .zero)
         isUserInteractionEnabled = false
         clipsToBounds = true
@@ -150,9 +152,9 @@ final class LivingPictureView: UIView, StageMember {
     func stage(_ s: Stage) {
         guard side > 0, window != nil else { return }
         let p = max(-1, min(1, s.drift * 0.5 + s.tilt.x * 0.85))
-        let f = (p + 1) / 2 * Double(Self.count - 1)
-        let i = min(Self.count - 2, Int(f))
-        for n in max(0, i - 1)...min(Self.count - 1, i + 2) { fetch(n) }
+        let f = (p + 1) / 2 * Double(many - 1)
+        let i = max(0, min(many - 2, Int(f)))
+        for n in max(0, i - 1)...min(many - 1, i + 2) { fetch(n) }
         for k in pictures.keys where k < i - 3 || k > i + 4 { pictures[k] = nil }
         CATransaction.begin(); CATransaction.setDisableActions(true)
         if let a = pictures[i] {

@@ -101,6 +101,7 @@ struct DemoScreenRunner: ViewModifier {
                 let marker = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("demo-ready")
                 try? FileManager.default.removeItem(at: marker)
                 await model.runDemo()
+                if DemoMode.value("-demoLayout") == "classic" { model.settings.layout = .classic }
                 try? await Task.sleep(nanoseconds: 500_000_000)
                 switch screen {
                 case "opening": break

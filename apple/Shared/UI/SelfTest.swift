@@ -151,6 +151,23 @@ enum SelfTest {
         player?.seek(toFraction: 0.6); await moving("skip in a download")
         model.closePlayer()
         await set("linger=1")
+
+        // The Classic box layout
+        model.setLayout(.classic); model.section = .home; await sleep(1)
+        model.section = .live; await sleep(1.5)
+        check((model.liveDock?.width ?? 0) > 100, "classic box: the page has a place for the picture")
+        model.playChannel(chans[2], context: chans); model.playerMini = true
+        await moving("classic box: a channel plays beside the list")
+        model.playerMini = false; await sleep(1)
+        await moving("classic box: and fills the screen")
+        let numbered = chans.first { $0.number > 0 && $0.id != chans[2].id }
+        check(numbered != nil && model.channel(numbered: numbered!.number, in: chans)?.number == numbered!.number, "classic box: a channel is found by its number")
+        check(model.channel(numbered: 999_999, in: chans) == nil, "classic box: a wrong number finds nothing")
+        check(model.repo.loadSettings().layout == .classic, "classic box: the choice is kept")
+        model.closePlayer()
+        model.setLayout(.modern); model.section = .live; await sleep(1)
+        model.playChannel(chans[1], context: chans); await moving("back in the modern layout")
+        model.closePlayer()
         note("done")
     }
 }

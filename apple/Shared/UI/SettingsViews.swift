@@ -110,6 +110,18 @@ struct SettingsView: View {
                 }
                 .background(RoundedRectangle(cornerRadius: Theme.corner, style: .continuous).fill(Theme.panel))
                 .overlay(RoundedRectangle(cornerRadius: Theme.corner, style: .continuous).strokeBorder(Theme.metal, lineWidth: 1))
+
+                Panel {
+                    Text("Layout").font(Theme.heading).foregroundColor(.white)
+                    Text("Classic box has one row of big pictures, a numbered channel list beside the picture, and channel numbers you can type. Modern has the menu down the side.").font(Theme.small).foregroundColor(Theme.dim)
+                    HStack(spacing: 10) {
+                        ForEach(AppLayout.allCases, id: \.self) { l in
+                            // Straight to Home, to see the new layout.
+                            Button(l.label) { if model.settings.layout != l { model.setLayout(l); model.section = .home } }
+                                .buttonStyle(PillButtonStyle(primary: model.settings.layout == l))
+                        }
+                    }
+                }
                 #endif
 
                 Panel {

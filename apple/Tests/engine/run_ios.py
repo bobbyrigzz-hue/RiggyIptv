@@ -50,7 +50,7 @@ def screens(u, docs, names, pre, *extra):
         sh("xcrun", "simctl", "launch", u, ID, "-demoServer", base, "-demoScreen", n, *extra)
         t = time.time()
         while not os.path.exists(m) and time.time() - t < 60: time.sleep(0.5)
-        shot(u, pre + n + ("-tilt" if extra else ""))
+        shot(u, pre + n + ("-tilt" if "-demoTilt" in extra else ""))
 def fresh(u):
     sh("xcrun", "simctl", "uninstall", u, ID); sh("xcrun", "simctl", "install", u, app)
     return os.path.join(sh("xcrun", "simctl", "get_app_container", u, ID, "data").strip(), "Documents")
@@ -75,6 +75,7 @@ docs = fresh(u)
 screens(u, docs, ["home-wide", "dock-wide", "live-wide", "movies-wide", "movie-wide", "guide-wide", "settings-wide"], "phone-")
 screens(u, docs, ["home", "schedule", "recordings", "live", "guide", "catchup", "movies", "movie", "show", "mini", "series", "search", "settings", "playlists", "player"], "phone-")
 screens(u, docs, ["home", "movie", "home-wide"], "phone-", "-demoTilt", "0.8")
+screens(u, docs, ["home", "live", "dock", "movies", "guide", "settings", "player", "home-wide", "live-wide", "dock-wide", "movies-wide"], "box-", "-demoLayout", "classic")
 # Home and a film's page, filmed as they appear.
 for n in ("home", "movie"):
     sh("xcrun", "simctl", "terminate", u, ID, check=False)
@@ -83,4 +84,5 @@ for n in ("home", "movie"):
 sh("xcrun", "simctl", "shutdown", u, check=False)
 u, docs = boot(pick("iPad Pro", "13-inch"))
 screens(u, docs, ["home", "live", "dock", "movies", "opening", "home-wide", "dock-wide"], "ipad-")
+screens(u, docs, ["home", "dock", "home-wide", "dock-wide"], "ipadbox-", "-demoLayout", "classic")
 print("failed:", failed); sys.exit(1 if failed else 0)

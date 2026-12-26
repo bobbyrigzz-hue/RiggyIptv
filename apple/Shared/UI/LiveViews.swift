@@ -218,6 +218,23 @@ struct LivePane: View {
 }
 #endif
 
+#if os(iOS)
+/// What you can do with a channel, for its menu.
+struct ChannelActions: View {
+    @ObservedObject var model: AppModel
+    let channel: Channel
+    let context: [Channel]
+    var body: some View {
+        Button { model.playChannel(channel, context: context) } label: { Label("Watch", systemImage: "play.fill") }
+        if channel.hasCatchup { Button { model.channelPage = .init(channel: channel, catchup: true) } label: { Label("Catch-up", systemImage: "clock.arrow.circlepath") } }
+        Button { model.channelPage = .init(channel: channel, catchup: false) } label: { Label("What's on", systemImage: "calendar") }
+        Button { model.toggleFavourite(channel) } label: {
+            Label(model.isFavourite(channel.ref) ? "Remove from favourites" : "Add to favourites", systemImage: model.isFavourite(channel.ref) ? "heart.slash" : "heart")
+        }
+    }
+}
+#endif
+
 struct ChannelRow: View {
     @EnvironmentObject var model: AppModel
     let channel: Channel
@@ -316,14 +333,7 @@ struct ChannelRow: View {
         .contextMenu { actions }
     }
 
-    @ViewBuilder private var actions: some View {
-        Button { model.playChannel(channel, context: context) } label: { Label("Watch", systemImage: "play.fill") }
-        if channel.hasCatchup { Button { model.channelPage = .init(channel: channel, catchup: true) } label: { Label("Catch-up", systemImage: "clock.arrow.circlepath") } }
-        Button { model.channelPage = .init(channel: channel, catchup: false) } label: { Label("What's on", systemImage: "calendar") }
-        Button { model.toggleFavourite(channel) } label: {
-            Label(model.isFavourite(channel.ref) ? "Remove from favourites" : "Add to favourites", systemImage: model.isFavourite(channel.ref) ? "heart.slash" : "heart")
-        }
-    }
+    private var actions: some View { ChannelActions(model: model, channel: channel, context: context) }
     #endif
 
     @ViewBuilder private var nowLine: some View {

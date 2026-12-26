@@ -27,6 +27,12 @@ enum LiveFormat: String, Codable, CaseIterable {
     }
 }
 
+/// How the app is laid out on iPhone and iPad.
+enum AppLayout: String, Codable, CaseIterable {
+    case modern, classic
+    var label: String { self == .modern ? "Modern" : "Classic box" }
+}
+
 /// Which video engine plays streams on iPhone and iPad.
 enum PlayerEngine: String, Codable, CaseIterable {
     case standard, mpv, riggy
@@ -226,6 +232,7 @@ struct AppSettings: Codable, Equatable {
     var activePlaylistId: String = ""
     var liveFormat: LiveFormat = .auto
     var playerEngine: PlayerEngine = .riggy
+    var layout: AppLayout = .modern
     var use24h: Bool = true
     /// Play the next episode automatically when one ends.
     var autoplayNext: Bool = true
@@ -247,6 +254,7 @@ extension AppSettings {
         activePlaylistId = try c.decodeIfPresent(String.self, forKey: .activePlaylistId) ?? activePlaylistId
         liveFormat = (try? c.decodeIfPresent(LiveFormat.self, forKey: .liveFormat)) ?? liveFormat
         playerEngine = (try? c.decodeIfPresent(PlayerEngine.self, forKey: .playerEngine)) ?? playerEngine
+        layout = (try? c.decodeIfPresent(AppLayout.self, forKey: .layout)) ?? layout
         use24h = try c.decodeIfPresent(Bool.self, forKey: .use24h) ?? use24h
         autoplayNext = try c.decodeIfPresent(Bool.self, forKey: .autoplayNext) ?? autoplayNext
         hiddenGroups = try c.decodeIfPresent([String].self, forKey: .hiddenGroups) ?? []
