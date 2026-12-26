@@ -43,7 +43,7 @@ enum SelfTest {
     static func run(_ model: AppModel) async {
         guard let server else { return }
         note("engine: \(model.settings.playerEngine)")
-        if let e = await model.saveXtream(editing: nil, name: "Test TV", server: server, username: "u", password: "p", epgUrl: "") { note("FAIL  login: \(e)"); note("done"); return }
+        if let e = await model.saveXtream(editing: nil, name: "Test TV", server: server.replacingOccurrences(of: "http://", with: "Http://"), username: "u", password: "p", epgUrl: "") { note("FAIL  login: \(e)"); note("done"); return }
         _ = await until(20) { model.live.value != nil }
         model.ensureMovies(); model.ensureSeries()
         _ = await until(20) { model.movies.value != nil && model.series.value != nil && model.epg.value != nil }
@@ -56,7 +56,14 @@ enum SelfTest {
             let live = try? await again.live(p, format: .auto, from: .saved), vod = try? await again.movies(p, from: .saved), shows = try? await again.series(p, from: .saved)
             check(live?.channels == chans && vod?.movies == films && shows?.series == model.series.value?.series, "saved lists open the same as the provider's")
             check(live?.groups == model.live.value?.groups, "saved categories match")
+            check(p.source.hasPrefix("http://"), "a capital H in the address is put right")
         }
+
+        // A playlist saved by an older version, with the capital letter still in its addresses
+        let old = MediaRef(playlistId: chans[0].ref.playlistId, kind: .live, id: "old", ext: "ts", directUrl: server.replacingOccurrences(of: "http://", with: "Http://") + "/live/u/p/\(chans[0].ref.id).ts")
+        model.player = PlayerRequest(items: [PlayItem(ref: old, title: "Old address")], index: 0, startAtMs: 0)
+        await moving("an address with a capital H plays in our engine")
+        model.closePlayer()
 
         // Channels
         model.playChannel(chans[0], context: chans)

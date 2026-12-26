@@ -595,7 +595,7 @@ final class PlayerController: ObservableObject {
     private func playCandidate() {
         waiting = false
         guard let item = current, candidates.indices.contains(candidateIndex),
-              let url = URL(string: candidates[candidateIndex]) else {
+              let url = URL(string: XtreamUrls.tidyScheme(candidates[candidateIndex])) else {
             fail("This stream couldn't be played.")
             return
         }
@@ -772,7 +772,9 @@ final class PlayerController: ObservableObject {
         let path = candidates[candidateIndex].components(separatedBy: "?")[0].lowercased()
         let kind = path.hasSuffix(".m3u8") ? "HLS" : path.hasSuffix(".ts") ? "TS" : (URL(string: path)?.pathExtension.uppercased() ?? "")
         if usingAlt {
-            let why = alt.lastError.isEmpty ? (alt.altState == .opening ? "no response" : "\(alt.altState)") : alt.lastError
+            var why = alt.lastError.isEmpty ? (alt.altState == .opening ? "no response" : "\(alt.altState)") : alt.lastError
+            // How the address starts (never the rest of it), which is what this error is about.
+            if why.hasPrefix("Protocol") { why += " (\(candidates[candidateIndex].components(separatedBy: ":")[0].prefix(8)))" }
             attemptLog.append("\(kind) in \(altKind == .riggy ? "Riggy engine" : "mpv"): \(why)")
             // Hide stream addresses: they contain the playlist's username and password.
             attemptLog.append(contentsOf: alt.recentLog.suffix(3).map {

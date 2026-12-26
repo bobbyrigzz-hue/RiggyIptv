@@ -311,6 +311,8 @@ RiggyIO *riggy_io_create(const RiggyIOOptions *o, RiggyStop stop, void *opaque) 
     RiggyIO *r = av_mallocz(sizeof *r);
     if (!r) return NULL;
     r->url = av_strdup(o->url); r->ua = av_strdup(o->user_agent ? o->user_agent : "");
+    // FFmpeg only knows addresses that start in small letters.
+    if (r->url && strstr(r->url, "://")) for (char *p = r->url; *p != ':'; p++) if (*p >= 'A' && *p <= 'Z') *p += 32;
     r->ref = av_strdup(o->referrer ? o->referrer : "");
     r->live = o->live; r->busy_seconds = o->busy_seconds > 0 ? o->busy_seconds : 20;
     r->stop = stop; r->opaque = opaque; r->size = -1;

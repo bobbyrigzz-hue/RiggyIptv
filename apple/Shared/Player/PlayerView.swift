@@ -174,6 +174,9 @@ struct PlayerView: View {
                 HStack {
                     miniButton("arrow.up.left.and.arrow.down.right", "Open player") { setMini(false) }
                     Spacer()
+                    if docked && (c.usingAV || (c.usingAlt && c.altKind == .riggy)) && c.pip.possible {
+                        miniButton("pip.enter", "Picture in picture") { c.pip.start() }
+                    }
                     miniButton("xmark", "Stop and close") { close() }
                 }
                 Spacer()

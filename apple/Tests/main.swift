@@ -60,6 +60,8 @@ do {
     check(false, "xtream refused login throws")
 } catch { check(((error as? UserFacingError)?.message ?? "").hasPrefix("Login refused"), "xtream refused message") }
 eq(XtreamUrls.normalizeServer(" http://a.b:8080/player_api.php?x=1 "), "http://a.b:8080", "normalize server")
+eq(XtreamUrls.normalizeServer("Http://A.b:8080/"), "http://A.b:8080", "a capital H in the address")
+eq(XtreamUrls.tidyScheme("HTTPS://a.b/Live/U/P/1.ts"), "https://a.b/Live/U/P/1.ts", "only the start of an address changes")
 let link = XtreamUrls.parseGetPhpLink("http://a.b:80/get.php?username=bob%40x&password=p+w&type=m3u")
 eq(link?.username ?? "", "bob@x", "get.php username")
 eq(link?.password ?? "", "p w", "get.php password")

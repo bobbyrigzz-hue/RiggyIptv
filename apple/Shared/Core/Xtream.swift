@@ -53,7 +53,13 @@ enum XtreamUrls {
         for suffix in ["/player_api.php", "/get.php", "/xmltv.php", "/panel_api.php"] {
             if let r = s.range(of: suffix, options: .caseInsensitive) { s = String(s[..<r.lowerBound]) }
         }
-        return s.before("?").trimEnd("/")
+        return tidyScheme(s.before("?").trimEnd("/"))
+    }
+
+    /// "Http://…" (keyboards like a capital first letter) works for web requests, but the players only know "http://…".
+    static func tidyScheme(_ url: String) -> String {
+        guard let r = url.range(of: "://") else { return url }
+        return url[..<r.lowerBound].lowercased() + url[r.lowerBound...]
     }
 
     static func hasScheme(_ s: String) -> Bool {
