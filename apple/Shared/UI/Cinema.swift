@@ -118,7 +118,7 @@ final class LivingPictureView: UIView, StageMember {
     private var pictures: [Int: CGImage] = [:]
     private var loading: Set<Int> = []
     private var side: CGFloat = 0
-    private var focused = false
+    private var settled = false
     private static let work = DispatchQueue(label: "riggy.living", qos: .userInitiated)
 
     init(_ name: String) {
@@ -167,14 +167,14 @@ final class LivingPictureView: UIView, StageMember {
     private func fetch(_ n: Int) {
         guard pictures[n] == nil, !loading.contains(n) else { return }
         loading.insert(n)
-        let name = name, side = side, first = !focused
+        let name = name, side = side, first = !settled
         Self.work.async { [weak self] in
             let p = Self.read(name, n, side)
             let blurred = first ? p.flatMap(Self.blurred) : nil
             DispatchQueue.main.async {
                 guard let self, self.side == side else { return }
                 self.loading.remove(n); self.pictures[n] = p
-                if let blurred, !self.focused { self.pullFocus(from: blurred) }
+                if let blurred, !self.settled { self.pullFocus(from: blurred) }
                 self.stage(.shared)
             }
         }
@@ -182,7 +182,7 @@ final class LivingPictureView: UIView, StageMember {
 
     /// The first time a picture shows, the camera finds its focus.
     private func pullFocus(from b: CGImage) {
-        focused = true
+        settled = true
         soft.contents = b
         soft.opacity = 0
         guard !Stage.shared.quiet else { return }
