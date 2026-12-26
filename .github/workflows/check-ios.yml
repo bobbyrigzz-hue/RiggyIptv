@@ -1,7 +1,7 @@
 # Runs the iPhone app in the simulator against a pretend one-connection provider and takes pictures of
 # every screen. A TestFlight build is a separate step (build-ios.yml), started by pushing to riggy-2-testflight.
 # "[sets: phone box]" in the commit message chooses the parts to run (see Tests/engine/run_ios.py), "[names: home,live]" the screens.
-# riggy-2-try only builds, on the quicker Macs, without waiting for anything else.
+# riggy-2-try only builds, on whichever kind of Mac is free first, without waiting for anything else.
 name: Check RiggyIPTV on iPhone
 
 on:
@@ -46,7 +46,11 @@ jobs:
         with: { name: media, path: /tmp/media, retention-days: 3, compression-level: 0 }
 
   build:
-    runs-on: ${{ github.ref_name == 'riggy-2-try' && 'macos-26' || 'macos-26-intel' }}
+    strategy:
+      fail-fast: false
+      matrix: { os: "${{ fromJson(github.ref_name == 'riggy-2-try' && '[\"macos-26\",\"macos-26-intel\"]' || '[\"macos-26-intel\"]') }}" }
+    name: build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -86,6 +90,7 @@ jobs:
           sh Tests/engine/check_link.sh /tmp/dd/Build/Products/Debug-iphonesimulator/RiggyIPTV.app
           cd /tmp/dd/Build/Products/Debug-iphonesimulator && tar -czf /tmp/app.tgz RiggyIPTV.app && ls -la /tmp/app.tgz
       - uses: actions/upload-artifact@v4
+        if: github.ref_name != 'riggy-2-try'
         with: { name: app, path: /tmp/app.tgz, retention-days: 2, compression-level: 0 }
 
   check:
