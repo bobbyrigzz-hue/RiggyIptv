@@ -75,11 +75,15 @@ import com.riggyiptv.app.player.VideoSurface
 import java.text.NumberFormat
 import kotlin.math.abs
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 // The "Classic box" layout: one row of big pictures to move along with the remote, a numbered channel
 // list beside the picture, and channel numbers. Chosen in Settings; "Modern" is the other one.
 
 val boxSections = listOf(Section.LIVE, Section.MOVIES, Section.SERIES, Section.GUIDE, Section.CATCHUP, Section.FAVOURITES, Section.SEARCH, Section.SETTINGS)
+
+/** The row goes round and round: place 8 is the first picture again. */
+fun boxSection(place: Int): Section = boxSections[Math.floorMod(place, boxSections.size)]
 
 private fun boxPicture(s: Section): Int = when (s) {
     Section.LIVE -> R.drawable.box_live
@@ -115,7 +119,7 @@ fun ClassicHome(vm: AppViewModel) {
             Spacer(Modifier.weight(1f))
             BoxRow(vm, side, width)
             Spacer(Modifier.height(10.dp))
-            val s = boxSections[vm.boxSpot]
+            val s = boxSection(vm.boxSpot)
             Text(s.label, color = Color.White, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold)
             Text(boxDetail(vm, s), color = Riggy.Muted, fontSize = 15.sp)
             Spacer(Modifier.weight(1f))
@@ -153,14 +157,14 @@ private fun BoxRow(vm: AppViewModel, side: Dp, width: Dp) {
     val place by animateFloatAsState(vm.boxSpot.toFloat(), spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow), label = "box")
     val step = with(LocalDensity.current) { (side * 0.84f).toPx() }
     val reach = width / side / 2 + 1.4f
-    fun open(i: Int) { vm.boxSpot = i; vm.go(boxSections[i], focusContent = true) }
+    fun open(i: Int) { vm.boxSpot = i; vm.go(boxSection(i), focusContent = true) }
     Box(
         Modifier.fillMaxWidth().height(side)
             .focusKey("first:HOME")
             .onFocusChanged { focused = it.isFocused }
             .onPreviewKeyEvent {
                 val by = when (it.key) { Key.DirectionLeft -> -1; Key.DirectionRight -> 1; else -> return@onPreviewKeyEvent false }
-                if (it.type == KeyEventType.KeyDown) vm.boxSpot = (vm.boxSpot + by).coerceIn(0, boxSections.lastIndex)
+                if (it.type == KeyEventType.KeyDown) vm.boxSpot += by
                 true
             }
             .clickable(remember { MutableInteractionSource() }, indication = null) { open(vm.boxSpot) },
@@ -171,9 +175,11 @@ private fun BoxRow(vm: AppViewModel, side: Dp, width: Dp) {
         Column(Modifier.fillMaxWidth().height(side * 0.62f).background(Brush.horizontalGradient(listOf(Color.Transparent, Color(0xE61D1113), Color.Transparent)))) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(edge)); Spacer(Modifier.weight(1f)); Box(Modifier.fillMaxWidth().height(1.dp).background(edge))
         }
-        boxSections.forEachIndexed { i, s ->
+        val middle = place.roundToInt()
+        for (i in middle - 3..middle + 3) {
+            val s = boxSection(i)
             val d = i - place
-            if (abs(d) < reach) key(s) {
+            if (abs(d) < reach) key(i) {
                 val far = min(1f, abs(d))
                 val shape = RoundedCornerShape(side * 0.13f)
                 Box(
