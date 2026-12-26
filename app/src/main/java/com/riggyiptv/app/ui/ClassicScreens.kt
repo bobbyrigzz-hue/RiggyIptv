@@ -50,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -75,7 +76,6 @@ import com.riggyiptv.app.player.VideoSurface
 import java.text.NumberFormat
 import kotlin.math.abs
 import kotlin.math.min
-import kotlin.math.roundToInt
 
 // The "Classic box" layout: one row of big pictures to move along with the remote, a numbered channel
 // list beside the picture, and channel numbers. Chosen in Settings; "Modern" is the other one.
@@ -154,7 +154,8 @@ private fun boxDetail(vm: AppViewModel, s: Section): String {
 @Composable
 private fun BoxRow(vm: AppViewModel, side: Dp, width: Dp) {
     var focused by remember { mutableStateOf(false) }
-    val place by animateFloatAsState(vm.boxSpot.toFloat(), spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow), label = "box")
+    // Read only while drawing: the pictures slide without anything being composed or laid out again.
+    val place = animateFloatAsState(vm.boxSpot.toFloat(), spring(dampingRatio = 1f, stiffness = Spring.StiffnessLow), label = "box")
     val step = with(LocalDensity.current) { (side * 0.84f).toPx() }
     val reach = width / side / 2 + 1.4f
     fun open(i: Int) { vm.boxSpot = i; vm.go(boxSection(i), focusContent = true) }
@@ -175,20 +176,27 @@ private fun BoxRow(vm: AppViewModel, side: Dp, width: Dp) {
         Column(Modifier.fillMaxWidth().height(side * 0.62f).background(Brush.horizontalGradient(listOf(Color.Transparent, Color(0xE61D1113), Color.Transparent)))) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(edge)); Spacer(Modifier.weight(1f)); Box(Modifier.fillMaxWidth().height(1.dp).background(edge))
         }
-        val middle = place.roundToInt()
-        for (i in middle - 3..middle + 3) {
-            val s = boxSection(i)
-            val d = i - place
-            if (abs(d) < reach) key(i) {
-                val far = min(1f, abs(d))
-                val shape = RoundedCornerShape(side * 0.13f)
-                Box(
-                    Modifier.size(side).zIndex(10f - abs(d))
-                        .graphicsLayer { translationX = d * step; val z = 1f - 0.36f * far; scaleX = z; scaleY = z; alpha = 1f - 0.42f * far }
-                        .clip(shape).background(Color.Black)
-                        .border(if (i == vm.boxSpot && focused) 3.dp else 1.dp, if (i == vm.boxSpot && focused) Brush.linearGradient(listOf(Color.White, Color.White)) else Riggy.Metal, shape)
-                        .pointerInput(i) { detectTapGestures { open(i) } }
-                ) { Image(painterResource(boxPicture(s)), s.label, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+        // The places near the middle, and those just left, so nothing vanishes while it's still sliding out.
+        val spot = vm.boxSpot
+        for (i in spot - 5..spot + 5) key(i) {
+            val shape = RoundedCornerShape(side * 0.13f)
+            val lit = i == spot && focused
+            Box(
+                Modifier.size(side).zIndex(10f - abs(i - spot))
+                    .graphicsLayer {
+                        val d = i - place.value
+                        val far = min(1f, abs(d))
+                        translationX = d * step
+                        val z = 1f - 0.36f * far
+                        scaleX = z; scaleY = z
+                        alpha = if (abs(d) < reach) 1f - 0.42f * far else 0f
+                        this.shape = shape; clip = true
+                    }
+                    .background(Color.Black)
+                    .pointerInput(i) { detectTapGestures { open(i) } }
+            ) {
+                Image(painterResource(boxPicture(boxSection(i))), boxSection(i).label, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                Box(Modifier.fillMaxSize().border(if (lit) 3.dp else 1.dp, if (lit) SolidColor(Color.White) else Riggy.Metal, shape))
             }
         }
     }
