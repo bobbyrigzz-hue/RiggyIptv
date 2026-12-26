@@ -8,10 +8,13 @@ target 'RiggyIPTV-iOS' do
   pod 'MobileVLCKit', '~> 3.5'
 end
 
-target 'RiggyIPTV-tvOS' do
-  platform :tvos, '16.0'
-  use_frameworks!
-  pod 'TVVLCKit', '~> 3.5'
+# Checks of the iPhone app leave the Apple TV's copy of VLC out, which takes minutes to fetch.
+unless ENV['RIGGY_IOS_ONLY'] == '1'
+  target 'RiggyIPTV-tvOS' do
+    platform :tvos, '16.0'
+    use_frameworks!
+    pod 'TVVLCKit', '~> 3.5'
+  end
 end
 
 post_install do |installer|

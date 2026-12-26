@@ -178,5 +178,21 @@ check(Pairing.link(pageUrl: "https://x/add/", fresh).hasPrefix("https://x/add/#t
 // Same device code as the Android app for the same topic.
 eq(Pairing.deviceCode(for: "rgy00112233445566778899aabbccddeeff"), "RIG-BP4K-RXJP", "device code matches Android")
 
+// Names taken apart for showing
+do {
+    let c = Names.channel("4K: MAX SPORT 5 ᵁᴴᴰ ³⁸⁴⁰ᴾ")
+    eq(c.title, "MAX SPORT 5", "channel title"); eq(c.tags, ["4K"], "raised letters are the picture's quality")
+    eq(Names.channel("UK| CITY ONE FHD HEVC"), NameParts(title: "CITY ONE", place: "UK", tags: ["FHD", "HEVC"]), "place, name and quality")
+    eq(Names.channel("4K: MAX ULTIMATE ᵁᴴᴰ ³⁸⁴⁰ᴾ+ (LIVE-EVENT)").title, "MAX ULTIMATE (LIVE-EVENT)", "what's in brackets stays")
+    let h = Names.channel("##### 4K ᵁᴴᴰ ³⁸⁴⁰ᴾ #####")
+    check(h.isHeading && h.title == "4K Ultra HD", "a title between channels")
+    eq(Names.channel("City: News").title, "City: News", "an ordinary name is left alone")
+    eq(Names.channel("HD").title, "HD", "never empty")
+    eq(Names.category("NL| SPORT & NEWS ᴴᴰ").title, "Sport & News", "categories don't shout")
+    eq(Names.flag("UK"), "🇬🇧", "flag"); eq(Names.flag("LATAM"), nil, "no flag for a region")
+    eq(Names.film("EN - Orbit Run (2026)"), NameParts(title: "Orbit Run", place: "EN", year: "2026"), "film")
+    eq(Names.film("2012 (2009)").title, "2012", "a film named after a year")
+}
+
 print("\(passes) checks passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

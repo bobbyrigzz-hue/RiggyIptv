@@ -15,7 +15,7 @@ enum DemoMode {
     static var screen: String? { value("-demoScreen") }
     /// Shows the real opening too (it is skipped for the other pictures).
     static var opening: Bool { screen?.hasPrefix("opening") == true }
-    static var active: Bool { screen != nil || value("-selfTest") != nil }
+    static var active: Bool { screen != nil || value("-selfTest") != nil || value("-perfTest") != nil }
 }
 
 extension AppModel {
@@ -86,6 +86,7 @@ struct DemoScreenRunner: ViewModifier {
             .task {
                 #if os(iOS)
                 if SelfTest.server != nil { await SelfTest.run(model); return }
+                if PerfTest.server != nil { await PerfTest.run(model); return }
                 #endif
                 guard var screen = DemoMode.screen else { return }
                 #if os(iOS)

@@ -1,5 +1,6 @@
 # Runs the iPhone app in the simulator against a pretend one-connection provider and takes pictures of
 # every screen. A TestFlight build is a separate step (build-ios.yml), started by pushing to riggy-2-testflight.
+# "[sets: phone box]" in the commit message chooses the parts to run (see Tests/engine/run_ios.py), "[names: home,live]" the screens.
 name: Check RiggyIPTV on iPhone
 
 on:
@@ -19,35 +20,53 @@ jobs:
   media:
     # Test films are made on a quick Linux machine; installing FFmpeg on a Mac can take most of an hour.
     runs-on: ubuntu-latest
+    outputs:
+      sets: ${{ steps.plan.outputs.sets }}
+      names: ${{ steps.plan.outputs.names }}
     steps:
       - uses: actions/checkout@v4
-      - run: |
+      - id: plan
+        env: { MESSAGE: "${{ github.event.head_commit.message }}" }
+        run: |
+          sets=$(printf '%s' "$MESSAGE" | sed -n 's/.*\[sets: \([a-z ,]*\)\].*/\1/p' | head -1)
+          names=$(printf '%s' "$MESSAGE" | sed -n 's/.*\[names: \([a-z0-9,]*\)\].*/\1/p' | head -1)
+          [ -n "$sets" ] || { [ "$GITHUB_REF_NAME" = riggy-2 ] && sets="test perf phone wide,box ipad,ipadbox films" || sets="phone wide,box ipad,ipadbox"; }
+          echo "sets=$(printf '%s' "$sets" | tr -s ' ' '\n' | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
+          echo "names=$names" >> "$GITHUB_OUTPUT"; echo "$sets / $names"
+      - id: kept
+        uses: actions/cache@v4
+        with: { path: /tmp/media, key: "ios-media-${{ hashFiles('apple/Tests/engine/make_media.sh') }}" }
+      - if: steps.kept.outputs.cache-hit != 'true'
+        run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
           sh apple/Tests/engine/make_media.sh /tmp/media
       - uses: actions/upload-artifact@v4
         with: { name: media, path: /tmp/media, retention-days: 3, compression-level: 0 }
 
-  check:
-    needs: media
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-26-intel, macos-26]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 100
+  build:
+    runs-on: macos-26-intel
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - name: Core logic checks
-        working-directory: apple
-        run: |
-          xcodebuild -version; uname -m
-          swiftc -O Shared/Core/*.swift Tests/main.swift -o /tmp/corechecks && /tmp/corechecks
+      - uses: actions/cache@v4
+        with:
+          path: |
+            apple/Pods
+            ~/tools
+          key: ios-pods-${{ hashFiles('apple/Podfile') }}-2
       - name: Prepare project
         working-directory: apple
+        env: { GH_TOKEN: "${{ github.token }}", RIGGY_IOS_ONLY: "1" }
         run: |
-          HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen > /tmp/brew.log 2>&1 || tail -20 /tmp/brew.log
-          xcodegen generate
-          pod install --repo-update > /tmp/pod.log 2>&1 || (tail -30 /tmp/pod.log; exit 1)
+          xcodebuild -version; uname -m
+          (swiftc -O Shared/Core/*.swift Tests/main.swift -o /tmp/corechecks && /tmp/corechecks) > /tmp/core.log 2>&1 & core=$!
+          if [ ! -x ~/tools/xcodegen/bin/xcodegen ]; then
+            mkdir -p ~/tools && gh release download 2.44.1 -R yonaskolb/XcodeGen -p xcodegen.zip -D /tmp && unzip -qo /tmp/xcodegen.zip -d ~/tools
+          fi
+          ~/tools/xcodegen/bin/xcodegen generate
+          pod install > /tmp/pod.log 2>&1 || pod install --repo-update > /tmp/pod.log 2>&1 || (tail -30 /tmp/pod.log; exit 1)
+          wait $core || { cat /tmp/core.log; exit 1; }
+          tail -3 /tmp/core.log
       - name: Build for the simulator
         working-directory: apple
         run: |
@@ -58,25 +77,41 @@ jobs:
           xcodebuild -workspace RiggyIPTV.xcworkspace -scheme RiggyIPTV-iOS -configuration Debug \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/dd \
             ARCHS=$(uname -m) CODE_SIGNING_ALLOWED=NO build > /tmp/sim.log 2>&1 || true
-          grep -E -A4 "error:" /tmp/sim.log | head -200 || true
-          grep -q "BUILD SUCCEEDED" /tmp/sim.log
+          grep -E "error:|warning: (unre|will never|var)" /tmp/sim.log | sort -u | head -80 || true
+          grep -q "BUILD SUCCEEDED" /tmp/sim.log || { grep -E -A4 "error:" /tmp/sim.log | head -160; exit 1; }
           sh Tests/engine/check_link.sh /tmp/dd/Build/Products/Debug-iphonesimulator/RiggyIPTV.app
+          cd /tmp/dd/Build/Products/Debug-iphonesimulator && tar -czf /tmp/app.tgz RiggyIPTV.app && ls -la /tmp/app.tgz
+      - uses: actions/upload-artifact@v4
+        with: { name: app, path: /tmp/app.tgz, retention-days: 2, compression-level: 0 }
+
+  check:
+    needs: [media, build]
+    strategy:
+      fail-fast: false
+      matrix: { set: "${{ fromJson(needs.media.outputs.sets) }}" }
+    name: check (${{ matrix.set }})
+    runs-on: macos-26-intel
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: media, path: /tmp/media }
-      - name: Self test and pictures
-        env: { MESSAGE: "${{ github.event.head_commit.message }}" }
+      - uses: actions/download-artifact@v4
+        with: { name: app, path: /tmp }
+      - name: Run
+        env: { SETS: "${{ matrix.set }}", NAMES: "${{ needs.media.outputs.names }}" }
         run: |
-          case "$GITHUB_REF_NAME:$MESSAGE" in riggy-2-check:*"[pictures]"*) only="--no-test --no-opening";; esac
-          case "$GITHUB_REF_NAME:$MESSAGE" in riggy-2-check:*"[box]"*) only="--no-test --no-opening --box";; esac
-          cp -r apple/Screenshots/art /tmp/media/art
+          tar -xzf /tmp/app.tgz -C /tmp; cp -r apple/Screenshots/art /tmp/media/art
           nohup python3 apple/Tests/engine/mock_provider.py 8799 /tmp/media > /tmp/mock.log 2>&1 &
           sleep 2
-          python3 apple/Tests/engine/run_ios.py /tmp/dd/Build/Products/Debug-iphonesimulator/RiggyIPTV.app http://127.0.0.1:8799 /tmp/shots $only
+          python3 apple/Tests/engine/run_ios.py /tmp/RiggyIPTV.app http://127.0.0.1:8799 /tmp/shots $(echo "$SETS" | tr ',' ' ') ${NAMES:+--names $NAMES}
+      - if: always()
+        id: tag
+        run: echo "tag=$(echo '${{ matrix.set }}' | tr ',' '-')" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: check-${{ matrix.os }}
+          name: shots-${{ steps.tag.outputs.tag }}
           path: |
             /tmp/shots
-            /tmp/sim.log
             /tmp/mock.log

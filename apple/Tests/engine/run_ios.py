@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
-"""Runs the self test and takes pictures of every screen in the simulator: run_ios.py APP BASE_URL OUT_DIR"""
+"""Runs the app in the simulator: run_ios.py APP BASE_URL OUT_DIR SET [SET …] [--names home,live]
+Sets: test (the self test), perf (a very large playlist), phone, wide, ipad, box, ipadbox (pictures of every screen),
+films (Home, a film's page and the Classic box's row, filmed), opening (the opening, stopped at a few points)."""
 import json, os, subprocess, sys, time
-app, base, out = sys.argv[1], sys.argv[2], sys.argv[3]
+app, base, out = sys.argv[1:4]
+args = sys.argv[4:]
+NAMES = set(args[args.index("--names") + 1].split(",")) if "--names" in args else None
+SETS = [a for a in args if not a.startswith("--") and (not NAMES or a != args[args.index("--names") + 1])]
 os.makedirs(out, exist_ok=True)
 ID = "com.riggyiptv.app"
 def sh(*a, check=True):
@@ -13,24 +18,45 @@ rts = [r for r in json.loads(sh("xcrun", "simctl", "list", "runtimes", "-j"))["r
 rt = sorted(rts, key=lambda r: [int(x) for x in r["version"].split(".")])[-1]
 ok = {d["identifier"] for d in rt.get("supportedDeviceTypes", [])}
 def pick(*w): return [t for t in types if t["identifier"] in ok and all(x in t["name"] for x in w)][-1]
-print(rt["name"])
+print(rt["name"], SETS, NAMES or "")
+def container(u): return os.path.join(sh("xcrun", "simctl", "get_app_container", u, ID, "data").strip(), "Documents")
 def boot(dt):
+    print(dt["name"], flush=True)
     u = sh("xcrun", "simctl", "create", "riggy", dt["identifier"], rt["identifier"]).strip()
     sh("xcrun", "simctl", "boot", u); sh("xcrun", "simctl", "bootstatus", u, "-b")
     sh("xcrun", "simctl", "status_bar", u, "override", "--time", "9:41", "--batteryState", "charged", "--batteryLevel", "100", check=False)
     sh("xcrun", "simctl", "install", u, app)
-    return u, os.path.join(sh("xcrun", "simctl", "get_app_container", u, ID, "data").strip(), "Documents")
+    return u
 def shot(u, name): sh("xcrun", "simctl", "io", u, "screenshot", os.path.join(out, name + ".png"), check=False)
-failed = 0
-phone = pick("iPhone", "Pro Max"); print(phone["name"])
-u, docs = boot(phone)
-if "--no-test" not in sys.argv:
-    sh("xcrun", "simctl", "launch", "--stdout=" + os.path.join(out, "app.log"), "--stderr=" + os.path.join(out, "app.err"), u, ID, "-selfTest", base)
-    f = os.path.join(docs, "selftest.txt"); seen = 0; quiet = time.time(); sampled = 0
+def launch(u, *a): return sh("xcrun", "simctl", "launch", "--terminate-running-process", u, ID, *a)
+def warm(u):
+    """A first start is slow."""
+    launch(u, "-demoServer", base, "-demoScreen", "home"); time.sleep(25)
+def fresh(u):
+    sh("xcrun", "simctl", "uninstall", u, ID); sh("xcrun", "simctl", "install", u, app)
+def screens(u, names, pre, *extra):
+    m = os.path.join(container(u), "demo-ready")
+    for n in names:
+        if NAMES and n.replace("-wide", "") not in NAMES: continue
+        sh("xcrun", "simctl", "terminate", u, ID, check=False)
+        if os.path.exists(m): os.remove(m)
+        launch(u, "-demoServer", base, "-demoScreen", n, *extra)
+        t = time.time()
+        while not os.path.exists(m) and time.time() - t < 60: time.sleep(0.5)
+        shot(u, pre + n)
+def film(u, name, secs, wait, *a):
+    sh("xcrun", "simctl", "terminate", u, ID, check=False)
+    if wait: launch(u, *a); time.sleep(wait)
+    p = subprocess.Popen(["xcrun", "simctl", "io", u, "recordVideo", "--codec", "h264", "--force", os.path.join(out, name + ".mp4")]); time.sleep(2)
+    if not wait: launch(u, *a)
+    time.sleep(secs); p.send_signal(2); p.wait()
+def written(u, flag, file):
+    """Starts one of the app's own tests and prints what it writes, as it goes. Returns how many parts failed."""
+    sh("xcrun", "simctl", "launch", "--terminate-running-process", "--stdout=" + os.path.join(out, "app.log"), "--stderr=" + os.path.join(out, "app.err"), u, ID, flag, base)
+    f = os.path.join(container(u), file); seen = 0; quiet = time.time(); sampled = 0; failed = 0
     while time.time() - quiet < 150:
         text = open(f).read().split("\n") if os.path.exists(f) else []
-        for l in text[seen:]: print(l, flush=True); quiet = time.time()
-        for l in text[seen:]: failed += l.startswith("FAIL")
+        for l in text[seen:]: print(l, flush=True); quiet = time.time(); failed += l.startswith("FAIL")
         seen = len(text)
         if text and text[-1] == "done": break
         if time.time() - quiet > 30 and time.time() - sampled > 40:
@@ -40,55 +66,43 @@ if "--no-test" not in sys.argv:
         time.sleep(1)
     else: print("FAIL  the test stopped (crash?)"); failed += 1; shot(u, "stuck")
     subprocess.run(["bash", "-c", f"cp ~/Library/Logs/DiagnosticReports/RiggyIPTV*.ips {out}/ 2>/dev/null"])
-    sh("xcrun", "simctl", "uninstall", u, ID); sh("xcrun", "simctl", "install", u, app)
-    docs = os.path.join(sh("xcrun", "simctl", "get_app_container", u, ID, "data").strip(), "Documents")
-BOX = "--box" in sys.argv   # only the Classic box pictures
-def screens(u, docs, names, pre, *extra):
-    if BOX and not pre.startswith(("box-", "ipadbox-")): return
-    m = os.path.join(docs, "demo-ready")
-    for n in names:
-        sh("xcrun", "simctl", "terminate", u, ID, check=False)
-        if os.path.exists(m): os.remove(m)
-        sh("xcrun", "simctl", "launch", u, ID, "-demoServer", base, "-demoScreen", n, *extra)
-        t = time.time()
-        while not os.path.exists(m) and time.time() - t < 60: time.sleep(0.5)
-        shot(u, pre + n + ("-tilt" if "-demoTilt" in extra else ""))
-def fresh(u):
-    sh("xcrun", "simctl", "uninstall", u, ID); sh("xcrun", "simctl", "install", u, app)
-    return os.path.join(sh("xcrun", "simctl", "get_app_container", u, ID, "data").strip(), "Documents")
+    fresh(u)
+    return failed
 def opening(u, name, screen):
     """The opening, stopped at a few points: with nothing saved (full), then with everything saved (quick)."""
     for run, stops in (("full", (0.02, 0.3, 0.6, 0.9, 1.25, 1.6, 2.0)), ("quick", (0.4, 1.3))):
         for h in stops:
-            docs = fresh(u) if run == "full" else os.path.join(sh("xcrun", "simctl", "get_app_container", u, ID, "data").strip(), "Documents")
-            m = os.path.join(docs, "opening-held")
+            if run == "full": fresh(u)
+            m = os.path.join(container(u), "opening-held")
             if run == "quick":
                 # One undisturbed start saves the lists.
-                if h == stops[0]: sh("xcrun", "simctl", "launch", "--terminate-running-process", u, ID, "-demoServer", base, "-demoScreen", "home"); time.sleep(20)
+                if h == stops[0]: launch(u, "-demoServer", base, "-demoScreen", "home"); time.sleep(20)
                 if os.path.exists(m): os.remove(m)
-            sh("xcrun", "simctl", "launch", "--terminate-running-process", u, ID, "-demoServer", base, "-demoScreen", screen, "-openingHold", str(h))
+            launch(u, "-demoServer", base, "-demoScreen", screen, "-openingHold", str(h))
             t = time.time()
             while not os.path.exists(m) and time.time() - t < 60: time.sleep(0.5)
             if not os.path.exists(m): print("no opening for", name, run, h)
             shot(u, f"{name}{run}-{h}")
-sh("xcrun", "simctl", "launch", u, ID, "-demoServer", base, "-demoScreen", "home"); time.sleep(25)   # a first start is slow
-if "--no-opening" not in sys.argv: opening(u, "opening-tall-", "opening"); opening(u, "opening-wide-", "opening-wide")
-docs = fresh(u)
-screens(u, docs, ["home-wide", "dock-wide", "live-wide", "movies-wide", "movie-wide", "guide-wide", "settings-wide"], "phone-")
-screens(u, docs, ["home", "schedule", "recordings", "live", "guide", "catchup", "movies", "movie", "show", "mini", "series", "search", "settings", "playlists", "player"], "phone-")
-screens(u, docs, ["home", "movie", "home-wide"], "phone-", "-demoTilt", "0.8")
-screens(u, docs, ["home", "live", "dock", "categories", "keypad", "keypad-wide", "settings", "player", "home-wide", "live-wide", "dock-wide", "movies-wide"], "box-", "-demoLayout", "classic")
-# Home and a film's page, filmed as they appear.
-for n in () if BOX else ("home", "movie"):
-    sh("xcrun", "simctl", "terminate", u, ID, check=False)
-    p = subprocess.Popen(["xcrun", "simctl", "io", u, "recordVideo", "--codec", "h264", "--force", os.path.join(out, f"film-{n}.mp4")]); time.sleep(2)
-    sh("xcrun", "simctl", "launch", u, ID, "-demoServer", base, "-demoScreen", n); time.sleep(16); p.send_signal(2); p.wait()
-# The Classic box's row of pictures: at rest, then moving.
-sh("xcrun", "simctl", "terminate", u, ID, check=False)
-sh("xcrun", "simctl", "launch", u, ID, "-demoServer", base, "-demoScreen", "home", "-demoLayout", "classic", "-demoSwipe"); time.sleep(13)
-p = subprocess.Popen(["xcrun", "simctl", "io", u, "recordVideo", "--codec", "h264", "--force", os.path.join(out, "film-row.mp4")]); time.sleep(26); p.send_signal(2); p.wait()
-sh("xcrun", "simctl", "shutdown", u, check=False)
-u, docs = boot(pick("iPad Pro", "13-inch"))
-screens(u, docs, ["home", "live", "dock", "movies", "opening", "home-wide", "dock-wide"], "ipad-")
-screens(u, docs, ["home", "dock", "home-wide", "dock-wide"], "ipadbox-", "-demoLayout", "classic")
+
+UPRIGHT = ["home", "home2", "live", "guide", "catchup", "movies", "movie", "show", "schedule", "recordings", "mini", "series", "search", "searching", "favourites", "recent", "downloads", "settings", "settings2", "playlists", "addplaylist", "vpn", "player", "filmplayer", "channels"]
+SIDEWAYS = ["home-wide", "dock-wide", "live-wide", "guide-wide", "movies-wide", "movie-wide", "show-wide", "search-wide", "settings-wide"]
+failed = 0
+if set(SETS) & {"test", "perf", "phone", "wide", "box", "films", "opening"}:
+    u = boot(pick("iPhone", "Pro Max"))
+    if "test" in SETS: failed += written(u, "-selfTest", "selftest.txt")
+    if "perf" in SETS: failed += written(u, "-perfTest", "perftest.txt")
+    warm(u)
+    if "phone" in SETS: screens(u, UPRIGHT, "phone-")
+    if "wide" in SETS: screens(u, SIDEWAYS, "phone-")
+    if "box" in SETS: screens(u, ["home", "live", "dock", "categories", "keypad", "movies", "settings", "player", "home-wide", "live-wide", "dock-wide", "keypad-wide", "movies-wide"], "box-", "-demoLayout", "classic")
+    if "films" in SETS:
+        film(u, "film-home", 16, 0, "-demoServer", base, "-demoScreen", "home")
+        film(u, "film-movie", 16, 0, "-demoServer", base, "-demoScreen", "movie")
+        film(u, "film-row", 26, 13, "-demoServer", base, "-demoScreen", "home", "-demoLayout", "classic", "-demoSwipe")
+    if "opening" in SETS: opening(u, "opening-tall-", "opening"); opening(u, "opening-wide-", "opening-wide")
+    sh("xcrun", "simctl", "shutdown", u, check=False)
+if set(SETS) & {"ipad", "ipadbox"}:
+    u = boot(pick("iPad Pro", "13-inch")); warm(u)
+    if "ipad" in SETS: screens(u, ["home", "live", "dock", "guide", "movies", "movie", "show", "search", "settings", "playlists", "home-wide", "dock-wide", "guide-wide", "movies-wide", "movie-wide"], "ipad-")
+    if "ipadbox" in SETS: screens(u, ["home", "dock", "home-wide", "dock-wide"], "ipadbox-", "-demoLayout", "classic")
 print("failed:", failed); sys.exit(1 if failed else 0)

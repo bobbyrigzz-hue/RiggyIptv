@@ -118,6 +118,7 @@ jobs:
 
       - name: Prepare project
         working-directory: apple
+        env: { RIGGY_IOS_ONLY: "${{ vars.BUILD_TVOS != 'true' && '1' || '0' }}" }
         run: |
           brew install xcodegen
           xcodegen generate

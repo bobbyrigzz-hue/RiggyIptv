@@ -16,7 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 port, media = int(sys.argv[1]), sys.argv[2]
-cfg = {"linger": 1.0, "drop": 0, "livedrop": 0, "limit": 1}
+cfg = {"linger": 1.0, "drop": 0, "livedrop": 0, "limit": 1, "big": 0}
 lock = threading.Lock()
 active, released, tokens = 0, 0.0, {}
 stats = {"connections": 0, "refused": 0, "log": []}
@@ -40,6 +40,8 @@ class H(BaseHTTPRequestHandler):
     def js(self, o):
         b = json.dumps(o).encode()
         self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    def raw(self, b, kind="application/json"):
+        self.send_response(200); self.send_header("Content-Type", kind); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
     def no(self, code):
         self.send_response(code); self.send_header("Content-Length", "0"); self.send_header("Connection", "close"); self.end_headers(); self.close_connection = True
 
@@ -117,6 +119,7 @@ class H(BaseHTTPRequestHandler):
     CH = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../Screenshots/catalogue.json")))
     def api(self, q):
         a = q.get("action", ""); base = f"http://{self.headers['Host']}"
+        if cfg["big"] and a in BIG: return self.raw(BIG[a](base))
         cats = []
         for c in self.CH["channels"]:
             if c[3] not in cats: cats.append(c[3])
@@ -140,6 +143,7 @@ class H(BaseHTTPRequestHandler):
             return self.js({"epg_listings": out})
         self.js([])
     def guide(self):
+        if cfg["big"]: return self.raw(big_guide(), "application/xml")
         x = ['<?xml version="1.0"?><tv>']; f = lambda s: datetime.datetime.fromtimestamp(s, datetime.timezone.utc).strftime("%Y%m%d%H%M%S +0000")
         for i, c in enumerate(self.CH["channels"]): x.append(f'<channel id="ch{i+1}"><display-name>{c[0]}</display-name></channel>')
         for i, c in enumerate(self.CH["channels"]):
@@ -153,6 +157,45 @@ def shows(i, days):
     while t < now + 12 * 3600:
         d = [1800, 3600, 2700, 3600, 5400][k % 5]; out.append((t, t + d, names[k % len(names)])); t += d; k += 1
     return out
+
+# ---- a playlist as large and as untidy as real ones: 58,000 channels, 90,000 films, 20,000 series ("/_set?big=1")
+PLACES = "UK US NL DE FR ES IT PT TR PL RO SE NO DK GR CA IE AU BE CH AT AL EX-YU LATAM AR IN PK BR".split()
+KINDS = {"ENTERTAINMENT": "ONE TWO PLUS LIFE GOLD", "SPORTS": "SPORT ARENA MATCH RACING GOLF", "MOVIES": "CINEMA ACTION COMEDY DRAMA PREMIERE", "NEWS": "NEWS WORLD BUSINESS WEATHER LOCAL",
+         "KIDS": "KIDS JUNIOR TOONS PLAY", "MUSIC": "MUSIC HITS CLASSIC DANCE", "DOCUMENTARY": "HISTORY NATURE SCIENCE TRAVEL", "PPV EVENTS": "EVENT BOX"}
+WORDS = "NORTH RIVER METRO PRIME NOVA ATLAS ORION CORAL VISTA EMBER ARENA SUMMIT HARBOUR LUMEN COMET ECHO CEDAR DELTA FALCON GRANITE".split()
+MARKS = ["", " HD", " ᴴᴰ", " FHD", " ᶠᴴᴰ", " ᵁᴴᴰ ³⁸⁴⁰ᴾ", " HEVC", " ᴿᴬᵂ", " SD", " ᴴᴰ ᴴᴱⱽᶜ"]
+import functools, random
+CATS = ["4K| ᵁᴴᴰ ³⁸⁴⁰ᴾ"] + [f"{p}| {k}{' ᴴᴰ' if i % 3 == 1 else ''}" for p in PLACES for i, k in enumerate(KINDS)]
+@functools.lru_cache(None)
+def big_live(base):
+    r = random.Random(1); out = []; per = 58000 // len(CATS)
+    for ci, c in enumerate(CATS):
+        p, k = c.split("| "); k = k.replace(" ᴴᴰ", ""); kinds = KINDS.get(k, "SPORT CINEMA MAX ULTRA").split()
+        for j in range(per):
+            i = len(out) + 1
+            name = f"##### {c.replace('|', '')} #####" if j % 90 == 0 else f"{p}| {r.choice(WORDS)} {r.choice(kinds)} {j % 40 + 1}{r.choice(MARKS)}" if p != "4K" else f"4K: {r.choice(WORDS)} {r.choice(kinds)} {j % 40 + 1} ᵁᴴᴰ ³⁸⁴⁰ᴾ{' (LIVE-EVENT)' if j % 7 == 0 else ''}"
+            out.append({"num": i, "stream_id": i, "name": name, "category_id": str(ci + 1), "stream_icon": f"{base}/art/channel-{i % 12 + 1}.png", "epg_channel_id": f"big{i}" if i <= 3000 else "", "tv_archive": 1 if i % 3 == 0 else 0, "tv_archive_duration": "7"})
+    return json.dumps(out).encode()
+@functools.lru_cache(None)
+def big_films(base):
+    r = random.Random(2); A = "The Last,Midnight,Paper,Glass,Silent,Orbit,Echo,Northern,Golden,Broken,Hidden,Crimson".split(","); B = "Signal,Harbour,Lanterns,City,Tide,Run,Valley,Road,Winter,Garden,Kingdom,Letter".split(",")
+    return json.dumps([{"stream_id": 100 + i, "name": f"{r.choice(['EN', 'NL', 'DE', 'FR', '4K-EN'])} - {r.choice(A)} {r.choice(B)} {'' if r.random() < .6 else r.randint(2, 4)} ({r.randint(1970, 2026)})".replace("  ", " "), "category_id": str(i % 60 + 1), "stream_icon": f"{base}/art/movie-{i % 8 + 1}.png", "rating": f"{r.uniform(3, 9):.1f}", "added": str(1600000000 + r.randint(0, 190000000)), "container_extension": "mkv" if i % 2 else "mp4"} for i in range(90000)]).encode()
+@functools.lru_cache(None)
+def big_series(base):
+    r = random.Random(3); return json.dumps([{"series_id": 200 + i, "name": f"{r.choice(['EN', 'NL', 'DE'])} - {r.choice(['Signal Lost', 'Harbour Lights', 'Cold Water', 'The Relay', 'Night Shift'])} {i % 90 + 1} ({r.randint(1990, 2026)})", "category_id": str(i % 40 + 1), "cover": f"{base}/art/series-{i % 2 + 1}.png", "rating": f"{r.uniform(3, 9):.1f}", "plot": "A coastal town, a missing ship, and a radio that only answers at night.", "last_modified": str(1600000000 + r.randint(0, 190000000))} for i in range(20000)]).encode()
+@functools.lru_cache(None)
+def big_guide():
+    x = ['<?xml version="1.0"?><tv>']; f = lambda s: time.strftime("%Y%m%d%H%M%S +0000", time.gmtime(s)); names = [t for v in SH.values() for t in v]; now = int(time.time()) // 3600 * 3600 - 6 * 3600
+    for i in range(1, 3001): x.append(f'<channel id="big{i}"><display-name>Channel {i}</display-name></channel>')
+    for i in range(1, 3001):
+        t = now - i % 4 * 900
+        for k in range(36):
+            d = [1800, 3600, 2700, 3600, 5400][(k + i) % 5]; n = names[(k * 7 + i) % len(names)]; x.append(f'<programme start="{f(t)}" stop="{f(t + d)}" channel="big{i}"><title>{n}</title><desc>A new episode of {n}.</desc></programme>'); t += d
+    return "".join(x + ["</tv>"]).encode()
+FILMS = "ACTION,COMEDY,DRAMA,THRILLER,HORROR,SCI-FI,ROMANCE,FAMILY,WESTERN,DOCUMENTARY".split(",")
+BIG = {"get_live_categories": lambda b: json.dumps([{"category_id": str(i + 1), "category_name": c} for i, c in enumerate(CATS)]).encode(), "get_live_streams": big_live,
+       "get_vod_categories": lambda b: json.dumps([{"category_id": str(i + 1), "category_name": f"{['EN', 'NL', 'DE', 'FR', '4K', 'TR'][i // 10]}| {FILMS[i % 10]}"} for i in range(60)]).encode(), "get_vod_streams": big_films,
+       "get_series_categories": lambda b: json.dumps([{"category_id": str(i + 1), "category_name": f"{['EN', 'NL', 'DE', 'FR'][i // 10]}| {FILMS[i % 10]}"} for i in range(40)]).encode(), "get_series": big_series}
 
 ThreadingHTTPServer.daemon_threads = True
 ThreadingHTTPServer.scheme = "http"

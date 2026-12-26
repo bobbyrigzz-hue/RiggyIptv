@@ -1,0 +1,396 @@
+import SwiftUI
+import UIKit
+
+// The pieces every page is made of. The look comes from the filmed objects: black lacquer, brushed metal,
+// warm white, and one red light that means "chosen" or "on now".
+
+extension Font {
+    /// The wide lettering of titles, numbers and the clock.
+    static func wide(_ size: CGFloat, _ weight: Font.Weight = .bold) -> Font { .system(size: size, weight: weight).width(.expanded) }
+}
+
+/// Small knocks to go with a touch.
+@MainActor enum Knock {
+    private static let soft = UIImpactFeedbackGenerator(style: .soft), pick = UISelectionFeedbackGenerator(), note = UINotificationFeedbackGenerator()
+    static func light() { soft.impactOccurred(intensity: 0.75) }
+    static func chosen() { pick.selectionChanged() }
+    static func done() { note.notificationOccurred(.success) }
+}
+
+// MARK: materials
+
+extension Theme {
+    static let ivory = hex(0xF6F0EA)
+    /// Lacquer: a little lighter at the top, where the light falls.
+    static let lacquer = LinearGradient(colors: [hex(0x1D191B), hex(0x131011), hex(0x0E0C0D)], startPoint: .top, endPoint: .bottom)
+    /// Dark red glass, for what's chosen.
+    static let ruby = LinearGradient(colors: [hex(0x641320), hex(0x3A0C15), hex(0x22080D)], startPoint: .leading, endPoint: .trailing)
+    static let rubyEdge = LinearGradient(stops: [.init(color: hex(0xFFD9D2, 0.42), location: 0), .init(color: hex(0xFF6B70, 0.16), location: 0.5), .init(color: hex(0xFFD9D2, 0.20), location: 1)],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing)
+    static let track = Color.white.opacity(0.13)
+}
+
+extension View {
+    /// A black lacquer panel with a hairline of metal.
+    func lacquer(_ radius: CGFloat = 18) -> some View {
+        background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Theme.lacquer))
+            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Theme.metal, lineWidth: 0.8))
+    }
+    /// Real glass on iOS 26, frosted before that.
+    @ViewBuilder func glass<S: InsettableShape>(_ shape: S, tint: Color? = nil) -> some View {
+        if #available(iOS 26.0, *) {
+            glassEffect(tint.map { .regular.tint($0).interactive() } ?? .regular.interactive(), in: shape)
+        } else {
+            background(shape.fill(.ultraThinMaterial)).background(shape.fill((tint ?? .black).opacity(0.35)))
+                .overlay(shape.strokeBorder(Theme.metal, lineWidth: 0.8))
+        }
+    }
+}
+
+/// The red light beside what's chosen.
+struct RedLight: View {
+    var width: CGFloat = 3
+    var body: some View {
+        Capsule().fill(Theme.hex(0xFF5A60)).frame(width: width)
+            .shadow(color: Theme.accentBright.opacity(0.95), radius: 5).shadow(color: Theme.accentBright.opacity(0.5), radius: 12)
+    }
+}
+
+/// Behind what's chosen: dark red glass with the light on its edge.
+struct Chosen: View {
+    var radius: CGFloat = 12
+    var light = true
+    var body: some View {
+        RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Theme.ruby)
+            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Theme.rubyEdge, lineWidth: 0.8))
+            .overlay(alignment: .leading) { if light { RedLight().padding(.vertical, 11).padding(.leading, 1) } }
+    }
+}
+
+/// How far through. Ivory, or red for what's on air here.
+struct Meter: View {
+    let value: Double
+    var lit = false
+    var height: CGFloat = 3
+    var body: some View {
+        GeometryReader { g in
+            Capsule().fill(Theme.track)
+                .overlay(alignment: .leading) {
+                    Capsule().fill(lit ? Theme.accentBright : Theme.ivory.opacity(0.62)).frame(width: max(height, g.size.width * min(1, max(0, value))))
+                }
+        }
+        .frame(height: height)
+    }
+}
+
+/// "4K", "HEVC": what kind of picture, in a fine frame.
+struct Tag: View {
+    let text: String
+    var strong = false
+    var body: some View {
+        Text(text).font(.system(size: 9.5, weight: .bold)).foregroundColor(strong ? Theme.ivory : Theme.dim).lineLimit(1).fixedSize()
+            .padding(.horizontal, 4).padding(.vertical, 1.5)
+            .overlay(RoundedRectangle(cornerRadius: 3.5, style: .continuous).strokeBorder(Color.white.opacity(strong ? 0.6 : 0.28), lineWidth: 0.8))
+    }
+}
+
+/// Three bars that move while something plays. Drawn by the system, so they cost nothing to keep going.
+struct PlayingBars: UIViewRepresentable {
+    var color = UIColor(Theme.accentBright)
+    func makeUIView(context: Context) -> BarsView { BarsView(color) }
+    func updateUIView(_ v: BarsView, context: Context) {}
+
+    final class BarsView: UIView {
+        private var bars: [CALayer] = []
+        init(_ c: UIColor) {
+            super.init(frame: .zero)
+            isUserInteractionEnabled = false
+            for _ in 0..<3 { let l = CALayer(); l.backgroundColor = c.cgColor; l.cornerRadius = 1; l.anchorPoint = CGPoint(x: 0.5, y: 1); layer.addSublayer(l); bars.append(l) }
+        }
+        required init?(coder: NSCoder) { fatalError() }
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            let w = bounds.width / 4.2
+            for (i, b) in bars.enumerated() {
+                b.bounds = CGRect(x: 0, y: 0, width: w, height: bounds.height)
+                b.position = CGPoint(x: w / 2 + CGFloat(i) * w * 1.6, y: bounds.height)
+            }
+            move()
+        }
+        override func didMoveToWindow() { super.didMoveToWindow(); if window != nil { move() } }
+        private func move() {
+            for (i, b) in bars.enumerated() {
+                b.transform = CATransform3DMakeScale(1, 0.55, 1)
+                guard !UIAccessibility.isReduceMotionEnabled else { continue }
+                let a = CAKeyframeAnimation(keyPath: "transform.scale.y")
+                a.values = [[0.35, 0.95, 0.5, 0.8, 0.35], [0.9, 0.4, 1.0, 0.45, 0.9], [0.5, 0.75, 0.3, 1.0, 0.5]][i]
+                a.duration = [1.05, 0.9, 1.2][i]; a.repeatCount = .infinity; a.isRemovedOnCompletion = false
+                a.timingFunctions = Array(repeating: CAMediaTimingFunction(name: .easeInEaseOut), count: 4)
+                b.add(a, forKey: "bars")
+            }
+        }
+    }
+}
+
+/// A light that passes over what isn't there yet. The system moves it, so a busy start doesn't make it stutter.
+struct Shimmer: UIViewRepresentable {
+    func makeUIView(context: Context) -> ShimmerView { ShimmerView() }
+    func updateUIView(_ v: ShimmerView, context: Context) {}
+    final class ShimmerView: UIView {
+        override class var layerClass: AnyClass { CAGradientLayer.self }
+        init() {
+            super.init(frame: .zero)
+            let g = layer as! CAGradientLayer
+            let a = UIColor(white: 1, alpha: 0.055).cgColor, b = UIColor(white: 1, alpha: 0.13).cgColor
+            g.colors = [a, b, a]; g.startPoint = CGPoint(x: 0, y: 0.4); g.endPoint = CGPoint(x: 1, y: 0.6); g.locations = [0, 0.5, 1]
+        }
+        required init?(coder: NSCoder) { fatalError() }
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil, !UIAccessibility.isReduceMotionEnabled else { return }
+            let m = CABasicAnimation(keyPath: "locations"); m.fromValue = [-1.0, -0.5, 0.0]; m.toValue = [1.0, 1.5, 2.0]
+            m.duration = 1.5; m.repeatCount = .infinity; m.isRemovedOnCompletion = false
+            layer.add(m, forKey: "shimmer")
+        }
+    }
+}
+
+// MARK: names
+
+/// Providers' names as they're shown, kept so a list doesn't take the same one apart again and again.
+@MainActor enum Tidy {
+    static var on = true { didSet { if on != oldValue { channels = [:]; groups = [:]; films = [:] } } }
+    private static var channels: [String: NameParts] = [:], groups: [String: NameParts] = [:], films: [String: NameParts] = [:]
+    private static func get(_ shelf: inout [String: NameParts], _ n: String, _ make: (String) -> NameParts) -> NameParts {
+        if !on { return NameParts(title: n) }
+        if let p = shelf[n] { return p }
+        if shelf.count > 6000 { shelf.removeAll(keepingCapacity: true) }
+        let p = make(n); shelf[n] = p
+        return p
+    }
+    static func channel(_ n: String) -> NameParts { get(&channels, n, Names.channel) }
+    static func group(_ n: String) -> NameParts { get(&groups, n, Names.category) }
+    static func film(_ n: String) -> NameParts { get(&films, n, Names.film) }
+
+    /// Two letters for a channel without a logo.
+    static func monogram(_ title: String) -> String {
+        let words = title.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+        guard let a = words.first else { return "TV" }
+        if words.count == 1 { return String(a.prefix(2)).uppercased() }
+        return (String(a.prefix(1)) + String((words.last { $0.first?.isNumber == true } ?? words[1]).prefix(1))).uppercased()
+    }
+}
+
+/// A channel's name with the kind of picture beside it.
+struct ChannelName: View {
+    let name: String
+    var size: CGFloat = 15.5
+    var weight: Font.Weight = .semibold
+    var place = false
+    var tags = 1
+    var body: some View {
+        let p = Tidy.channel(name)
+        HStack(spacing: 6) {
+            (Text(place && !p.place.isEmpty ? p.place + "  " : "").foregroundColor(Theme.dim).font(.system(size: size - 2, weight: .medium)) + Text(p.title).foregroundColor(.white).font(.system(size: size, weight: weight)))
+                .lineLimit(1)
+            ForEach(p.tags.prefix(tags), id: \.self) { Tag(text: $0) }
+        }
+        .accessibilityElement(children: .ignore).accessibilityLabel(name)
+    }
+}
+
+/// A channel's logo on a small lacquer plate, or its letters when it has none.
+struct LogoPlate: View {
+    let url: String
+    let name: String
+    var size: CGFloat = 46
+    var body: some View {
+        let r = size * 0.24
+        ZStack {
+            RoundedRectangle(cornerRadius: r, style: .continuous).fill(Theme.hex(0x171416))
+            if XtreamUrls.hasScheme(url) {
+                FinishedPicture(url: url, fit: true, size: CGSize(width: size * 0.78, height: size * 0.78)) { letters }
+            } else { letters }
+        }
+        .frame(width: size, height: size)
+        .overlay(RoundedRectangle(cornerRadius: r, style: .continuous).strokeBorder(Color.white.opacity(0.10), lineWidth: 0.8))
+        .accessibilityHidden(true)
+    }
+    private var letters: some View {
+        Text(Tidy.monogram(Tidy.channel(name).title)).font(.wide(size * 0.30, .bold)).foregroundStyle(Theme.metalText).lineLimit(1).minimumScaleFactor(0.6)
+    }
+}
+
+/// A country's flag as a small round pin, or its code for regions.
+struct PlacePin: View {
+    let place: String
+    var size: CGFloat = 18
+    var body: some View {
+        Group {
+            if let f = Names.flag(place) {
+                Text(f).font(.system(size: size * 1.55)).frame(width: size, height: size).clipShape(Circle())
+            } else {
+                Text(place.prefix(3)).font(.system(size: size * 0.40, weight: .heavy)).foregroundColor(Theme.ivory).frame(width: size, height: size).background(Circle().fill(Theme.panel2))
+            }
+        }
+        .overlay(Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 0.8))
+        .accessibilityHidden(true)
+    }
+}
+
+// MARK: words on the page
+
+/// The heading of a part of a page, with a way to all of it.
+struct Heading: View {
+    let text: String
+    var detail = ""
+    var more: (() -> Void)?
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(text).font(.wide(16, .bold)).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.8).accessibilityAddTraits(.isHeader)
+            if !detail.isEmpty { Text(detail).font(.system(size: 13)).monospacedDigit().foregroundColor(Theme.dim) }
+            Spacer(minLength: 8)
+            if let more {
+                Button(action: more) {
+                    HStack(spacing: 4) { Text("See all"); Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)) }
+                        .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.dim).frame(minHeight: 36).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+/// Year, length, kind of film…: a quiet line of facts instead of coloured labels.
+struct Facts: View {
+    var rating = ""
+    let items: [String]
+    var age = ""
+    var tags: [String] = []
+    var body: some View {
+        let stars = Double(rating).flatMap { $0 > 0 ? String(format: "%.1f", $0) : nil }
+        HStack(spacing: 11) {
+            if let stars {
+                HStack(spacing: 3) { Image(systemName: "star.fill").font(.system(size: 11)); Text(stars).font(.wide(13, .bold)) }.foregroundStyle(Theme.metalText)
+                    .accessibilityElement(children: .ignore).accessibilityLabel("Rated \(stars)")
+            }
+            ForEach(Array(items.filter { !$0.isBlank }.enumerated()), id: \.offset) { Text($0.element) }
+            if !age.isBlank { Tag(text: age, strong: true) }
+            ForEach(tags, id: \.self) { Tag(text: $0, strong: true) }
+        }
+        .font(.system(size: 14, weight: .medium)).foregroundColor(Theme.muted).lineLimit(1)
+    }
+}
+
+// MARK: buttons
+
+/// The round buttons over a picture.
+struct RoundGlass: View {
+    let icon: String
+    let label: String
+    var size: CGFloat = 44
+    var on = false
+    let action: () -> Void
+    var body: some View {
+        Button { Knock.light(); action() } label: {
+            Image(systemName: icon).font(.system(size: size * 0.39, weight: .semibold)).foregroundColor(on ? Theme.accentBright : .white)
+                .frame(width: size, height: size).contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .glass(Circle())
+        .accessibilityLabel(label)
+    }
+}
+
+/// An icon with its word below, for the things you can do with a film.
+struct ActionButton: View {
+    let icon: String
+    let label: String
+    var on = false
+    var progress: Double?
+    let action: () -> Void
+    var body: some View {
+        Button { Knock.light(); action() } label: {
+            VStack(spacing: 7) {
+                ZStack {
+                    if let progress { DownloadRing(progress: progress).scaleEffect(1.15) }
+                    else { Image(systemName: icon).font(.system(size: 20, weight: .medium)).foregroundColor(on ? Theme.accentBright : .white) }
+                }
+                .frame(height: 26)
+                Text(label).font(.system(size: 12, weight: .medium)).foregroundColor(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity, minHeight: 58).contentShape(Rectangle())
+        }
+        .buttonStyle(CardButtonStyle())
+    }
+}
+
+/// The one big button of a page.
+struct BigButton: View {
+    let icon: String
+    let title: String
+    var detail = ""
+    /// How much has been seen already, along the foot of the button.
+    var progress: Double = 0
+    let action: () -> Void
+    var body: some View {
+        Button { Knock.light(); action() } label: {
+            HStack(spacing: 10) {
+                Image(systemName: icon).font(.system(size: 17, weight: .bold))
+                Text(title).font(.system(size: 17, weight: .bold))
+                if !detail.isEmpty { Text(detail).font(.system(size: 14, weight: .medium)).opacity(0.85) }
+            }
+            .foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.8)
+            .padding(.horizontal, 18)
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .background(RedLacquer(radius: 15))
+            .overlay(alignment: .bottom) {
+                if progress > 0 { Meter(value: progress, height: 3).colorMultiply(.white).padding(.horizontal, 16).padding(.bottom, 6) }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+        }
+        .buttonStyle(CardButtonStyle())
+    }
+}
+
+/// Red lacquer, lit from above.
+struct RedLacquer: View {
+    var radius: CGFloat = 22
+    var glow = true
+    var body: some View {
+        let s = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        s.fill(LinearGradient(colors: [Theme.hex(0xF1344A), Theme.hex(0xD5162F), Theme.hex(0xB01027)], startPoint: .top, endPoint: .bottom))
+            .overlay(s.strokeBorder(LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0.06), .black.opacity(0.2)], startPoint: .top, endPoint: .bottom), lineWidth: 0.9))
+            .shadow(color: Theme.accent.opacity(glow ? 0.38 : 0), radius: 14, y: 5)
+    }
+}
+
+// MARK: empty pages
+
+/// A page with nothing in it yet: the section's own filmed object, and what to do.
+struct EmptyScene: View {
+    let art: String
+    let title: String
+    var text = ""
+    var actionTitle: String?
+    var action: (() -> Void)?
+    @Environment(\.verticalSizeClass) private var height
+    var body: some View {
+        let low = height == .compact
+        let words = VStack(spacing: 10) {
+            Text(title).font(.wide(20, .bold)).foregroundColor(.white).multilineTextAlignment(.center)
+            if !text.isEmpty { Text(text).font(.system(size: 16)).foregroundColor(Theme.muted).multilineTextAlignment(.center).lineSpacing(2).frame(maxWidth: 420) }
+            if let actionTitle, let action { Button(actionTitle, action: action).buttonStyle(PillButtonStyle(primary: true)).padding(.top, 8) }
+        }
+        Group {
+            if low { HStack(spacing: 10) { picture(190); words } } else { VStack(spacing: 0) { picture(250); words.offset(y: -14) } }
+        }
+        .padding(.horizontal, 20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+    private func picture(_ s: CGFloat) -> some View {
+        LivingPicture(name: art).frame(width: s, height: s)
+            .mask(RadialGradient(stops: [.init(color: .black, location: 0.42), .init(color: .black.opacity(0.55), location: 0.72), .init(color: .clear, location: 1)], center: .center, startRadius: 0, endRadius: s * 0.52))
+            .accessibilityHidden(true)
+    }
+}

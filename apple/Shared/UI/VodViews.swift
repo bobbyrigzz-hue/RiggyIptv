@@ -509,6 +509,9 @@ struct SearchView: View {
             model.ensureMovies()
             model.ensureSeries()
         }
+        #if DEBUG && os(iOS)
+        .onReceive(NotificationCenter.default.publisher(for: .demoTyping)) { query = $0.object as? String ?? "" }
+        #endif
     }
 
     private func posterRow(_ title: String, _ items: [(String, String, String, AnyView)]) -> some View {

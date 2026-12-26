@@ -26,8 +26,8 @@ jobs:
             s=$(gh api "repos/$R/actions/runs/$id" -q '.status+" "+(.conclusion//"")')
             if [[ "$s" == completed* ]]; then
               # A Mac job that never started has no steps.
-              ran=$(gh api "repos/$R/actions/runs/$id/jobs" -q '[.jobs[]|select((.labels|join(",")|startswith("macos")) and (.steps|length)>3)]|length')
-              if [ "$s" = "completed success" ] || [ "$ran" -gt 0 ]; then echo "done: $s"; exit 0; fi
+              left=$(gh api "repos/$R/actions/runs/$id/jobs?per_page=50" -q '[.jobs[]|select((.labels|join(",")|startswith("macos")) and .conclusion!="success" and .conclusion!="skipped" and (.steps|length)<=3)]|length')
+              if [ "$s" = "completed success" ] || [ "$left" = 0 ]; then echo "done: $s"; exit 0; fi
               echo "$(date +%T) no Mac was free, asking again"
               gh api -X POST "repos/$R/actions/runs/$id/rerun-failed-jobs" || true
             fi
