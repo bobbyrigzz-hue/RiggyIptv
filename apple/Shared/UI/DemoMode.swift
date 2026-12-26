@@ -119,8 +119,8 @@ struct DemoScreenRunner: ViewModifier {
                 await model.runDemo()
                 if DemoMode.value("-demoLayout") == "classic" { model.settings.layout = .classic }
                 try? await Task.sleep(nanoseconds: 500_000_000)
-                func rest(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1e9)) }
-                func watch(_ c: Channel?) { if let c, let lib = model.live.value { model.playChannel(c, context: lib.channels) } }
+                @MainActor func rest(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1e9)) }
+                @MainActor func watch(_ c: Channel?) { if let c, let lib = model.live.value { model.playChannel(c, context: lib.channels) } }
                 let first = model.live.value?.channels.first
                 switch screen {
                 case "opening": break

@@ -427,7 +427,8 @@ final class GuideBoardView: UIView, UIScrollViewDelegate {
 
         // now
         let nx = x(now)
-        nowLine.frame = CGRect(x: nx - 0.75, y: min(0, o.y), width: 1.5, height: max(scroll.contentSize.height, seen.height) + abs(min(0, o.y)))
+        nowLine.frame = CGRect(x: nx - 0.75, y: o.y, width: 1.5, height: seen.height)
+        nowLine.layer.shadowPath = CGPath(rect: nowLine.bounds, transform: nil)
         nowTag.text = Fmt.clock(now, use24h: use24h)
         let tag = nowTag.sizeThatFits(CGSize(width: 90, height: 18)).width + 14
         nowTag.frame = CGRect(x: nx - o.x - tag / 2, y: (ruler - 18) / 2, width: tag, height: 18)

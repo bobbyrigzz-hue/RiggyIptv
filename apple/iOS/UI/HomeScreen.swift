@@ -248,7 +248,7 @@ struct ContinueCard: View {
             .padding(11)
             .frame(width: 282, height: 130)
             .background {
-                RemoteImage(url: entry.image, placeholder: "").scaleEffect(1.5).blur(radius: 34, opaque: true).overlay(Color.black.opacity(0.52)).allowsHitTesting(false)
+                Theme.panel.overlay { SoftPicture(url: entry.image).opacity(0.62) }
             }
             .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.metal, lineWidth: 0.8))

@@ -405,11 +405,11 @@ struct FilmHero: View {
                 // The page's light, taken from the picture.
                 RadialGradient(colors: [(light ?? .clear).opacity(0.5), (light ?? .clear).opacity(0.18), .clear], center: .init(x: 0.6, y: 0.45), startRadius: 10, endRadius: height * 1.1)
                     .frame(height: height * 2.1).frame(height: height, alignment: .top)
-                RemoteImage(url: image.ifBlank(poster), placeholder: "")
+                // Without a wide picture the poster stands in, softly, behind the sharp one.
+                Group { if image.isBlank { SoftPicture(url: poster) } else { RemoteImage(url: image, placeholder: "") } }
                     .frame(width: g.size.width, height: height + pull)
                     .scaleEffect(near && !still ? 1.12 : 1.02, anchor: .init(x: 0.55, y: 0.4))
-                    // Without a wide picture the poster stands in, softly, behind the sharp one.
-                    .blur(radius: (image.isBlank ? 20 : 0) + (sharp || still ? 0 : 14) + min(18, up / 14), opaque: true)
+                    .blur(radius: image.isBlank ? 0 : (sharp || still ? 0 : 14) + min(18, up / 14), opaque: true)
                     .clipped()
                     .overlay { FilmGrain(strength: 0.07) }
                     .overlay { RadialGradient(colors: [.clear, .black.opacity(0.5)], center: .center, startRadius: height * 0.4, endRadius: height * 1.15) }

@@ -90,8 +90,6 @@ struct BigList<Row: View>: UIViewRepresentable {
 @MainActor final class Shelf<T>: ObservableObject {
     @Published private(set) var items: [T] = []
     @Published private(set) var key = ""
-    /// Working on something that takes long enough to say so.
-    @Published private(set) var busy = false
     private var wanted = ""
     private var task: Task<Void, Never>?
 
@@ -100,13 +98,11 @@ struct BigList<Row: View>: UIViewRepresentable {
         guard k != wanted else { return }
         wanted = k
         task?.cancel()
-        if let quick { items = quick; key = k; busy = false; return }
+        if let quick { items = quick; key = k; return }
         task = Task { [weak self] in
-            let slow = Task { try? await Task.sleep(nanoseconds: 180_000_000); if !Task.isCancelled { self?.busy = true } }
             let r = await Task.detached(priority: .userInitiated) { make() }.value
-            slow.cancel()
             guard let self, !Task.isCancelled, self.wanted == k else { return }
-            self.items = r; self.key = k; self.busy = false
+            self.items = r; self.key = k
         }
     }
 }

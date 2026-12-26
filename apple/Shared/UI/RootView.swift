@@ -28,6 +28,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         completionHandler()
     }
 
+    func application(_ application: UIApplication, configurationForConnecting session: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        if let i = options.shortcutItem { SceneDelegate.waiting = i.type }
+        let c = UISceneConfiguration(name: nil, sessionRole: session.role)
+        c.delegateClass = SceneDelegate.self
+        return c
+    }
+
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
         DownloadManager.shared.backgroundCompletion = completionHandler
     }
@@ -106,6 +113,7 @@ struct RootView: View {
         #if os(iOS)
         .onReceive(NotificationCenter.default.publisher(for: .riggyOpenChannel)) { _ in openReminderChannel() }
         .onAppear { openReminderChannel() }
+        .modifier(Shortcuts())
         .onChange(of: model.player != nil && !model.playerMini) { LivingPictureView.covered = $0 }
         #endif
     }

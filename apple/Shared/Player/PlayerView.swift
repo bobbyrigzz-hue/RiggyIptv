@@ -138,6 +138,7 @@ struct PlayerView: View {
                 .position(x: x, y: y)
         }
         .accessibilityAddTraits(mini ? [] : .isModal)
+        .modifier(TellsNowPlaying(c: c))
         .sheet(isPresented: $showKeypad) {
             let near = model.liveChannelsForPanel(channel?.group)
             ClassicKeypad(find: { model.channel(numbered: $0, in: near) }) { ch in

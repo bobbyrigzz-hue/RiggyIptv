@@ -1,5 +1,6 @@
 #if os(iOS)
 import Accelerate
+import CoreImage
 import ImageIO
 import SwiftUI
 import UIKit
@@ -93,6 +94,23 @@ final class Darkroom {
         return UInt8(max(0, min(255, (x * 0.78 + c * 0.22) * 255)))
     }
 
+    private let soft = CIContext(options: [.useSoftwareRenderer: false, .priorityRequestLow: true])
+
+    /// A picture far out of focus: its light without its shapes. Made once and small, so nothing has to be blurred while it moves.
+    func softened(_ url: String) async -> UIImage? {
+        let key = "soft \(url)" as NSString
+        if let i = done.object(forKey: key) { return i }
+        guard XtreamUrls.hasScheme(url), let img = await picture(url, px: CGSize(width: 120, height: 180), fit: false), let cg = img.cgImage else { return nil }
+        let made: UIImage? = await withCheckedContinuation { c in
+            bench.addOperation { [soft] in
+                let i = CIImage(cgImage: cg), out = i.clampedToExtent().applyingGaussianBlur(sigma: 15).cropped(to: i.extent)
+                c.resume(returning: soft.createCGImage(out, from: i.extent).map { UIImage(cgImage: $0) })
+            }
+        }
+        if let made { done.setObject(made, forKey: key, cost: 120 * 180 * 4) }
+        return made
+    }
+
     /// The colour a picture would throw on the wall.
     func light(of url: String) async -> UIColor? {
         if let c = lights.object(forKey: url as NSString) { return c }
@@ -116,6 +134,22 @@ final class Darkroom {
     }
 }
 
+/// The colours of a picture, as a soft light behind something.
+struct SoftPicture: View {
+    let url: String
+    @State private var image: UIImage?
+    var body: some View {
+        Color.clear
+            .overlay { if let image { Image(uiImage: image).resizable().interpolation(.high).scaledToFill().transition(.opacity) } }
+            .clipped()
+            .allowsHitTesting(false).accessibilityHidden(true)
+            .task(id: url) {
+                let i = await Darkroom.shared.softened(url)
+                withAnimation(.easeOut(duration: 0.4)) { image = i }
+            }
+    }
+}
+
 /// A picture from the internet at exactly the size it's given, coming into focus when it arrives.
 struct FinishedPicture<Fallback: View>: View {
     let url: String
@@ -134,7 +168,8 @@ struct FinishedPicture<Fallback: View>: View {
             if image == nil || !sharp { fallback() }
             if let image {
                 Image(uiImage: image).resizable().aspectRatio(contentMode: fit ? .fit : .fill)
-                    .blur(radius: sharp || fit ? 0 : 9)
+                    // Only large pictures come into focus; a wall of posters just fades in.
+                    .blur(radius: sharp || fit || size.width < 220 ? 0 : 9)
                     .opacity(sharp ? 1 : 0)
             }
         }

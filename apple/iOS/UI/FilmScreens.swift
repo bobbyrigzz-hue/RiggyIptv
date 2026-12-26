@@ -242,7 +242,7 @@ private struct TitlePage<Words: View, Below: View>: View {
     }
 }
 
-private func genres(_ e: MediaExtras, or group: String) -> String {
+@MainActor private func genres(_ e: MediaExtras, or group: String) -> String {
     let g = e.genre.split(whereSeparator: { $0 == "," || $0 == "/" }).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.prefix(2)
     return g.isEmpty ? Tidy.group(group).title : g.joined(separator: ", ")
 }

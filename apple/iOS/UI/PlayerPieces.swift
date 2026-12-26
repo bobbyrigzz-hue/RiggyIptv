@@ -56,10 +56,10 @@ struct Scrubber: View {
         let there = Int(at * Double(length)), held = scrub != nil
         VStack(spacing: 5) {
             GeometryReader { g in
-                let w = g.size.width, h: CGFloat = held ? 11 : 5
+                let w = g.size.width, h: CGFloat = held ? 11 : 5, mark = w * CGFloat(at)
                 ZStack(alignment: .leading) {
                     Capsule().fill(.white.opacity(0.26)).frame(height: h)
-                    Capsule().fill(held ? AnyShapeStyle(Theme.hex(0xFF5A60)) : AnyShapeStyle(Theme.ivory)).frame(width: max(h, w * at), height: h)
+                    Capsule().fill(held ? AnyShapeStyle(Theme.hex(0xFF5A60)) : AnyShapeStyle(Theme.ivory)).frame(width: max(h, mark), height: h)
                         .shadow(color: held ? Theme.accentBright.opacity(0.9) : .clear, radius: 8)
                 }
                 .frame(maxHeight: .infinity)
@@ -68,7 +68,7 @@ struct Scrubber: View {
                         Text(Fmt.duration(there)).font(.wide(17, .bold)).monospacedDigit().foregroundColor(.white)
                             .padding(.horizontal, 14).frame(height: 38).glass(Capsule(), tint: Theme.hex(0x141011, 0.6))
                             .fixedSize()
-                            .alignmentGuide(.leading) { d in -min(max(0, w * at - d.width / 2), w - d.width) }
+                            .alignmentGuide(.leading) { d in -min(max(0, mark - d.width / 2), w - d.width) }
                             .offset(y: -42)
                             .transition(.scale(scale: 0.7, anchor: .bottom).combined(with: .opacity))
                     }
@@ -79,7 +79,7 @@ struct Scrubber: View {
                         if scrub == nil {
                             from = length > 0 ? Double(position) / Double(length) : 0
                             // A touch far from the mark goes there; one near it picks it up.
-                            if abs(v.startLocation.x - w * from) > 36 { from = Double(v.startLocation.x / max(1, w)) }
+                            if abs(v.startLocation.x - w * CGFloat(from)) > 36 { from = Double(v.startLocation.x / max(1, w)) }
                             Knock.chosen(); began()
                         }
                         let to = min(1, max(0, from + Double(v.translation.width / max(1, w))))
