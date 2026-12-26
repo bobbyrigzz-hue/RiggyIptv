@@ -7,7 +7,7 @@ name: Check RiggyIPTV on iPhone
 on:
   workflow_dispatch:
   push:
-    branches: [riggy-2, riggy-2-check, riggy-2-try]
+    branches: [riggy-2, "riggy-2-check*", riggy-2-try]
     paths: ["apple/**", ".github/workflows/check-ios.yml"]
 
 permissions:
