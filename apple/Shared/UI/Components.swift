@@ -144,7 +144,7 @@ struct RemoteImage: View {
         if title.isEmpty {
             ZStack {
                 Theme.panel2
-                Image(systemName: placeholder).font(.system(size: Theme.tv ? 34 : 18)).foregroundColor(Theme.dim)
+                if !placeholder.isEmpty { Image(systemName: placeholder).font(.system(size: Theme.tv ? 34 : 18)).foregroundColor(Theme.dim) }
             }
         } else {
             VStack(alignment: .leading) {

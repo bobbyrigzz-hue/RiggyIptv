@@ -1,6 +1,6 @@
 #if os(iOS)
-import CoreImage
-import CoreImage.CIFilterBuiltins
+import Accelerate
+import ImageIO
 import SwiftUI
 import UIKit
 
@@ -8,7 +8,6 @@ import UIKit
 /// they're shown at (which is what makes them crisp), sharpened, and given a light colour grade.
 final class Darkroom {
     static let shared = Darkroom()
-    static let context = CIContext(options: [.cacheIntermediates: false])
 
     private let done = NSCache<NSString, UIImage>()
     private let lights = NSCache<NSString, UIColor>()
@@ -61,22 +60,37 @@ final class Darkroom {
                                                                      kCGImageSourceShouldCacheImmediately: true, kCGImageSourceThumbnailMaxPixelSize: max(1, longest)] as CFDictionary) else { return nil }
         // Logos keep their own colours and see-through edges.
         if fit { return UIImage(cgImage: cut) }
-        var i = CIImage(cgImage: cut)
-        // A small picture shown large is enlarged with care first.
-        if k > 1.15 {
-            let f = CIFilter.lanczosScaleTransform(); f.inputImage = i; f.scale = Float(min(k, 2.2)); f.aspectRatio = 1
-            i = f.outputImage ?? i
-        }
-        let extent = i.extent
-        let u = CIFilter.unsharpMask(); u.inputImage = i.clampedToExtent(); u.radius = k > 1.15 ? 2.0 : 1.3; u.intensity = k > 1.15 ? 0.55 : 0.42
-        i = u.outputImage ?? i
-        let c = CIFilter.colorControls(); c.inputImage = i; c.saturation = 1.07; c.contrast = 1.03; c.brightness = 0
-        i = c.outputImage ?? i
-        let t = CIFilter.toneCurve(); t.inputImage = i
-        t.point0 = CGPoint(x: 0, y: 0); t.point1 = CGPoint(x: 0.25, y: 0.225); t.point2 = CGPoint(x: 0.5, y: 0.5); t.point3 = CGPoint(x: 0.75, y: 0.78); t.point4 = CGPoint(x: 1, y: 1)
-        i = t.outputImage ?? i
-        guard let out = context.createCGImage(i.cropped(to: extent), from: extent) else { return UIImage(cgImage: cut) }
-        return UIImage(cgImage: out)
+        return grade(cut, enlarge: k > 1.15 ? min(k, 2.2) : 1).map { UIImage(cgImage: $0) } ?? UIImage(cgImage: cut)
+    }
+
+    /// Sharpness, a little more colour and a soft film curve. Done on the processor in a few milliseconds.
+    private static func grade(_ cut: CGImage, enlarge: Double) -> CGImage? {
+        let w = Int(Double(cut.width) * enlarge), h = Int(Double(cut.height) * enlarge), row = w * 4
+        guard w > 2, h > 2, let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: row, space: CGColorSpaceCreateDeviceRGB(),
+                                                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue), let px = ctx.data else { return nil }
+        ctx.interpolationQuality = .high
+        ctx.draw(cut, in: CGRect(x: 0, y: 0, width: w, height: h))
+        guard let spare = malloc(row * h) else { return nil }
+        defer { free(spare) }
+        var a = vImage_Buffer(data: px, height: vImagePixelCount(h), width: vImagePixelCount(w), rowBytes: row)
+        var b = vImage_Buffer(data: spare, height: vImagePixelCount(h), width: vImagePixelCount(w), rowBytes: row)
+        // Each point against its neighbours. An enlarged picture needs a little more.
+        let edge: Int16 = enlarge > 1 ? -7 : -5, corner: Int16 = enlarge > 1 ? -4 : -2
+        let kernel: [Int16] = [corner, edge, corner, edge, 64 - 4 * edge - 4 * corner, edge, corner, edge, corner]
+        guard vImageConvolve_ARGB8888(&a, &b, nil, 0, 0, kernel, 3, 3, 64, nil, vImage_Flags(kvImageEdgeExtend)) == kvImageNoError else { return nil }
+        let s = 1.07, l = [0.2126, 0.7152, 0.0722]
+        var m = [Int16](repeating: 0, count: 16)
+        for i in 0..<3 { for j in 0..<3 { m[i * 4 + j] = Int16(((1 - s) * l[i] + (i == j ? s : 0)) * 256) } }
+        m[15] = 256
+        guard vImageMatrixMultiply_ARGB8888(&b, &a, m, 256, nil, nil, vImage_Flags(kvImageNoFlags)) == kvImageNoError else { return nil }
+        _ = vImageTableLookUp_ARGB8888(&a, &a, curve, curve, curve, same, vImage_Flags(kvImageNoFlags))
+        return ctx.makeImage()
+    }
+
+    private static let same = (0...255).map { UInt8($0) }
+    private static let curve: [UInt8] = (0...255).map { v in
+        let x = Double(v) / 255, c = x * x * (3 - 2 * x)
+        return UInt8(max(0, min(255, (x * 0.78 + c * 0.22) * 255)))
     }
 
     /// The colour a picture would throw on the wall.

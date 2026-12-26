@@ -170,7 +170,8 @@ final class LivingPictureView: UIView, StageMember {
         let name = name, side = side, first = !settled
         Self.work.async { [weak self] in
             let p = Self.read(name, n, side)
-            let blurred = first ? p.flatMap(Self.blurred) : nil
+            // The same picture at a tiny size, which the screen smooths into a blur when it enlarges it.
+            let blurred = first ? Self.read(name, n, 26) : nil
             DispatchQueue.main.async {
                 guard let self, self.side == side else { return }
                 self.loading.remove(n); self.pictures[n] = p
@@ -198,13 +199,6 @@ final class LivingPictureView: UIView, StageMember {
               let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
         return CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceShouldCacheImmediately: true,
                                                             kCGImageSourceThumbnailMaxPixelSize: Int(side)] as CFDictionary)
-    }
-
-    nonisolated private static func blurred(_ i: CGImage) -> CGImage? {
-        let c = CIImage(cgImage: i)
-        let s = 0.25
-        let small = c.transformed(by: CGAffineTransform(scaleX: s, y: s))
-        return Darkroom.context.createCGImage(small.clampedToExtent().applyingGaussianBlur(sigma: 7).cropped(to: small.extent), from: small.extent)
     }
 }
 
@@ -314,7 +308,7 @@ extension View {
     @ViewBuilder func rowDepth() -> some View {
         if #available(iOS 17, *) {
             scrollTransition(.interactive, axis: .horizontal) { c, p in
-                c.blur(radius: abs(p.value) * 4).scaleEffect(1 - abs(p.value) * 0.10).opacity(1 - abs(p.value) * 0.45)
+                c.blur(radius: abs(p.value) * 3).scaleEffect(1 - abs(p.value) * 0.08).opacity(1 - abs(p.value) * 0.4)
             }
         } else { self }
     }
@@ -323,7 +317,7 @@ extension View {
     @ViewBuilder func gridDepth() -> some View {
         if #available(iOS 17, *) {
             scrollTransition(.interactive, axis: .vertical) { c, p in
-                c.scaleEffect(1 - abs(p.value) * 0.07).opacity(1 - abs(p.value) * 0.5).blur(radius: abs(p.value) * 2)
+                c.scaleEffect(1 - abs(p.value) * 0.05).opacity(1 - abs(p.value) * 0.4)
             }
         } else { self }
     }
@@ -339,7 +333,7 @@ struct DetailLink<Destination: View, Label: View>: View {
         if #available(iOS 18, *) {
             NavigationLink { destination().navigationTransition(.zoom(sourceID: "poster", in: space)) } label: { label() }
                 .buttonStyle(CardButtonStyle())
-                .matchedTransitionSource(id: "poster", in: space) { $0.clipShape(RoundedRectangle(cornerRadius: Theme.corner)) }
+                .matchedTransitionSource(id: "poster", in: space)
         } else {
             NavigationLink { destination() } label: { label() }.buttonStyle(CardButtonStyle())
         }
@@ -403,9 +397,9 @@ struct FilmHero: View {
             let up = max(0, -y), pull = max(0, y)
             ZStack {
                 // The page's light, taken from the picture.
-                RadialGradient(colors: [(light ?? .clear).opacity(0.55), .clear], center: .init(x: 0.6, y: 0.75), startRadius: 10, endRadius: height * 1.25)
+                RadialGradient(colors: [(light ?? .clear).opacity(0.5), (light ?? .clear).opacity(0.18), .clear], center: .init(x: 0.6, y: 0.45), startRadius: 10, endRadius: height * 1.1)
                     .frame(height: height * 2.1).frame(height: height, alignment: .top)
-                RemoteImage(url: image.ifBlank(poster), placeholder: "film")
+                RemoteImage(url: image.ifBlank(poster), placeholder: "")
                     .frame(width: g.size.width, height: height + pull)
                     .scaleEffect(near && !still ? 1.12 : 1.02, anchor: .init(x: 0.55, y: 0.4))
                     // Without a wide picture the poster stands in, softly, behind the sharp one.

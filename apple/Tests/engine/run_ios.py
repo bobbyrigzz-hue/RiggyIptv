@@ -70,7 +70,7 @@ def opening(u, name, screen):
             if not os.path.exists(m): print("no opening for", name, run, h)
             shot(u, f"{name}{run}-{h}")
 sh("xcrun", "simctl", "launch", u, ID, "-demoServer", base, "-demoScreen", "home"); time.sleep(25)   # a first start is slow
-opening(u, "opening-tall-", "opening"); opening(u, "opening-wide-", "opening-wide")
+if "--no-opening" not in sys.argv: opening(u, "opening-tall-", "opening"); opening(u, "opening-wide-", "opening-wide")
 docs = fresh(u)
 screens(u, docs, ["home-wide", "dock-wide", "live-wide", "movies-wide", "movie-wide", "guide-wide", "settings-wide"], "phone-")
 screens(u, docs, ["home", "schedule", "recordings", "live", "guide", "catchup", "movies", "movie", "show", "mini", "series", "search", "settings", "playlists", "player"], "phone-")

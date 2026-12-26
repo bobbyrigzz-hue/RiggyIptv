@@ -65,7 +65,7 @@ jobs:
       - name: Self test and pictures
         env: { MESSAGE: "${{ github.event.head_commit.message }}" }
         run: |
-          case "$GITHUB_REF_NAME:$MESSAGE" in riggy-2-check:*"[pictures]"*) only=--no-test;; esac
+          case "$GITHUB_REF_NAME:$MESSAGE" in riggy-2-check:*"[pictures]"*) only="--no-test --no-opening";; esac
           cp -r apple/Screenshots/art /tmp/media/art
           nohup python3 apple/Tests/engine/mock_provider.py 8799 /tmp/media > /tmp/mock.log 2>&1 &
           sleep 2
