@@ -1,7 +1,7 @@
 # Runs the iPhone app in the simulator against a pretend one-connection provider and takes pictures of
 # every screen. A TestFlight build is a separate step (build-ios.yml), started by pushing to riggy-2-testflight.
 # "[sets: phone box]" in the commit message chooses the parts to run (see Tests/engine/run_ios.py), "[names: home,live]" the screens.
-# "[sets: none]" only builds, on the quicker Macs.
+# riggy-2-try only builds, on the quicker Macs, without waiting for anything else.
 name: Check RiggyIPTV on iPhone
 
 on:
@@ -20,6 +20,7 @@ concurrency:
 jobs:
   media:
     # Test films are made on a quick Linux machine; installing FFmpeg on a Mac can take most of an hour.
+    if: github.ref_name != 'riggy-2-try'
     runs-on: ubuntu-latest
     outputs:
       sets: ${{ steps.plan.outputs.sets }}
@@ -45,8 +46,7 @@ jobs:
         with: { name: media, path: /tmp/media, retention-days: 3, compression-level: 0 }
 
   build:
-    needs: media
-    runs-on: ${{ needs.media.outputs.sets == '["none"]' && 'macos-26' || 'macos-26-intel' }}
+    runs-on: ${{ github.ref_name == 'riggy-2-try' && 'macos-26' || 'macos-26-intel' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -90,7 +90,6 @@ jobs:
 
   check:
     needs: [media, build]
-    if: needs.media.outputs.sets != '["none"]'
     strategy:
       fail-fast: false
       matrix: { set: "${{ fromJson(needs.media.outputs.sets) }}" }
