@@ -5,6 +5,7 @@ import CoreImage.CIFilterBuiltins
 import UniformTypeIdentifiers
 #endif
 
+#if os(tvOS)
 struct PlaylistsView: View {
     @EnvironmentObject var model: AppModel
     @State private var toDelete: Playlist?
@@ -277,6 +278,7 @@ struct PhonePairingPanel: View {
         }
     }
 }
+#endif
 
 struct QrCodeView: View {
     let text: String

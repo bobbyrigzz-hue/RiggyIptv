@@ -1,0 +1,599 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+// Settings and everything reached from there.
+
+/// A choice between a few words, side by side.
+struct Segments<V: Hashable>: View {
+    let options: [(V, String)]
+    let chosen: V
+    let pick: (V) -> Void
+    @Namespace private var space
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(options, id: \.0) { v, name in
+                let on = v == chosen
+                Button { guard !on else { return }; Knock.chosen(); withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { pick(v) } } label: {
+                    Text(name).font(.system(size: 14.5, weight: .semibold)).foregroundColor(on ? .white : Theme.dim).lineLimit(1).minimumScaleFactor(0.7)
+                        .frame(maxWidth: .infinity, minHeight: 38)
+                        .background { if on { Chosen(radius: 11, light: false).matchedGeometryEffect(id: "seg", in: space) } }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.hex(0x090708)))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.10), lineWidth: 0.8))
+    }
+}
+
+/// An icon on a small plate of dark metal.
+struct IconPlate: View {
+    let icon: String
+    var size: CGFloat = 36
+    var body: some View {
+        Image(systemName: icon).font(.system(size: size * 0.44, weight: .medium)).foregroundStyle(Theme.metalText)
+            .frame(width: size, height: size)
+            .background(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).fill(LinearGradient(colors: [Theme.hex(0x35302F), Theme.hex(0x1A1716)], startPoint: .top, endPoint: .bottom)))
+            .overlay(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).strokeBorder(LinearGradient(colors: [.white.opacity(0.34), .white.opacity(0.05)], startPoint: .top, endPoint: .bottom), lineWidth: 0.8))
+            .accessibilityHidden(true)
+    }
+}
+
+private struct SettingRow<Side: View>: View {
+    let icon: String
+    let title: String
+    var detail = ""
+    @ViewBuilder var side: Side
+    var body: some View {
+        HStack(spacing: 14) {
+            IconPlate(icon: icon)
+            VStack(alignment: .leading, spacing: 2.5) {
+                Text(title).font(.system(size: 16.5, weight: .medium)).foregroundColor(.white)
+                if !detail.isEmpty { Text(detail).font(.system(size: 13)).foregroundColor(Theme.dim).fixedSize(horizontal: false, vertical: true) }
+            }
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 6)
+            side
+        }
+        .padding(.horizontal, 15).padding(.vertical, 12)
+        .frame(minHeight: 62)
+        .contentShape(Rectangle())
+    }
+}
+
+/// Rows that belong together, on one panel.
+private struct SettingGroup<C: View>: View {
+    var title = ""
+    @ViewBuilder var content: C
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !title.isEmpty { Text(title).font(.wide(15, .bold)).foregroundColor(.white).padding(.leading, 6).accessibilityAddTraits(.isHeader) }
+            VStack(spacing: 0) { content }.lacquer(20)
+        }
+    }
+}
+
+private struct RowLine: View { var body: some View { Rectangle().fill(.white.opacity(0.07)).frame(height: 0.6).padding(.leading, 65) } }
+
+private struct Chevron: View { var body: some View { Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundColor(Theme.dim) } }
+
+struct SettingsScreen: View {
+    @EnvironmentObject var model: AppModel
+    @State private var erasing = false
+    @State private var newLink = false
+    @State private var clearing: String?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 28) {
+                SettingGroup {
+                    go(.playlists, model.activePlaylist?.name ?? "Add your first playlist")
+                    RowLine()
+                    go(.recent, "Everything you've watched")
+                    RowLine()
+                    go(.vpn, model.vpn == .active ? "On" : model.vpn == .none ? "Off" : "Not known")
+                }
+                looks
+                watching
+                SettingGroup(title: "Family") {
+                    NavigationLink { CategoryManagerView().screenBackground() } label: {
+                        SettingRow(icon: "lock.fill", title: "Categories and PIN", detail: "Hide what you don't use, lock what's not for children") { Chevron() }
+                    }
+                    .buttonStyle(RowPress())
+                }
+                yours
+                privacy
+                VStack(spacing: 8) {
+                    Image("logo").resizable().scaledToFit().frame(width: 44, height: 44).shadow(color: Theme.accent.opacity(0.4), radius: 12)
+                    Text("Version \(AppInfo.version) (\(AppInfo.build))").font(.system(size: 13)).monospacedDigit().foregroundColor(Theme.dim)
+                }
+                .frame(maxWidth: .infinity).padding(.top, 4)
+            }
+            .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 44)
+            .frame(maxWidth: 760).frame(maxWidth: .infinity)
+        }
+        .alert("Erase everything?", isPresented: $erasing) {
+            Button("Erase", role: .destructive) { model.eraseEverything() }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("All playlists, logins, favourites and history will be removed from this device.") }
+        .alert("Make a new phone link?", isPresented: $newLink) {
+            Button("Make new link") { model.resetPhoneLink() }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("The current QR code and device code will stop working.") }
+        .confirmationDialog(clearing == "history" ? "Clear your watch history?" : "Clear your favourites?", isPresented: Binding(get: { clearing != nil }, set: { if !$0 { clearing = nil } }), titleVisibility: .visible) {
+            Button("Clear", role: .destructive) { if clearing == "history" { model.clearHistory() } else { model.clearFavourites() }; clearing = nil }
+        }
+    }
+
+    private func go(_ s: AppSection, _ detail: String) -> some View {
+        Button { Knock.light(); model.section = s } label: { SettingRow(icon: s.icon, title: s.title, detail: detail) { Chevron() } }.buttonStyle(RowPress())
+    }
+
+    // MARK: how it looks
+
+    private var looks: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Look").font(.wide(15, .bold)).foregroundColor(.white).padding(.leading, 6).accessibilityAddTraits(.isHeader)
+            HStack(alignment: .top, spacing: 12) {
+                ForEach(AppLayout.allCases, id: \.self) { l in
+                    LayoutChoice(layout: l, on: model.settings.layout == l) {
+                        // Straight to Home, to see the new layout.
+                        if model.settings.layout != l { model.setLayout(l); model.section = .home }
+                    }
+                }
+            }
+            VStack(spacing: 0) {
+                SettingRow(icon: "textformat", title: "Tidy names", detail: "“UK| SPORT ONE ᵁᴴᴰ” becomes “SPORT ONE” with its flag and picture quality beside it") {
+                    Toggle("", isOn: Binding(get: { model.settings.tidyNames }, set: { model.setTidyNames($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Tidy names")
+                }
+                RowLine()
+                SettingRow(icon: "clock", title: "24-hour clock") {
+                    Toggle("", isOn: Binding(get: { model.settings.use24h }, set: { model.setUse24h($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("24-hour clock")
+                }
+            }
+            .lacquer(20)
+        }
+    }
+
+    // MARK: watching
+
+    private var watching: some View {
+        SettingGroup(title: "Watching") {
+            SettingRow(icon: "forward.end", title: "Next episode by itself") {
+                Toggle("", isOn: Binding(get: { model.settings.autoplayNext }, set: { model.setAutoplayNext($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Next episode by itself")
+            }
+            RowLine()
+            VStack(alignment: .leading, spacing: 0) {
+                SettingRow(icon: "play.tv", title: "Player", detail: "Ours changes channel quickest and has picture in picture. Try Standard only if something won't play.") { EmptyView() }
+                Segments(options: [(PlayerEngine.riggy, "RiggyIPTV"), (.standard, "Standard")], chosen: model.settings.playerEngine == .standard ? .standard : .riggy) { model.setPlayerEngine($0) }
+                    .padding(.horizontal, 15).padding(.bottom, 15)
+            }
+            RowLine()
+            VStack(alignment: .leading, spacing: 0) {
+                SettingRow(icon: "dot.radiowaves.left.and.right", title: "Live stream format", detail: "Try HLS if channels stutter or don't start.") { EmptyView() }
+                Segments(options: LiveFormat.allCases.map { ($0, $0.label) }, chosen: model.settings.liveFormat) { model.setLiveFormat($0) }
+                    .padding(.horizontal, 15).padding(.bottom, 15)
+            }
+        }
+    }
+
+    // MARK: what's kept
+
+    private var yours: some View {
+        SettingGroup(title: "On this device") {
+            Button { clearing = "history" } label: { SettingRow(icon: "clock.arrow.circlepath", title: "Clear watch history") { EmptyView() } }.buttonStyle(RowPress())
+            RowLine()
+            Button { clearing = "favourites" } label: { SettingRow(icon: "heart.slash", title: "Clear favourites") { EmptyView() } }.buttonStyle(RowPress())
+            RowLine()
+            Button { newLink = true } label: {
+                SettingRow(icon: "iphone.gen3.radiowaves.left.and.right", title: "Make a new phone link", detail: "Code now: \(model.pairing.deviceCode). Do this if you shared it with someone who shouldn't have it.") { EmptyView() }
+            }
+            .buttonStyle(RowPress())
+            RowLine()
+            Button { erasing = true } label: { SettingRow(icon: "trash", title: "Erase everything", detail: "Playlists, logins, favourites and history") { EmptyView() } }.buttonStyle(RowPress())
+        }
+    }
+
+    private var privacy: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text("Privacy").font(.wide(15, .bold)).foregroundColor(.white).accessibilityAddTraits(.isHeader)
+            Text("There's no account, no analytics, no ads and no tracking. Playlists, logins, favourites and history stay on this device, encrypted with a key kept in the Keychain.")
+            Text("RiggyIPTV connects only to your provider, the TV guide address you use and, for “Add from your phone”, the ntfy.sh relay, which only ever sees encrypted messages.")
+            Text("RiggyIPTV doesn't provide any channels or content.")
+        }
+        .font(.system(size: 13.5)).foregroundColor(Theme.dim).lineSpacing(2.5).fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 6)
+    }
+}
+
+/// A small picture of a layout, to choose it by.
+private struct LayoutChoice: View {
+    let layout: AppLayout
+    let on: Bool
+    let pick: () -> Void
+    var body: some View {
+        Button { Knock.chosen(); pick() } label: {
+            VStack(spacing: 11) {
+                Group { if layout == .modern { modern } else { classic } }
+                    .frame(height: 152).frame(maxWidth: .infinity)
+                    .background(FilmBackground().ignoresSafeArea(edges: []))
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.12), lineWidth: 0.8))
+                HStack(spacing: 7) {
+                    if on { Circle().fill(Theme.hex(0xFF5A60)).frame(width: 7, height: 7).shadow(color: Theme.accentBright, radius: 5) }
+                    Text(layout.label).font(.system(size: 15, weight: .semibold)).foregroundColor(on ? .white : Theme.muted)
+                }
+            }
+            .padding(9).padding(.bottom, 3)
+            .background { if on { Chosen(radius: 20, light: false) } else { RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.lacquer) } }
+            .overlay { if on { MetalEdge(radius: 20) } else { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.white.opacity(0.10), lineWidth: 0.8) } }
+            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+        .buttonStyle(CardButtonStyle())
+        .accessibilityElement(children: .ignore).accessibilityLabel(layout.label)
+        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+    }
+
+    private func art(_ n: String, _ r: CGFloat) -> some View {
+        LivingPicture(name: n, plays: false).clipShape(RoundedRectangle(cornerRadius: r, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: r, style: .continuous).strokeBorder(.white.opacity(0.35), lineWidth: 0.6))
+    }
+
+    private var modern: some View {
+        HStack(spacing: 7) {
+            VStack(spacing: 7) {
+                ForEach(0..<6, id: \.self) { i in
+                    RoundedRectangle(cornerRadius: 3).fill(i == 0 ? AnyShapeStyle(Theme.selected) : AnyShapeStyle(.white.opacity(0.22))).frame(width: 11, height: 11)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.top, 10).padding(.horizontal, 6).frame(maxHeight: .infinity).background(Color.black.opacity(0.5))
+            VStack(spacing: 6) { art("lens", 7); art("reel", 7); art("tv", 7) }.padding(.vertical, 9).padding(.trailing, 9)
+        }
+    }
+
+    private var classic: some View {
+        VStack(spacing: 9) {
+            HStack(spacing: 6) {
+                art("tv", 6).frame(width: 38, height: 38).opacity(0.65)
+                art("lens", 9).frame(width: 62, height: 62)
+                art("reel", 6).frame(width: 38, height: 38).opacity(0.65)
+            }
+            Capsule().fill(.white.opacity(0.8)).frame(width: 44, height: 5)
+            VStack(spacing: 5) { ForEach(0..<2, id: \.self) { _ in RoundedRectangle(cornerRadius: 3).fill(.white.opacity(0.13)).frame(height: 13) } }.padding(.horizontal, 14)
+        }
+        .padding(.vertical, 8)
+    }
+}
+
+// MARK: VPN
+
+struct VpnScreen: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        let on = model.vpn == .active
+        ScrollView {
+            VStack(spacing: 24) {
+                VStack(spacing: 10) {
+                    LivingPicture(name: "shield").frame(width: 210, height: 210)
+                        .mask(RadialGradient(stops: [.init(color: .black, location: 0.45), .init(color: .clear, location: 1)], center: .center, startRadius: 0, endRadius: 108))
+                        .saturation(on ? 1 : 0.35).accessibilityHidden(true)
+                    HStack(spacing: 9) {
+                        Circle().fill(on ? Theme.green : Theme.amber).frame(width: 9, height: 9).shadow(color: on ? Theme.green : Theme.amber, radius: 5)
+                        Text(on ? "Your VPN is on" : model.vpn == .none ? "No VPN is on" : "Can't tell if a VPN is on").font(.wide(20, .bold)).foregroundColor(.white)
+                    }
+                    Text(on ? "Your connection goes through it, so your provider and network can't see what you watch." : "With one, your internet provider can't see which servers you connect to.")
+                        .font(.system(size: 15.5)).foregroundColor(Theme.muted).multilineTextAlignment(.center).lineSpacing(2).frame(maxWidth: 380)
+                    Button("Check again") { model.refreshVpn() }.buttonStyle(PillButtonStyle()).padding(.top, 6)
+                }
+                SettingGroup(title: "VPN apps in the App Store") {
+                    ForEach(Array(VpnApps.known.enumerated()), id: \.element.id) { i, app in
+                        if i > 0 { RowLine() }
+                        Button { Knock.light(); if let u = app.searchUrl { openURL(u) } } label: {
+                            SettingRow(icon: "lock.shield", title: app.name, detail: app.note) {
+                                Text("Get").font(.system(size: 14.5, weight: .semibold)).foregroundColor(.white).padding(.horizontal, 16).frame(height: 34)
+                                    .background(Capsule().fill(Theme.panel2)).overlay(Capsule().strokeBorder(Theme.metal, lineWidth: 0.8))
+                            }
+                        }
+                        .buttonStyle(RowPress())
+                    }
+                }
+                Text("Prices and free plans change, so check them in the App Store. RiggyIPTV isn't paid by any VPN company. Apple only tells apps whether a VPN is on, not which one or where.")
+                    .font(.system(size: 13)).foregroundColor(Theme.dim).lineSpacing(2).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
+            }
+            .padding(.horizontal, 14).padding(.bottom, 40)
+            .frame(maxWidth: 700).frame(maxWidth: .infinity)
+        }
+        .onAppear { model.refreshVpn() }
+    }
+}
+
+// MARK: playlists
+
+/// Fine horizontal scratches, like a brushed metal card.
+struct BrushedMetal: View {
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [Theme.hex(0x2F2A2A), Theme.hex(0x171415), Theme.hex(0x0C0A0B), Theme.hex(0x1D1919)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            Canvas { ctx, size in
+                var seed: UInt64 = 88172645463325252
+                func next() -> Double { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; return Double(seed % 10_000) / 10_000 }
+                var y = 0.0
+                while y < size.height {
+                    let a = next(), x = next() * size.width * 0.5
+                    ctx.fill(Path(CGRect(x: x, y: y, width: size.width * (0.4 + next() * 0.6), height: 0.5)), with: .color(a > 0.5 ? .white.opacity(a * 0.055) : .black.opacity(a * 0.30)))
+                    y += 1
+                }
+            }
+            RadialGradient(colors: [Theme.accent.opacity(0.20), .clear], center: .init(x: 1, y: 0), startRadius: 0, endRadius: 260)
+        }
+        .allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
+struct PlaylistsScreen: View {
+    @EnvironmentObject var model: AppModel
+    @State private var throwing: Playlist?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                if model.playlists.isEmpty {
+                    VStack(spacing: 8) {
+                        LivingPicture(name: "card").frame(width: 230, height: 210)
+                            .mask(RadialGradient(stops: [.init(color: .black, location: 0.5), .init(color: .clear, location: 1)], center: .center, startRadius: 0, endRadius: 116)).accessibilityHidden(true)
+                        Text("Your TV, films and series in one place").font(.wide(21, .bold)).foregroundColor(.white).multilineTextAlignment(.center)
+                        Text("Add the login or link from your TV provider and everything appears here.").font(.system(size: 16)).foregroundColor(Theme.muted).multilineTextAlignment(.center).lineSpacing(2)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                ForEach(model.playlists) { p in PlaylistCard(playlist: p) { throwing = p } }
+                NavigationLink { PlaylistForm(editing: nil).screenBackground() } label: {
+                    HStack(spacing: 10) { Image(systemName: "plus").font(.system(size: 17, weight: .bold)); Text("Add a playlist").font(.system(size: 17, weight: .bold)) }
+                        .foregroundColor(.white).frame(maxWidth: .infinity, minHeight: 52)
+                        .background { if model.playlists.isEmpty { RedLacquer(radius: 15) } else { RoundedRectangle(cornerRadius: 15, style: .continuous).fill(Theme.lacquer) } }
+                        .overlay { if !model.playlists.isEmpty { RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(Theme.metal, lineWidth: 0.8) } }
+                }
+                .buttonStyle(CardButtonStyle())
+                PhonePanel()
+                Text("Your logins are stored encrypted, on this device only. RiggyIPTV doesn't provide any channels or content: use playlists from a provider you have the rights to watch.")
+                    .font(.system(size: 13)).foregroundColor(Theme.dim).lineSpacing(2).padding(.horizontal, 4)
+            }
+            .padding(.horizontal, Theme.pad).padding(.top, 8).padding(.bottom, 44)
+            .frame(maxWidth: 560).frame(maxWidth: .infinity)
+        }
+        .confirmationDialog("Delete \(throwing?.name ?? "this playlist")?", isPresented: Binding(get: { throwing != nil }, set: { if !$0 { throwing = nil } }), titleVisibility: .visible) {
+            Button("Delete playlist", role: .destructive) { if let p = throwing { model.deletePlaylist(p) }; throwing = nil }
+        } message: { Text("Its favourites and watch history are removed too.") }
+    }
+}
+
+/// A playlist as a membership card of black metal.
+private struct PlaylistCard: View {
+    @EnvironmentObject var model: AppModel
+    let playlist: Playlist
+    let delete: () -> Void
+
+    var body: some View {
+        let p = playlist, active = p.id == model.settings.activePlaylistId
+        VStack(spacing: 13) {
+            Button { if !active { Knock.done(); model.selectPlaylist(p) } } label: { face(active) }
+                .buttonStyle(CardButtonStyle()).disabled(active)
+                .accessibilityLabel("\(p.name)\(active ? ", in use" : ", tap to use")")
+            HStack(spacing: 10) {
+                if !active { Button("Use this one") { Knock.done(); model.selectPlaylist(p) }.buttonStyle(PillButtonStyle(primary: true)) }
+                Button { Knock.light(); model.refreshPlaylist(p) } label: { Label("Refresh", systemImage: "arrow.clockwise") }.buttonStyle(PillButtonStyle())
+                NavigationLink { PlaylistForm(editing: p).screenBackground() } label: { Label("Edit", systemImage: "pencil") }.buttonStyle(PillButtonStyle())
+                Spacer(minLength: 0)
+                Button(action: delete) { Image(systemName: "trash").font(.system(size: 16)).foregroundColor(Theme.dim).frame(width: 44, height: 42).contentShape(Rectangle()) }
+                    .buttonStyle(.plain).accessibilityLabel("Delete \(p.name)")
+            }
+        }
+    }
+
+    private func face(_ active: Bool) -> some View {
+        let p = playlist, left = p.expiresAt > 0 ? Int((Double(p.expiresAt - nowMs()) / 86_400_000).rounded(.up)) : nil
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Image("logo").resizable().scaledToFit().frame(width: 34, height: 34).clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                Spacer()
+                if active {
+                    HStack(spacing: 7) {
+                        Circle().fill(Theme.hex(0xFF5A60)).frame(width: 7, height: 7).shadow(color: Theme.accentBright, radius: 5)
+                        Text("In use").font(.system(size: 13, weight: .semibold)).foregroundColor(.white)
+                    }
+                }
+            }
+            Spacer(minLength: 12)
+            Text(p.name).font(.wide(25, .bold)).foregroundStyle(Theme.metalText).lineLimit(1).minimumScaleFactor(0.6)
+            HStack(alignment: .firstTextBaseline) {
+                Text(p.type.label)
+                Spacer()
+                if let left {
+                    Text(left <= 0 ? "Expired" : left <= 30 ? "\(left) day\(left == 1 ? "" : "s") left" : "Until \(XtreamParser.formatDate(p.expiresAt))")
+                        .foregroundColor(left <= 7 ? Theme.accentBright : Theme.dim)
+                }
+            }
+            .font(.system(size: 13.5)).monospacedDigit().foregroundColor(Theme.dim).padding(.top, 7)
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity).aspectRatio(1.72, contentMode: .fit)
+        .background(BrushedMetal())
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .modifier(Tilting(radius: 22))
+        .opacity(active ? 1 : 0.82)
+    }
+}
+
+/// Adding a playlist by scanning a code with a phone.
+struct PhonePanel: View {
+    @EnvironmentObject var model: AppModel
+    var body: some View {
+        let link = model.pairingLink
+        VStack(alignment: .leading, spacing: 15) {
+            Text("Add from another phone").font(.wide(16, .bold)).foregroundColor(.white).accessibilityAddTraits(.isHeader)
+            Text("Scan the code, type the playlist there, and it appears here by itself. It's encrypted for this device.")
+                .font(.system(size: 14)).foregroundColor(Theme.dim).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 18) {
+                QrCodeView(text: link).frame(width: 142, height: 142)
+                VStack(alignment: .leading, spacing: 11) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Device code").font(.system(size: 12.5)).foregroundColor(Theme.dim)
+                        Text(model.pairing.deviceCode).font(.wide(17, .bold)).foregroundStyle(Theme.metalText).minimumScaleFactor(0.5).lineLimit(1)
+                    }
+                    ShareLink(item: link) { Label("Share link", systemImage: "square.and.arrow.up") }.buttonStyle(PillButtonStyle())
+                    Button("Check now") { model.checkPhonePlaylists(force: true) }.buttonStyle(PillButtonStyle())
+                }
+                Spacer(minLength: 0)
+            }
+            if !model.phoneStatus.isEmpty { Text(model.phoneStatus).font(.system(size: 12)).foregroundColor(Theme.dim) }
+        }
+        .padding(18).lacquer(22)
+        .task {
+            // Look for playlists sent from a phone every 10 seconds while this panel is on screen.
+            while !Task.isCancelled {
+                model.checkPhonePlaylists(force: true)
+                try? await Task.sleep(nanoseconds: 10_000_000_000)
+            }
+        }
+    }
+}
+
+/// Adding or changing a playlist.
+struct PlaylistForm: View {
+    private enum Kind: Hashable { case xtream, m3u, file }
+    private enum Box: Hashable { case name, server, user, pass, url, guide }
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    let editing: Playlist?
+    @State private var kind: Kind = .xtream
+    @State private var name = ""
+    @State private var server = ""
+    @State private var username = ""
+    @State private var password = ""
+    @State private var url = ""
+    @State private var guide = ""
+    @State private var error: String?
+    @State private var pickingFile = false
+    @State private var loaded = false
+    @FocusState private var focus: Box?
+
+    init(editing: Playlist?) { self.editing = editing }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                Text(editing == nil ? "Add a playlist" : "Edit \(editing?.name ?? "")").font(.wide(24, .bold)).foregroundColor(.white).lineLimit(2).accessibilityAddTraits(.isHeader)
+                if editing == nil {
+                    Segments(options: [(Kind.xtream, "Xtream login"), (.m3u, "M3U link"), (.file, "M3U file")], chosen: kind) { kind = $0; error = nil }
+                }
+                VStack(spacing: 0) {
+                    switch kind {
+                    case .xtream:
+                        if editing == nil || editing?.type == .xtream {
+                            box("Server address", "http://example.com:8080", $server, .server, url: true); line
+                            box("Username", "", $username, .user); line
+                            box("Password", "", $password, .pass, secure: true); line
+                        }
+                    case .m3u:
+                        if editing == nil { box("Playlist link", "https://…", $url, .url, url: true); line }
+                    case .file: EmptyView()
+                    }
+                    box("Name", "Optional", $name, .name); line
+                    box("TV guide link", "Optional", $guide, .guide, url: true)
+                }
+                .lacquer(20)
+                if kind == .file && editing == nil {
+                    Text("Choose an .m3u file. It's copied into the app, so it keeps working if the original moves.").font(.system(size: 14)).foregroundColor(Theme.dim).lineSpacing(2)
+                }
+                if let error {
+                    HStack(alignment: .top, spacing: 11) {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundColor(Theme.amber)
+                        Text(error).foregroundColor(.white).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .font(.system(size: 15)).padding(15).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.hex(0x2A1A0C))).overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.amber.opacity(0.4), lineWidth: 0.8))
+                    .transition(.opacity)
+                }
+                if model.busy {
+                    HStack(spacing: 12) { ProgressView().tint(.white); Text("Checking with your provider…").font(.system(size: 16, weight: .medium)).foregroundColor(.white) }
+                        .frame(maxWidth: .infinity, minHeight: 52).lacquer(15)
+                } else {
+                    BigButton(icon: kind == .file && editing == nil ? "folder" : "checkmark", title: editing != nil ? "Save" : kind == .file ? "Choose file" : "Save and load", action: save)
+                }
+                if editing == nil { PhonePanel().padding(.top, 14) }
+            }
+            .padding(.horizontal, Theme.pad).padding(.top, 8).padding(.bottom, 44)
+            .frame(maxWidth: 560).frame(maxWidth: .infinity)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .onAppear(perform: fill)
+        .fileImporter(isPresented: $pickingFile, allowedContentTypes: [UTType(filenameExtension: "m3u") ?? .data, UTType(filenameExtension: "m3u8") ?? .data, .plainText, .data]) { result in
+            switch result {
+            case .success(let u): error = model.importM3uFile(u, name: name, epgUrl: guide); if error == nil { dismiss() }
+            case .failure: error = "The file couldn't be opened."
+            }
+        }
+    }
+
+    private var line: some View { Rectangle().fill(.white.opacity(0.07)).frame(height: 0.6).padding(.leading, 17) }
+
+    private func box(_ label: String, _ hint: String, _ text: Binding<String>, _ me: Box, secure: Bool = false, url: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label).font(.system(size: 12.5, weight: .medium)).foregroundColor(focus == me ? .white : Theme.dim)
+            Group {
+                if secure { SecureField("", text: text, prompt: Text(hint).foregroundColor(Theme.dim.opacity(0.6))) }
+                else { TextField("", text: text, prompt: Text(hint).foregroundColor(Theme.dim.opacity(0.6))) }
+            }
+            .font(.system(size: 17)).foregroundColor(.white).textFieldStyle(.plain).focused($focus, equals: me)
+            .autocorrectionDisabled().textInputAutocapitalization(.never).keyboardType(url ? .URL : .default)
+            .accessibilityLabel(label)
+        }
+        .padding(.horizontal, 17).padding(.vertical, 11)
+        .contentShape(Rectangle())
+        .onTapGesture { focus = me }
+        .overlay(alignment: .leading) { if focus == me { RedLight().padding(.vertical, 12) } }
+    }
+
+    private func fill() {
+        guard !loaded else { return }
+        loaded = true
+        guard let p = editing else { return }
+        kind = p.type == .xtream ? .xtream : p.type == .m3uUrl ? .m3u : .file
+        name = p.name; guide = p.epgUrl
+        switch p.type {
+        case .xtream: server = p.source; username = p.username; password = p.password
+        case .m3uUrl: url = p.source
+        case .m3uFile: break
+        }
+    }
+
+    private func save() {
+        error = nil; focus = nil
+        if let p = editing, p.type != .xtream {
+            model.saveDetailsOnly(p, name: name, epgUrl: guide)
+            dismiss()
+            return
+        }
+        switch kind {
+        case .file: pickingFile = true
+        case .xtream:
+            Task {
+                let e = await model.saveXtream(editing: editing, name: name, server: server, username: username, password: password, epgUrl: guide)
+                withAnimation { error = e }
+                if e == nil { dismiss() }
+            }
+        case .m3u:
+            Task {
+                let e = await model.saveM3uUrl(editing: editing, name: name, url: url, epgUrl: guide)
+                withAnimation { error = e }
+                if e == nil { dismiss() }
+            }
+        }
+    }
+}

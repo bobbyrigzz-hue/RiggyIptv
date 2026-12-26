@@ -79,7 +79,9 @@ extension AppModel {
         }
     }
 
+    /// Which category each item is in: only needed to keep locked ones out.
     func indexGroups() {
+        guard hasPin else { groupIndex = [:]; return }
         var idx: [String: String] = [:]
         for c in live.value?.channels ?? [] { idx[c.ref.key] = c.group }
         for m in movies.value?.movies ?? [] { idx[m.ref.key] = m.group }
@@ -87,42 +89,50 @@ extension AppModel {
         groupIndex = idx
     }
 
-    func refilter() {
-        switch live {
-        case .ready(let lib):
-            let bad = Set(Set(lib.channels.map(\.group)).filter { blocked(.live, $0) })
-            liveShown = .ready(LiveLibrary(channels: bad.isEmpty ? lib.channels : lib.channels.filter { !bad.contains($0.group) },
-                                           groups: lib.groups.filter { !bad.contains($0) }))
-        case .idle: liveShown = .idle
-        case .loading: liveShown = .loading
-        case .failed(let m): liveShown = .failed(m)
+    /// A catalogue arrived.
+    func changed(_ kind: CategoryKind) {
+        if hasPin { indexGroups() }
+        refilter(kind)
+    }
+
+    func refilter() { CategoryKind.allCases.forEach(refilter) }
+
+    private func refilter(_ kind: CategoryKind) {
+        /// Without anything hidden or locked, what's shown is the catalogue itself.
+        func pass<L>(_ load: Load<L>, _ groups: KeyPath<L, [String]>, _ without: (L, Set<String>) -> L) -> Load<L> {
+            guard case .ready(let lib) = load else { return load }
+            let bad = Set(lib[keyPath: groups].filter { blocked(kind, $0) })
+            return bad.isEmpty ? load : .ready(without(lib, bad))
         }
-        switch movies {
-        case .ready(let lib):
-            let bad = Set(Set(lib.movies.map(\.group)).filter { blocked(.movie, $0) })
-            moviesShown = .ready(VodLibrary(movies: bad.isEmpty ? lib.movies : lib.movies.filter { !bad.contains($0.group) },
-                                            groups: lib.groups.filter { !bad.contains($0) }))
-        case .idle: moviesShown = .idle
-        case .loading: moviesShown = .loading
-        case .failed(let m): moviesShown = .failed(m)
+        switch kind {
+        case .live: liveShown = pass(live, \.groups) { l, bad in LiveLibrary(channels: l.channels.filter { !bad.contains($0.group) }, groups: l.groups.filter { !bad.contains($0) }) }
+        case .movie: moviesShown = pass(movies, \.groups) { l, bad in VodLibrary(movies: l.movies.filter { !bad.contains($0.group) }, groups: l.groups.filter { !bad.contains($0) }) }
+        case .series: seriesShown = pass(series, \.groups) { l, bad in SeriesLibrary(series: l.series.filter { !bad.contains($0.group) }, groups: l.groups.filter { !bad.contains($0) }) }
         }
-        switch series {
-        case .ready(let lib):
-            let bad = Set(Set(lib.series.map(\.group)).filter { blocked(.series, $0) })
-            seriesShown = .ready(SeriesLibrary(series: bad.isEmpty ? lib.series : lib.series.filter { !bad.contains($0.group) },
-                                               groups: lib.groups.filter { !bad.contains($0) }))
-        case .idle: seriesShown = .idle
-        case .loading: seriesShown = .loading
-        case .failed(let m): seriesShown = .failed(m)
+        countGroups(kind)
+    }
+
+    /// How many items each category has, counted away from the screen.
+    private func countGroups(_ kind: CategoryKind) {
+        let channels = kind == .live ? liveShown.value?.channels : nil, films = kind == .movie ? moviesShown.value?.movies : nil, shows = kind == .series ? seriesShown.value?.series : nil
+        Task { [weak self] in
+            let r: [AppSection: [String: Int]] = await Task.detached(priority: .utility) {
+                func count<S: Sequence>(_ groups: S) -> [String: Int] where S.Element == String {
+                    var n: [String: Int] = [:], all = 0
+                    for g in groups { n[g, default: 0] += 1; all += 1 }
+                    n[AppModel.all] = all
+                    return n
+                }
+                if let channels {
+                    let live = count(channels.lazy.filter { !Names.isHeading($0.name) }.map(\.group))
+                    return [.live: live, .guide: live, .catchup: count(channels.lazy.filter(\.hasCatchup).map(\.group))]
+                }
+                if let films { return [.movies: count(films.lazy.map(\.group))] }
+                if let shows { return [.series: count(shows.lazy.map(\.group))] }
+                return [:]
+            }.value
+            if !r.isEmpty { self?.groupCounts.merge(r) { $1 } }
         }
-        func count(_ groups: [String]) -> [String: Int] {
-            var n: [String: Int] = [AppModel.all: groups.count]
-            for g in groups { n[g, default: 0] += 1 }
-            return n
-        }
-        let channels = liveShown.value?.channels ?? []
-        groupCounts = [.live: count(channels.map(\.group)), .guide: count(channels.map(\.group)), .catchup: count(channels.filter(\.hasCatchup).map(\.group)),
-                       .movies: count((moviesShown.value?.movies ?? []).map(\.group)), .series: count((seriesShown.value?.series ?? []).map(\.group))]
     }
 
     /// True when the item sits in a locked category and the PIN hasn't been entered.
@@ -159,6 +169,7 @@ extension AppModel {
     func setPin(_ pin: String) {
         settings.pinHash = pinHashFor(pin)
         repo.saveSettings(settings)
+        indexGroups()
         parentalUnlocked = false
         show("Parental PIN set")
     }
@@ -194,7 +205,7 @@ extension AppModel {
     func openPendingChannel() {
         guard let key = pendingChannelKey, let lib = live.value else { return }
         pendingChannelKey = nil
-        guard let c = lib.channels.first(where: { $0.id == key }) else {
+        guard let c = lib.channels.first(where: { key.hasSuffix($0.ref.id) && $0.id == key }) else {
             show("That channel isn't in the playlist you're using now.", error: true)
             return
         }

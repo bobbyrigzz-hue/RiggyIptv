@@ -156,7 +156,7 @@ final class LivingPictureView: UIView, StageMember {
             l.position = CGPoint(x: bounds.midX, y: bounds.midY)
         }
         CATransaction.commit()
-        let s = min(960, max(bounds.width, bounds.height) * 1.06 * (window?.screen.scale ?? 3))
+        let s = min(1080, max(bounds.width, bounds.height) * 1.06 * (window?.screen.scale ?? 3))
         if s > size * 1.2 { size = s; loadStill() }
         stage(.shared)
     }
@@ -295,12 +295,11 @@ struct Tilting: ViewModifier {
 
 // MARK: focus
 
-/// Out of focus, for changing from one page to another.
+/// A page a little nearer than it should be, for changing from one to another. (Blurring a whole page
+/// looks more like a lens, but costs the phone more than it's worth.)
 private struct Defocus: ViewModifier {
     let amount: Double
-    func body(content: Content) -> some View {
-        content.blur(radius: 16 * amount).opacity(1 - amount).scaleEffect(1 + 0.035 * amount)
-    }
+    func body(content: Content) -> some View { content.opacity(1 - amount).scaleEffect(1 + 0.018 * amount) }
 }
 
 extension AnyTransition {
@@ -315,7 +314,7 @@ extension View {
     @ViewBuilder func rowDepth() -> some View {
         if #available(iOS 17, *) {
             scrollTransition(.interactive, axis: .horizontal) { c, p in
-                c.blur(radius: abs(p.value) * 3).scaleEffect(1 - abs(p.value) * 0.08).opacity(1 - abs(p.value) * 0.4)
+                c.scaleEffect(1 - abs(p.value) * 0.07).opacity(1 - abs(p.value) * 0.45)
             }
         } else { self }
     }

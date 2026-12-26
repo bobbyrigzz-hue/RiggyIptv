@@ -18,6 +18,8 @@ enum DemoMode {
     static var active: Bool { screen != nil || value("-selfTest") != nil || value("-perfTest") != nil }
 }
 
+extension Notification.Name { static let demoTap = Notification.Name("demoTap") }
+
 extension AppModel {
     /// Adds the demo playlist, waits for it to load and fills in watch history and favourites.
     func runDemo() async {
@@ -73,14 +75,27 @@ struct DemoScreenRunner: ViewModifier {
     @EnvironmentObject var model: AppModel
     @State private var movie: Movie?
     @State private var show: Series?
+    @State private var form = false
+
+    #if os(iOS)
+    /// Moves the longest page on the screen down by most of a screen, for a second picture of it.
+    @MainActor private static func scrollDown() {
+        func all(_ v: UIView) -> [UIScrollView] { v.subviews.flatMap(all) + ((v as? UIScrollView).map { [$0] } ?? []) }
+        guard let w = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.windows.first,
+              let s = all(w).filter({ $0.bounds.width > 200 && $0.contentSize.height > $0.bounds.height + 40 }).max(by: { $0.contentSize.height < $1.contentSize.height }) else { return }
+        s.setContentOffset(CGPoint(x: s.contentOffset.x, y: min(s.contentSize.height - s.bounds.height + s.adjustedContentInset.bottom, s.contentOffset.y + s.bounds.height * 0.9)), animated: false)
+    }
+    #endif
 
     func body(content: Content) -> some View {
         content
             .overlay {
                 if let movie {
-                    NavigationStack { MovieDetailView(movie: movie).screenBackground() }.zIndex(5)
+                    NavigationStack { FilmScreen(movie: movie).screenBackground() }.zIndex(5)
                 } else if let show {
-                    NavigationStack { SeriesDetailView(series: show).screenBackground() }.zIndex(5)
+                    NavigationStack { SeriesPage(series: show).screenBackground() }.zIndex(5)
+                } else if form {
+                    NavigationStack { PlaylistForm(editing: nil).screenBackground() }.zIndex(5)
                 }
             }
             .task {
@@ -104,50 +119,54 @@ struct DemoScreenRunner: ViewModifier {
                 await model.runDemo()
                 if DemoMode.value("-demoLayout") == "classic" { model.settings.layout = .classic }
                 try? await Task.sleep(nanoseconds: 500_000_000)
+                func rest(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1e9)) }
+                func watch(_ c: Channel?) { if let c, let lib = model.live.value { model.playChannel(c, context: lib.channels) } }
+                let first = model.live.value?.channels.first
                 switch screen {
                 case "opening": break
                 case "live", "categories", "keypad": model.section = .live
-                case "dock":
-                    model.section = .live
-                    try? await Task.sleep(nanoseconds: 1_500_000_000)
-                    if let lib = model.live.value, let c = lib.channels.first { model.playChannel(c, context: lib.channels); model.playerMini = true }
+                case "dock": model.section = .live; await rest(1.5); watch(first); model.playerMini = true
                 case "guide": model.section = .guide
+                case "card":
+                    model.section = .guide
+                    await rest(2)
+                    NotificationCenter.default.post(name: .demoTap, object: nil)
                 case "movies": model.section = .movies
                 case "series": model.section = .series
                 case "catchup": model.section = .catchup
                 case "search": model.section = .search
+                case "searching": model.section = .search; await rest(1.5); NotificationCenter.default.post(name: .demoTyping, object: "ne")
+                case "favourites": model.section = .favourites
+                case "recent": model.section = .recent
+                case "downloads": model.section = .downloads
                 case "schedule", "recordings":
                     model.section = .live
-                    try? await Task.sleep(nanoseconds: 1_000_000_000)
-                    if let c = model.live.value?.channels.first { model.channelPage = .init(channel: c, catchup: screen == "recordings") }
-                case "settings": model.section = .settings
+                    await rest(1)
+                    if let first { model.channelPage = .init(channel: first, catchup: screen == "recordings") }
+                case "settings", "settings2": model.section = .settings
                 case "playlists": model.section = .playlists
-                case "mini":
-                    if let lib = model.live.value, let c = lib.channels.first {
-                        model.playChannel(c, context: lib.channels)
-                        model.section = .movies
-                        try? await Task.sleep(nanoseconds: 1_000_000_000)
-                        model.playerMini = true
-                    }
+                case "addplaylist": model.section = .playlists; form = true
+                case "vpn": model.section = .vpn
+                case "mini": watch(first); model.section = .movies; await rest(1); model.playerMini = true
                 case "movie": movie = model.movies.value?.movies.first
+                case "movie2": movie = model.movies.value?.movies.dropFirst(1).first
                 case "show":
                     if let s = model.series.value?.series.first { model.ensureSeasons(s); show = s }
-                case "player":
-                    #if os(iOS)
-                    // On iPhone the player is shown sideways, as people watch it.
-                    if UIDevice.current.userInterfaceIdiom == .phone,
-                       let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene {
-                        scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
-                    }
-                    #endif
-                    if let lib = model.live.value, let c = lib.channels.first {
-                        model.playChannel(c, context: lib.channels)
-                    }
+                case "player", "channels": watch(first)
+                case "filmplayer": if let m = model.movies.value?.movies.first { model.playMovie(m) }
                 default: model.section = .home
                 }
+                #if os(iOS)
+                // On iPhone the player is shown sideways, as people watch it.
+                if screen == "player", UIDevice.current.userInterfaceIdiom == .phone, let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene {
+                    scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
+                }
+                if screen.hasSuffix("2") && screen != "movie2" { await rest(2.5); Self.scrollDown() }
+                if screen == "channels" { await rest(9); NotificationCenter.default.post(name: .demoTap, object: nil) }
+                #endif
                 if screen == "opening" { try? Data(screen.utf8).write(to: marker); return }
                 // Give pictures and video time to appear, then tell the screenshot script it can shoot.
-                try? await Task.sleep(nanoseconds: screen == "player" || screen == "dock" ? 14_000_000_000 : 6_000_000_000)
+                try? await Task.sleep(nanoseconds: ["player", "dock", "filmplayer"].contains(screen) ? 14_000_000_000 : 6_000_000_000)
                 try? Data(screen.utf8).write(to: marker)
             }
     }

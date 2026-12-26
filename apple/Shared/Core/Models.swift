@@ -236,6 +236,8 @@ struct AppSettings: Codable, Equatable {
     var use24h: Bool = true
     /// Play the next episode automatically when one ends.
     var autoplayNext: Bool = true
+    /// Show channel and category names without the provider's signs and codes.
+    var tidyNames: Bool = true
     /// Categories the user hid, as "playlistId|kind|group".
     var hiddenGroups: [String] = []
     /// Categories behind the parental PIN, as "playlistId|kind|group".
@@ -257,6 +259,7 @@ extension AppSettings {
         layout = (try? c.decodeIfPresent(AppLayout.self, forKey: .layout)) ?? layout
         use24h = try c.decodeIfPresent(Bool.self, forKey: .use24h) ?? use24h
         autoplayNext = try c.decodeIfPresent(Bool.self, forKey: .autoplayNext) ?? autoplayNext
+        tidyNames = try c.decodeIfPresent(Bool.self, forKey: .tidyNames) ?? tidyNames
         hiddenGroups = try c.decodeIfPresent([String].self, forKey: .hiddenGroups) ?? []
         lockedGroups = try c.decodeIfPresent([String].self, forKey: .lockedGroups) ?? []
         lockAdult = try c.decodeIfPresent(Bool.self, forKey: .lockAdult) ?? lockAdult

@@ -88,7 +88,7 @@ struct SearchResults {
 
 @MainActor
 final class AppModel: ObservableObject {
-    static let all = "All"
+    nonisolated static let all = "All"
     let repo = Repository()
 
     @Published var playlists: [Playlist] = []
@@ -97,15 +97,22 @@ final class AppModel: ObservableObject {
             if oldValue.hiddenGroups != settings.hiddenGroups || oldValue.lockedGroups != settings.lockedGroups
                 || oldValue.lockAdult != settings.lockAdult || oldValue.pinHash != settings.pinHash
                 || oldValue.activePlaylistId != settings.activePlaylistId { refilter() }
+            #if os(iOS)
+            Tidy.on = settings.tidyNames
+            #endif
         }
     }
     @Published var history: [WatchEntry] = []
-    @Published var favourites: [Favourite] = []
+    @Published var favourites: [Favourite] = [] { didSet { favouriteKeys = Set(favourites.map(\.ref.key)) } }
+    private(set) var favouriteKeys: Set<String> = []
 
     /// Full catalogues from the provider.
-    @Published var live: Load<LiveLibrary> = .idle { didSet { indexGroups(); refilter(); openPendingChannel() } }
-    @Published var movies: Load<VodLibrary> = .idle { didSet { indexGroups(); refilter() } }
-    @Published var series: Load<SeriesLibrary> = .idle { didSet { indexGroups(); refilter() } }
+    @Published var live: Load<LiveLibrary> = .idle { didSet { changed(.live); placeChannels(); openPendingChannel() } }
+    @Published var movies: Load<VodLibrary> = .idle { didSet { changed(.movie) } }
+    @Published var series: Load<SeriesLibrary> = .idle { didSet { changed(.series) } }
+    /// Where each channel is in the list, to find one by its key at once.
+    private var channelPlaces: [String: Int] = [:]
+    private var placing: Task<Void, Never>?
     /// The same catalogues without hidden categories, and without locked ones while the PIN hasn't been entered.
     @Published var liveShown: Load<LiveLibrary> = .idle
     @Published var moviesShown: Load<VodLibrary> = .idle
@@ -179,8 +186,12 @@ final class AppModel: ObservableObject {
     init() {
         playlists = repo.loadPlaylists()
         settings = repo.loadSettings()
+        #if os(iOS)
+        Tidy.on = settings.tidyNames
+        #endif
         history = repo.loadHistory()
         favourites = repo.loadFavourites()
+        favouriteKeys = Set(favourites.map(\.ref.key))
         let (id, since) = repo.loadOrCreatePairing()
         pairing = id
         pairingSince = since
@@ -492,12 +503,12 @@ final class AppModel: ObservableObject {
         epgTask = Task { [weak self] in
             do {
                 let flag = CancelFlag()
-                let data = try await withTaskCancellationHandler {
+                let (data, match) = try await withTaskCancellationHandler {
                     try await Task.detached(priority: .utility) {
-                        try await repo.epg(p, channels: channels, isActive: { !flag.isSet })
+                        let data = try await repo.epg(p, channels: channels, isActive: { !flag.isSet })
+                        return (data, EpgMatcher.match(channels, data))
                     }.value
                 } onCancel: { flag.set() }
-                let match = EpgMatcher.match(channels, data)
                 guard let self, !Task.isCancelled else { return }
                 self.epg = .ready(data)
                 self.epgMatch = match
@@ -673,6 +684,7 @@ final class AppModel: ObservableObject {
 
     func setLayout(_ v: AppLayout) { settings.layout = v; repo.saveSettings(settings) }
     func setUse24h(_ v: Bool) { settings.use24h = v; repo.saveSettings(settings) }
+    func setTidyNames(_ v: Bool) { settings.tidyNames = v; repo.saveSettings(settings) }
     func setAutoplayNext(_ v: Bool) { settings.autoplayNext = v; repo.saveSettings(settings) }
     func clearHistory() { history = []; repo.saveHistory(history); show("Watch history cleared") }
     func clearFavourites() { favourites = []; repo.saveFavourites(favourites); show("Favourites cleared") }
@@ -689,7 +701,7 @@ final class AppModel: ObservableObject {
         show("Everything was erased from this device")
     }
 
-    func isFavourite(_ ref: MediaRef) -> Bool { favourites.contains { $0.ref.key == ref.key } }
+    func isFavourite(_ ref: MediaRef) -> Bool { !favouriteKeys.isEmpty && favouriteKeys.contains(ref.key) }
 
     func toggleFavourite(_ ref: MediaRef, title: String, image: String, group: String) {
         if isFavourite(ref) {
@@ -717,7 +729,26 @@ final class AppModel: ObservableObject {
         )
     }
 
-    func channel(for ref: MediaRef) -> Channel? { live.value?.channels.first { $0.ref.key == ref.key } }
+    func channel(for ref: MediaRef) -> Channel? {
+        guard let list = live.value?.channels else { return nil }
+        if !channelPlaces.isEmpty {
+            guard let i = channelPlaces[ref.key], i < list.count else { return nil }
+            return list[i]
+        }
+        return list.first { $0.ref.id == ref.id && $0.ref.playlistId == ref.playlistId }
+    }
+
+    private func placeChannels() {
+        channelPlaces = [:]
+        placing?.cancel()
+        guard let list = live.value?.channels, !list.isEmpty else { return }
+        placing = Task { [weak self] in
+            let m = await Task.detached(priority: .userInitiated) {
+                Dictionary(list.enumerated().map { ($0.element.ref.key, $0.offset) }, uniquingKeysWith: { a, _ in a })
+            }.value
+            if !Task.isCancelled { self?.channelPlaces = m }
+        }
+    }
 
     // MARK: playback
 
@@ -748,9 +779,21 @@ final class AppModel: ObservableObject {
     private func item(_ c: Channel) -> PlayItem { PlayItem(ref: c.ref, title: c.name, subtitle: c.group, image: c.logo) }
 
     func playChannel(_ c: Channel, context: [Channel]) {
-        let list = context.isEmpty ? [c] : context
-        let idx = list.firstIndex { $0.id == c.id } ?? 0
-        open(list.map(item), index: idx, startAt: 0)
+        let near = around(c, in: context)
+        open(near.list.map(item), index: near.index, startAt: 0)
+    }
+
+    /// The channels around one in its list. They're enough for next and previous, and a list can have tens of thousands.
+    func around(_ c: Channel, in context: [Channel]) -> (list: [Channel], index: Int) {
+        var list = context.isEmpty ? [c] : context
+        var idx = list.firstIndex { $0.ref.id == c.ref.id && $0.ref.playlistId == c.ref.playlistId } ?? 0
+        if list.count > 900 {
+            let from = max(0, idx - 400)
+            list = Array(list[from..<min(list.count, idx + 400)]); idx -= from
+        }
+        // Titles between channels ("##### SPORT #####") aren't stops on the way.
+        let real = list.enumerated().filter { $0.offset == idx || !Names.isHeading($0.element.name) }
+        return (real.map(\.element), real.firstIndex { $0.offset == idx } ?? 0)
     }
 
     func playMovie(_ m: Movie) {
@@ -770,7 +813,7 @@ final class AppModel: ObservableObject {
     }
 
     func playEntry(_ e: WatchEntry) {
-        if e.ref.kind == .live, let lib = live.value, let c = lib.channels.first(where: { $0.ref.key == e.ref.key }) {
+        if e.ref.kind == .live, let lib = live.value, let c = channel(for: e.ref) {
             playChannel(c, context: lib.channels.filter { $0.group == c.group })
             return
         }
@@ -842,9 +885,15 @@ enum Fmt {
     static func dayTime(_ ms: Int, use24h: Bool) -> String { format(ms, use24h ? "EEE d MMM, HH:mm" : "EEE d MMM, h:mm a") }
     static func day(_ ms: Int) -> String { format(ms, "EEE d MMM") }
 
+    /// Making a date formatter takes longer than using it a hundred times.
+    private static let lock = NSLock()
+    private static var formatters: [String: DateFormatter] = [:]
     static func format(_ ms: Int, _ pattern: String) -> String {
-        let f = DateFormatter()
-        f.dateFormat = pattern
+        lock.lock(); defer { lock.unlock() }
+        let f: DateFormatter
+        if let kept = formatters[pattern], kept.timeZone == TimeZone.current { f = kept } else {
+            f = DateFormatter(); f.dateFormat = pattern; formatters[pattern] = f
+        }
         return f.string(from: Date(timeIntervalSince1970: Double(ms) / 1000))
     }
 

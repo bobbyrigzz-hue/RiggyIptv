@@ -66,12 +66,32 @@ struct PillButtonStyle: ButtonStyle {
         @Environment(\.isEnabled) private var enabled
 
         var body: some View {
+            #if os(iOS)
+            configuration.label
+                .font(.system(size: 15, weight: .semibold))
+                .lineLimit(1).minimumScaleFactor(0.75)
+                .foregroundColor(light ? Theme.hex(0x1A0508) : destructive ? Theme.red : .white)
+                .padding(.horizontal, 17)
+                .frame(minHeight: 42)
+                .background {
+                    if light { Capsule().fill(Theme.ivory) }
+                    else if primary { RedLacquer(radius: 21, glow: !configuration.isPressed) }
+                    else { Capsule().fill(Theme.lacquer) }
+                }
+                .overlay { if !primary && !light { Capsule().strokeBorder(destructive ? AnyShapeStyle(Theme.red.opacity(0.55)) : AnyShapeStyle(Theme.metal), lineWidth: 0.9) } }
+                .contentShape(Capsule())
+                .scaleEffect(configuration.isPressed ? 0.955 : 1)
+                .brightness(configuration.isPressed ? -0.05 : 0)
+                .opacity(enabled ? 1 : 0.45)
+                .animation(.spring(response: 0.28, dampingFraction: 0.65), value: configuration.isPressed)
+                .onChange(of: configuration.isPressed) { if $0 { Knock.light() } }
+            #else
             configuration.label
                 .font(Theme.bodyBold)
                 .lineLimit(1).minimumScaleFactor(0.75)
                 .foregroundColor(focused ? Theme.bgDeep : light ? Theme.hex(0xA30A20) : destructive ? Theme.red : .white)
-                .padding(.horizontal, Theme.tv ? 34 : 18)
-                .padding(.vertical, Theme.tv ? 16 : 10)
+                .padding(.horizontal, 34)
+                .padding(.vertical, 16)
                 .background(Capsule().fill(
                     focused || light ? AnyShapeStyle(Color.white)
                         : primary ? AnyShapeStyle(Theme.selected) : AnyShapeStyle(Theme.panel2)))
@@ -79,6 +99,7 @@ struct PillButtonStyle: ButtonStyle {
                 .scaleEffect(focused ? 1.06 : configuration.isPressed ? 0.96 : 1)
                 .opacity(enabled ? 1 : 0.45)
                 .animation(.easeOut(duration: 0.15), value: focused)
+            #endif
         }
     }
 }
@@ -91,8 +112,13 @@ struct RoundIconButtonStyle: ButtonStyle {
         var body: some View {
             configuration.label
                 .foregroundColor(focused ? Theme.bgDeep : .white)
+                #if os(iOS)
+                .background(Circle().fill(Theme.lacquer)).overlay(Circle().strokeBorder(Theme.metal, lineWidth: 0.8))
+                .onChange(of: configuration.isPressed) { if $0 { Knock.light() } }
+                #else
                 .background(Circle().fill(focused ? Color.white : Color.black.opacity(0.55)))
                 .overlay(Circle().stroke(Color.white.opacity(0.25), lineWidth: 1))
+                #endif
                 .scaleEffect(focused ? 1.12 : configuration.isPressed ? 0.92 : 1)
                 .animation(.easeOut(duration: 0.15), value: focused)
         }
@@ -190,8 +216,12 @@ struct Panel<Content: View>: View {
         VStack(alignment: .leading, spacing: Theme.tv ? 14 : 8) { content }
             .padding(Theme.tv ? 28 : 16)
             .frame(maxWidth: .infinity, alignment: .leading)
+            #if os(iOS)
+            .lacquer(20)
+            #else
             .background(RoundedRectangle(cornerRadius: Theme.corner).fill(Theme.panel))
             .overlay(RoundedRectangle(cornerRadius: Theme.corner).strokeBorder(Theme.metal, lineWidth: 1))
+            #endif
     }
 }
 
@@ -223,11 +253,32 @@ struct Badge: View {
 struct LoadingView: View {
     var text = "Loading…"
     var body: some View {
+        #if os(iOS)
+        GeometryReader { g in
+            VStack(spacing: 12) {
+                ForEach(0..<max(3, Int(g.size.height / 72)), id: \.self) { i in
+                    HStack(spacing: 12) {
+                        Shimmer().frame(width: 46, height: 46).clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                        VStack(alignment: .leading, spacing: 8) {
+                            Shimmer().frame(width: max(60, g.size.width * [0.52, 0.40, 0.58, 0.46][i % 4]), height: 12).clipShape(Capsule())
+                            Shimmer().frame(width: max(40, g.size.width * [0.30, 0.36, 0.24, 0.33][i % 4]), height: 9).clipShape(Capsule())
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .opacity(1 - Double(i) * 0.09)
+                }
+            }
+            .padding(16)
+        }
+        .clipped()
+        .accessibilityElement(children: .ignore).accessibilityLabel(text)
+        #else
         VStack(spacing: 16) {
-            ProgressView().tint(.white).scaleEffect(Theme.tv ? 1.6 : 1.1)
+            ProgressView().tint(.white).scaleEffect(1.6)
             Text(text).font(Theme.body).foregroundColor(Theme.muted)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        #endif
     }
 }
 
@@ -237,8 +288,18 @@ struct MessageView: View {
     var text: String = ""
     var actionTitle: String? = nil
     var action: (() -> Void)? = nil
+    /// The filmed object that goes with it (iPhone and iPad).
+    var art = ""
 
     var body: some View {
+        #if os(iOS)
+        if !art.isEmpty { EmptyScene(art: art, title: title, text: text, actionTitle: actionTitle, action: action) } else { plain }
+        #else
+        plain
+        #endif
+    }
+
+    private var plain: some View {
         VStack(spacing: 18) {
             Image(systemName: icon).font(.system(size: Theme.tv ? 60 : 40)).foregroundColor(Theme.accentBright)
             Text(title).font(Theme.heading).foregroundColor(.white).multilineTextAlignment(.center)
@@ -275,7 +336,7 @@ struct NoPlaylistView: View {
     var body: some View {
         MessageView(icon: "list.bullet.rectangle", title: "Add a playlist to start",
                     text: "RiggyIPTV is a player: add the Xtream Codes login or M3U link from your TV provider.",
-                    actionTitle: "Add a playlist") { model.section = .playlists }
+                    actionTitle: "Add a playlist", action: { model.section = .playlists }, art: "card")
     }
 }
 

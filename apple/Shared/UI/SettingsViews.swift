@@ -1,5 +1,7 @@
 import SwiftUI
 
+#if os(tvOS)
+
 struct VpnView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.openURL) private var openURL
@@ -228,3 +230,4 @@ struct SettingsView: View {
         }
     }
 }
+#endif

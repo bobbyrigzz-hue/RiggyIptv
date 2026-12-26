@@ -6,13 +6,15 @@ import UIKit
 /// the screen, with SwiftUI drawing each of them.
 struct BigList<Row: View>: UIViewRepresentable {
     let count: Int
-    /// The rows are read again when this changes.
+    /// The rows are read again, from the top, when this changes.
     let stamp: String
+    /// Only the rows on the screen are drawn again when this changes (what's playing, favourites, the time).
+    var pulse = ""
     let height: CGFloat
     /// Rows with another height (titles between channels).
     var tall: (Int) -> CGFloat? = { _ in nil }
     /// The row to have in view; it's gone to whenever `goKey` changes.
-    var go: Int?
+    var go: (() -> Int?)?
     var goKey = ""
     var insets = UIEdgeInsets(top: 4, left: 0, bottom: 24, right: 0)
     @ViewBuilder let row: (Int) -> Row
@@ -37,6 +39,8 @@ struct BigList<Row: View>: UIViewRepresentable {
         if old.stamp != stamp || old.count != count {
             t.reloadData()
             if old.stamp != stamp { t.setContentOffset(CGPoint(x: 0, y: -t.adjustedContentInset.top), animated: false) }
+        } else if old.pulse != pulse, let seen = t.indexPathsForVisibleRows, !seen.isEmpty {
+            t.reconfigureRows(at: seen)
         }
         if goKey != k.gone { k.gone = goKey; k.reveal(animated: old.stamp == stamp && k.shown) }
     }
@@ -48,7 +52,7 @@ struct BigList<Row: View>: UIViewRepresentable {
         init(_ l: BigList) { list = l }
 
         func reveal(animated: Bool) {
-            guard let t = table, let i = list.go, i >= 0, i < list.count else { return }
+            guard let t = table, let i = list.go?(), i >= 0, i < list.count else { return }
             // Once the table has its size.
             DispatchQueue.main.async { [weak self, weak t] in
                 guard let self, let t, i < t.numberOfRows(inSection: 0) else { return }
@@ -66,6 +70,18 @@ struct BigList<Row: View>: UIViewRepresentable {
             c.backgroundColor = .clear; c.selectionStyle = .none
             c.contentConfiguration = UIHostingConfiguration { list.row(p.row) }.margins(.all, 0).minSize(width: 0, height: 0)
             return c
+        }
+    }
+}
+
+/// The time, twice a minute, for everything that shows what's on now.
+@MainActor final class Minute: ObservableObject {
+    static let shared = Minute()
+    @Published private(set) var now = nowMs()
+    private init() {
+        Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { _ in MainActor.assumeIsolated { Minute.shared.now = nowMs() } }
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { Minute.shared.now = nowMs() }
         }
     }
 }

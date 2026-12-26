@@ -1,5 +1,49 @@
 import SwiftUI
 
+extension VodSort {
+    func apply<T>(_ items: [T], added: (T) -> Int, rating: (T) -> String, name: (T) -> String) -> [T] {
+        switch self {
+        case .newest:
+            if !items.contains(where: { added($0) > 0 }) { return items }      // the provider doesn't say: keep its order
+            return items.enumerated().sorted { (added($0.element), $1.offset) > (added($1.element), $0.offset) }.map(\.element)
+        case .rating:
+            let r = items.map { Double(rating($0)) ?? 0 }
+            return items.indices.sorted { (r[$0], $1) > (r[$1], $0) }.map { items[$0] }
+        case .name:
+            return items.map { (Fmt.fold(name($0)), $0) }.sorted { $0.0 < $1.0 }.map(\.1)
+        }
+    }
+}
+
+extension View {
+    /// Focus falls away towards the ends of a row, or the top and bottom of a page of posters.
+    @ViewBuilder func inRow() -> some View {
+        #if os(iOS)
+        rowDepth()
+        #else
+        self
+        #endif
+    }
+    @ViewBuilder func inGrid() -> some View {
+        #if os(iOS)
+        gridDepth()
+        #else
+        self
+        #endif
+    }
+    /// The poster on a film's own page turns with the phone.
+    @ViewBuilder func heroPoster() -> some View {
+        #if os(iOS)
+        modifier(Tilting())
+        #else
+        self
+        #endif
+    }
+}
+
+// Films, series and search on the television. (iPhone and iPad have their own in iOS/UI.)
+#if os(tvOS)
+
 struct PosterCard: View {
     let title: String
     let image: String
@@ -47,21 +91,6 @@ final class SortMemo<T> {
     func get(_ k: String, _ make: () -> [T]) -> [T] {
         if k != key { value = make(); key = k }
         return value
-    }
-}
-
-extension VodSort {
-    func apply<T>(_ items: [T], added: (T) -> Int, rating: (T) -> String, name: (T) -> String) -> [T] {
-        switch self {
-        case .newest:
-            if !items.contains(where: { added($0) > 0 }) { return items }      // the provider doesn't say: keep its order
-            return items.enumerated().sorted { (added($0.element), $1.offset) > (added($1.element), $0.offset) }.map(\.element)
-        case .rating:
-            let r = items.map { Double(rating($0)) ?? 0 }
-            return items.indices.sorted { (r[$0], $1) > (r[$1], $0) }.map { items[$0] }
-        case .name:
-            return items.map { (Fmt.fold(name($0)), $0) }.sorted { $0.0 < $1.0 }.map(\.1)
-        }
     }
 }
 
@@ -179,32 +208,6 @@ struct MovieDetailView: View {
     #else
     BackdropHero(image: backdrop.ifBlank(poster), blurred: backdrop.isBlank)
     #endif
-}
-
-extension View {
-    /// Focus falls away towards the ends of a row, or the top and bottom of a page of posters.
-    @ViewBuilder func inRow() -> some View {
-        #if os(iOS)
-        rowDepth()
-        #else
-        self
-        #endif
-    }
-    @ViewBuilder func inGrid() -> some View {
-        #if os(iOS)
-        gridDepth()
-        #else
-        self
-        #endif
-    }
-    /// The poster on a film's own page turns with the phone.
-    @ViewBuilder func heroPoster() -> some View {
-        #if os(iOS)
-        modifier(Tilting())
-        #else
-        self
-        #endif
-    }
 }
 
 #if os(tvOS)
@@ -598,3 +601,4 @@ struct RecentView: View {
         }
     }
 }
+#endif

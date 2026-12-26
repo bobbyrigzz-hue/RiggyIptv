@@ -1,5 +1,8 @@
 import SwiftUI
 
+// Live TV, guide and catch-up on the television. (iPhone and iPad have their own in iOS/UI.)
+#if os(tvOS)
+
 /// Categories beside their contents.
 struct GroupedLayout<Content: View>: View {
     let groups: [String]
@@ -27,55 +30,6 @@ struct GroupedLayout<Content: View>: View {
         #endif
     }
 }
-
-#if os(iOS)
-/// The categories, between the menu and the list.
-struct CategoryColumn: View {
-    @EnvironmentObject var model: AppModel
-    let groups: [String]
-    @Binding var selected: String
-    let section: AppSection
-    let width: CGFloat
-
-    var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView(showsIndicators: false) {
-                LazyVStack(alignment: .leading, spacing: 2) {
-                    ForEach(groups, id: \.self) { g in
-                        let on = g == selected
-                        Button { selected = g } label: {
-                            HStack(spacing: 6) {
-                                Text(g).font(.system(size: width > 100 ? 15 : 13, weight: on ? .bold : .medium))
-                                    .foregroundColor(on ? .white : Theme.dim)
-                                    .lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
-                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                                if width > 100, let n = model.groupCounts[section]?[g] {
-                                    Text(n.formatted()).font(.system(size: 12, weight: .medium)).monospacedDigit().foregroundColor(on ? .white : Theme.dim)
-                                }
-                            }
-                                .padding(.leading, 12).padding(.trailing, width > 100 ? 12 : 4)
-                                .background(alignment: .leading) {
-                                    if on {
-                                        RoundedRectangle(cornerRadius: 13, style: .continuous)
-                                            .fill(LinearGradient(colors: [Theme.accent.opacity(0.52), Theme.accent.opacity(0.12)], startPoint: .leading, endPoint: .trailing))
-                                    }
-                                }
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .id(g)
-                        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
-                    }
-                    ParentalChip().padding(6)
-                }
-                .padding(.bottom, 20)
-            }
-            .onAppear { proxy.scrollTo(selected, anchor: .center) }
-        }
-        .frame(width: width)
-    }
-}
-#endif
 
 struct LiveView: View {
     @EnvironmentObject var model: AppModel
@@ -130,110 +84,6 @@ struct LiveView: View {
         return lib.channels.filter { $0.group == group }
     }
 }
-
-#if os(iOS)
-/// Live TV held sideways: the chosen channel plays here, with what's on. Tap the picture for full screen.
-struct LivePane: View {
-    @EnvironmentObject var model: AppModel
-    let first: Channel
-    let context: [Channel]
-    let width: CGFloat
-
-    private var channel: Channel {
-        guard model.player != nil, let c = model.liveShown.value?.channels.first(where: { $0.ref.key == model.nowPlayingKey }) else { return first }
-        return c
-    }
-
-    var body: some View {
-        let ch = channel
-        let playing = model.player != nil && model.nowPlayingKey == ch.ref.key
-        let now = nowMs()
-        let on = model.nowNext(ch, now: now).0
-        let later = model.programmes(for: ch).filter { $0.start > now }.prefix(4)
-        VStack(alignment: .leading, spacing: 9) {
-            Button { model.playChannel(ch, context: context); model.playerMini = true } label: {
-                ZStack {
-                    Theme.panel
-                    if !playing {
-                        VStack(spacing: 8) {
-                            ChannelLogo(url: ch.logo)
-                            Label("Watch", systemImage: "play.fill").font(.system(size: 14, weight: .bold)).foregroundColor(.white)
-                        }
-                    }
-                }
-                .frame(width: width, height: width * 9 / 16)
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.metal, lineWidth: 1))
-            }
-            .buttonStyle(.plain)
-            .disabled(playing)
-            .accessibilityLabel("Watch \(ch.name)")
-            .background(GeometryReader { g in
-                Color.clear
-                    .onAppear { model.liveDock = g.frame(in: .global) }
-                    .onChange(of: g.frame(in: .global)) { model.liveDock = $0 }
-                    .onDisappear { model.liveDock = nil }
-            })
-            HStack(alignment: .top, spacing: 6) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(on?.title ?? ch.name).font(.system(size: 18, weight: .bold)).foregroundColor(.white).lineLimit(2)
-                    if let on {
-                        Text(ch.name).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.muted).lineLimit(1)
-                        Text("\(Fmt.clock(on.start, use24h: model.settings.use24h)) to \(Fmt.clock(on.stop, use24h: model.settings.use24h))")
-                            .font(.system(size: 13)).monospacedDigit().foregroundColor(Theme.dim).lineLimit(1)
-                    }
-                }
-                Spacer(minLength: 0)
-                if ch.hasCatchup {
-                    round("clock.arrow.circlepath", "Catch-up") { model.channelPage = .init(channel: ch, catchup: true) }
-                }
-                round(model.isFavourite(ch.ref) ? "heart.fill" : "heart", "Favourite") { model.toggleFavourite(ch) }
-            }
-            if let on { ProgressView(value: on.progress(at: now)).tint(Theme.accentBright) }
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 7) {
-                    ForEach(Array(later)) { p in
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Text(Fmt.clock(p.start, use24h: model.settings.use24h)).monospacedDigit().foregroundColor(Theme.dim).frame(width: model.settings.use24h ? 42 : 64, alignment: .leading)
-                            Text(p.title).foregroundColor(Theme.muted).lineLimit(1)
-                        }
-                        .font(.system(size: 14))
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-        .padding(.top, 8)
-    }
-
-    private func round(_ icon: String, _ label: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon).font(.system(size: 16, weight: .semibold)).foregroundColor(.white)
-                .frame(width: 38, height: 38).background(Circle().fill(Theme.panel)).overlay(Circle().strokeBorder(Theme.metal, lineWidth: 1))
-                .frame(width: 42, height: 42).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-    }
-}
-#endif
-
-#if os(iOS)
-/// What you can do with a channel, for its menu.
-struct ChannelActions: View {
-    @ObservedObject var model: AppModel
-    let channel: Channel
-    let context: [Channel]
-    var body: some View {
-        Button { model.playChannel(channel, context: context) } label: { Label("Watch", systemImage: "play.fill") }
-        if channel.hasCatchup { Button { model.channelPage = .init(channel: channel, catchup: true) } label: { Label("Catch-up", systemImage: "clock.arrow.circlepath") } }
-        Button { model.channelPage = .init(channel: channel, catchup: false) } label: { Label("What's on", systemImage: "calendar") }
-        Button { model.toggleFavourite(channel) } label: {
-            Label(model.isFavourite(channel.ref) ? "Remove from favourites" : "Add to favourites", systemImage: model.isFavourite(channel.ref) ? "heart.slash" : "heart")
-        }
-    }
-}
-#endif
 
 struct ChannelRow: View {
     @EnvironmentObject var model: AppModel
@@ -624,3 +474,4 @@ struct CatchupView: View {
         .onAppear { model.ensureCatchup(channel) }
     }
 }
+#endif

@@ -15,8 +15,8 @@ enum Theme {
     static let bg = hex(0x080607)
     static let bgDeep = hex(0x030304)
     static let rail = hex(0x060506)
-    static let panel = hex(0x100E0F)
-    static let panel2 = hex(0x1E181A)
+    static let panel = hex(0x121011)
+    static let panel2 = hex(0x211B1D)
     static let stroke = hex(0x37302F)
     /// The brand red, for fills behind white text, and a lighter one for icons, links and progress on dark.
     static let accent = hex(0xD3142D)
@@ -28,9 +28,10 @@ enum Theme {
     static let amber = hex(0xF5B83D)
     static let pink = hex(0xFF6B8B)
     static let muted = hex(0xD6CFCB)
-    static let dim = hex(0xA8A19E)
+    static let dim = hex(0xA59D99)
 
-    static let selected = LinearGradient(colors: [hex(0xD3142D), hex(0xDD2138)], startPoint: .leading, endPoint: .trailing)
+    /// Red lacquer, lit from above.
+    static let selected = LinearGradient(colors: [hex(0xEC3047), hex(0xD4162F), hex(0xB51129)], startPoint: .top, endPoint: .bottom)
     static let background = LinearGradient(colors: [hex(0x1E0B0E), hex(0x0B0607), bgDeep], startPoint: .topTrailing, endPoint: .init(x: 0.35, y: 0.7))
     /// Brushed metal: the thin edge around cards, and the lettering of big numbers.
     static let metal = LinearGradient(stops: [.init(color: hex(0xECE6E2, 0.62), location: 0), .init(color: hex(0x78726F, 0.30), location: 0.32),
@@ -60,10 +61,10 @@ enum Theme {
         return LinearGradient(colors: [hex(c.0), hex(c.1)], startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 
-    // Type scale: TVs are read from across the room.
-    static let hero = Font.system(size: tv ? 52 : 30, weight: .bold)
-    static let title = Font.system(size: tv ? 38 : 22, weight: .bold)
-    static let heading = Font.system(size: tv ? 30 : 18, weight: .semibold)
+    // Type scale: TVs are read from across the room. Titles are set wide, like the lettering on a camera.
+    static let hero = Font.system(size: tv ? 52 : 27, weight: .bold).width(tv ? .standard : .expanded)
+    static let title = Font.system(size: tv ? 38 : 20, weight: .bold).width(tv ? .standard : .expanded)
+    static let heading = Font.system(size: tv ? 30 : 16, weight: .bold).width(tv ? .standard : .expanded)
     static let body = Font.system(size: tv ? 26 : 16)
     static let bodyBold = Font.system(size: tv ? 26 : 16, weight: .semibold)
     static let small = Font.system(size: tv ? 22 : 13)

@@ -1,12 +1,13 @@
 # Runs the iPhone app in the simulator against a pretend one-connection provider and takes pictures of
 # every screen. A TestFlight build is a separate step (build-ios.yml), started by pushing to riggy-2-testflight.
 # "[sets: phone box]" in the commit message chooses the parts to run (see Tests/engine/run_ios.py), "[names: home,live]" the screens.
+# "[sets: none]" only builds, on the quicker Macs.
 name: Check RiggyIPTV on iPhone
 
 on:
   workflow_dispatch:
   push:
-    branches: [riggy-2, riggy-2-check]
+    branches: [riggy-2, riggy-2-check, riggy-2-try]
     paths: ["apple/**", ".github/workflows/check-ios.yml"]
 
 permissions:
@@ -44,7 +45,8 @@ jobs:
         with: { name: media, path: /tmp/media, retention-days: 3, compression-level: 0 }
 
   build:
-    runs-on: macos-26-intel
+    needs: media
+    runs-on: ${{ needs.media.outputs.sets == '["none"]' && 'macos-26' || 'macos-26-intel' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -54,6 +56,8 @@ jobs:
             apple/Pods
             ~/tools
           key: ios-pods-${{ hashFiles('apple/Podfile') }}-2
+      - uses: actions/cache@v4
+        with: { path: /tmp/spm, key: "ios-packages-${{ hashFiles('apple/project.yml') }}" }
       - name: Prepare project
         working-directory: apple
         env: { GH_TOKEN: "${{ github.token }}", RIGGY_IOS_ONLY: "1" }
@@ -71,14 +75,14 @@ jobs:
         working-directory: apple
         run: |
           for i in 1 2 3 4 5; do
-            xcodebuild -resolvePackageDependencies -workspace RiggyIPTV.xcworkspace -scheme RiggyIPTV-iOS -derivedDataPath /tmp/dd > /tmp/packages.log 2>&1 && break
+            xcodebuild -resolvePackageDependencies -workspace RiggyIPTV.xcworkspace -scheme RiggyIPTV-iOS -derivedDataPath /tmp/dd -clonedSourcePackagesDirPath /tmp/spm > /tmp/packages.log 2>&1 && break
             tail -3 /tmp/packages.log; sleep 15
           done
           xcodebuild -workspace RiggyIPTV.xcworkspace -scheme RiggyIPTV-iOS -configuration Debug \
-            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/dd \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/dd -clonedSourcePackagesDirPath /tmp/spm \
             ARCHS=$(uname -m) CODE_SIGNING_ALLOWED=NO build > /tmp/sim.log 2>&1 || true
           grep -E "error:|warning: (unre|will never|var)" /tmp/sim.log | sort -u | head -80 || true
-          grep -q "BUILD SUCCEEDED" /tmp/sim.log || { grep -E -A4 "error:" /tmp/sim.log | head -160; exit 1; }
+          grep -q "BUILD SUCCEEDED" /tmp/sim.log || { grep -E -A4 "error:" /tmp/sim.log | head -260; exit 1; }
           sh Tests/engine/check_link.sh /tmp/dd/Build/Products/Debug-iphonesimulator/RiggyIPTV.app
           cd /tmp/dd/Build/Products/Debug-iphonesimulator && tar -czf /tmp/app.tgz RiggyIPTV.app && ls -la /tmp/app.tgz
       - uses: actions/upload-artifact@v4
@@ -86,6 +90,7 @@ jobs:
 
   check:
     needs: [media, build]
+    if: needs.media.outputs.sets != '["none"]'
     strategy:
       fail-fast: false
       matrix: { set: "${{ fromJson(needs.media.outputs.sets) }}" }

@@ -1,0 +1,528 @@
+import SwiftUI
+
+// Films and series: the wall of posters, and a page for each of them.
+
+/// A poster with its name. The kind of picture and how much has been seen are on the poster itself.
+struct PosterTile: View {
+    let name: String
+    let image: String
+    var year = ""
+    var rating = ""
+    var seen = 0.0
+    /// A fixed width for rows; walls fill their columns.
+    var width: CGFloat?
+
+    var body: some View {
+        let p = Tidy.film(name)
+        let y = year.ifBlank(p.year)
+        let stars = Double(rating).flatMap { $0 > 0 ? String(format: "%.1f", $0) : nil }
+        VStack(alignment: .leading, spacing: 7) {
+            Color.clear.aspectRatio(2 / 3, contentMode: .fit)
+                .overlay(RemoteImage(url: image, placeholder: "film", title: p.title))
+                .background(Theme.panel2)
+                .overlay(alignment: .topTrailing) {
+                    if let q = p.tags.first, q != "HD", q != "SD", q != "FHD" { Tag(text: q, strong: true).background(RoundedRectangle(cornerRadius: 3.5).fill(.black.opacity(0.62))).padding(6) }
+                }
+                .overlay(alignment: .bottom) {
+                    if seen > 0.01 && seen < 0.97 {
+                        Meter(value: seen, lit: true, height: 3).padding(7)
+                            .background(LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .top, endPoint: .bottom).frame(height: 40), alignment: .bottom)
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(LinearGradient(colors: [.white.opacity(0.26), .white.opacity(0.05), .white.opacity(0.12)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.8))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(p.title).font(.system(size: 13, weight: .medium)).foregroundColor(.white).lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
+                HStack(spacing: 7) {
+                    if !y.isBlank { Text(y) }
+                    if let stars { HStack(spacing: 2.5) { Image(systemName: "star.fill").font(.system(size: 8)); Text(stars) } }
+                }
+                .font(.system(size: 11.5)).monospacedDigit().foregroundColor(Theme.dim).lineLimit(1).frame(height: 14)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(width: width)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([p.title, y, stars.map { "rated \($0)" } ?? ""].filter { !$0.isEmpty }.joined(separator: ", "))
+    }
+}
+
+/// The wall. It's only gone through again when what hangs on it changes.
+struct PosterWall<Tile: View>: View, Equatable {
+    let count: Int
+    let stamp: String
+    let pulse: String
+    let width: CGFloat
+    @ViewBuilder let tile: (Int) -> Tile
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.stamp == b.stamp && a.pulse == b.pulse && a.count == b.count && abs(a.width - b.width) < 1 }
+
+    var body: some View {
+        let least: CGFloat = width < 420 ? 94 : width < 700 ? 116 : 146
+        ScrollView {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: least, maximum: least * 1.8), spacing: 13, alignment: .top)], spacing: 17) {
+                ForEach(0..<count, id: \.self) { i in tile(i).inGrid() }
+            }
+            .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 30)
+        }
+        .id(stamp)
+    }
+}
+
+extension AppModel {
+    /// How far each thing has been watched.
+    var seen: [String: Double] { Dictionary(history.map { ($0.ref.key, $0.progress) }, uniquingKeysWith: { a, _ in a }) }
+}
+
+struct FilmsScreen: View {
+    @EnvironmentObject var model: AppModel
+    @StateObject private var shelf = Shelf<Movie>()
+    private var group: String { model.lastGroup[.movies] ?? AppModel.all }
+
+    var body: some View {
+        if model.activePlaylist == nil {
+            NoPlaylistView()
+        } else {
+            LoadSwitch(load: model.moviesShown, loadingText: "Loading movies…", retry: { model.ensureMovies(force: true) }) { lib in
+                let key = "\(group)|\(model.vodSort.rawValue)|\(lib.movies.count)|\(lib.movies.first?.ref.id ?? "")|\(lib.movies.last?.ref.id ?? "")"
+                GeometryReader { g in
+                    let rail: CGFloat = g.size.width > 900 ? 232 : g.size.width > 600 ? 178 : 104
+                    HStack(spacing: 0) {
+                        CategoryRail(groups: lib.groups, selected: model.groupBinding(.movies), section: .movies, width: rail)
+                        wall(g.size.width - rail).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                }
+                .onAppear { fill(lib, key) }
+                .onChange(of: key) { k in fill(lib, k) }
+            }
+            .onAppear { model.ensureMovies() }
+        }
+    }
+
+    private func fill(_ lib: VodLibrary, _ key: String) {
+        let g = group, whole = g == AppModel.all, order = model.vodSort, all = lib.movies
+        shelf.want(key) { order.apply(whole ? all : all.filter { $0.group == g }, added: { $0.added }, rating: { $0.rating }, name: { $0.name }) }
+    }
+
+    @ViewBuilder private func wall(_ width: CGFloat) -> some View {
+        let items = shelf.items
+        if shelf.key.isEmpty {
+            PosterShimmer(width: width)
+        } else if items.isEmpty {
+            MessageView(icon: "film", title: "No movies here", text: "Your provider doesn't list any movies in this category.", art: "reel")
+        } else {
+            let seen = model.seen
+            PosterWall(count: items.count, stamp: shelf.key, pulse: "\(model.history.count)|\(model.history.first?.ref.id ?? "")|\(model.settings.tidyNames)", width: width) { i in
+                let m = items[i]
+                DetailLink { FilmScreen(movie: m) } label: { PosterTile(name: m.name, image: m.poster, year: m.year, rating: m.rating, seen: seen[m.ref.key] ?? 0) }
+            }
+            .equatable()
+        }
+    }
+}
+
+struct SeriesScreen: View {
+    @EnvironmentObject var model: AppModel
+    @StateObject private var shelf = Shelf<Series>()
+    private var group: String { model.lastGroup[.series] ?? AppModel.all }
+
+    var body: some View {
+        if model.activePlaylist == nil {
+            NoPlaylistView()
+        } else {
+            LoadSwitch(load: model.seriesShown, loadingText: "Loading series…", retry: { model.ensureSeries(force: true) }) { lib in
+                let key = "\(group)|\(model.vodSort.rawValue)|\(lib.series.count)|\(lib.series.first?.ref.id ?? "")|\(lib.series.last?.ref.id ?? "")"
+                GeometryReader { g in
+                    let rail: CGFloat = g.size.width > 900 ? 232 : g.size.width > 600 ? 178 : 104
+                    HStack(spacing: 0) {
+                        CategoryRail(groups: lib.groups, selected: model.groupBinding(.series), section: .series, width: rail)
+                        wall(g.size.width - rail).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                }
+                .onAppear { fill(lib, key) }
+                .onChange(of: key) { k in fill(lib, k) }
+            }
+            .onAppear { model.ensureSeries() }
+        }
+    }
+
+    private func fill(_ lib: SeriesLibrary, _ key: String) {
+        let g = group, whole = g == AppModel.all, order = model.vodSort, all = lib.series
+        shelf.want(key) { order.apply(whole ? all : all.filter { $0.group == g }, added: { $0.added }, rating: { $0.rating }, name: { $0.name }) }
+    }
+
+    @ViewBuilder private func wall(_ width: CGFloat) -> some View {
+        let items = shelf.items
+        if shelf.key.isEmpty {
+            PosterShimmer(width: width)
+        } else if items.isEmpty {
+            MessageView(icon: "play.rectangle.on.rectangle", title: "No series here", text: "Your provider doesn't list any series in this category.", art: "tv")
+        } else {
+            PosterWall(count: items.count, stamp: shelf.key, pulse: "\(model.settings.tidyNames)", width: width) { i in
+                let s = items[i]
+                DetailLink { SeriesPage(series: s) } label: { PosterTile(name: s.name, image: s.poster, year: s.year, rating: s.rating) }
+            }
+            .equatable()
+        }
+    }
+}
+
+/// Where posters will be.
+struct PosterShimmer: View {
+    var width: CGFloat = 300
+    var body: some View {
+        let least: CGFloat = width < 420 ? 94 : width < 700 ? 116 : 146
+        ScrollView {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: least, maximum: least * 1.8), spacing: 13, alignment: .top)], spacing: 17) {
+                ForEach(0..<18, id: \.self) { _ in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Shimmer().aspectRatio(2 / 3, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                        Shimmer().frame(height: 10).clipShape(Capsule()).padding(.trailing, 18)
+                        Shimmer().frame(width: 40, height: 8).clipShape(Capsule())
+                    }
+                }
+            }
+            .padding(12)
+        }
+        .scrollDisabled(true)
+        .accessibilityElement(children: .ignore).accessibilityLabel("Loading")
+    }
+}
+
+// MARK: a film's page
+
+/// The picture, the poster and the words of a film's or series' page.
+private struct TitlePage<Words: View, Below: View>: View {
+    let backdrop: String
+    let poster: String
+    let title: String
+    @ViewBuilder let words: (Bool) -> Words
+    @ViewBuilder let below: (CGFloat) -> Below
+
+    var body: some View {
+        GeometryReader { g in
+            let wide = g.size.width > 560
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    FilmHero(image: backdrop, poster: poster)
+                    Group {
+                        if wide {
+                            HStack(alignment: .top, spacing: 30) {
+                                art(min(230, g.size.width * 0.27))
+                                VStack(alignment: .leading, spacing: 15) { heading(false); words(false) }.frame(maxWidth: 680, alignment: .leading)
+                                Spacer(minLength: 0)
+                            }
+                        } else {
+                            VStack(spacing: 15) { art(148).padding(.bottom, 4); heading(true); words(true) }.frame(maxWidth: .infinity)
+                        }
+                    }
+                    .padding(.horizontal, wide ? 26 : Theme.pad)
+                    .padding(.top, wide ? -150 : -196)
+                    below(g.size.width).padding(.top, 26)
+                }
+                .padding(.bottom, 40)
+                .frame(width: g.size.width)
+            }
+            .coordinateSpace(name: "page")
+        }
+        .ignoresSafeArea(edges: .top)
+    }
+
+    private func art(_ w: CGFloat) -> some View {
+        RemoteImage(url: poster, placeholder: "film", title: title).frame(width: w, height: w * 1.5)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous)).modifier(Tilting(radius: 16))
+            .accessibilityHidden(true)
+    }
+
+    private func heading(_ middle: Bool) -> some View {
+        Text(title).font(.wide(middle ? 24 : 30, .bold)).foregroundColor(.white).lineLimit(3).minimumScaleFactor(0.65)
+            .multilineTextAlignment(middle ? .center : .leading).fixedSize(horizontal: false, vertical: true)
+            .shadow(color: .black.opacity(0.6), radius: 8, y: 2)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+private func genres(_ e: MediaExtras, or group: String) -> String {
+    let g = e.genre.split(whereSeparator: { $0 == "," || $0 == "/" }).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.prefix(2)
+    return g.isEmpty ? Tidy.group(group).title : g.joined(separator: ", ")
+}
+
+/// The story, a few lines of it until it's tapped.
+struct Story: View {
+    let text: String
+    var middle = false
+    @State private var whole = false
+    var body: some View {
+        Text(text).font(.system(size: 16)).foregroundColor(Theme.muted).lineSpacing(3.5).lineLimit(whole ? nil : 5)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture { withAnimation(.easeOut(duration: 0.2)) { whole.toggle() } }
+            .accessibilityHint(whole ? "" : "Tap to read all of it")
+    }
+}
+
+/// Who made it and who's in it.
+struct Credits: View {
+    let extras: MediaExtras
+    var body: some View {
+        let rows = [("Cast", extras.cast), ("Director", extras.director), ("Country", extras.country), ("Released", extras.released)].filter { !$0.1.isBlank }
+        if !rows.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(rows, id: \.0) { r in
+                    HStack(alignment: .firstTextBaseline, spacing: 14) {
+                        Text(r.0).font(.system(size: 14)).foregroundColor(Theme.dim).frame(width: 70, alignment: .leading)
+                        Text(r.1).font(.system(size: 14.5)).foregroundColor(Theme.muted).lineLimit(4).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(.vertical, 10)
+                    .overlay(alignment: .top) { Rectangle().fill(.white.opacity(0.08)).frame(height: 0.6) }
+                }
+            }
+        }
+    }
+}
+
+struct FilmScreen: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.openURL) private var openURL
+    let movie: Movie
+
+    var body: some View {
+        let m = model.movieInfo[movie.id] ?? movie
+        let p = Tidy.film(m.name)
+        let item = PlayItem(ref: m.ref, title: p.title, subtitle: [m.year, Tidy.group(m.group).title].filter { !$0.isBlank }.joined(separator: ", "), image: m.poster)
+        let resume = model.resumePosition(item)
+        let entry = model.history.first { $0.ref.key == m.ref.key }
+        TitlePage(backdrop: m.extras.backdrop, poster: m.poster, title: p.title) { middle in
+            Facts(rating: m.rating, items: [m.year.ifBlank(p.year), m.extras.runtime], age: m.extras.ageRating, tags: Array(p.tags.prefix(2)))
+            Text(genres(m.extras, or: m.group)).font(.system(size: 14)).foregroundColor(Theme.dim).lineLimit(1).padding(.top, -7)
+            VStack(spacing: 10) {
+                BigButton(icon: "play.fill", title: resume > 0 ? "Resume" : "Play", detail: resume > 0 ? left(entry) : "", progress: resume > 0 ? entry?.progress ?? 0 : 0) { model.playMovie(m) }
+                HStack(spacing: 4) {
+                    let saved = model.isFavourite(m.ref)
+                    ActionButton(icon: saved ? "heart.fill" : "heart", label: saved ? "Saved" : "Favourite", on: saved) { model.toggleFavourite(m) }
+                    DownloadAction(item: item)
+                    if let u = m.extras.trailerUrl { ActionButton(icon: "movieclapper", label: "Trailer") { openURL(u) } }
+                    if resume > 0 { ActionButton(icon: "arrow.counterclockwise", label: "Start over") { model.open([item], index: 0, startAt: 0) } }
+                }
+            }
+            .frame(maxWidth: 460)
+            .frame(maxWidth: .infinity, alignment: middle ? .center : .leading)
+            Story(text: m.plot.ifBlank("No description from your provider."))
+            Credits(extras: m.extras)
+        } below: { _ in
+            MoreFilms(like: m)
+        }
+        .onAppear { model.ensureMovieInfo(movie) }
+    }
+
+    private func left(_ e: WatchEntry?) -> String {
+        guard let e, e.durationMs > 0 else { return "" }
+        let min = max(1, (e.durationMs - e.positionMs) / 60_000)
+        return min >= 60 ? "\(min / 60) h \(min % 60) min left" : "\(min) min left"
+    }
+}
+
+/// Others from the same category.
+private struct MoreFilms: View {
+    @EnvironmentObject var model: AppModel
+    let like: Movie
+    @State private var list: [Movie] = []
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if !list.isEmpty {
+                Heading(text: "More like this").padding(.horizontal, Theme.pad)
+                PosterRow(count: list.count) { i in
+                    DetailLink { FilmScreen(movie: list[i]) } label: { PosterTile(name: list[i].name, image: list[i].poster, year: list[i].year, rating: list[i].rating, width: 112) }
+                }
+            }
+        }
+        .task(id: like.id) {
+            let all = model.moviesShown.value?.movies ?? [], g = like.group, me = like.ref.id
+            list = await Task.detached(priority: .userInitiated) { Array(all.lazy.filter { $0.group == g && $0.ref.id != me }.prefix(16)) }.value
+        }
+    }
+}
+
+/// Posters side by side, from edge to edge.
+struct PosterRow<Tile: View>: View {
+    let count: Int
+    @ViewBuilder let tile: (Int) -> Tile
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(alignment: .top, spacing: 13) { ForEach(0..<count, id: \.self) { tile($0).inRow() } }
+                .padding(.horizontal, Theme.pad).padding(.vertical, 2)
+        }
+    }
+}
+
+/// Keeping a film on the phone: start, stop, or throw away.
+struct DownloadAction: View {
+    @EnvironmentObject var model: AppModel
+    @ObservedObject private var dl = DownloadManager.shared
+    @State private var asking = false
+    let item: PlayItem
+    var body: some View {
+        let rec = dl.record(item.ref)
+        Group {
+            if let p = dl.progress[item.ref.key] {
+                ActionButton(icon: "", label: p < 0 ? "Saving" : "\(Int(p * 100))%", progress: p) { dl.cancel(item.ref) }.accessibilityHint("Tap to stop")
+            } else if rec?.isDone == true {
+                ActionButton(icon: "checkmark.circle.fill", label: "Downloaded") { asking = true }
+            } else if rec?.isQueued == true {
+                ActionButton(icon: "clock", label: dl.isHeld ? "After this" : "In the queue") { dl.cancel(item.ref) }
+            } else if rec?.waitingForNetwork == true {
+                ActionButton(icon: "pause.circle", label: "Paused") { model.download(item) }
+            } else {
+                let failed = rec?.failure.isEmpty == false
+                ActionButton(icon: failed ? "exclamationmark.arrow.circlepath" : "arrow.down.to.line", label: failed ? "Try again" : "Download") { model.download(item) }
+            }
+        }
+        .confirmationDialog("Delete this download?", isPresented: $asking, titleVisibility: .visible) {
+            Button("Delete download", role: .destructive) { dl.delete(item.ref) }
+        } message: { Text("You can still stream it while you're online.") }
+    }
+}
+
+// MARK: a series' page
+
+struct SeriesPage: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.openURL) private var openURL
+    let series: Series
+    @State private var season: Int?
+
+    var body: some View {
+        let x = model.seriesExtras[series.id] ?? MediaExtras()
+        let p = Tidy.film(series.name)
+        let load = model.seasons[series.id] ?? .loading
+        let seasons = load.value ?? []
+        TitlePage(backdrop: x.backdrop, poster: series.poster, title: p.title) { middle in
+            Facts(rating: series.rating, items: [series.year.ifBlank(p.year).ifBlank(String(x.released.prefix(4))), seasons.isEmpty ? "" : "\(seasons.count) season\(seasons.count == 1 ? "" : "s")"], age: x.ageRating, tags: Array(p.tags.prefix(2)))
+            Text(genres(x, or: series.group)).font(.system(size: 14)).foregroundColor(Theme.dim).lineLimit(1).padding(.top, -7)
+            VStack(spacing: 10) {
+                if let n = next(seasons) {
+                    BigButton(icon: "play.fill", title: n.progress > 0 ? "Resume" : "Play", detail: "Season \(n.episode.season), episode \(n.episode.number)", progress: n.progress) { model.playEpisode(series, all: seasons, n.episode) }
+                }
+                HStack(spacing: 4) {
+                    let saved = model.isFavourite(series.ref)
+                    ActionButton(icon: saved ? "heart.fill" : "heart", label: saved ? "Saved" : "Favourite", on: saved) { model.toggleFavourite(series) }
+                    if let u = x.trailerUrl { ActionButton(icon: "movieclapper", label: "Trailer") { openURL(u) } }
+                }
+            }
+            .frame(maxWidth: 460)
+            .frame(maxWidth: .infinity, alignment: middle ? .center : .leading)
+            if !series.plot.isBlank { Story(text: series.plot) }
+            Credits(extras: x)
+        } below: { width in
+            switch load {
+            case .ready(let list) where list.isEmpty: EmptyScene(art: "tv", title: "No episodes", text: "Your provider hasn't listed any for this series.").frame(height: 380)
+            case .ready(let list): episodes(list, wide: width > 640)
+            case .failed(let m): EmptyScene(art: "tv", title: "Couldn't load the episodes", text: m, actionTitle: "Try again") { model.ensureSeasons(series, force: true) }.frame(height: 420)
+            default: LoadingView(text: "Loading episodes…").frame(height: 300)
+            }
+        }
+        .onAppear { model.ensureSeasons(series) }
+    }
+
+    /// The episode to carry on with, or the first.
+    private func next(_ seasons: [Season]) -> (episode: Episode, progress: Double)? {
+        let all = seasons.flatMap(\.episodes)
+        guard let e = model.history.filter({ $0.parentId == series.id }).max(by: { $0.updatedAt < $1.updatedAt }), let i = all.firstIndex(where: { $0.ref.id == e.ref.id }) else { return all.first.map { ($0, 0) } }
+        if e.progress > 0.95, i + 1 < all.count { return (all[i + 1], 0) }
+        return (all[i], e.progress > 0.95 ? 0 : e.progress)
+    }
+
+    private func episodes(_ list: [Season], wide: Bool) -> some View {
+        let started = next(list).flatMap { n in list.firstIndex { $0.episodes.contains { $0.ref.id == n.episode.ref.id } } } ?? 0
+        let i = min(season ?? started, list.count - 1)
+        return VStack(alignment: .leading, spacing: 10) {
+            SeasonTabs(names: list.map(\.name), chosen: Binding(get: { i }, set: { season = $0 }))
+            LazyVStack(spacing: 2) { ForEach(list[i].episodes) { EpisodeLine(series: series, episode: $0, seasons: list, wide: wide) } }
+                .padding(.horizontal, 8)
+        }
+    }
+}
+
+/// Seasons as words, with the red light under the open one.
+private struct SeasonTabs: View {
+    let names: [String]
+    @Binding var chosen: Int
+    @Namespace private var space
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 24) {
+                    ForEach(names.indices, id: \.self) { i in
+                        let on = i == chosen
+                        Button { Knock.chosen(); withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) { chosen = i } } label: {
+                            Text(names[i]).font(.wide(15.5, on ? .bold : .medium)).foregroundColor(on ? .white : Theme.dim)
+                                .frame(minHeight: 44)
+                                .overlay(alignment: .bottom) {
+                                    if on {
+                                        Capsule().fill(Theme.hex(0xFF5A60)).frame(height: 3).shadow(color: Theme.accentBright, radius: 6)
+                                            .matchedGeometryEffect(id: "season", in: space)
+                                    }
+                                }
+                        }
+                        .buttonStyle(.plain).id(i)
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                }
+                .padding(.horizontal, Theme.pad).padding(.bottom, 8)
+            }
+            .onAppear { proxy.scrollTo(chosen, anchor: .center) }
+        }
+    }
+}
+
+private struct EpisodeLine: View {
+    @EnvironmentObject var model: AppModel
+    let series: Series
+    let episode: Episode
+    let seasons: [Season]
+    let wide: Bool
+
+    var body: some View {
+        let seen = model.history.first { $0.ref.id == episode.ref.id && $0.ref.kind == .episode }?.progress ?? 0
+        let name = Tidy.episode(episode.title, of: series.name, number: episode.number)
+        let playing = model.player != nil && model.nowPlayingKey == episode.ref.key
+        HStack(spacing: 0) {
+            Button { Knock.light(); model.playEpisode(series, all: seasons, episode) } label: {
+                HStack(alignment: .top, spacing: 13) {
+                    let w: CGFloat = wide ? 176 : 118
+                    RemoteImage(url: episode.image.ifBlank(series.poster), placeholder: "play.rectangle")
+                        .frame(width: w, height: w * 9 / 16)
+                        .overlay {
+                            Image(systemName: "play.fill").font(.system(size: 13, weight: .bold)).foregroundColor(.white).offset(x: 1)
+                                .frame(width: 32, height: 32).background(Circle().fill(.black.opacity(0.5))).overlay(Circle().strokeBorder(.white.opacity(0.5), lineWidth: 0.8))
+                        }
+                        .overlay(alignment: .bottom) { if seen > 0.01 { Meter(value: seen, lit: true, height: 3).padding(6) } }
+                        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(.white.opacity(0.10), lineWidth: 0.8))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("\(episode.number). \(name)").font(.system(size: 15.5, weight: .semibold)).foregroundColor(.white).lineLimit(2)
+                        if episode.durationSecs > 0 { Text("\(max(1, episode.durationSecs / 60)) min").font(.system(size: 12.5)).foregroundColor(Theme.dim) }
+                        if !episode.plot.isBlank { Text(episode.plot).font(.system(size: 13)).foregroundColor(Theme.dim).lineSpacing(1.5).lineLimit(wide ? 3 : 2) }
+                    }
+                    .multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                }
+                .padding(8).contentShape(Rectangle())
+            }
+            .buttonStyle(RowPress())
+            EpisodeDownloadIcon(item: PlayItem(ref: episode.ref, title: episode.title, subtitle: "\(series.name)  ·  S\(episode.season) E\(episode.number)", image: episode.image.ifBlank(series.poster), parentId: series.id))
+        }
+        .background { if playing { Chosen(radius: 16) } }
+    }
+}
+
+extension Tidy {
+    /// "Show - S01E02 - The Trip" is "The Trip" on its own series' page.
+    static func episode(_ title: String, of series: String, number: Int) -> String {
+        var s = title.trimmed
+        if let r = s.range(of: #"[Ss]\d{1,2}\s*\.?[Ee]\d{1,4}"#, options: .regularExpression) { s = String(s[r.upperBound...]) }
+        else if s.lowercased().hasPrefix(series.lowercased()), s.count > series.count { s = String(s.dropFirst(series.count)) }
+        s = s.trimmingCharacters(in: CharacterSet(charactersIn: " -–:.|_"))
+        return s.isEmpty || Fmt.fold(s) == Fmt.fold(series) || Int(s) == number ? "Episode \(number)" : s
+    }
+}

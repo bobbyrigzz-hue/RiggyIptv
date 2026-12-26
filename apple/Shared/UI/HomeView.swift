@@ -1,5 +1,20 @@
 import SwiftUI
 
+// MARK: brand pieces
+
+/// "RiggyIPTV" in the brand's leaning letters.
+struct Wordmark: View {
+    var size: CGFloat = 24
+    var body: some View {
+        (Text("Riggy").foregroundColor(.white) + Text("IPTV").foregroundColor(Theme.accentBright))
+            .font(.system(size: size, weight: .black)).italic()
+            .lineLimit(1).minimumScaleFactor(0.7)
+            .accessibilityLabel("RiggyIPTV")
+    }
+}
+
+#if os(tvOS)
+
 /// Home: carry on with one tap, then every part of the app, then rows of things you watch.
 struct HomeView: View {
     @EnvironmentObject var model: AppModel
@@ -10,30 +25,10 @@ struct HomeView: View {
     private var recentChannels: [WatchEntry] { model.visibleHistory.filter { $0.ref.kind == .live } }
 
     var body: some View {
-        GeometryReader { geo in
-            let wide = geo.size.width > 620
+        GeometryReader { _ in
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: Theme.tv ? 36 : 22) {
-                    #if os(tvOS)
                     if model.activePlaylist == nil { welcome } else { spotlight; tiles(columns: 3) }
-                    #else
-                    if model.activePlaylist == nil {
-                        welcome
-                    } else {
-                        // The three big cards and what you were watching fill the first screen.
-                        VStack(spacing: 12) {
-                            if wide {
-                                let h = min(420, max(150, geo.size.height - 66 - 12 - 14))
-                                HStack(spacing: 12) { ForEach(Self.big) { card($0).frame(height: h) } }
-                            } else {
-                                let h = min(230, max(118, (geo.size.height - 66 - 36 - 14) / 3))
-                                ForEach(Self.big) { card($0).frame(height: h) }
-                            }
-                            resumeBar
-                        }
-                        channelGrid
-                    }
-                    #endif
                     rows
                 }
                 .padding(.horizontal, Theme.pad)
@@ -42,52 +37,6 @@ struct HomeView: View {
             }
         }
     }
-
-    // MARK: your channels
-
-    #if os(iOS)
-    private static let big: [AppSection] = [.live, .movies, .series]
-
-    private func card(_ s: AppSection) -> some View {
-        PictureCard(title: s.title, detail: detail(s), picture: s == .live ? "lens" : s == .movies ? "reel" : "tv") { model.section = s }
-    }
-
-    @ViewBuilder private var resumeBar: some View {
-        if let e = spotlightEntry {
-            ResumeBar(entry: e) { model.playEntry(e) }
-        } else if case .failed(let m) = model.live {
-            HStack(spacing: 12) {
-                Text(m).font(Theme.small).foregroundColor(Theme.muted).lineLimit(3)
-                Spacer(minLength: 0)
-                Button("Try again", action: model.retryLive).buttonStyle(PillButtonStyle(primary: true))
-            }
-            .padding(12)
-            .frame(maxWidth: .infinity, minHeight: 66)
-            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.panel))
-            .overlay { MetalEdge(radius: 20) }
-        }
-    }
-
-    /// The channels watched most recently, with what's on now. Before any, the first few of the playlist.
-    private var myChannels: [WatchEntry] {
-        let seen = Array(recentChannels.prefix(6))
-        if seen.count == 6 { return seen }
-        let more = (model.liveShown.value?.channels.prefix(12) ?? []).filter { c in !seen.contains { $0.ref.key == c.ref.key } }
-            .map { WatchEntry(ref: $0.ref, title: $0.name, subtitle: $0.group, image: $0.logo) }
-        return Array((seen + more).prefix(6))
-    }
-
-    @ViewBuilder private var channelGrid: some View {
-        if !myChannels.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Your channels").font(Theme.heading).foregroundColor(.white)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 10)], spacing: 10) {
-                    ForEach(myChannels) { e in ChannelNowCard(entry: e, fluid: true) { model.playEntry(e) } }
-                }
-            }
-        }
-    }
-    #endif
 
     private var welcome: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -98,14 +47,7 @@ struct HomeView: View {
         }
         .padding(Theme.tv ? 40 : 22)
         .frame(maxWidth: .infinity, minHeight: Theme.tv ? 0 : 230, alignment: .bottomLeading)
-        #if os(iOS)
-        .background {
-            LivingPicture(name: "lens")
-            LinearGradient(colors: [.black.opacity(0.25), .black.opacity(0.88)], startPoint: .top, endPoint: .bottom)
-        }
-        #else
         .background(SpeedBackdrop())
-        #endif
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 
@@ -225,19 +167,6 @@ struct HomeView: View {
     }
 }
 
-// MARK: brand pieces
-
-/// "RiggyIPTV" in the brand's leaning letters.
-struct Wordmark: View {
-    var size: CGFloat = 24
-    var body: some View {
-        (Text("Riggy").foregroundColor(.white) + Text("IPTV").foregroundColor(Theme.accentBright))
-            .font(.system(size: size, weight: .black)).italic()
-            .lineLimit(1).minimumScaleFactor(0.7)
-            .accessibilityLabel("RiggyIPTV")
-    }
-}
-
 /// The brand background: red with slanted speed stripes, like the app icon.
 struct SpeedBackdrop: View {
     var body: some View {
@@ -259,73 +188,6 @@ struct SpeedBackdrop: View {
         .allowsHitTesting(false)
     }
 }
-
-#if os(iOS)
-/// A part of the app as a big picture: a camera lens for Live TV, a film reel for Movies, a television for Series.
-struct PictureCard: View {
-    let title: String
-    let detail: String
-    let picture: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Color.black
-                .overlay { LivingPicture(name: picture) }
-                .overlay { LinearGradient(stops: [.init(color: .clear, location: 0.46), .init(color: .black.opacity(0.62), location: 0.78), .init(color: .black.opacity(0.92), location: 1)], startPoint: .top, endPoint: .bottom) }
-                .overlay(alignment: .bottomLeading) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(title).font(.system(size: 23, weight: .bold)).foregroundColor(.white)
-                        Text(detail).font(.system(size: 14)).foregroundColor(Theme.muted)
-                    }
-                    .lineLimit(1).minimumScaleFactor(0.7)
-                    .padding(.horizontal, 17).padding(.bottom, 14)
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .overlay { MetalEdge(radius: 22) }
-                .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        }
-        .buttonStyle(CardButtonStyle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(title), \(detail)")
-        .accessibilityAddTraits(.isButton)
-    }
-}
-
-/// What you were watching, in one slim bar.
-struct ResumeBar: View {
-    @EnvironmentObject var model: AppModel
-    let entry: WatchEntry
-    let action: () -> Void
-
-    var body: some View {
-        let live = entry.ref.kind == .live
-        let on = live ? model.channel(for: entry.ref).flatMap { model.nowNext($0).0 } : nil
-        let left = entry.durationMs > 0 ? max(1, (entry.durationMs - entry.positionMs) / 60_000) : 0
-        Button(action: action) {
-            HStack(spacing: 13) {
-                Image(systemName: "play.fill").font(.system(size: 16, weight: .bold)).foregroundColor(Theme.hex(0x140709)).offset(x: 1)
-                    .frame(width: 42, height: 42).background(Circle().fill(Theme.hex(0xF6F2EF)))
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 8) {
-                        Text(on.map { "\(entry.title): \($0.title)" } ?? entry.title).font(.system(size: 15, weight: .semibold)).foregroundColor(.white).lineLimit(1)
-                        Spacer(minLength: 0)
-                        Text(live ? "Live" : left > 0 ? "\(left) min left" : "Play").font(.system(size: 14, weight: .medium)).foregroundColor(Theme.muted).fixedSize()
-                    }
-                    ProgressView(value: min(1, on?.progress(at: nowMs()) ?? entry.progress)).tint(Theme.accentBright)
-                        .opacity(live && on == nil ? 0 : 1)
-                }
-            }
-            .padding(.leading, 11).padding(.trailing, 17)
-            .frame(maxWidth: .infinity, minHeight: 66)
-            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.panel))
-            .overlay { MetalEdge(radius: 20) }
-        }
-        .buttonStyle(CardButtonStyle())
-        .accessibilityLabel("\(live ? "Watch" : "Resume") \(entry.title)")
-    }
-}
-#endif
 
 /// The big card at the top of Home: what you were watching, playing again with one tap.
 struct SpotlightCard: View {
@@ -505,3 +367,4 @@ struct FavouriteCard: View {
         }
     }
 }
+#endif

@@ -15,47 +15,72 @@ struct PinSheet: View {
         return prompt.title
     }
 
+    @Environment(\.verticalSizeClass) private var height
+
     var body: some View {
-        VStack(spacing: Theme.tv ? 34 : 22) {
-            Image(systemName: "lock.fill").font(.system(size: Theme.tv ? 54 : 34)).foregroundColor(Theme.accentBright)
-            Text(heading).font(Theme.heading).foregroundColor(.white).multilineTextAlignment(.center)
-            HStack(spacing: 18) {
-                ForEach(0..<4, id: \.self) { i in
-                    Circle()
-                        .fill(i < entry.count ? Theme.accentBright : Color.clear)
-                        .overlay(Circle().stroke(Theme.dim, lineWidth: 2))
-                        .frame(width: 18, height: 18)
-                }
+        Group {
+            if height == .compact {
+                HStack(spacing: 50) { VStack(spacing: 18) { top; cancel }.frame(maxWidth: 300); keys(58) }
+            } else {
+                VStack(spacing: Theme.tv ? 34 : 24) { top; keys(74); cancel }
             }
-            .offset(x: shake ? 10 : 0)
-            .animation(shake ? .default.repeatCount(3, autoreverses: true).speed(4) : .default, value: shake)
-            Text(message).font(Theme.small).foregroundColor(Theme.amber).frame(minHeight: 18)
-            VStack(spacing: 14) {
-                ForEach([["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], ["", "0", "⌫"]], id: \.self) { row in
-                    HStack(spacing: 22) {
-                        ForEach(row, id: \.self) { key in
-                            if key.isEmpty {
-                                Color.clear.frame(width: 72, height: 72)
-                            } else {
-                                Button { press(key) } label: {
-                                    Text(key == "⌫" ? "" : key)
-                                        .font(.system(size: 28, weight: .semibold))
-                                        .overlay { if key == "⌫" { Image(systemName: "delete.left").font(.system(size: 22, weight: .semibold)) } }
-                                        .frame(width: 72, height: 72)
-                                }
-                                .buttonStyle(RoundIconButtonStyle())
-                                .accessibilityLabel(key == "⌫" ? "Delete" : key)
+        }
+        .padding(Theme.tv ? 30 : 20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        #if os(iOS)
+        .background(FilmBackground())
+        #else
+        .background(Theme.background.ignoresSafeArea())
+        #endif
+    }
+
+    @ViewBuilder private var top: some View {
+        #if os(iOS)
+        LivingPicture(name: "lock").frame(width: height == .compact ? 120 : 170, height: height == .compact ? 120 : 170)
+            .mask(RadialGradient(stops: [.init(color: .black, location: 0.45), .init(color: .clear, location: 1)], center: .center, startRadius: 0, endRadius: height == .compact ? 62 : 88))
+            .accessibilityHidden(true)
+        #else
+        Image(systemName: "lock.fill").font(.system(size: 54)).foregroundColor(Theme.accentBright)
+        #endif
+        Text(heading).font(Theme.heading).foregroundColor(.white).multilineTextAlignment(.center)
+        HStack(spacing: 18) {
+            ForEach(0..<4, id: \.self) { i in
+                Circle()
+                    .fill(i < entry.count ? Theme.accentBright : Color.clear)
+                    .overlay(Circle().stroke(Theme.dim, lineWidth: i < entry.count ? 0 : 1.5))
+                    .frame(width: 15, height: 15)
+                    .shadow(color: i < entry.count ? Theme.accentBright : .clear, radius: 6)
+            }
+        }
+        .offset(x: shake ? 10 : 0)
+        .animation(shake ? .default.repeatCount(3, autoreverses: true).speed(4) : .default, value: shake)
+        Text(message).font(Theme.small).foregroundColor(Theme.amber).frame(minHeight: 18)
+    }
+
+    private func keys(_ size: CGFloat) -> some View {
+        VStack(spacing: size * 0.19) {
+            ForEach([["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], ["", "0", "⌫"]], id: \.self) { row in
+                HStack(spacing: size * 0.32) {
+                    ForEach(row, id: \.self) { key in
+                        if key.isEmpty {
+                            Color.clear.frame(width: size, height: size)
+                        } else {
+                            Button { press(key) } label: {
+                                Text(key == "⌫" ? "" : key)
+                                    .font(.system(size: size * 0.37, weight: .semibold))
+                                    .overlay { if key == "⌫" { Image(systemName: "delete.left").font(.system(size: size * 0.29, weight: .semibold)) } }
+                                    .frame(width: size, height: size)
                             }
+                            .buttonStyle(RoundIconButtonStyle())
+                            .accessibilityLabel(key == "⌫" ? "Delete" : key)
                         }
                     }
                 }
             }
-            Button("Cancel") { dismiss() }.buttonStyle(PillButtonStyle())
         }
-        .padding(30)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Theme.background.ignoresSafeArea())
     }
+
+    private var cancel: some View { Button("Cancel") { dismiss() }.buttonStyle(PillButtonStyle()) }
 
     private func press(_ key: String) {
         message = ""
@@ -111,7 +136,7 @@ struct CategoryManagerView: View {
     var body: some View {
         if model.hasPin && !model.parentalUnlocked {
             MessageView(icon: "lock.fill", title: "Enter your PIN to change these settings",
-                        actionTitle: "Enter PIN", action: { model.requestUnlock() })
+                        actionTitle: "Enter PIN", action: { model.requestUnlock() }, art: "lock")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .navigationTitle("Categories & PIN")
         } else {
@@ -151,6 +176,10 @@ struct CategoryManagerView: View {
                     Text("Categories").font(Theme.heading).foregroundColor(.white)
                     Text("Tap the eye to hide a category you never use. Hidden categories don't appear in lists or search.")
                         .font(Theme.small).foregroundColor(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                    #if os(iOS)
+                    Segments(options: CategoryKind.allCases.map { ($0, $0.label) }, chosen: kind) { kind = $0 }.padding(.vertical, 4)
+                    SearchField(text: $filter, prompt: "Find a category")
+                    #else
                     HStack(spacing: 8) {
                         ForEach(CategoryKind.allCases) { k in
                             Button(k.label) { kind = k }.buttonStyle(PillButtonStyle(primary: kind == k))
@@ -161,6 +190,7 @@ struct CategoryManagerView: View {
                         .padding(10)
                         .background(RoundedRectangle(cornerRadius: Theme.corner).fill(Theme.panel2))
                         .autocorrectionDisabled()
+                    #endif
                     let groups = model.allGroups(kind).filter { filter.isBlank || Fmt.fold($0).contains(Fmt.fold(filter)) }
                     if groups.isEmpty {
                         Text(model.allGroups(kind).isEmpty ? "Open \(kind.label) once to load its categories." : "No matching categories.")
@@ -193,7 +223,13 @@ struct CategoryManagerView: View {
         let locked = model.isLocked(kind, g)
         let auto = model.isLockedAutomatically(g)
         return HStack(spacing: 10) {
+            #if os(iOS)
+            let p = Tidy.group(g)
+            if !p.place.isEmpty { PlacePin(place: p.place, size: 19).opacity(hidden ? 0.5 : 1) }
+            Text(p.title).font(Theme.body).foregroundColor(hidden ? Theme.dim : .white).lineLimit(1)
+            #else
             Text(g).font(Theme.body).foregroundColor(hidden ? Theme.dim : .white).lineLimit(1)
+            #endif
             Spacer(minLength: 8)
             if model.hasPin {
                 Button { model.setLocked(kind, g, !locked) } label: {
@@ -212,7 +248,11 @@ struct CategoryManagerView: View {
             .accessibilityLabel(hidden ? "Show \(g)" : "Hide \(g)")
         }
         .padding(.horizontal, 8)
+        #if os(iOS)
+        .overlay(alignment: .bottom) { Rectangle().fill(.white.opacity(0.06)).frame(height: 0.6) }
+        #else
         .background(RoundedRectangle(cornerRadius: 10).fill(Theme.panel2.opacity(0.5)))
+        #endif
     }
 }
 

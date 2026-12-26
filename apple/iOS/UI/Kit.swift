@@ -15,6 +15,7 @@ extension Font {
     static func light() { soft.impactOccurred(intensity: 0.75) }
     static func chosen() { pick.selectionChanged() }
     static func done() { note.notificationOccurred(.success) }
+    static func failed() { note.notificationOccurred(.warning) }
 }
 
 // MARK: materials
@@ -39,7 +40,7 @@ extension View {
     /// Real glass on iOS 26, frosted before that.
     @ViewBuilder func glass<S: InsettableShape>(_ shape: S, tint: Color? = nil) -> some View {
         if #available(iOS 26.0, *) {
-            glassEffect(tint.map { .regular.tint($0).interactive() } ?? .regular.interactive(), in: shape)
+            glassEffect(tint == nil ? Glass.regular.interactive() : Glass.regular.tint(tint).interactive(), in: shape)
         } else {
             background(shape.fill(.ultraThinMaterial)).background(shape.fill((tint ?? .black).opacity(0.35)))
                 .overlay(shape.strokeBorder(Theme.metal, lineWidth: 0.8))
