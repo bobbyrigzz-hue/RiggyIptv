@@ -112,7 +112,7 @@ struct GlassPill: View {
     var body: some View {
         Button { Knock.light(); action() } label: {
             HStack(spacing: 8) {
-                Image(systemName: icon).font(.system(size: 14.5, weight: .semibold)).foregroundColor(on ? Theme.accentBright : .white)
+                Image(systemName: icon).font(.system(size: 14.5, weight: .semibold)).foregroundColor(on ? Theme.accentBright : .white).morphs(icon)
                 Text(title).font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
             }
             .lineLimit(1).fixedSize().padding(.horizontal, 17).frame(height: 44)

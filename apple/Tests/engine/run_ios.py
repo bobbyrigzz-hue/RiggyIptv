@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Runs the app in the simulator: run_ios.py APP BASE_URL OUT_DIR SET [SET …] [--names home,live]
-Sets: test (the self test), perf (a very large playlist), phone, wide, ipad, box, ipadbox (pictures of every screen),
+Sets: test (the self test), perf (a very large playlist), phone (or a third of it: one, two, three), wide, ipad, box, ipadbox (pictures of every screen),
 films (Home, a film's page and the Classic box's row, filmed), opening (the opening, stopped at a few points)."""
 import json, os, subprocess, sys, time
 app, base, out = sys.argv[1:4]
@@ -87,12 +87,15 @@ def opening(u, name, screen):
 UPRIGHT = ["home", "home2", "live", "guide", "card", "catchup", "movies", "movie", "movie2", "show", "schedule", "recordings", "mini", "series", "search", "searching", "favourites", "recent", "downloads", "settings", "settings2", "playlists", "addplaylist", "vpn", "player", "filmplayer", "channels"]
 SIDEWAYS = ["home-wide", "dock-wide", "live-wide", "guide-wide", "movies-wide", "movie-wide", "show-wide", "search-wide", "settings-wide"]
 failed = 0
-if set(SETS) & {"test", "perf", "phone", "wide", "box", "films", "opening"}:
+if set(SETS) & {"test", "perf", "phone", "one", "two", "three", "wide", "box", "films", "opening"}:
     u = boot(pick("iPhone", "Pro Max"))
     if "test" in SETS: failed += written(u, "-selfTest", "selftest.txt")
     if "perf" in SETS: failed += written(u, "-perfTest", "perftest.txt")
     warm(u)
     if "phone" in SETS: screens(u, UPRIGHT, "phone-")
+    # The same in three parts, to run side by side.
+    for k, part in enumerate(("one", "two", "three")):
+        if part in SETS: screens(u, UPRIGHT[k::3], "phone-")
     if "wide" in SETS: screens(u, SIDEWAYS, "phone-")
     if "box" in SETS: screens(u, ["home", "live", "dock", "categories", "keypad", "movies", "settings", "player", "home-wide", "live-wide", "dock-wide", "keypad-wide", "movies-wide"], "box-", "-demoLayout", "classic")
     if "films" in SETS:

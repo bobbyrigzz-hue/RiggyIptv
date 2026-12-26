@@ -32,7 +32,7 @@ jobs:
         run: |
           sets=$(printf '%s' "$MESSAGE" | sed -n 's/.*\[sets: \([a-z ,]*\)\].*/\1/p' | head -1)
           names=$(printf '%s' "$MESSAGE" | sed -n 's/.*\[names: \([a-z0-9,]*\)\].*/\1/p' | head -1)
-          [ -n "$sets" ] || { [ "$GITHUB_REF_NAME" = riggy-2 ] && sets="test perf phone wide,box ipad,ipadbox" || sets="phone wide,box ipad,ipadbox"; }
+          [ -n "$sets" ] || { [ "$GITHUB_REF_NAME" = riggy-2 ] && sets="test perf one,two three,wide box,ipad" || sets="one two three wide box"; }
           echo "sets=$(printf '%s' "$sets" | tr -s ' ' '\n' | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
           echo "names=$names" >> "$GITHUB_OUTPUT"; echo "$sets / $names"
       - id: kept
@@ -101,6 +101,7 @@ jobs:
     name: check (${{ matrix.set }})
     runs-on: macos-26-intel
     timeout-minutes: 110
+    permissions: { contents: write }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -108,12 +109,19 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: app, path: /tmp }
       - name: Run
-        env: { SETS: "${{ matrix.set }}", NAMES: "${{ needs.media.outputs.names }}" }
+        env: { SETS: "${{ matrix.set }}", NAMES: "${{ needs.media.outputs.names }}", TOKEN: "${{ github.token }}" }
         run: |
+          # The pictures go to a branch of their own as they're taken, so there's no waiting for the last one.
+          mkdir -p /tmp/pics /tmp/shots; (cd /tmp/pics; git init -q; git config user.name check; git config user.email check@localhost
+          while sleep 40; do
+            for f in /tmp/shots/*.png; do b=$(basename "$f" .png); [ -f "$f" ] && [ ! -f "$b.jpg" ] && sips -s format jpeg -s formatOptions 72 -Z 1700 "$f" --out "$b.jpg" > /dev/null 2>&1; done
+            cp /tmp/shots/*.txt . 2>/dev/null; tail -c 200000 /tmp/run.log > run.log 2>/dev/null
+            git add -A; git commit -qm "$(date)" && git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" "HEAD:refs/heads/shots-$(echo "$SETS" | tr ', ' '--')"
+          done) > /dev/null 2>&1 &
           tar -xzf /tmp/app.tgz -C /tmp; cp -r apple/Screenshots/art /tmp/media/art
           nohup python3 apple/Tests/engine/mock_provider.py 8799 /tmp/media > /tmp/mock.log 2>&1 &
           sleep 2
-          python3 apple/Tests/engine/run_ios.py /tmp/RiggyIPTV.app http://127.0.0.1:8799 /tmp/shots $(echo "$SETS" | tr ',' ' ') ${NAMES:+--names $NAMES}
+          python3 apple/Tests/engine/run_ios.py /tmp/RiggyIPTV.app http://127.0.0.1:8799 /tmp/shots $(echo "$SETS" | tr ',' ' ') ${NAMES:+--names $NAMES} 2>&1 | tee /tmp/run.log; s=${PIPESTATUS[0]}; sleep 45; exit $s
       - if: always()
         id: tag
         run: echo "tag=$(echo '${{ matrix.set }}' | tr ',' '-')" >> "$GITHUB_OUTPUT"

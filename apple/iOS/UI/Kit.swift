@@ -285,6 +285,13 @@ struct Facts: View {
 
 // MARK: buttons
 
+extension View {
+    /// An icon that changes into another one instead of being swapped for it.
+    @ViewBuilder func morphs(_ icon: String) -> some View {
+        if #available(iOS 17, *) { contentTransition(.symbolEffect(.replace)).animation(.snappy(duration: 0.26), value: icon) } else { self }
+    }
+}
+
 /// The round buttons over a picture.
 struct RoundGlass: View {
     let icon: String
@@ -294,7 +301,7 @@ struct RoundGlass: View {
     let action: () -> Void
     var body: some View {
         Button { Knock.light(); action() } label: {
-            Image(systemName: icon).font(.system(size: size * 0.39, weight: .semibold)).foregroundColor(on ? Theme.accentBright : .white)
+            Image(systemName: icon).font(.system(size: size * 0.39, weight: .semibold)).foregroundColor(on ? Theme.accentBright : .white).morphs(icon)
                 .frame(width: size, height: size).contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -315,7 +322,7 @@ struct ActionButton: View {
             VStack(spacing: 7) {
                 ZStack {
                     if let progress { DownloadRing(progress: progress).scaleEffect(1.15) }
-                    else { Image(systemName: icon).font(.system(size: 20, weight: .medium)).foregroundColor(on ? Theme.accentBright : .white) }
+                    else { Image(systemName: icon).font(.system(size: 20, weight: .medium)).foregroundColor(on ? Theme.accentBright : .white).morphs(icon) }
                 }
                 .frame(height: 26)
                 Text(label).font(.system(size: 12, weight: .medium)).foregroundColor(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)

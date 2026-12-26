@@ -117,6 +117,9 @@ struct PlayerView: View {
     private var mini: Bool { model.playerMini }
     @State private var corner = UnitPoint.bottomTrailing
     @State private var drag = CGSize.zero
+    /// Just changed channel with the controls away: its name shows for a moment.
+    @State private var zapped = false
+    @State private var zaps = 0
     /// Where the viewer is dragging the progress bar to, until they let go.
     @State private var scrub: Double?
 
@@ -151,6 +154,13 @@ struct PlayerView: View {
         #if DEBUG
         .onReceive(NotificationCenter.default.publisher(for: .demoTap)) { _ in showChannels = true; controlsVisible = false }
         #endif
+        .onChange(of: c.current?.id) { _ in
+            guard c.isLive, !mini, !controlsVisible else { return }
+            zaps += 1
+            let now = zaps
+            withAnimation(.spring(response: 0.36, dampingFraction: 0.9)) { zapped = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3.4) { if zaps == now { withAnimation(.easeOut(duration: 0.25)) { zapped = false } } }
+        }
         // Opened again from a list rather than from the small window itself.
         .onChange(of: model.playerMini) { small in
             showChannels = false
@@ -288,6 +298,13 @@ struct PlayerView: View {
             if let s = c.upNextSeconds, c.error == nil, !mini { upNextCard(s) }
 
             #if os(iOS)
+            if zapped, c.isLive, !mini, !controlsVisible, !showChannels, c.error == nil {
+                ClassicInfoBar(channel: channel, title: c.current?.title ?? "", wide: false)
+                    .frame(maxWidth: 560).padding(.horizontal, 16).padding(.bottom, 18)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .allowsHitTesting(false)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
             if showChannels {
                 ChannelPanel(c: c) { withAnimation(.easeOut(duration: 0.2)) { showChannels = false } }
                     .transition(.move(edge: .leading))

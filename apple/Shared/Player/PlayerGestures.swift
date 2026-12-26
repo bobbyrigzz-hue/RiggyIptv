@@ -73,25 +73,25 @@ struct PlayerGestureLayer: View {
                     })
 
                 if let hud {
-                    HStack(spacing: 10) {
-                        Image(systemName: hud.icon).font(.system(size: 18, weight: .semibold))
-                        ProgressView(value: Double(hud.level)).tint(.white).frame(width: 120)
+                    HStack(spacing: 13) {
+                        Image(systemName: hud.icon).font(.system(size: 17, weight: .semibold)).frame(width: 24)
+                        Meter(value: Double(hud.level), height: 5).frame(width: 132)
                     }
                     .foregroundColor(.white)
-                    .padding(.horizontal, 16).padding(.vertical, 10)
-                    .background(Capsule().fill(.ultraThinMaterial))
+                    .padding(.horizontal, 20).frame(height: 48)
+                    .glass(Capsule())
                     .allowsHitTesting(false)
+                    .frame(maxHeight: .infinity, alignment: .top).padding(.top, 74)
                 }
 
                 if let skip {
                     HStack {
                         if !skip.left { Spacer() }
-                        Label(skip.left ? "10 s" : "10 s", systemImage: skip.left ? "gobackward.10" : "goforward.10")
-                            .labelStyle(.iconOnly)
+                        Image(systemName: skip.left ? "gobackward.10" : "goforward.10")
                             .font(.system(size: 30, weight: .semibold))
                             .foregroundColor(.white)
-                            .frame(width: 90, height: 90)
-                            .background(Circle().fill(Color.black.opacity(0.45)))
+                            .frame(width: 88, height: 88)
+                            .glass(Circle())
                             .padding(.horizontal, g.size.width * 0.12)
                         if skip.left { Spacer() }
                     }
