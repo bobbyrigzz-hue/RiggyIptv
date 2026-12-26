@@ -86,6 +86,7 @@ struct GuideScreen: View {
                 Knock.light()
                 withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) { chosen = pick }
             }
+            .ignoresSafeArea(.container, edges: .bottom)
         }
     }
 
@@ -250,8 +251,9 @@ final class GuideBoardView: UIView, UIScrollViewDelegate {
         scroll.delegate = self; scroll.isDirectionalLockEnabled = true; scroll.contentInsetAdjustmentBehavior = .never
         scroll.showsHorizontalScrollIndicator = false; scroll.indicatorStyle = .white; scroll.alwaysBounceVertical = true; scroll.scrollsToTop = true
         addSubview(scroll)
-        nowLine.backgroundColor = UIColor(Theme.accentBright); nowLine.isUserInteractionEnabled = false
-        nowLine.layer.shadowColor = UIColor(Theme.accentBright).cgColor; nowLine.layer.shadowOpacity = 0.9; nowLine.layer.shadowRadius = 5; nowLine.layer.shadowOffset = .zero
+        // Light enough to read the programmes through.
+        nowLine.backgroundColor = UIColor(Theme.hex(0xFF5A60, 0.72)); nowLine.isUserInteractionEnabled = false
+        nowLine.layer.shadowColor = UIColor(Theme.accentBright).cgColor; nowLine.layer.shadowOpacity = 0.7; nowLine.layer.shadowRadius = 4; nowLine.layer.shadowOffset = .zero
         nowLine.layer.zPosition = 10
         scroll.addSubview(nowLine)
         for v in [side, top] { v.clipsToBounds = true; v.isUserInteractionEnabled = false; v.backgroundColor = UIColor(Theme.hex(0x0B090A)); addSubview(v) }
@@ -427,7 +429,7 @@ final class GuideBoardView: UIView, UIScrollViewDelegate {
 
         // now
         let nx = x(now)
-        nowLine.frame = CGRect(x: nx - 0.75, y: o.y, width: 1.5, height: seen.height)
+        nowLine.frame = CGRect(x: nx - 0.6, y: o.y, width: 1.2, height: seen.height)
         nowLine.layer.shadowPath = CGPath(rect: nowLine.bounds, transform: nil)
         nowTag.text = Fmt.clock(now, use24h: use24h)
         let tag = nowTag.sizeThatFits(CGSize(width: 90, height: 18)).width + 14

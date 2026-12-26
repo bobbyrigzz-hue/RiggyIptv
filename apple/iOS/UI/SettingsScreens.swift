@@ -146,7 +146,7 @@ struct SettingsScreen: View {
                 }
             }
             VStack(spacing: 0) {
-                SettingRow(icon: "textformat", title: "Tidy names", detail: "“UK| SPORT ONE ᵁᴴᴰ” becomes “SPORT ONE” with its flag and picture quality beside it") {
+                SettingRow(icon: "textformat", title: "Tidy names", detail: "A flag and a small 4K mark instead of codes like “UK|” and “ᵁᴴᴰ”") {
                     Toggle("", isOn: Binding(get: { model.settings.tidyNames }, set: { model.setTidyNames($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Tidy names")
                 }
                 RowLine()
@@ -162,8 +162,8 @@ struct SettingsScreen: View {
 
     private var watching: some View {
         SettingGroup(title: "Watching") {
-            SettingRow(icon: "forward.end", title: "Next episode by itself") {
-                Toggle("", isOn: Binding(get: { model.settings.autoplayNext }, set: { model.setAutoplayNext($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Next episode by itself")
+            SettingRow(icon: "forward.end", title: "Play the next episode") {
+                Toggle("", isOn: Binding(get: { model.settings.autoplayNext }, set: { model.setAutoplayNext($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Play the next episode")
             }
             RowLine()
             VStack(alignment: .leading, spacing: 0) {
@@ -218,7 +218,7 @@ private struct LayoutChoice: View {
         Button { Knock.chosen(); pick() } label: {
             VStack(spacing: 11) {
                 Group { if layout == .modern { modern } else { classic } }
-                    .frame(height: 152).frame(maxWidth: .infinity)
+                    .frame(height: 152).frame(minWidth: 0, maxWidth: .infinity).clipped()
                     .background(FilmBackground().ignoresSafeArea(edges: []))
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.12), lineWidth: 0.8))
@@ -233,6 +233,7 @@ private struct LayoutChoice: View {
             .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
         .buttonStyle(CardButtonStyle())
+        .frame(minWidth: 0, maxWidth: .infinity)
         .accessibilityElement(children: .ignore).accessibilityLabel(layout.label)
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
@@ -258,9 +259,9 @@ private struct LayoutChoice: View {
     private var classic: some View {
         VStack(spacing: 9) {
             HStack(spacing: 6) {
-                art("tv", 6).frame(width: 38, height: 38).opacity(0.65)
-                art("lens", 9).frame(width: 62, height: 62)
-                art("reel", 6).frame(width: 38, height: 38).opacity(0.65)
+                art("tv", 6).frame(width: 36, height: 36).opacity(0.65)
+                art("lens", 9).frame(width: 58, height: 58)
+                art("reel", 6).frame(width: 36, height: 36).opacity(0.65)
             }
             Capsule().fill(.white.opacity(0.8)).frame(width: 44, height: 5)
             VStack(spacing: 5) { ForEach(0..<2, id: \.self) { _ in RoundedRectangle(cornerRadius: 3).fill(.white.opacity(0.13)).frame(height: 13) } }.padding(.horizontal, 14)
@@ -446,7 +447,7 @@ struct PhonePanel: View {
                         Text("Device code").font(.system(size: 12.5)).foregroundColor(Theme.dim)
                         Text(model.pairing.deviceCode).font(.wide(17, .bold)).foregroundStyle(Theme.metalText).minimumScaleFactor(0.5).lineLimit(1)
                     }
-                    ShareLink(item: link) { Label("Share link", systemImage: "square.and.arrow.up") }.buttonStyle(PillButtonStyle())
+                    ShareLink(item: link) { Label("Share", systemImage: "square.and.arrow.up") }.buttonStyle(PillButtonStyle())
                     Button("Check now") { model.checkPhonePlaylists(force: true) }.buttonStyle(PillButtonStyle())
                 }
                 Spacer(minLength: 0)

@@ -106,39 +106,58 @@ struct ScheduleScreen: View {
     @ObservedObject private var minute = Minute.shared
     let channel: Channel
 
+    @Environment(\.verticalSizeClass) private var height
+
     var body: some View {
         let now = minute.now
         let list = model.programmes(for: channel).filter { $0.stop > now - max(1, channel.catchupDays) * Catchup.dayMs && $0.start < now + 7 * Catchup.dayMs }
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    ChannelHead(channel: channel, detail: Tidy.group(channel.group).title)
-                    HStack(spacing: 10) {
-                        BigButton(icon: "play.fill", title: "Watch") { model.playChannel(channel, context: model.liveChannelsForPanel(channel.group)) }.frame(maxWidth: 300)
-                        if channel.hasCatchup {
-                            NavigationLink { RecordingsScreen(channel: channel).screenBackground() } label: {
-                                Image(systemName: "clock.arrow.circlepath").font(.system(size: 19, weight: .semibold)).foregroundColor(.white).frame(width: 52, height: 52).glass(Circle())
-                            }
-                            .buttonStyle(.plain).accessibilityLabel("Catch-up")
-                        }
-                        RoundGlass(icon: model.isFavourite(channel.ref) ? "heart.fill" : "heart", label: "Favourite", size: 52, on: model.isFavourite(channel.ref)) { model.toggleFavourite(channel) }
+        // The channel stays where it is; only its programmes move. Sideways it stands beside them.
+        Group {
+            if height == .compact {
+                HStack(alignment: .top, spacing: 18) { top.frame(width: 290); programmes(list, now) }.padding(.leading, Theme.pad)
+            } else {
+                VStack(spacing: 6) { top.padding(.horizontal, Theme.pad); programmes(list, now) }
+            }
+        }
+        .frame(maxWidth: 900).frame(maxWidth: .infinity)
+    }
+
+    private var top: some View {
+        VStack(alignment: .leading, spacing: 15) {
+            ChannelHead(channel: channel, detail: Tidy.group(channel.group).title)
+            HStack(spacing: 10) {
+                BigButton(icon: "play.fill", title: "Watch") { model.playChannel(channel, context: model.liveChannelsForPanel(channel.group)) }.frame(maxWidth: 300)
+                if channel.hasCatchup {
+                    NavigationLink { RecordingsScreen(channel: channel).screenBackground() } label: {
+                        Image(systemName: "clock.arrow.circlepath").font(.system(size: 19, weight: .semibold)).foregroundColor(.white).frame(width: 52, height: 52).glass(Circle())
                     }
-                    if list.isEmpty {
-                        EmptyScene(art: "guide", title: model.epg.isLoading ? "Loading the TV guide…" : "No guide for this channel").frame(height: 380)
-                    }
+                    .buttonStyle(.plain).accessibilityLabel("Catch-up")
+                }
+                RoundGlass(icon: model.isFavourite(channel.ref) ? "heart.fill" : "heart", label: "Favourite", size: 52, on: model.isFavourite(channel.ref)) { model.toggleFavourite(channel) }
+            }
+        }
+        .padding(.top, 6)
+    }
+
+    @ViewBuilder private func programmes(_ list: [Programme], _ now: Int) -> some View {
+        if list.isEmpty {
+            EmptyScene(art: "guide", title: model.epg.isLoading ? "Loading the TV guide…" : "No guide for this channel")
+        } else {
+            ScrollViewReader { proxy in
+                ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(list.enumerated()), id: \.element.id) { i, p in
                             if i == 0 || !Calendar.current.isDate(date(list[i - 1].start), inSameDayAs: date(p.start)) { day(p.start) }
                             line(p, now).id(p.id)
                         }
                     }
+                    .padding(.horizontal, 10).padding(.bottom, 40)
                 }
-                .padding(.horizontal, Theme.pad).padding(.top, 8).padding(.bottom, 40)
-                .frame(maxWidth: 820).frame(maxWidth: .infinity)
-            }
-            .onAppear {
-                model.refreshReminders()
-                if let cur = list.first(where: { $0.isOn(at: now) }) { DispatchQueue.main.async { proxy.scrollTo(cur.id, anchor: .center) } }
+                .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.03)], startPoint: .top, endPoint: .bottom))
+                .onAppear {
+                    model.refreshReminders()
+                    if let cur = list.first(where: { $0.isOn(at: now) }) { DispatchQueue.main.async { proxy.scrollTo(cur.id, anchor: UnitPoint(x: 0.5, y: 0.35)) } }
+                }
             }
         }
     }
@@ -176,22 +195,19 @@ struct RecordingsScreen: View {
     @State private var chosen = ""
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(spacing: 10) {
-                    ChannelHead(channel: channel, detail: "Kept for \(channel.catchupDays) day\(channel.catchupDays == 1 ? "" : "s")")
-                    RoundGlass(icon: "play.fill", label: "Watch live", size: 48) { model.playChannel(channel, context: model.liveChannelsForPanel(channel.group)) }
-                }
-                .padding(.horizontal, Theme.pad)
-                switch model.catchup(for: channel) {
-                case .ready(let all): recordings(all)
-                case .failed(let m): EmptyScene(art: "clock", title: "Couldn't load the recordings", text: m, actionTitle: "Try again") { model.ensureCatchup(channel, force: true) }.frame(height: 440)
-                default: LoadingView(text: "Loading recordings…").frame(height: 440)
-                }
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
+                ChannelHead(channel: channel, detail: "Kept for \(channel.catchupDays) day\(channel.catchupDays == 1 ? "" : "s")")
+                RoundGlass(icon: "play.fill", label: "Watch live", size: 48) { model.playChannel(channel, context: model.liveChannelsForPanel(channel.group)) }
             }
-            .padding(.top, 8).padding(.bottom, 40)
-            .frame(maxWidth: 820).frame(maxWidth: .infinity)
+            .padding(.horizontal, Theme.pad).padding(.top, 6)
+            switch model.catchup(for: channel) {
+            case .ready(let all): recordings(all)
+            case .failed(let m): EmptyScene(art: "clock", title: "Couldn't load the recordings", text: m, actionTitle: "Try again") { model.ensureCatchup(channel, force: true) }
+            default: LoadingView(text: "Loading recordings…")
+            }
         }
+        .frame(maxWidth: 820).frame(maxWidth: .infinity)
         .onAppear { model.ensureCatchup(channel) }
     }
 
@@ -200,23 +216,28 @@ struct RecordingsScreen: View {
         let trust = all.contains { $0.hasArchive }
         let list = all.filter { Catchup.isWatchable($0, days: channel.catchupDays, now: now, trustArchiveFlag: trust) }.sorted { $0.start > $1.start }
         if list.isEmpty {
-            EmptyScene(art: "clock", title: "No recordings yet", text: "Your provider hasn't listed any past programmes for this channel.").frame(height: 440)
+            EmptyScene(art: "clock", title: "No recordings yet", text: "Your provider hasn't listed any past programmes for this channel.")
         } else {
             let byDay = Dictionary(grouping: list) { Fmt.format($0.start, "yyyy-MM-dd") }
             let days = byDay.keys.sorted(by: >).map { k in DayStrip.Day(id: k, date: Date(timeIntervalSince1970: Double(byDay[k]?.first?.start ?? 0) / 1000), count: byDay[k]?.count ?? 0) }
             let day = byDay[chosen] == nil ? days.first?.id ?? "" : chosen
             DayStrip(days: days, chosen: Binding(get: { day }, set: { chosen = $0 }))
-            LazyVStack(spacing: 0) {
-                ForEach(byDay[day] ?? []) { p in
-                    let item = model.catchupItem(channel, p)
-                    ProgrammeLine(programme: p, airing: p.isOn(at: now), seen: item.flatMap { i in model.history.first { $0.ref.key == i.ref.key }?.progress } ?? 0,
-                                  length: "\(Catchup.durationMinutes(p)) min", tap: { model.playCatchup(channel, p) }) {
-                        Image(systemName: "play.fill").font(.system(size: 12, weight: .bold)).foregroundColor(.white).offset(x: 1)
-                            .frame(width: 34, height: 34).background(Circle().fill(Theme.panel2)).overlay(Circle().strokeBorder(Theme.metal, lineWidth: 0.8)).padding(6).accessibilityHidden(true)
-                    }
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(byDay[day] ?? []) { p in recording(p, now) }
                 }
+                .padding(.horizontal, 8).padding(.bottom, 40)
             }
-            .padding(.horizontal, 8)
+            .id(day)
+        }
+    }
+
+    private func recording(_ p: Programme, _ now: Int) -> some View {
+        let item = model.catchupItem(channel, p)
+        let seen = item.flatMap { i in model.history.first { $0.ref.key == i.ref.key }?.progress } ?? 0
+        return ProgrammeLine(programme: p, airing: p.isOn(at: now), seen: seen, length: "\(Catchup.durationMinutes(p)) min", tap: { model.playCatchup(channel, p) }) {
+            Image(systemName: "play.fill").font(.system(size: 12, weight: .bold)).foregroundColor(.white).offset(x: 1)
+                .frame(width: 34, height: 34).background(Circle().fill(Theme.panel2)).overlay(Circle().strokeBorder(Theme.metal, lineWidth: 0.8)).padding(6).accessibilityHidden(true)
         }
     }
 }
@@ -283,6 +304,7 @@ struct CatchupScreen: View {
                     .buttonStyle(RowPress())
                 }
             }
+            .ignoresSafeArea(.container, edges: .bottom)
         }
     }
 }

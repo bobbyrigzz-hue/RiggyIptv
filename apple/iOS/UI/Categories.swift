@@ -128,7 +128,8 @@ struct CategoryRail: View {
                 if g == AppModel.favouritesGroup { Image(systemName: "heart.fill").font(.system(size: 11)).foregroundColor(on ? .white : Theme.accentBright) }
                 Text(title).font(.system(size: slim ? 13 : 15, weight: on ? .semibold : .regular))
                     .foregroundColor(on ? .white : Theme.muted)
-                    .lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
+                    // One long word gets smaller; it's never broken in two.
+                    .lineLimit(title.contains(" ") ? 2 : 1).minimumScaleFactor(title.contains(" ") ? 0.85 : 0.7).multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if !slim, let n = model.groupCounts[section]?[g] {
                     Text(n.formatted()).font(.system(size: 12)).monospacedDigit().foregroundColor(on ? .white.opacity(0.8) : Theme.dim)

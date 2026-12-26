@@ -97,7 +97,7 @@ struct SideMenu: View {
                     .frame(height: big ? 26 : 21)
                 Text(short(s)).font(.system(size: big ? 12 : 10, weight: on ? .semibold : .medium)).foregroundColor(on ? .white : Theme.dim).lineLimit(1).minimumScaleFactor(0.75)
             }
-            .frame(width: big ? 78 : 57, height: big ? 64 : height == .compact ? 47 : 51)
+            .frame(width: big ? 80 : 60, height: big ? 64 : height == .compact ? 47 : 51)
             .background { if on { Chosen(radius: 15).matchedGeometryEffect(id: "lit", in: space) } }
             .overlay(alignment: .topTrailing) {
                 if s == .downloads && !downloads.progress.isEmpty {

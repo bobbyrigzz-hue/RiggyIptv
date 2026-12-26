@@ -87,6 +87,7 @@ import SwiftUI
 struct SearchScreen: View {
     @EnvironmentObject var model: AppModel
     @StateObject private var desk = SearchDesk()
+    @ObservedObject private var minute = Minute.shared
     @State private var text = ""
     @FocusState private var typing: Bool
     /// What was looked for before, newest first.
@@ -204,7 +205,7 @@ struct SearchScreen: View {
     private func channels(_ list: [Channel]) -> some View {
         part("Channels", list.count) {
             VStack(spacing: 0) {
-                ForEach(list.prefix(list.count > 7 && !more ? 6 : 60)) { c in ChannelLine(model: model, channel: c, context: list).frame(height: 64) }
+                ForEach(list.prefix(list.count > 7 && !more ? 6 : 60)) { c in ChannelLine(model: model, channel: c, context: list, pulse: model.rowPulse(minute.now)).frame(height: 64) }
                 if list.count > 7 && !more {
                     Button("Show all \(list.count)") { withAnimation(.easeOut(duration: 0.2)) { more = true } }
                         .font(.system(size: 14.5, weight: .semibold)).foregroundColor(Theme.muted).buttonStyle(.plain).frame(maxWidth: .infinity, minHeight: 46)

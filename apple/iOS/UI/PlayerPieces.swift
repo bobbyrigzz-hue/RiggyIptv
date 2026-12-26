@@ -189,6 +189,7 @@ struct ChannelPanel: View {
                     go: { items.firstIndex { $0.ref.id == playing?.id } }, goKey: shelf.key, insets: UIEdgeInsets(top: 6, left: 0, bottom: 20, right: 0)) { i in
                 if i < items.count { row(items[i], items, on: items[i].ref.id == playing?.id) }
             }
+            .ignoresSafeArea(.container, edges: .bottom)
         }
     }
 

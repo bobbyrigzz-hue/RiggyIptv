@@ -60,9 +60,10 @@ struct LiveScreen: View {
                     go: { model.placeOfPlaying(items) }, goKey: "\(shelf.key)|\(model.player == nil ? "" : model.nowPlayingKey)",
                     insets: UIEdgeInsets(top: 4, left: 0, bottom: 30, right: 0), clear: model.player != nil && !beside) { i in
                 if i < items.count {
-                    ChannelLine(model: model, channel: items[i], context: items, beside: beside, dots: dots)
+                    ChannelLine(model: model, channel: items[i], context: items, beside: beside, dots: dots, pulse: model.rowPulse(minute.now))
                 }
             }
+            .ignoresSafeArea(.container, edges: .bottom)
         }
     }
 }
@@ -118,6 +119,8 @@ struct ChannelLine: View {
     let context: [Channel]
     var beside = false
     var dots = true
+    /// Changes when the row has to be drawn again: it reads the model without watching it.
+    var pulse = ""
 
     var body: some View {
         if Names.isHeading(channel.name) { heading } else { line }
@@ -297,13 +300,15 @@ struct ProgrammeMeter: View {
     @EnvironmentObject var model: AppModel
     let programme: Programme
     var now = nowMs()
+    /// Over a picture the times need to be lighter.
+    var bright = false
     var body: some View {
         HStack(spacing: 10) {
             Text(Fmt.clock(programme.start, use24h: model.settings.use24h)).fixedSize()
             Meter(value: programme.progress(at: now), lit: true, height: 3.5)
             Text(Fmt.clock(programme.stop, use24h: model.settings.use24h)).fixedSize()
         }
-        .font(.system(size: 12.5, weight: .medium)).monospacedDigit().foregroundColor(Theme.dim)
+        .font(.system(size: 12.5, weight: .medium)).monospacedDigit().foregroundColor(bright ? Theme.ivory : Theme.dim)
     }
 }
 

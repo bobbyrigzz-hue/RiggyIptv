@@ -519,8 +519,9 @@ struct ClassicLive: View {
                     tall: { Names.isHeading(items[$0].name) ? 42 : nil },
                     go: { model.placeOfPlaying(items) }, goKey: "\(shelf.key)|\(model.player == nil ? "" : model.nowPlayingKey)",
                     insets: UIEdgeInsets(top: 2, left: 0, bottom: 30, right: 0)) { i in
-                if i < items.count { ClassicRow(model: model, channel: items[i], number: items[i].number > 0 ? items[i].number : i + 1, context: items) }
+                if i < items.count { ClassicRow(model: model, channel: items[i], number: items[i].number > 0 ? items[i].number : i + 1, context: items, pulse: model.rowPulse(minute.now)) }
             }
+            .ignoresSafeArea(.container, edges: .bottom)
         }
     }
 }
@@ -530,6 +531,8 @@ struct ClassicRow: View {
     let channel: Channel
     let number: Int
     let context: [Channel]
+    /// Changes when the row has to be drawn again: it reads the model without watching it.
+    var pulse = ""
 
     var body: some View {
         if Names.isHeading(channel.name) {
@@ -641,7 +644,7 @@ struct ClassicInfoBar: View {
                 }
                 if let now {
                     Text(now.title).font(.system(size: 15)).foregroundColor(Theme.muted).lineLimit(1)
-                    ProgrammeMeter(programme: now, now: minute.now)
+                    ProgrammeMeter(programme: now, now: minute.now, bright: true)
                 }
                 if let next { Text("Next at \(Fmt.clock(next.start, use24h: model.settings.use24h)): \(next.title)").font(.system(size: 13)).foregroundColor(Theme.dim).lineLimit(1) }
             }

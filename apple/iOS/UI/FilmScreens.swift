@@ -32,14 +32,15 @@ struct PosterTile: View {
                 .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(LinearGradient(colors: [.white.opacity(0.26), .white.opacity(0.05), .white.opacity(0.12)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.8))
             VStack(alignment: .leading, spacing: 2) {
-                Text(p.title).font(.system(size: 13, weight: .medium)).foregroundColor(.white).lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
+                Text(p.title).font(.system(size: 13, weight: .medium)).foregroundColor(.white).lineLimit(2).multilineTextAlignment(.leading)
                 HStack(spacing: 7) {
                     if !y.isBlank { Text(y) }
                     if let stars { HStack(spacing: 2.5) { Image(systemName: "star.fill").font(.system(size: 8)); Text(stars) } }
                 }
                 .font(.system(size: 11.5)).monospacedDigit().foregroundColor(Theme.dim).lineLimit(1).frame(height: 14)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            // Room for two lines, so the rows of a wall line up.
+            .frame(maxWidth: .infinity, minHeight: 50, alignment: .topLeading)
         }
         .frame(width: width)
         .contentShape(Rectangle())
@@ -264,8 +265,13 @@ struct Story: View {
 /// Who made it and who's in it.
 struct Credits: View {
     let extras: MediaExtras
+    /// "2025-03-14" as people write it.
+    private static func day(_ s: String) -> String {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
+        return f.date(from: String(s.prefix(10))).map { $0.formatted(.dateTime.day().month(.wide).year()) } ?? s
+    }
     var body: some View {
-        let rows = [("Cast", extras.cast), ("Director", extras.director), ("Country", extras.country), ("Released", extras.released)].filter { !$0.1.isBlank }
+        let rows = [("Cast", extras.cast), ("Director", extras.director), ("Country", extras.country), ("Released", Self.day(extras.released))].filter { !$0.1.isBlank }
         if !rows.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(rows, id: \.0) { r in

@@ -459,7 +459,7 @@ struct PlayerView: View {
     @ViewBuilder private var liveBar: some View {
         if let ch = channel {
             let (now, next) = model.nowNext(ch)
-            if let now { ProgrammeMeter(programme: now) }
+            if let now { ProgrammeMeter(programme: now, bright: true) }
             if let next { Text("Next at \(Fmt.clock(next.start, use24h: model.settings.use24h)): \(next.title)").font(.system(size: 14)).foregroundColor(Theme.muted).lineLimit(1) }
         }
     }
