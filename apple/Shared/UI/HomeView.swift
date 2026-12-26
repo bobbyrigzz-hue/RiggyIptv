@@ -24,10 +24,10 @@ struct HomeView: View {
                         VStack(spacing: 12) {
                             if wide {
                                 let h = min(420, max(150, geo.size.height - 66 - 12 - 14))
-                                HStack(spacing: 12) { ForEach(Self.big) { card($0, tall: true).frame(height: h) } }
+                                HStack(spacing: 12) { ForEach(Self.big) { card($0).frame(height: h) } }
                             } else {
                                 let h = min(230, max(118, (geo.size.height - 66 - 36 - 14) / 3))
-                                ForEach(Self.big) { card($0, tall: false).frame(height: h) }
+                                ForEach(Self.big) { card($0).frame(height: h) }
                             }
                             resumeBar
                         }
@@ -48,8 +48,8 @@ struct HomeView: View {
     #if os(iOS)
     private static let big: [AppSection] = [.live, .movies, .series]
 
-    private func card(_ s: AppSection, tall: Bool) -> some View {
-        PictureCard(title: s.title, detail: detail(s), picture: "card-\(s.rawValue)-\(tall ? "tall" : "wide")") { model.section = s }
+    private func card(_ s: AppSection) -> some View {
+        PictureCard(title: s.title, detail: detail(s), picture: s == .live ? "lens" : s == .movies ? "reel" : "tv") { model.section = s }
     }
 
     @ViewBuilder private var resumeBar: some View {
@@ -64,7 +64,7 @@ struct HomeView: View {
             .padding(12)
             .frame(maxWidth: .infinity, minHeight: 66)
             .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.panel))
-            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.metal, lineWidth: 1))
+            .overlay { MetalEdge(radius: 20) }
         }
     }
 
@@ -100,7 +100,7 @@ struct HomeView: View {
         .frame(maxWidth: .infinity, minHeight: Theme.tv ? 0 : 230, alignment: .bottomLeading)
         #if os(iOS)
         .background {
-            Image("card-live-wide").resizable().scaledToFill()
+            LivingPicture(name: "lens")
             LinearGradient(colors: [.black.opacity(0.25), .black.opacity(0.88)], startPoint: .top, endPoint: .bottom)
         }
         #else
@@ -176,7 +176,7 @@ struct HomeView: View {
     @ViewBuilder private var rows: some View {
         if !continueWatching.isEmpty {
             row("Continue watching", more: .recent) {
-                ForEach(continueWatching.prefix(20)) { e in EntryCard(entry: e, wide: true) { model.playEntry(e) } }
+                ForEach(continueWatching.prefix(20)) { e in EntryCard(entry: e, wide: true) { model.playEntry(e) }.inRow() }
             }
         }
         #if os(tvOS)
@@ -188,14 +188,14 @@ struct HomeView: View {
         #endif
         if !model.visibleFavourites.isEmpty {
             row("Favourites", more: .favourites) {
-                ForEach(model.visibleFavourites.prefix(20)) { f in FavouriteCard(fav: f) }
+                ForEach(model.visibleFavourites.prefix(20)) { f in FavouriteCard(fav: f).inRow() }
             }
         }
         if let films = model.moviesShown.value?.movies, !films.isEmpty {
             row("Films to try", more: .movies) {
                 ForEach(films.prefix(20)) { m in
-                    NavigationLink { MovieDetailView(movie: m) } label: { PosterCard(title: m.name, image: m.poster, subtitle: m.year) }
-                        .buttonStyle(CardButtonStyle())
+                    PosterLink { MovieDetailView(movie: m) } label: { PosterCard(title: m.name, image: m.poster, subtitle: m.year) }
+                        .inRow()
                 }
             }
         }
@@ -271,8 +271,8 @@ struct PictureCard: View {
     var body: some View {
         Button(action: action) {
             Color.black
-                .overlay { Image(picture).resizable().scaledToFill() }
-                .overlay { LinearGradient(stops: [.init(color: .clear, location: 0.42), .init(color: .black.opacity(0.88), location: 1)], startPoint: .top, endPoint: .bottom) }
+                .overlay { LivingPicture(name: picture) }
+                .overlay { LinearGradient(stops: [.init(color: .clear, location: 0.5), .init(color: .black.opacity(0.86), location: 1)], startPoint: .top, endPoint: .bottom) }
                 .overlay(alignment: .bottomLeading) {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(title).font(.system(size: 23, weight: .bold)).foregroundColor(.white)
@@ -282,7 +282,7 @@ struct PictureCard: View {
                     .padding(.horizontal, 17).padding(.bottom, 14)
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.metal, lineWidth: 1))
+                .overlay { MetalEdge(radius: 22) }
                 .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
         .buttonStyle(CardButtonStyle())
@@ -319,7 +319,7 @@ struct ResumeBar: View {
             .padding(.leading, 11).padding(.trailing, 17)
             .frame(maxWidth: .infinity, minHeight: 66)
             .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.panel))
-            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.metal, lineWidth: 1))
+            .overlay { MetalEdge(radius: 20) }
         }
         .buttonStyle(CardButtonStyle())
         .accessibilityLabel("\(live ? "Watch" : "Resume") \(entry.title)")
@@ -496,11 +496,9 @@ struct FavouriteCard: View {
         }
         switch fav.ref.kind {
         case .movie:
-            NavigationLink { MovieDetailView(movie: Movie(ref: fav.ref, name: fav.title, group: fav.group, poster: fav.image)) } label: { label }
-                .buttonStyle(CardButtonStyle())
+            PosterLink { MovieDetailView(movie: Movie(ref: fav.ref, name: fav.title, group: fav.group, poster: fav.image)) } label: { label }
         case .series:
-            NavigationLink { SeriesDetailView(series: Series(ref: fav.ref, name: fav.title, group: fav.group, poster: fav.image)) } label: { label }
-                .buttonStyle(CardButtonStyle())
+            PosterLink { SeriesDetailView(series: Series(ref: fav.ref, name: fav.title, group: fav.group, poster: fav.image)) } label: { label }
         default:
             Button { model.playEntry(WatchEntry(ref: fav.ref, title: fav.title, subtitle: fav.group, image: fav.image)) } label: { label }
                 .buttonStyle(CardButtonStyle())

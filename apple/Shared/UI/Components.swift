@@ -42,8 +42,10 @@ struct CardButtonStyle: ButtonStyle {
             configuration.label
                 .overlay(RoundedRectangle(cornerRadius: Theme.corner).stroke(focused ? Color.white : .clear, lineWidth: Theme.tv ? 4 : 0))
                 .shadow(color: focused ? Theme.accent.opacity(0.6) : .clear, radius: 18)
-                .scaleEffect(focused ? 1.07 : configuration.isPressed ? 0.97 : 1)
+                .scaleEffect(focused ? 1.07 : configuration.isPressed ? 0.955 : 1)
+                .brightness(configuration.isPressed ? 0.05 : 0)
                 .animation(.easeOut(duration: 0.15), value: focused)
+                .animation(.spring(response: 0.3, dampingFraction: 0.62), value: configuration.isPressed)
         }
     }
 }
@@ -111,6 +113,19 @@ struct RemoteImage: View {
     var title = ""
 
     var body: some View {
+        #if os(iOS)
+        if URL(string: url) != nil, XtreamUrls.hasScheme(url) {
+            GeometryReader { g in FinishedPicture(url: url, fit: fit, size: g.size) { fallback } }
+        } else {
+            fallback
+        }
+        #else
+        internet
+        #endif
+    }
+
+    #if os(tvOS)
+    @ViewBuilder private var internet: some View {
         if let u = URL(string: url), XtreamUrls.hasScheme(url) {
             AsyncImage(url: u) { phase in
                 if let img = phase.image {
@@ -123,6 +138,7 @@ struct RemoteImage: View {
             fallback
         }
     }
+    #endif
 
     @ViewBuilder private var fallback: some View {
         if title.isEmpty {
@@ -287,6 +303,10 @@ struct GroupList: View {
 extension View {
     /// Standard screen background.
     func screenBackground() -> some View {
+        #if os(iOS)
+        background(FilmBackground())
+        #else
         background(Theme.background.ignoresSafeArea())
+        #endif
     }
 }

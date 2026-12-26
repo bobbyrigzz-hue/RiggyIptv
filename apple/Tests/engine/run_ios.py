@@ -42,15 +42,15 @@ if "--no-test" not in sys.argv:
     subprocess.run(["bash", "-c", f"cp ~/Library/Logs/DiagnosticReports/RiggyIPTV*.ips {out}/ 2>/dev/null"])
     sh("xcrun", "simctl", "uninstall", u, ID); sh("xcrun", "simctl", "install", u, app)
     docs = os.path.join(sh("xcrun", "simctl", "get_app_container", u, ID, "data").strip(), "Documents")
-def screens(u, docs, names, pre):
+def screens(u, docs, names, pre, *extra):
     m = os.path.join(docs, "demo-ready")
     for n in names:
         sh("xcrun", "simctl", "terminate", u, ID, check=False)
         if os.path.exists(m): os.remove(m)
-        sh("xcrun", "simctl", "launch", u, ID, "-demoServer", base, "-demoScreen", n)
+        sh("xcrun", "simctl", "launch", u, ID, "-demoServer", base, "-demoScreen", n, *extra)
         t = time.time()
         while not os.path.exists(m) and time.time() - t < 60: time.sleep(0.5)
-        shot(u, pre + n)
+        shot(u, pre + n + ("-tilt" if extra else ""))
 def fresh(u):
     sh("xcrun", "simctl", "uninstall", u, ID); sh("xcrun", "simctl", "install", u, app)
     return os.path.join(sh("xcrun", "simctl", "get_app_container", u, ID, "data").strip(), "Documents")
@@ -74,6 +74,12 @@ opening(u, "opening-tall-", "opening"); opening(u, "opening-wide-", "opening-wid
 docs = fresh(u)
 screens(u, docs, ["home-wide", "dock-wide", "live-wide", "movies-wide", "movie-wide", "guide-wide", "settings-wide"], "phone-")
 screens(u, docs, ["home", "schedule", "recordings", "live", "guide", "catchup", "movies", "movie", "show", "mini", "series", "search", "settings", "playlists", "player"], "phone-")
+screens(u, docs, ["home", "movie", "home-wide"], "phone-", "-demoTilt", "0.8")
+# Home and a film's page, filmed as they appear.
+for n in ("home", "movie"):
+    sh("xcrun", "simctl", "terminate", u, ID, check=False)
+    p = subprocess.Popen(["xcrun", "simctl", "io", u, "recordVideo", "--codec", "h264", "--force", os.path.join(out, f"film-{n}.mp4")]); time.sleep(2)
+    sh("xcrun", "simctl", "launch", u, ID, "-demoServer", base, "-demoScreen", n); time.sleep(16); p.send_signal(2); p.wait()
 sh("xcrun", "simctl", "shutdown", u, check=False)
 u, docs = boot(pick("iPad Pro", "13-inch"))
 screens(u, docs, ["home", "live", "dock", "movies", "opening", "home-wide", "dock-wide"], "ipad-")

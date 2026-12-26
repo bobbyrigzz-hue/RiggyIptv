@@ -27,6 +27,19 @@ struct PosterCard: View {
     }
 }
 
+/// A poster as a link to its page.
+struct PosterLink<D: View, L: View>: View {
+    @ViewBuilder let destination: () -> D
+    @ViewBuilder let label: () -> L
+    var body: some View {
+        #if os(iOS)
+        DetailLink(destination: destination, label: label)
+        #else
+        NavigationLink { destination() } label: { label() }.buttonStyle(CardButtonStyle())
+        #endif
+    }
+}
+
 /// Remembers a sorted list, so scrolling a big catalogue doesn't sort it again and again.
 final class SortMemo<T> {
     private var key = ""
@@ -80,10 +93,10 @@ struct MoviesView: View {
                         ScrollView {
                             LazyVGrid(columns: posterColumns, spacing: Theme.gap * 1.4) {
                                 ForEach(items) { m in
-                                    NavigationLink { MovieDetailView(movie: m) } label: {
+                                    PosterLink { MovieDetailView(movie: m) } label: {
                                         PosterCard(title: m.name, image: m.poster, subtitle: m.year, fluid: !Theme.tv)
                                     }
-                                    .buttonStyle(CardButtonStyle())
+                                    .inGrid()
                                 }
                             }
                             .padding(Theme.tv ? 30 : 12)
@@ -106,7 +119,7 @@ struct MovieDetailView: View {
         let resume = model.resumePosition(PlayItem(ref: m.ref, title: m.name))
         ScrollView {
           VStack(alignment: .leading, spacing: 0) {
-            BackdropHero(image: m.extras.backdrop.ifBlank(m.poster), blurred: m.extras.backdrop.isBlank)
+            hero(m.extras.backdrop, poster: m.poster)
             detailLayout(poster: m.poster) {
                 Text(m.name).font(Theme.hero).foregroundColor(.white).lineLimit(4).minimumScaleFactor(0.7)
                 FactBadges(year: m.year, rating: m.rating, extras: m.extras, group: m.group)
@@ -125,10 +138,11 @@ struct MovieDetailView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 CreditsBlock(extras: m.extras)
             }
-            .padding(.top, -70)
+            .padding(.top, Theme.tv ? -70 : -150)
             MoreLikeThis(items: similar(m))
           }
         }
+        .coordinateSpace(name: "page")
         .ignoresSafeArea(edges: .top)
         .onAppear { model.ensureMovieInfo(movie) }
     }
@@ -159,16 +173,46 @@ struct MovieDetailView: View {
     }
 }
 
+@ViewBuilder private func hero(_ backdrop: String, poster: String) -> some View {
+    #if os(iOS)
+    FilmHero(image: backdrop, poster: poster)
+    #else
+    BackdropHero(image: backdrop.ifBlank(poster), blurred: backdrop.isBlank)
+    #endif
+}
+
+extension View {
+    /// Focus falls away towards the ends of a row, or the top and bottom of a page of posters.
+    @ViewBuilder func inRow() -> some View {
+        #if os(iOS)
+        rowDepth()
+        #else
+        self
+        #endif
+    }
+    @ViewBuilder func inGrid() -> some View {
+        #if os(iOS)
+        gridDepth()
+        #else
+        self
+        #endif
+    }
+    /// The poster on a film's own page turns with the phone.
+    @ViewBuilder func heroPoster() -> some View {
+        #if os(iOS)
+        modifier(Tilting())
+        #else
+        self
+        #endif
+    }
+}
+
+#if os(tvOS)
 /// Wide artwork across the top of a detail page, fading into the background.
 struct BackdropHero: View {
     let image: String
     var blurred = false
-    #if os(iOS)
-    @Environment(\.verticalSizeClass) private var height
-    private var low: Bool { height == .compact }
-    #else
     private let low = false
-    #endif
     var body: some View {
         Color.clear
             .frame(maxWidth: .infinity)
@@ -185,6 +229,8 @@ struct BackdropHero: View {
             .allowsHitTesting(false)
     }
 }
+
+#endif
 
 /// Year, rating, runtime, age rating and genres as small badges.
 struct FactBadges: View {
@@ -253,8 +299,8 @@ struct MoreLikeThis: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: Theme.gap) {
                         ForEach(items.indices, id: \.self) { i in
-                            NavigationLink { items[i].3 } label: { PosterCard(title: items[i].1, image: items[i].2) }
-                                .buttonStyle(CardButtonStyle())
+                            PosterLink { items[i].3 } label: { PosterCard(title: items[i].1, image: items[i].2) }
+                                .inRow()
                         }
                     }
                     .padding(.horizontal, Theme.pad).padding(.vertical, Theme.tv ? 24 : 4)
@@ -271,13 +317,13 @@ func detailLayout<C: View, H: View>(poster: String, @ViewBuilder heading: () -> 
     let w: CGFloat = Theme.tv ? 380 : 160
     ViewThatFits(in: .horizontal) {
         HStack(alignment: .top, spacing: Theme.pad) {
-            RemoteImage(url: poster, placeholder: "film").frame(width: w, height: w * 1.5).clipShape(RoundedRectangle(cornerRadius: Theme.corner))
+            RemoteImage(url: poster, placeholder: "film").frame(width: w, height: w * 1.5).clipShape(RoundedRectangle(cornerRadius: Theme.corner)).heroPoster()
             VStack(alignment: .leading, spacing: Theme.gap) { heading(); content() }.frame(minWidth: 380, alignment: .leading)
         }
         VStack(alignment: .leading, spacing: Theme.gap) {
             // On a phone the title sits beside the poster, so the buttons are on the first screen.
             HStack(alignment: .bottom, spacing: 14) {
-                RemoteImage(url: poster, placeholder: "film").frame(width: 116, height: 174).clipShape(RoundedRectangle(cornerRadius: Theme.corner))
+                RemoteImage(url: poster, placeholder: "film").frame(width: 122, height: 183).clipShape(RoundedRectangle(cornerRadius: Theme.corner)).heroPoster()
                 VStack(alignment: .leading, spacing: 10) { heading() }
             }
             content()
@@ -307,10 +353,10 @@ struct SeriesListView: View {
                         ScrollView {
                             LazyVGrid(columns: posterColumns, spacing: Theme.gap * 1.4) {
                                 ForEach(items) { s in
-                                    NavigationLink { SeriesDetailView(series: s) } label: {
+                                    PosterLink { SeriesDetailView(series: s) } label: {
                                         PosterCard(title: s.name, image: s.poster, subtitle: s.year, fluid: !Theme.tv)
                                     }
-                                    .buttonStyle(CardButtonStyle())
+                                    .inGrid()
                                 }
                             }
                             .padding(Theme.tv ? 30 : 12)
@@ -333,7 +379,7 @@ struct SeriesDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.gap) {
                 let extras = model.seriesExtras[series.id] ?? MediaExtras()
-                BackdropHero(image: extras.backdrop.ifBlank(series.poster), blurred: extras.backdrop.isBlank)
+                hero(extras.backdrop, poster: series.poster)
                 detailLayout(poster: series.poster) {
                     Text(series.name).font(Theme.hero).foregroundColor(.white).lineLimit(4).minimumScaleFactor(0.7)
                     FactBadges(year: series.year, rating: series.rating, extras: extras, group: series.group)
@@ -350,7 +396,7 @@ struct SeriesDetailView: View {
                     }
                     CreditsBlock(extras: extras)
                 }
-                .padding(.top, -70)
+                .padding(.top, Theme.tv ? -70 : -150)
                 LoadSwitch(load: model.seasons[series.id] ?? .loading, loadingText: "Loading episodes…", retry: { model.ensureSeasons(series, force: true) }) { seasons in
                     if seasons.isEmpty {
                         MessageView(icon: "play.rectangle", title: "No episodes", text: "Your provider didn't list any episodes for this series.")
@@ -375,6 +421,7 @@ struct SeriesDetailView: View {
                 .frame(minHeight: 200)
             }
         }
+        .coordinateSpace(name: "page")
         .ignoresSafeArea(edges: .top)
         .onAppear { model.ensureSeasons(series) }
     }
@@ -470,8 +517,8 @@ struct SearchView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: Theme.gap) {
                     ForEach(items.indices, id: \.self) { i in
-                        NavigationLink { items[i].3 } label: { PosterCard(title: items[i].1, image: items[i].2) }
-                            .buttonStyle(CardButtonStyle())
+                        PosterLink { items[i].3 } label: { PosterCard(title: items[i].1, image: items[i].2) }
+                            .inRow()
                     }
                 }
                 .padding(.vertical, Theme.tv ? 24 : 4).padding(.horizontal, Theme.tv ? 12 : 0)

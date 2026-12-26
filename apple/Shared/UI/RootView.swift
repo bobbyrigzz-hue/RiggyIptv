@@ -259,10 +259,10 @@ struct PhoneShell: View {
                     }
                 }
                 .id("\(model.section.rawValue) \(again)")
-                .transition(.opacity)
+                .transition(.rackFocus)
             }
         }
-        .animation(.easeOut(duration: 0.18), value: model.section)
+        .animation(.easeInOut(duration: 0.34), value: model.section)
     }
 }
 
