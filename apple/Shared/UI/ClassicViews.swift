@@ -29,8 +29,8 @@ struct ClassicShell: View {
             }
         }
         .id(model.section)
-        .transition(.rackFocus)
-        .animation(.easeInOut(duration: 0.34), value: model.section)
+        .transition(.opacity)
+        .animation(.easeOut(duration: 0.18), value: model.section)
     }
 }
 
@@ -82,20 +82,20 @@ struct ClassicHome: View {
     /// The row goes round and round: place 9 is the first picture again.
     static func item(_ place: Int) -> AppSection { items[((place % items.count) + items.count) % items.count] }
     /// Which place is in the middle; remembered for next time.
-    @AppStorage("classicSpot") private var spot = 0
-    @State private var pull: CGFloat = 0
+    @State private var spot = UserDefaults.standard.integer(forKey: "classicSpot")
+    @State private var row = BoxRow()
 
-    static func picture(_ s: AppSection) -> (String, Int) {
+    static func picture(_ s: AppSection) -> String {
         switch s {
-        case .live: return ("lens", LivingPictureView.count)
-        case .movies: return ("reel", LivingPictureView.count)
-        case .series: return ("tv", LivingPictureView.count)
-        case .guide: return ("guide", 1)
-        case .catchup: return ("clock", 1)
-        case .favourites: return ("heart", 1)
-        case .search: return ("search", 1)
-        case .downloads: return ("download", 1)
-        default: return ("gear", 1)
+        case .live: return "lens"
+        case .movies: return "reel"
+        case .series: return "tv"
+        case .guide: return "guide"
+        case .catchup: return "clock"
+        case .favourites: return "heart"
+        case .search: return "search"
+        case .downloads: return "download"
+        default: return "gear"
         }
     }
 
@@ -135,74 +135,35 @@ struct ClassicHome: View {
     // MARK: the row of pictures
 
     private func carousel(_ side: CGFloat, _ width: CGFloat) -> some View {
-        let step = side * 0.86
-        let place = CGFloat(spot) - pull / step
-        return ZStack {
+        ZStack {
             // The shelf the pictures stand on.
             Rectangle().fill(LinearGradient(colors: [.clear, Theme.hex(0x1D1113, 0.9), .clear], startPoint: .leading, endPoint: .trailing))
                 .frame(height: side * 0.62)
                 .overlay(alignment: .top) { shelfEdge }.overlay(alignment: .bottom) { shelfEdge }
-            ForEach(Array((spot - 4)...(spot + 4)), id: \.self) { i in
-                let d = CGFloat(i) - place, far = min(1, abs(d))
-                if abs(d) < width / step / 2 + 1.5 {
-                    tile(i, side, middle: i == spot)
-                        .scaleEffect(1 - 0.36 * far)
-                        .opacity(1 - 0.38 * Double(far))
-                        .offset(x: d * step + (d < 0 ? 1 : -1) * far * side * 0.03)
-                        .zIndex(Double(10 - abs(d)))
-                }
-            }
+            BoxRowView(row: row, side: side, start: spot) { place in
+                spot = place
+                UserDefaults.standard.set(place, forKey: "classicSpot")
+            } open: { model.section = Self.item($0) }
         }
         .frame(width: width, height: side)
-        .contentShape(Rectangle())
-        .highPriorityGesture(DragGesture(minimumDistance: 8)
-            .onChanged { pull = $0.translation.width }
-            .onEnded { v in
-                let to = Int((CGFloat(spot) - v.predictedEndTranslation.width / step).rounded())
-                move(to: max(spot - 3, min(spot + 3, to)))
-            })
-        .accessibilityElement(children: .contain)
     }
 
     private var shelfEdge: some View {
         LinearGradient(colors: [.clear, Theme.hex(0xECE6E2, 0.45), .clear], startPoint: .leading, endPoint: .trailing).frame(height: 1)
     }
 
-    private func move(to i: Int) {
-        withAnimation(.spring(response: 0.42, dampingFraction: 0.82)) { spot = i; pull = 0 }
-    }
-
-    private func tile(_ place: Int, _ side: CGFloat, middle: Bool) -> some View {
-        let s = Self.item(place)
-        let (picture, count) = Self.picture(s)
-        return Button {
-            move(to: place)
-            model.section = s
-        } label: {
-            Color.black
-                .overlay { LivingPicture(name: picture, count: count) }
-                .frame(width: side, height: side)
-                .clipShape(RoundedRectangle(cornerRadius: side * 0.13, style: .continuous))
-                .overlay { MetalEdge(radius: side * 0.13, width: 1.5) }
-                .shadow(color: middle ? Theme.accent.opacity(0.45) : .black.opacity(0.6), radius: middle ? 26 : 12, y: 8)
-                .contentShape(RoundedRectangle(cornerRadius: side * 0.13, style: .continuous))
-        }
-        .buttonStyle(CardButtonStyle())
-        .accessibilityLabel(s.title)
-    }
-
     /// The name of the picture in the middle, with an arrow each side.
     private var name: some View {
         let s = Self.item(spot)
         return HStack(spacing: 4) {
-            arrow("chevron.left", "Previous") { move(to: spot - 1) }
+            arrow("chevron.left", "Previous") { row.move(by: -1) }
             VStack(spacing: 2) {
                 Text(s.title).font(.system(size: 28, weight: .bold)).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.7)
                 Text(detail(s)).font(.system(size: 14)).foregroundColor(Theme.muted).lineLimit(1)
             }
             .frame(width: 220)
             .id(s).transition(.opacity)
-            arrow("chevron.right", "Next") { move(to: spot + 1) }
+            arrow("chevron.right", "Next") { row.move(by: 1) }
         }
     }
 
@@ -269,11 +230,155 @@ struct ClassicHome: View {
     }
 }
 
+// MARK: the row of pictures
+
+/// The row scrolls with the system's own scrolling, and each picture is only moved and scaled as it goes by:
+/// nothing is laid out or drawn again on the way, so it keeps up with the screen.
+final class BoxRow {
+    fileprivate weak var view: BoxRowScroller?
+    func move(by n: Int) { view?.go(to: (view?.place ?? 0) + n) }
+}
+
+private struct BoxRowView: UIViewRepresentable {
+    let row: BoxRow
+    let side: CGFloat
+    let start: Int
+    let moved: (Int) -> Void
+    let open: (Int) -> Void
+
+    func makeUIView(context: Context) -> BoxRowScroller { let v = BoxRowScroller(start); row.view = v; update(v); return v }
+    func updateUIView(_ v: BoxRowScroller, context: Context) { update(v) }
+    private func update(_ v: BoxRowScroller) { v.moved = moved; v.open = open; if v.side != side { v.side = side; v.setNeedsLayout() } }
+}
+
+private final class BoxTile: UIView {
+    var press: (() -> Void)?
+    let picture: LivingPictureView
+    private let edge: MetalEdgeView
+    init(_ s: AppSection, _ radius: CGFloat) {
+        picture = LivingPictureView(ClassicHome.picture(s)); edge = MetalEdgeView(radius, 1.5)
+        super.init(frame: .zero)
+        picture.plays = false
+        picture.backgroundColor = .black
+        picture.layer.cornerRadius = radius; picture.layer.cornerCurve = .continuous
+        addSubview(picture); addSubview(edge)
+        layer.shadowColor = UIColor(Theme.accent).cgColor; layer.shadowRadius = 24; layer.shadowOffset = CGSize(width: 0, height: 6)
+        isAccessibilityElement = true; accessibilityLabel = s.title; accessibilityTraits = .button
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        picture.frame = bounds; edge.frame = bounds
+        layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: picture.layer.cornerRadius).cgPath
+    }
+    override func accessibilityActivate() -> Bool { press?(); return true }
+}
+
+private final class BoxRowScroller: UIView, UIScrollViewDelegate {
+    var side: CGFloat = 0
+    var moved: (Int) -> Void = { _ in }
+    var open: (Int) -> Void = { _ in }
+    /// The place in the middle; the row starts far from both ends, so it never runs out.
+    private(set) var place: Int
+    private let scroll = UIScrollView()
+    private var tiles: [BoxTile] = []
+    private var laidOut = CGSize.zero
+    private var laidSide: CGFloat = 0
+    private var setting = false
+    private let tick = UISelectionFeedbackGenerator()
+    private var count: Int { ClassicHome.items.count }
+    private var step: CGFloat { side * 0.86 }
+    private var places: Int { count * 400 }
+
+    init(_ start: Int) {
+        let n = ClassicHome.items.count
+        place = n * 200 + ((start % n) + n) % n
+        super.init(frame: .zero)
+        scroll.delegate = self
+        scroll.showsHorizontalScrollIndicator = false; scroll.decelerationRate = .fast
+        scroll.clipsToBounds = false; scroll.scrollsToTop = false; scroll.contentInsetAdjustmentBehavior = .never
+        scroll.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
+        addSubview(scroll)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard side > 0, bounds.width > 0, bounds.size != laidOut || side != laidSide else { return }
+        let here = place
+        setting = true
+        laidOut = bounds.size
+        if side != laidSide {
+            laidSide = side
+            tiles.forEach { $0.removeFromSuperview() }
+            tiles = ClassicHome.items.enumerated().map { k, s in
+                let t = BoxTile(s, side * 0.13)
+                t.bounds = CGRect(x: 0, y: 0, width: side, height: side)
+                t.press = { [weak self] in self.map { $0.choose($0.slot(k)) } }
+                scroll.addSubview(t); return t
+            }
+        }
+        scroll.frame = bounds
+        scroll.contentSize = CGSize(width: CGFloat(places - 1) * step + bounds.width, height: bounds.height)
+        scroll.contentOffset = CGPoint(x: CGFloat(here) * step, y: 0)
+        setting = false
+        arrange(); settle()
+    }
+
+    /// Every picture exists once; it stands at whichever of its places is nearest the middle.
+    private func slot(_ k: Int) -> Int {
+        let p = step > 0 ? scroll.contentOffset.x / step : 0
+        return k + count * Int(((p - CGFloat(k)) / CGFloat(count)).rounded())
+    }
+
+    private func arrange() {
+        guard step > 0, !setting else { return }
+        let p = scroll.contentOffset.x / step, half = bounds.width / 2
+        for (k, t) in tiles.enumerated() {
+            let i = slot(k), d = CGFloat(i) - p, far = min(1, abs(d))
+            t.isHidden = abs(d) * step > half + side
+            t.center = CGPoint(x: CGFloat(i) * step + half + (d < 0 ? 1 : -1) * far * side * 0.03, y: bounds.midY)
+            let z = 1 - 0.36 * far
+            t.transform = CGAffineTransform(scaleX: z, y: z)
+            t.alpha = 1 - 0.38 * far
+            t.layer.zPosition = -abs(d)
+            t.layer.shadowOpacity = Float(0.5 * (1 - far))
+        }
+        let n = max(0, min(places - 1, Int(p.rounded())))
+        if n != place { place = n; if scroll.isDragging || scroll.isDecelerating { tick.selectionChanged() }; moved(n) }
+    }
+
+    /// Only the picture in the middle plays, once the row has come to rest.
+    private func settle() { for (k, t) in tiles.enumerated() { t.picture.plays = slot(k) == place } }
+
+    func go(to i: Int) {
+        guard step > 0 else { return }
+        scroll.setContentOffset(CGPoint(x: CGFloat(max(0, min(places - 1, i))) * step, y: 0), animated: !UIAccessibility.isReduceMotionEnabled)
+    }
+
+    private func choose(_ i: Int) {
+        if i != place { scroll.setContentOffset(CGPoint(x: CGFloat(i) * step, y: 0), animated: false) }
+        open(i)
+    }
+
+    @objc private func tapped(_ g: UITapGestureRecognizer) {
+        let x = g.location(in: scroll).x
+        guard let k = tiles.indices.filter({ !tiles[$0].isHidden && tiles[$0].frame.contains(g.location(in: scroll)) }).min(by: { abs(tiles[$0].center.x - x) < abs(tiles[$1].center.x - x) }) else { return }
+        choose(slot(k))
+    }
+
+    func scrollViewDidScroll(_ s: UIScrollView) { arrange() }
+    func scrollViewWillEndDragging(_ s: UIScrollView, withVelocity v: CGPoint, targetContentOffset t: UnsafeMutablePointer<CGPoint>) {
+        t.pointee.x = (t.pointee.x / step).rounded() * step
+    }
+    func scrollViewDidEndDragging(_ s: UIScrollView, willDecelerate d: Bool) { if !d { settle() } }
+    func scrollViewDidEndDecelerating(_ s: UIScrollView) { settle() }
+    func scrollViewDidEndScrollingAnimation(_ s: UIScrollView) { settle() }
+}
+
 // MARK: Live TV
 
 extension AppModel {
-    /// The number shown for a channel: the provider's, or its place in the list when there is none.
-    func boxNumber(_ c: Channel, at i: Int) -> Int { c.number > 0 ? c.number : i + 1 }
 
     /// The channel with a number: in the list being looked at first, then anywhere.
     func channel(numbered n: Int, in list: [Channel]) -> Channel? {
@@ -290,6 +395,7 @@ struct ClassicLive: View {
     @EnvironmentObject var model: AppModel
     @State private var picking = false
     @State private var typing = false
+    @State private var shelf = ChannelShelf()
     private let favourites = "★ Favourites"
     private var group: String { model.lastGroup[.live] ?? AppModel.all }
 
@@ -299,7 +405,7 @@ struct ClassicLive: View {
         } else {
             LoadSwitch(load: model.liveShown, loadingText: "Loading channels…", retry: model.retryLive) { lib in
                 let groups = [favourites, AppModel.all] + lib.groups
-                let channels = filtered(lib)
+                let channels = shelf.channels(lib, group) { filtered(lib) }
                 GeometryReader { g in
                     let wide = g.size.width > 700 || g.size.width > g.size.height
                     if wide {
@@ -341,7 +447,8 @@ struct ClassicLive: View {
 
     private func shown(_ channels: [Channel]) -> Channel? {
         if model.player != nil, let c = model.liveShown.value?.channels.first(where: { $0.ref.key == model.nowPlayingKey }) { return c }
-        return channels.first
+        // Playlists often start a category with a title made of signs, which isn't a channel.
+        return channels.first { !$0.name.hasPrefix("#") } ?? channels.first
     }
 
     /// A typed number may be in another category, which then becomes the one on show.
@@ -391,11 +498,7 @@ struct ClassicLive: View {
         } else {
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(spacing: 2) {
-                        ForEach(Array(channels.enumerated()), id: \.element.id) { i, c in
-                            ClassicRow(channel: c, number: model.boxNumber(c, at: i), context: channels).id(c.ref.key)
-                        }
-                    }
+                    ClassicList(channels: channels, stamp: "\(group)|\(channels.count)|\(channels.first?.id ?? "")|\(channels.last?.id ?? "")").equatable()
                     .padding(.bottom, 20)
                 }
                 .onAppear { if model.player != nil { proxy.scrollTo(model.nowPlayingKey, anchor: .center) } }
@@ -405,6 +508,33 @@ struct ClassicLive: View {
                 }
             }
             .id(group)
+        }
+    }
+}
+
+/// The channels of the chosen category, kept between refreshes: playlists can have tens of thousands.
+private final class ChannelShelf {
+    private var key = ""
+    private var kept: [Channel] = []
+    func channels(_ lib: LiveLibrary, _ group: String, _ find: () -> [Channel]) -> [Channel] {
+        // Favourites change as you go; every other category only with the playlist.
+        let k = "\(group)|\(lib.channels.count)|\(lib.groups.count)|\(lib.channels.first?.id ?? "")|\(lib.channels.last?.id ?? "")"
+        if group.hasPrefix("★") { return find() }
+        if k != key { key = k; kept = find() }
+        return kept
+    }
+}
+
+/// The list itself. It is only gone through again when the channels in it change.
+private struct ClassicList: View, Equatable {
+    let channels: [Channel]
+    let stamp: String
+    static func == (a: Self, b: Self) -> Bool { a.stamp == b.stamp }
+    var body: some View {
+        LazyVStack(spacing: 2) {
+            ForEach(Array(channels.enumerated()), id: \.element.ref.key) { i, c in
+                ClassicRow(channel: c, number: c.number > 0 ? c.number : i + 1, context: channels)
+            }
         }
     }
 }

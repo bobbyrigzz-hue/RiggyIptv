@@ -106,6 +106,7 @@ struct RootView: View {
         #if os(iOS)
         .onReceive(NotificationCenter.default.publisher(for: .riggyOpenChannel)) { _ in openReminderChannel() }
         .onAppear { openReminderChannel() }
+        .onChange(of: model.player != nil && !model.playerMini) { LivingPictureView.covered = $0 }
         #endif
     }
 

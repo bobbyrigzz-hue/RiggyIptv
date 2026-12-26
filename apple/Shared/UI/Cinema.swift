@@ -1,4 +1,5 @@
 #if os(iOS)
+import AVFoundation
 import CoreMotion
 import SwiftUI
 import UIKit
@@ -59,7 +60,7 @@ import UIKit
         link = CADisplayLink(target: Ticker(), selector: #selector(Ticker.tick(_:)))
         link?.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
         link?.add(to: .main, forMode: .common)
-        if motion.isDeviceMotionAvailable { motion.deviceMotionUpdateInterval = 1.0 / 30; motion.startDeviceMotionUpdates() }
+        if motion.isDeviceMotionAvailable { motion.deviceMotionUpdateInterval = 1.0 / 60; motion.startDeviceMotionUpdates() }
     }
 
     private func stop() {
@@ -103,106 +104,104 @@ import UIKit
 
 // MARK: pictures with depth
 
-/// One of the filmed objects on Home. The camera moves round it as the phone is tilted: the pictures are
-/// 45 steps of one camera move, and only the few around the current step are in memory.
+/// One of the filmed objects on Home: a short film of the camera moving round it, played by the phone's
+/// video hardware at 60 pictures a second, or a still for the smaller subjects. Both shift a little as the
+/// phone is tilted. The film stands still at both ends of its move, which is where it starts and loops.
 struct LivingPicture: UIViewRepresentable {
     let name: String
-    /// How many pictures it has; one is a still that only shifts with the phone.
-    var count = LivingPictureView.count
-    func makeUIView(context: Context) -> LivingPictureView { LivingPictureView(name, count) }
-    func updateUIView(_ v: LivingPictureView, context: Context) {}
+    var plays = true
+    func makeUIView(context: Context) -> LivingPictureView { let v = LivingPictureView(name); v.plays = plays; return v }
+    func updateUIView(_ v: LivingPictureView, context: Context) { v.plays = plays }
 }
 
-final class LivingPictureView: UIView, StageMember {
-    static let count = 45
-    private let name: String, many: Int
-    private let under = CALayer(), over = CALayer(), soft = CALayer()
-    private var pictures: [Int: CGImage] = [:]
-    private var loading: Set<Int> = []
-    private var side: CGFloat = 0
-    private var settled = false
-    private static let work = DispatchQueue(label: "riggy.living", qos: .userInitiated)
+extension Notification.Name { static let livingPicturesCovered = Notification.Name("livingPicturesCovered") }
 
-    init(_ name: String, _ many: Int = LivingPictureView.count) {
-        self.name = name; self.many = many
+final class LivingPictureView: UIView, StageMember {
+    private let name: String
+    private let still = CALayer()
+    private let film = AVPlayerLayer()
+    private var player: AVQueuePlayer?
+    private var looper: AVPlayerLooper?
+    private var size: CGFloat = 0
+    private var watches: [NSObjectProtocol] = []
+    /// Something fills the screen in front of every picture, so none needs to play.
+    static var covered = false { didSet { if covered != oldValue { NotificationCenter.default.post(name: .livingPicturesCovered, object: nil) } } }
+    /// Set to false to hold the picture where it is.
+    var plays = true { didSet { if plays != oldValue { refresh() } } }
+
+    init(_ name: String) {
+        self.name = name
         super.init(frame: .zero)
         isUserInteractionEnabled = false
         clipsToBounds = true
-        for l in [under, over, soft] { l.contentsGravity = .resizeAspectFill; layer.addSublayer(l) }
-        over.opacity = 0
+        still.contentsGravity = .resizeAspectFill; film.videoGravity = .resizeAspectFill
+        layer.addSublayer(still); layer.addSublayer(film)
+        for n in [UIApplication.didEnterBackgroundNotification, UIApplication.didBecomeActiveNotification,
+                  UIAccessibility.reduceMotionStatusDidChangeNotification, .NSProcessInfoPowerStateDidChange, .livingPicturesCovered] {
+            watches.append(NotificationCenter.default.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.refresh() } })
+        }
     }
     required init?(coder: NSCoder) { fatalError() }
+    deinit { watches.forEach(NotificationCenter.default.removeObserver) }
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        guard bounds.width > 0 else { return }
         CATransaction.begin(); CATransaction.setDisableActions(true)
         // A little larger than the card, to have room to shift.
-        for l in [under, over, soft] { l.bounds = CGRect(x: 0, y: 0, width: bounds.width * 1.06, height: bounds.height * 1.06); l.position = CGPoint(x: bounds.midX, y: bounds.midY) }
+        for l in [still, film] as [CALayer] {
+            l.bounds = CGRect(x: 0, y: 0, width: bounds.width * 1.06, height: bounds.height * 1.06)
+            l.position = CGPoint(x: bounds.midX, y: bounds.midY)
+        }
         CATransaction.commit()
         let s = min(960, max(bounds.width, bounds.height) * 1.06 * (window?.screen.scale ?? 3))
-        if s > side * 1.2 { side = s; pictures = [:]; loading = [] }
+        if s > size * 1.2 { size = s; loadStill() }
         stage(.shared)
     }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
         if window == nil { Stage.shared.leave(self) } else { Stage.shared.join(self) }
+        refresh()
+    }
+
+    private func refresh() {
+        let quiet = UIAccessibility.isReduceMotionEnabled || ProcessInfo.processInfo.isLowPowerModeEnabled
+        guard plays, !quiet, !Self.covered, window != nil, UIApplication.shared.applicationState != .background else { player?.pause(); return }
+        if player == nil, let url = Bundle.main.url(forResource: name, withExtension: "mp4") {
+            let p = AVQueuePlayer()
+            p.isMuted = true
+            // Decoration: it must not go to the television, keep the screen on or wait for the network.
+            p.allowsExternalPlayback = false
+            p.preventsDisplaySleepDuringVideoPlayback = false
+            p.automaticallyWaitsToMinimizeStalling = false
+            looper = AVPlayerLooper(player: p, templateItem: AVPlayerItem(url: url))
+            film.player = p
+            player = p
+        }
+        player?.play()
     }
 
     func stage(_ s: Stage) {
-        guard side > 0, window != nil else { return }
-        let p = max(-1, min(1, s.drift * 0.5 + s.tilt.x * 0.85))
-        let f = (p + 1) / 2 * Double(many - 1)
-        let i = max(0, min(many - 2, Int(f)))
-        for n in max(0, i - 1)...min(many - 1, i + 2) { fetch(n) }
-        for k in pictures.keys where k < i - 3 || k > i + 4 { pictures[k] = nil }
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        if let a = pictures[i] {
-            under.contents = a
-            if let b = pictures[i + 1] { over.contents = b; over.opacity = Float(f - Double(i)) } else { over.opacity = 0 }
-        } else if let near = pictures.min(by: { abs($0.key - i) < abs($1.key - i) }) {
-            under.contents = near.value; over.opacity = 0
-        }
         let shift = CATransform3DMakeTranslation(-s.tilt.x * bounds.width * 0.02, s.tilt.y * bounds.height * 0.025, 0)
-        under.transform = shift; over.transform = shift
+        still.transform = shift; film.transform = shift
         CATransaction.commit()
     }
 
-    private func fetch(_ n: Int) {
-        guard pictures[n] == nil, !loading.contains(n) else { return }
-        loading.insert(n)
-        let name = name, side = side, first = !settled
-        Self.work.async { [weak self] in
-            let p = Self.read(name, n, side)
-            // The same picture at a tiny size, which the screen smooths into a blur when it enlarges it.
-            let blurred = first ? Self.read(name, n, 26) : nil
+    /// The film's first picture (it shows until the film has started), or the still.
+    private func loadStill() {
+        let name = name, size = size
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let url = Bundle.main.url(forResource: name, withExtension: "jpg"), let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { return }
+            let p = CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceShouldCacheImmediately: true,
+                                                                 kCGImageSourceThumbnailMaxPixelSize: Int(size)] as CFDictionary)
             DispatchQueue.main.async {
-                guard let self, self.side == side else { return }
-                self.loading.remove(n); self.pictures[n] = p
-                if let blurred, !self.settled { self.pullFocus(from: blurred) }
-                self.stage(.shared)
+                CATransaction.begin(); CATransaction.setDisableActions(true)
+                self?.still.contents = p
+                CATransaction.commit()
             }
         }
-    }
-
-    /// The first time a picture shows, the camera finds its focus.
-    private func pullFocus(from b: CGImage) {
-        settled = true
-        soft.contents = b
-        soft.opacity = 0
-        guard !Stage.shared.quiet else { return }
-        let fade = CABasicAnimation(keyPath: "opacity"); fade.fromValue = 1; fade.toValue = 0
-        let zoom = CABasicAnimation(keyPath: "transform.scale"); zoom.fromValue = 1.10; zoom.toValue = 1.0
-        let g = CAAnimationGroup(); g.animations = [fade, zoom]; g.duration = 1.1
-        g.timingFunction = CAMediaTimingFunction(controlPoints: 0.45, 0, 0.2, 1)
-        soft.add(g, forKey: "focus")
-    }
-
-    nonisolated private static func read(_ name: String, _ n: Int, _ side: CGFloat) -> CGImage? {
-        guard let url = Bundle.main.url(forResource: String(format: "%@-%03d", name, n), withExtension: "jpg"),
-              let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-        return CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceShouldCacheImmediately: true,
-                                                            kCGImageSourceThumbnailMaxPixelSize: Int(side)] as CFDictionary)
     }
 }
 
