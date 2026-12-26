@@ -272,7 +272,7 @@ struct PictureCard: View {
         Button(action: action) {
             Color.black
                 .overlay { LivingPicture(name: picture) }
-                .overlay { LinearGradient(stops: [.init(color: .clear, location: 0.5), .init(color: .black.opacity(0.86), location: 1)], startPoint: .top, endPoint: .bottom) }
+                .overlay { LinearGradient(stops: [.init(color: .clear, location: 0.46), .init(color: .black.opacity(0.62), location: 0.78), .init(color: .black.opacity(0.92), location: 1)], startPoint: .top, endPoint: .bottom) }
                 .overlay(alignment: .bottomLeading) {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(title).font(.system(size: 23, weight: .bold)).foregroundColor(.white)

@@ -158,6 +158,8 @@ final class LivingPictureView: UIView, StageMember {
         if let a = pictures[i] {
             under.contents = a
             if let b = pictures[i + 1] { over.contents = b; over.opacity = Float(f - Double(i)) } else { over.opacity = 0 }
+        } else if let near = pictures.min(by: { abs($0.key - i) < abs($1.key - i) }) {
+            under.contents = near.value; over.opacity = 0
         }
         let shift = CATransform3DMakeTranslation(-s.tilt.x * bounds.width * 0.02, s.tilt.y * bounds.height * 0.025, 0)
         under.transform = shift; over.transform = shift
