@@ -18,6 +18,12 @@ rts = [r for r in json.loads(sh("xcrun", "simctl", "list", "runtimes", "-j"))["r
 rt = sorted(rts, key=lambda r: [int(x) for x in r["version"].split(".")])[-1]
 ok = {d["identifier"] for d in rt.get("supportedDeviceTypes", [])}
 def pick(*w): return [t for t in types if t["identifier"] in ok and all(x in t["name"] for x in w)][-1]
+def newest(*names):
+    """The first of these that this Mac has."""
+    for n in names:
+        for t in types:
+            if t["name"] == n and t["identifier"] in ok: return t
+    return pick("iPhone", "Pro Max")
 print(rt["name"], SETS, NAMES or "")
 def container(u): return os.path.join(sh("xcrun", "simctl", "get_app_container", u, ID, "data").strip(), "Documents")
 def boot(dt):
@@ -88,7 +94,8 @@ UPRIGHT = ["home", "home2", "live", "guide", "card", "catchup", "movies", "movie
 SIDEWAYS = ["home-wide", "dock-wide", "live-wide", "guide-wide", "movies-wide", "movie-wide", "show-wide", "search-wide", "settings-wide"]
 failed = 0
 if set(SETS) & {"test", "perf", "phone", "one", "two", "three", "wide", "box", "films", "opening"}:
-    u = boot(pick("iPhone", "Pro Max"))
+    # The tall screens on an ordinary phone, the rest on the largest.
+    u = boot(newest("iPhone 17 Pro", "iPhone 16 Pro", "iPhone 17") if set(SETS) & {"phone", "one", "two", "three"} else newest("iPhone 17 Pro Max", "iPhone 16 Pro Max"))
     if "test" in SETS: failed += written(u, "-selfTest", "selftest.txt")
     if "perf" in SETS:
         # The very large lists are written before anyone asks for them.
