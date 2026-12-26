@@ -255,10 +255,12 @@ private final class BoxTile: UIView {
     var press: (() -> Void)?
     let picture: LivingPictureView
     private let edge: MetalEdgeView
+    /// Only the picture in the middle moves with the phone; the ones beside it stand still.
+    var sway: CGFloat = 0 { didSet { picture.sway = sway; edge.sway = sway } }
     init(_ s: AppSection, _ radius: CGFloat) {
         picture = LivingPictureView(ClassicHome.picture(s)); edge = MetalEdgeView(radius, 1.5)
         super.init(frame: .zero)
-        picture.plays = false
+        picture.plays = false; picture.sway = 0; edge.sway = 0
         picture.backgroundColor = .black
         picture.layer.cornerRadius = radius; picture.layer.cornerCurve = .continuous
         addSubview(picture); addSubview(edge)
@@ -299,6 +301,14 @@ private final class BoxRowScroller: UIView, UIScrollViewDelegate {
         scroll.clipsToBounds = false; scroll.scrollsToTop = false; scroll.contentInsetAdjustmentBehavior = .never
         scroll.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
         addSubview(scroll)
+        #if DEBUG
+        // For the filmed check: rest, then three pictures one way and back.
+        if DemoMode.args.contains("-demoSwipe") {
+            for (i, n) in [1, 1, 1, -1, -1, -1].enumerated() {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 22 + Double(i) * 1.5) { [weak self] in if let self { self.go(to: self.place + n) } }
+            }
+        }
+        #endif
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -342,6 +352,7 @@ private final class BoxRowScroller: UIView, UIScrollViewDelegate {
             t.transform = CGAffineTransform(scaleX: z, y: z)
             t.alpha = 1 - 0.38 * far
             t.layer.zPosition = -abs(d)
+            t.sway = 1 - far
             t.layer.shadowOpacity = Float(0.5 * (1 - far))
         }
         let n = max(0, min(places - 1, Int(p.rounded())))

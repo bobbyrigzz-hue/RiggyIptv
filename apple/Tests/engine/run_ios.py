@@ -42,7 +42,9 @@ if "--no-test" not in sys.argv:
     subprocess.run(["bash", "-c", f"cp ~/Library/Logs/DiagnosticReports/RiggyIPTV*.ips {out}/ 2>/dev/null"])
     sh("xcrun", "simctl", "uninstall", u, ID); sh("xcrun", "simctl", "install", u, app)
     docs = os.path.join(sh("xcrun", "simctl", "get_app_container", u, ID, "data").strip(), "Documents")
+BOX = "--box" in sys.argv   # only the Classic box pictures
 def screens(u, docs, names, pre, *extra):
+    if BOX and not pre.startswith(("box-", "ipadbox-")): return
     m = os.path.join(docs, "demo-ready")
     for n in names:
         sh("xcrun", "simctl", "terminate", u, ID, check=False)
@@ -77,10 +79,14 @@ screens(u, docs, ["home", "schedule", "recordings", "live", "guide", "catchup", 
 screens(u, docs, ["home", "movie", "home-wide"], "phone-", "-demoTilt", "0.8")
 screens(u, docs, ["home", "live", "dock", "categories", "keypad", "keypad-wide", "settings", "player", "home-wide", "live-wide", "dock-wide", "movies-wide"], "box-", "-demoLayout", "classic")
 # Home and a film's page, filmed as they appear.
-for n in ("home", "movie"):
+for n in () if BOX else ("home", "movie"):
     sh("xcrun", "simctl", "terminate", u, ID, check=False)
     p = subprocess.Popen(["xcrun", "simctl", "io", u, "recordVideo", "--codec", "h264", "--force", os.path.join(out, f"film-{n}.mp4")]); time.sleep(2)
     sh("xcrun", "simctl", "launch", u, ID, "-demoServer", base, "-demoScreen", n); time.sleep(16); p.send_signal(2); p.wait()
+# The Classic box's row of pictures: at rest, then moving.
+sh("xcrun", "simctl", "terminate", u, ID, check=False)
+sh("xcrun", "simctl", "launch", u, ID, "-demoServer", base, "-demoScreen", "home", "-demoLayout", "classic", "-demoSwipe"); time.sleep(13)
+p = subprocess.Popen(["xcrun", "simctl", "io", u, "recordVideo", "--codec", "h264", "--force", os.path.join(out, "film-row.mp4")]); time.sleep(26); p.send_signal(2); p.wait()
 sh("xcrun", "simctl", "shutdown", u, check=False)
 u, docs = boot(pick("iPad Pro", "13-inch"))
 screens(u, docs, ["home", "live", "dock", "movies", "opening", "home-wide", "dock-wide"], "ipad-")
