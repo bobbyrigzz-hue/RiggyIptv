@@ -131,7 +131,7 @@ struct PlayerView: View {
             let y = dock.map { $0.midY - here.minY } ?? (mini ? (corner.y < 0.5 ? h / 2 + 12 : g.size.height - h / 2 - 12) + drag.height : g.size.height / 2)
             screen
                 .frame(width: w, height: h)
-                .clipShape(PlayerClip(mini: mini))
+                .clipShape(PlayerClip(mini: mini, radius: dock.map { $0.width > g.size.width - 2 ? 0 : 15 } ?? 16))
                 .overlay { if mini { miniControls(g.size, docked: dock != nil) } }
                 .overlay { if mini && dock == nil { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.metal, lineWidth: 1).allowsHitTesting(false) } }
                 .shadow(color: .black.opacity(mini && dock == nil ? 0.6 : 0), radius: 18, y: 8)
@@ -800,8 +800,10 @@ struct PlayerView: View {
 /// rounded screen corners. One shape for both keeps the video view in place while it changes size.
 struct PlayerClip: Shape {
     let mini: Bool
+    /// Square where the picture goes from edge to edge.
+    var radius: CGFloat = 16
     func path(in r: CGRect) -> Path {
-        mini ? Path(roundedRect: r, cornerRadius: 16, style: .continuous) : Path(r.insetBy(dx: -600, dy: -600))
+        mini ? Path(roundedRect: r, cornerRadius: radius, style: .continuous) : Path(r.insetBy(dx: -600, dy: -600))
     }
 }
 #endif

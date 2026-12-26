@@ -185,13 +185,14 @@ final class AppModel: ObservableObject {
 
     init() {
         playlists = repo.loadPlaylists()
-        settings = repo.loadSettings()
+        let kept = repo.loadSettings(), saved = repo.loadFavourites()
+        settings = kept
         #if os(iOS)
-        Tidy.on = settings.tidyNames
+        Tidy.on = kept.tidyNames
         #endif
         history = repo.loadHistory()
-        favourites = repo.loadFavourites()
-        favouriteKeys = Set(favourites.map(\.ref.key))
+        favourites = saved
+        favouriteKeys = Set(saved.map(\.ref.key))
         let (id, since) = repo.loadOrCreatePairing()
         pairing = id
         pairingSince = since
