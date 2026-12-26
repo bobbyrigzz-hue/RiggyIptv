@@ -75,7 +75,7 @@ docs = fresh(u)
 screens(u, docs, ["home-wide", "dock-wide", "live-wide", "movies-wide", "movie-wide", "guide-wide", "settings-wide"], "phone-")
 screens(u, docs, ["home", "schedule", "recordings", "live", "guide", "catchup", "movies", "movie", "show", "mini", "series", "search", "settings", "playlists", "player"], "phone-")
 screens(u, docs, ["home", "movie", "home-wide"], "phone-", "-demoTilt", "0.8")
-screens(u, docs, ["home", "live", "dock", "movies", "guide", "settings", "player", "home-wide", "live-wide", "dock-wide", "movies-wide"], "box-", "-demoLayout", "classic")
+screens(u, docs, ["home", "live", "dock", "categories", "keypad", "keypad-wide", "settings", "player", "home-wide", "live-wide", "dock-wide", "movies-wide"], "box-", "-demoLayout", "classic")
 # Home and a film's page, filmed as they appear.
 for n in ("home", "movie"):
     sh("xcrun", "simctl", "terminate", u, ID, check=False)

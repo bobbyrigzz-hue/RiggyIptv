@@ -105,7 +105,7 @@ struct DemoScreenRunner: ViewModifier {
                 try? await Task.sleep(nanoseconds: 500_000_000)
                 switch screen {
                 case "opening": break
-                case "live": model.section = .live
+                case "live", "categories", "keypad": model.section = .live
                 case "dock":
                     model.section = .live
                     try? await Task.sleep(nanoseconds: 1_500_000_000)

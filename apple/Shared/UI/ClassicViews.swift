@@ -79,7 +79,9 @@ struct ClassicBar: View {
 struct ClassicHome: View {
     @EnvironmentObject var model: AppModel
     static let items: [AppSection] = [.live, .movies, .series, .guide, .catchup, .favourites, .search, .downloads, .settings]
-    /// Which picture is in the middle; remembered for next time.
+    /// The row goes round and round: place 9 is the first picture again.
+    static func item(_ place: Int) -> AppSection { items[((place % items.count) + items.count) % items.count] }
+    /// Which place is in the middle; remembered for next time.
     @AppStorage("classicSpot") private var spot = 0
     @State private var pull: CGFloat = 0
 
@@ -140,10 +142,10 @@ struct ClassicHome: View {
             Rectangle().fill(LinearGradient(colors: [.clear, Theme.hex(0x1D1113, 0.9), .clear], startPoint: .leading, endPoint: .trailing))
                 .frame(height: side * 0.62)
                 .overlay(alignment: .top) { shelfEdge }.overlay(alignment: .bottom) { shelfEdge }
-            ForEach(Array(Self.items.enumerated()), id: \.element) { i, s in
+            ForEach(Array((spot - 4)...(spot + 4)), id: \.self) { i in
                 let d = CGFloat(i) - place, far = min(1, abs(d))
                 if abs(d) < width / step / 2 + 1.5 {
-                    tile(s, side, middle: i == spot)
+                    tile(i, side, middle: i == spot)
                         .scaleEffect(1 - 0.36 * far)
                         .opacity(1 - 0.38 * Double(far))
                         .offset(x: d * step + (d < 0 ? 1 : -1) * far * side * 0.03)
@@ -154,11 +156,7 @@ struct ClassicHome: View {
         .frame(width: width, height: side)
         .contentShape(Rectangle())
         .highPriorityGesture(DragGesture(minimumDistance: 8)
-            .onChanged { v in
-                // Past either end it only gives a little.
-                let x = v.translation.width
-                pull = (spot == 0 && x > 0) || (spot == Self.items.count - 1 && x < 0) ? x * 0.3 : x
-            }
+            .onChanged { pull = $0.translation.width }
             .onEnded { v in
                 let to = Int((CGFloat(spot) - v.predictedEndTranslation.width / step).rounded())
                 move(to: max(spot - 3, min(spot + 3, to)))
@@ -171,13 +169,14 @@ struct ClassicHome: View {
     }
 
     private func move(to i: Int) {
-        withAnimation(.spring(response: 0.42, dampingFraction: 0.82)) { spot = max(0, min(Self.items.count - 1, i)); pull = 0 }
+        withAnimation(.spring(response: 0.42, dampingFraction: 0.82)) { spot = i; pull = 0 }
     }
 
-    private func tile(_ s: AppSection, _ side: CGFloat, middle: Bool) -> some View {
+    private func tile(_ place: Int, _ side: CGFloat, middle: Bool) -> some View {
+        let s = Self.item(place)
         let (picture, count) = Self.picture(s)
         return Button {
-            move(to: Self.items.firstIndex(of: s) ?? 0)
+            move(to: place)
             model.section = s
         } label: {
             Color.black
@@ -194,24 +193,24 @@ struct ClassicHome: View {
 
     /// The name of the picture in the middle, with an arrow each side.
     private var name: some View {
-        let s = Self.items[max(0, min(Self.items.count - 1, spot))]
+        let s = Self.item(spot)
         return HStack(spacing: 4) {
-            arrow("chevron.left", "Previous", spot > 0) { move(to: spot - 1) }
+            arrow("chevron.left", "Previous") { move(to: spot - 1) }
             VStack(spacing: 2) {
                 Text(s.title).font(.system(size: 28, weight: .bold)).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.7)
                 Text(detail(s)).font(.system(size: 14)).foregroundColor(Theme.muted).lineLimit(1)
             }
             .frame(width: 220)
             .id(s).transition(.opacity)
-            arrow("chevron.right", "Next", spot < Self.items.count - 1) { move(to: spot + 1) }
+            arrow("chevron.right", "Next") { move(to: spot + 1) }
         }
     }
 
-    private func arrow(_ icon: String, _ label: String, _ on: Bool, _ action: @escaping () -> Void) -> some View {
+    private func arrow(_ icon: String, _ label: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon).font(.system(size: 18, weight: .bold)).foregroundColor(.white).frame(width: 48, height: 48).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).disabled(!on).opacity(on ? 1 : 0.2).accessibilityLabel(label)
+        .buttonStyle(.plain).accessibilityLabel(label)
     }
 
     private func detail(_ s: AppSection) -> String {
@@ -320,6 +319,9 @@ struct ClassicLive: View {
                         }
                     }
                 }
+                #if DEBUG
+                .onAppear { picking = DemoMode.value("-demoScreen") == "categories"; typing = DemoMode.value("-demoScreen")?.hasPrefix("keypad") == true }
+                #endif
                 .sheet(isPresented: $picking) {
                     ClassicCategories(groups: groups, selected: group) { g in model.lastGroup[.live] = g; picking = false }
                         .environmentObject(model)
