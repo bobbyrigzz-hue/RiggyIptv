@@ -249,6 +249,12 @@ struct PlayerView: View {
                     MpvSurface(player: c.mpv).ignoresSafeArea().allowsHitTesting(false)
                 }
             }
+            // Until a film's first picture is there, its poster lights the room.
+            if !mini, !c.isLive, c.buffering, c.videoSize == .zero, c.error == nil, let art = c.current?.image, !art.isBlank {
+                SoftPicture(url: art).opacity(0.55)
+                    .overlay(RadialGradient(colors: [.clear, .black.opacity(0.75)], center: .center, startRadius: 60, endRadius: 520))
+                    .ignoresSafeArea().transition(.opacity)
+            }
             #else
             VideoSurface(player: c.vlc).ignoresSafeArea()
             #endif

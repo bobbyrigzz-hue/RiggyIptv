@@ -116,6 +116,13 @@ struct DemoScreenRunner: ViewModifier {
                 #endif
                 let marker = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("demo-ready")
                 try? FileManager.default.removeItem(at: marker)
+                if screen == "welcome" {
+                    // How it looks to someone who has just installed it.
+                    model.playlists = []; model.section = .playlists
+                    try? await Task.sleep(nanoseconds: 5_000_000_000)
+                    try? Data(screen.utf8).write(to: marker)
+                    return
+                }
                 await model.runDemo()
                 if DemoMode.value("-demoLayout") == "classic" { model.settings.layout = .classic }
                 try? await Task.sleep(nanoseconds: 500_000_000)
