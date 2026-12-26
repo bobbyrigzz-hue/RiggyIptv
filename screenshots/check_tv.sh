@@ -18,7 +18,7 @@ adb logcat -d | grep -E "EventLogger|MediaCodec|OMX|AudioTrack|AudioFlinger|C2|C
 opening() { adb shell am force-stop $PKG; sleep 1; adb logcat -c; sleep 0.5; adb shell am start -n $PKG/com.riggyiptv.app.MainActivity --es demoServer $S --es demoScreen opening --ef hold $1 >/dev/null
   for i in $(seq 1 60); do adb logcat -d -s RiggyDemo:I | grep -q "ready opening" && break; sleep 0.5; done; shot $2; }
 adb shell settings put global animator_duration_scale 1
-for h in 0.02 0.3 0.6 0.9 1.25 1.6 2.0; do adb shell pm clear $PKG >/dev/null; opening $h 03-opening-full-$h; done
+for h in 0.6 1.6; do adb shell pm clear $PKG >/dev/null; opening $h 03-opening-full-$h; done
 adb shell pm clear $PKG >/dev/null; open home; sleep 25
 for h in 0.4 1.3; do adb shell am force-stop $PKG; opening $h 04-opening-quick-$h; done
 # And without stopping, filmed: reopening with saved lists, then a first start.
@@ -40,7 +40,7 @@ for s in home live guide catchup catchupday movies movie series show favourites 
     live) key 23; sleep 7; key 21; sleep 1.5; shot $n-player-channels; key 20 20 23; sleep 6; key 23; shot $n-player-controls;;
     film) key 22; sleep 0.3; shot $n-film-skip; sleep 5; key 23; shot $n-film-controls;;
     boxhome) key 22; shot $n-box-moved; key 22 22 22; shot $n-box-later; key 20; shot $n-box-last;;
-    boxlive) key 23; sleep 7; shot $n-box-picture; key 20 20; shot $n-box-list; key 21; sleep 1; shot $n-box-groups; key 22; key 22; shot $n-box-buttons; key 21; key 19 19 23; sleep 5; shot $n-box-full; key 23; sleep 1; shot $n-box-panel; key 4; key 22; shot $n-box-controls; key 4 4; sleep 2; shot $n-box-back; key 10; shot $n-box-typed; sleep 7; shot $n-box-tuned;;
+    boxlive) key 23; sleep 7; shot $n-box-picture; key 20 20; shot $n-box-list; key 21; sleep 1; shot $n-box-groups; key 22; key 22; shot $n-box-buttons; key 22 23; shot $n-box-keys; key 20; shot $n-box-keys2; key 19 21 21; shot $n-box-returned; key 23; sleep 1.5; shot $n-box-full; key 23; sleep 1; shot $n-box-panel; key 4; key 22; shot $n-box-controls; key 4 4; sleep 2; shot $n-box-back; key 10; shot $n-box-typed; sleep 7; shot $n-box-tuned;;
     mini) key 21; shot $n-mini-menu;;
   esac
   adb logcat -d -s AndroidRuntime:E | grep -v '^-----' | head -40 | sed "s/^/$s: /" >> "$OUT/crashes.txt"

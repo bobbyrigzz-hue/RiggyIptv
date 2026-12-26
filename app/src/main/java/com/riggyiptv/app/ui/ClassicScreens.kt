@@ -324,7 +324,9 @@ private fun ClassicPicture(vm: AppViewModel, detail: Channel?, channels: List<Ch
         Spacer(Modifier.height(9.dp))
         val fav = vm.isFavourite(detail.ref)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            TvButton(if (on) "Full screen" else "Watch", { if (on) vm.expandPlayer() else vm.playChannel(detail, channels, small = true) }, focusKey = "box:watch", style = ButtonStyle.Primary)
+            TvButton(if (on) "Full screen" else "Watch", { if (on) vm.expandPlayer() else vm.playChannel(detail, channels, small = true) }, focusKey = "box:watch", style = ButtonStyle.Primary,
+                // Back to the channel you came from, not whichever row is level with the button.
+                modifier = Modifier.onPreviewKeyEvent { if (it.key == Key.DirectionLeft) { if (it.type == KeyEventType.KeyDown) vm.focus.request("box:ch:${detail.ref.key}"); true } else false })
             TvButton("Number", { keys = !keys }, focusKey = "box:number")
             if (detail.hasCatchup) TvButton("Catch-up", { vm.openCatchup(detail) }, focusKey = "box:catchup")
             RoundIconButton(if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, if (fav) "Remove from favourites" else "Add to favourites", focusKey = "box:fav", size = 40.dp) { vm.toggleFavourite(detail) }
