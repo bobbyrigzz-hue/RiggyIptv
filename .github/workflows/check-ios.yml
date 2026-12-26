@@ -112,7 +112,7 @@ jobs:
         env: { SETS: "${{ matrix.set }}", NAMES: "${{ needs.media.outputs.names }}", TOKEN: "${{ github.token }}" }
         run: |
           # The pictures go to a branch of their own as they're taken, so there's no waiting for the last one.
-          mkdir -p /tmp/pics /tmp/shots; (cd /tmp/pics; git init -q; git config user.name check; git config user.email check@localhost
+          mkdir -p /tmp/pics /tmp/shots; (set +e; cd /tmp/pics; git init -q; git config user.name check; git config user.email check@localhost
           while sleep 40; do
             for f in /tmp/shots/*.png; do b=$(basename "$f" .png); [ -f "$f" ] && [ ! -f "$b.jpg" ] && sips -s format jpeg -s formatOptions 72 -Z 1700 "$f" --out "$b.jpg" > /dev/null 2>&1; done
             cp /tmp/shots/*.txt . 2>/dev/null; tail -c 200000 /tmp/run.log > run.log 2>/dev/null
