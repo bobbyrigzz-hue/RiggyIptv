@@ -68,7 +68,13 @@ import UIKit
         motion.stopDeviceMotionUpdates()
     }
 
-    private func tell() { for m in members.allObjects { (m as? StageMember)?.stage(self) } }
+    /// All of it as one change: a change made by itself is sent to the screen by itself, and a dozen of those
+    /// for every picture drawn is what makes everything else stutter.
+    private func tell() {
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        for m in members.allObjects { (m as? StageMember)?.stage(self) }
+        CATransaction.commit()
+    }
 
     private func tick(_ l: CADisplayLink) {
         let dt = last == 0 ? 1.0 / 60 : min(0.05, l.timestamp - last)

@@ -355,6 +355,9 @@ private final class BoxRowScroller: UIView, UIScrollViewDelegate {
 
     private func arrange() {
         guard step > 0, !setting else { return }
+        // One change for the whole row (see Stage.tell).
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
         let p = scroll.contentOffset.x / step, half = bounds.width / 2
         for (k, t) in tiles.enumerated() {
             let i = slot(k), d = CGFloat(i) - p, far = min(1, abs(d))

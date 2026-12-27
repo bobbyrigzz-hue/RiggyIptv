@@ -24,13 +24,16 @@ enum PerfTest {
     /// Does something and reports the longest time the screen stood still, and how much in all.
     private static func step(_ what: String, settle: Double = 1.5, _ f: () async -> Void) async {
         _ = watch.take()
+        await sleep(0.05); _ = watch.take()
         let t = Date()
         await f()
         let took = Date().timeIntervalSince(t)
         await sleep(settle)
         let r = watch.take()
         note(String(format: "%@  longest %4.0f ms, %5.0f ms in all in %d stops, took %.1f s", what.padding(toLength: 34, withPad: " ", startingAt: 0), r.worst * 1000, r.total * 1000, r.stops, took))
-        for l in r.doing { note("          " + l) }
+        // Finding the names takes a while; not on the main thread, which is what's being watched.
+        let seen = r.seen
+        for l in await Task.detached(operation: { MainWatch.names(seen) }).value { note("          " + l) }
     }
 
     /// The page's own scrolling view: the tallest one showing.
@@ -138,11 +141,11 @@ final class MainWatch {
         t.qualityOfService = .userInteractive
         t.start()
     }
-    func take() -> (worst: Double, total: Double, stops: Int, doing: [String]) {
-        lock.lock()
-        let r = (worst, total, stops), seen = stacks
-        worst = 0; total = 0; stops = 0; stacks = []
-        lock.unlock()
+    func take() -> (worst: Double, total: Double, stops: Int, seen: [[UnsafeMutableRawPointer]]) {
+        lock.lock(); defer { lock.unlock(); worst = 0; total = 0; stops = 0; stacks = [] }
+        return (worst, total, stops, stacks)
+    }
+    static func names(_ seen: [[UnsafeMutableRawPointer]]) -> [String] {
         // Our own functions among the callers, innermost first, and what the system was doing for them.
         var times: [String: Int] = [:]
         for st in seen {
@@ -157,8 +160,7 @@ final class MainWatch {
             let line = (theirs.dropFirst(2).prefix(3).joined(separator: " < ")) + " <<< " + (theirs.count > 8 ? theirs.suffix(3).joined(separator: " < ") + " <<< " : "") + ours.joined(separator: " < ")
             times[line, default: 0] += 1
         }
-        let top = times.sorted { $0.value > $1.value }.prefix(7).map { "\($0.value)× \($0.key)" }
-        return (r.0, r.1, r.2, top)
+        return times.sorted { $0.value > $1.value }.prefix(7).map { "\($0.value)× \($0.key)" }
     }
 }
 #endif

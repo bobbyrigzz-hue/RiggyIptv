@@ -282,17 +282,25 @@ struct PhonePairingPanel: View {
 
 struct QrCodeView: View {
     let text: String
+    @State private var picture: CGImage?
 
     var body: some View {
-        if let img = Self.render(text) {
-            Image(decorative: img, scale: 1)
-                .interpolation(.none)
-                .resizable()
-                .scaledToFit()
-                .padding(Theme.tv ? 16 : 10)
-                .background(RoundedRectangle(cornerRadius: 12).fill(Color.white))
-        } else {
+        ZStack {
             Color.white
+            if let picture {
+                Image(decorative: picture, scale: 1)
+                    .interpolation(.none)
+                    .resizable()
+                    .scaledToFit()
+                    .padding(Theme.tv ? 16 : 10)
+            }
+        }
+        .aspectRatio(1, contentMode: .fit)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        // Made away from the screen: starting up the picture maker takes a moment.
+        .task(id: text) {
+            let t = text
+            picture = await Task.detached(priority: .userInitiated) { Self.render(t) }.value
         }
     }
 
