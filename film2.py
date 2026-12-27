@@ -16,7 +16,10 @@ def clean(i):
         b=rd(j); s+=warp(b,flow(g,gray(b))); k+=1
     s/=k; d=np.abs(s-a).max(2)/257; d=cv2.GaussianBlur(d,(0,0),1.5); m=np.clip((d-7)/12,0,1)[...,None]      # where they don't match, keep the original
     return np.clip(s*(1-m)+a*m,0,65535)
-P=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pix_fmt','bgr48le','-s',f'{SZ}x{SZ}','-r',str(FPS),'-i','-','-an','-c:v','libx265','-preset','slow','-crf','21','-x265-params','log-level=error:keyint=60:min-keyint=60:bframes=3:aq-mode=3:aq-strength=1.1:deblock=-1,-1','-tag:v','hvc1','-vf','scale=out_color_matrix=bt709:flags=lanczos+accurate_rnd:sws_dither=ed,format=yuv420p','-color_primaries','bt709','-color_trc','bt709','-colorspace','bt709','-movflags','+faststart',f'{O}/{n}.mp4'],stdin=subprocess.PIPE)
+# Ten bits a colour, so the dark parts have no steps, and one key picture for the whole loop, so nothing pulses.
+P=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pix_fmt','bgr48le','-s',f'{SZ}x{SZ}','-r',str(FPS),'-i','-','-an','-c:v','libx265','-preset','slow','-profile:v','main10','-crf',os.environ.get('CRF','18'),
+  '-x265-params',f'log-level=error:keyint={N*K}:min-keyint={N*K}:scenecut=0:open-gop=0:bframes=3:aq-mode=3:aq-strength=1.0:deblock=-1,-1:rc-lookahead=40','-tag:v','hvc1','-vf','scale=out_color_matrix=bt709:flags=lanczos+accurate_rnd:sws_dither=ed,format=yuv420p10le',
+  '-color_primaries','bt709','-color_trc','bt709','-colorspace','bt709','-movflags','+faststart',f'{O}/{n}.mp4'],stdin=subprocess.PIPE)
 cur=clean(0); first=cur; mv=[]
 for i in range(N):
     nx=first if i==N-1 else clean(i+1); g0,g1=gray(cur),gray(nx); f,b=flow(g0,g1),flow(g1,g0); mv.append(np.percentile(np.hypot(f[...,0],f[...,1]),99))
