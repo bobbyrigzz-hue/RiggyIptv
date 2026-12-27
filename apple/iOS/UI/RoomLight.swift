@@ -96,12 +96,14 @@ enum Spots {
     }
 }
 
-/// Lies behind the place of the picture and reaches a little further out on every side.
+/// Lies behind the place of the picture and reaches further out on every side.
 struct RoomLight: UIViewRepresentable {
     @EnvironmentObject var model: AppModel
     var reach: CGFloat = 120
+    /// Behind the picture that fills the width of an upright phone, rather than behind the small one on a page.
+    var large = false
     func makeUIView(context: Context) -> RoomLightView { RoomLightView(reach) }
-    func updateUIView(_ v: RoomLightView, context: Context) { v.wanted = model.settings.roomLight && model.player != nil && model.playerMini }
+    func updateUIView(_ v: RoomLightView, context: Context) { v.wanted = model.settings.roomLight && model.player != nil && model.playerMini != large }
 }
 
 final class RoomLightView: UIView {
@@ -128,7 +130,7 @@ final class RoomLightView: UIView {
     override func didMoveToWindow() {
         super.didMoveToWindow()
         timer?.invalidate(); timer = nil
-        guard window != nil else { engine?.glow = false; engine = nil; return }
+        guard window != nil else { engine?.light(self, wants: false); engine = nil; return }
         let t = Timer(timeInterval: Self.every, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.look() } }
         t.tolerance = 0.05
         RunLoop.main.add(t, forMode: .common)
@@ -137,9 +139,9 @@ final class RoomLightView: UIView {
 
     private func look() {
         let now = RiggyEngine.showing
-        if now !== engine { engine?.glow = false; engine = now }
+        if now !== engine { engine?.light(self, wants: false); engine = now }
         let on = wanted && window != nil && !ProcessInfo.processInfo.isLowPowerModeEnabled && UIApplication.shared.applicationState != .background
-        engine?.glow = on
+        engine?.light(self, wants: on)
         CATransaction.begin(); CATransaction.setAnimationDuration(Self.every); CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .linear))
         if on, let s = engine?.spots, let img = Spots.light(s, size: bounds.size, reach: reach) {
             // One picture's light runs into the next.

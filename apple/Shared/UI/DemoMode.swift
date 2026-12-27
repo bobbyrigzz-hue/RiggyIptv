@@ -132,7 +132,9 @@ struct DemoScreenRunner: ViewModifier {
         case "movie": movie = model.movies.value?.movies.first
         case "movie2": movie = model.movies.value?.movies.dropFirst(1).first
         case "show": if let s = model.series.value?.series.first { model.ensureSeasons(s); show = s }
-        case "player", "channels": watch(first)
+        case "player", "channels", "playerup": watch(first)
+        // A channel the provider doesn't have (any more).
+        case "error": if var c = first { c.ref.id = "99"; c.name = "Skyline Weather"; watch(c) }
         case "filmplayer": if let m = model.movies.value?.movies.first { model.playMovie(m) }
         default: model.section = .home
         }
@@ -190,7 +192,8 @@ struct DemoScreenRunner: ViewModifier {
                     await present(screen)
                     if screen == "opening" { try? Data(name.utf8).write(to: marker); return }
                     // Give pictures and video time to appear, then tell the screenshot script it can shoot.
-                    await Self.rest(["player", "dock", "filmplayer", "mini"].contains(screen) ? 12 : loaded ? 3.5 : 6)
+                    await Self.rest(["player", "playerup", "dock", "filmplayer", "mini"].contains(screen) ? 12 : loaded ? 3.5 : 6)
+                    if screen == "error" { await Self.rest(26) }
                     loaded = true
                     try? Data(name.utf8).write(to: marker)
                     guard names.count > 1 else { return }

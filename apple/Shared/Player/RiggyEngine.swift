@@ -57,8 +57,9 @@ final class RiggyEngine {
 
     /// The one whose picture is showing.
     private(set) static weak var showing: RiggyEngine?
-    /// Something on the page wants the picture's light (see RoomLight).
-    var glow = false { didSet { if glow != oldValue { session?.wantsSpots = glow } } }
+    /// What on the page wants the picture's light (see RoomLight).
+    private var lit: Set<ObjectIdentifier> = [] { didSet { if lit.isEmpty != oldValue.isEmpty { session?.wantsSpots = !lit.isEmpty } } }
+    func light(_ who: AnyObject, wants: Bool) { if wants { lit.insert(ObjectIdentifier(who)) } else { lit.remove(ObjectIdentifier(who)) } }
     /// The colours of the picture right now, nil while there is none.
     var spots: [UInt8]? {
         guard let s = session, s.clockStarted else { return nil }
@@ -86,7 +87,7 @@ final class RiggyEngine {
         let s = Session(url: url.absoluteString, userAgent: userAgent, referrer: referrer, live: live, previous: previous,
                         layer: view.displayLayer, audio: audioRenderer, synchronizer: synchronizer)
         s.rate = wantedRate
-        s.wantsSpots = glow
+        s.wantsSpots = !lit.isEmpty
         session = s
         Self.last = s
         Self.showing = self

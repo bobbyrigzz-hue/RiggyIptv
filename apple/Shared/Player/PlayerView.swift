@@ -27,6 +27,8 @@ struct RiggySurface: UIViewRepresentable {
     let engine: RiggyEngine
     let pip: PipState
     var fill = false
+    /// Lets what's behind show where the picture leaves room.
+    var clear = false
     func makeUIView(context: Context) -> UIView {
         pip.attachSample(engine.view.displayLayer, playback: engine.pipPlayback)
         return engine.view
@@ -34,6 +36,7 @@ struct RiggySurface: UIViewRepresentable {
     func updateUIView(_ uiView: UIView, context: Context) {
         let gravity: AVLayerVideoGravity = fill ? .resizeAspectFill : .resizeAspect
         if engine.view.displayLayer.videoGravity != gravity { engine.view.displayLayer.videoGravity = gravity }
+        engine.view.backgroundColor = clear ? .clear : .black
     }
 }
 
@@ -244,7 +247,15 @@ struct PlayerView: View {
             AVSurface(player: c.av, pip: c.pip, fill: c.fill).ignoresSafeArea().opacity(c.usingAV ? 1 : 0).allowsHitTesting(false)
             if c.usingAlt {
                 if c.altKind == .riggy {
-                    RiggySurface(engine: c.riggy, pip: c.pip, fill: c.fill && !mini).ignoresSafeArea().allowsHitTesting(false)
+                    if !mini && !c.fill && model.settings.roomLight {
+                        GeometryReader { g in
+                            // An upright phone leaves room above and below the picture: that's lit by it.
+                            let v = c.videoSize, w = g.size.width, h = v.width > 0 ? w * v.height / v.width : w * 9 / 16
+                            if h < g.size.height * 0.72 { RoomLight(reach: 230, large: true).frame(width: w + 460, height: h + 460).position(x: w / 2, y: g.size.height / 2) }
+                        }
+                        .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
+                    }
+                    RiggySurface(engine: c.riggy, pip: c.pip, fill: c.fill && !mini, clear: !mini).ignoresSafeArea().allowsHitTesting(false)
                 } else {
                     MpvSurface(player: c.mpv).ignoresSafeArea().allowsHitTesting(false)
                 }
@@ -283,9 +294,14 @@ struct PlayerView: View {
                     ProgressView().progressViewStyle(.circular).tint(.white).scaleEffect(2)
                     #endif
                     if !mini, c.reconnecting || c.providerBusy {
+                        #if os(iOS)
+                        Text(c.providerBusy ? "Waiting for your provider…" : "Reconnecting…").font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
+                            .padding(.horizontal, 17).frame(height: 38).glass(Capsule())
+                        #else
                         Text(c.providerBusy ? "Waiting for your provider…" : "Reconnecting…").font(Theme.small.weight(.semibold)).foregroundColor(.white)
                             .padding(.horizontal, 12).padding(.vertical, 6)
                             .background(Capsule().fill(Color.black.opacity(0.6)))
+                        #endif
                     }
                 }
                 .allowsHitTesting(false)
@@ -319,10 +335,16 @@ struct PlayerView: View {
 
             if let n = c.notice, !mini {
                 VStack {
-                    Text(n).font(Theme.tv ? Theme.body : .system(size: 15, weight: .medium)).foregroundColor(.white)
+                    #if os(iOS)
+                    Text(n).font(.system(size: 15, weight: .semibold)).foregroundColor(.white).multilineTextAlignment(.center)
+                        .padding(.horizontal, 20).padding(.vertical, 11).glass(RoundedRectangle(cornerRadius: 21, style: .continuous))
+                        .padding(.horizontal, 24).padding(.top, 72)
+                    #else
+                    Text(n).font(Theme.body).foregroundColor(.white)
                         .padding(.horizontal, 18).padding(.vertical, 10)
                         .background(Capsule().fill(Color.black.opacity(0.7)))
-                        .padding(.top, Theme.tv ? 60 : 72)
+                        .padding(.top, 60)
+                    #endif
                     Spacer()
                 }
                 .task(id: n) {
@@ -742,6 +764,45 @@ struct PlayerView: View {
         .accessibilityLabel(label)
     }
 
+    #if os(iOS)
+    private func errorPanel(_ text: String) -> some View {
+        let live = c.isLive
+        return VStack(spacing: 15) {
+            Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 21, weight: .semibold)).foregroundColor(Theme.amber)
+                .frame(width: 50, height: 50).background(Circle().fill(Theme.amber.opacity(0.13)))
+            VStack(spacing: 7) {
+                Text(live ? "This channel isn't playing" : "This isn't playing").font(.wide(18.5, .bold)).foregroundColor(.white)
+                Text(text).font(.system(size: 15.5)).foregroundColor(Theme.muted).lineSpacing(2)
+                if !c.errorDetail.isEmpty { Text(c.errorDetail).font(.system(size: 11.5)).foregroundColor(Theme.dim).padding(.top, 2) }
+            }
+            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { errorButtons(live) }
+                VStack(spacing: 10) { errorButtons(live) }
+            }
+            if model.playlists.count > 1 {
+                Menu {
+                    ForEach(model.playlists.filter { $0.id != model.activePlaylist?.id }) { p in
+                        Button(p.name) { close(); model.selectPlaylist(p) }
+                    }
+                } label: {
+                    Label("Switch to another playlist", systemImage: "arrow.triangle.2.circlepath").font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.accentBright).frame(minHeight: 40)
+                }
+            }
+        }
+        .padding(.horizontal, 24).padding(.vertical, 22)
+        .frame(maxWidth: 460)
+        .glass(RoundedRectangle(cornerRadius: 28, style: .continuous), tint: Theme.hex(0x0E0B0C, 0.72))
+        .padding(.horizontal, 18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    @ViewBuilder private func errorButtons(_ live: Bool) -> some View {
+        Button("Try again") { c.retry() }.buttonStyle(PillButtonStyle(primary: true))
+        if c.items.count > 1 { Button(live ? "Next channel" : "Next") { c.next() }.buttonStyle(PillButtonStyle()) }
+        Button("Close") { close() }.buttonStyle(PillButtonStyle())
+    }
+    #else
     private func errorPanel(_ text: String) -> some View {
         VStack(spacing: 20) {
             Image(systemName: "exclamationmark.triangle.fill").font(.system(size: Theme.tv ? 60 : 30)).foregroundColor(Theme.amber)
@@ -754,24 +815,13 @@ struct PlayerView: View {
                 if c.items.count > 1 { Button(c.isLive ? "Next channel" : "Next") { c.next() }.buttonStyle(PillButtonStyle()) }
                 Button("Close") { close() }.buttonStyle(PillButtonStyle())
             }
-            #if os(iOS)
-            if model.playlists.count > 1 {
-                Menu {
-                    ForEach(model.playlists.filter { $0.id != model.activePlaylist?.id }) { p in
-                        Button(p.name) { close(); model.selectPlaylist(p) }
-                    }
-                } label: {
-                    Label("Switch to another playlist", systemImage: "arrow.triangle.2.circlepath")
-                        .font(Theme.bodyBold).foregroundColor(Theme.accentBright)
-                }
-            }
-            #endif
         }
         .padding(Theme.tv ? 40 : 26)
         .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(Theme.panel.opacity(0.95)))
         .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(Theme.metal, lineWidth: 0.9))
         .padding()
     }
+    #endif
 
     // MARK: behaviour
 
