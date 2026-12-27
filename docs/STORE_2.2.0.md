@@ -11,7 +11,9 @@ RiggyIPTV has been redesigned from top to bottom.
 - One search for channels, films, series and what's on tonight
 - Room light: the picture that's playing lights the page around it
 - Lock screen and headphone buttons work while you watch
-- Channels on https servers play, and skipping in films waits when your provider is busy
+- Channel changes and skipping are steadier: the app waits exactly as long as your provider needs, and no longer
+- Channels on https servers play
+- Flick across the small picture to change channel
 
 ## Promotional text
 
@@ -20,4 +22,4 @@ A new look, a TV guide you can swipe through, and a second layout for people who
 ## Before you submit
 
 - Choose the 2.2.0 build in TestFlight that you've tried yourself
-- New screenshots are needed: the old ones show the previous design
+- New screenshots are ready (iPhone 6.9 and 6.5 inch, iPad 13 inch): replace the old ones, which show the previous design
