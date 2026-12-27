@@ -139,7 +139,12 @@ struct PlayerView: View {
                 .frame(width: w, height: h)
                 .clipShape(PlayerClip(mini: mini, radius: dock.map { $0.width > g.size.width - 2 ? 0 : 15 } ?? 16))
                 .overlay { if mini { miniControls(g.size, docked: dock != nil) } }
-                .overlay { if mini && dock == nil { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.metal, lineWidth: 1).allowsHitTesting(false) } }
+                .overlay {
+                    // The same fine edge as the other pictures; not where it reaches both sides of the screen.
+                    if mini, dock.map({ $0.width < g.size.width - 2 }) ?? true {
+                        RoundedRectangle(cornerRadius: dock == nil ? 16 : 15, style: .continuous).strokeBorder(Theme.metal, lineWidth: dock == nil ? 1 : 0.8).allowsHitTesting(false)
+                    }
+                }
                 .shadow(color: .black.opacity(mini && dock == nil ? 0.6 : 0), radius: 18, y: 8)
                 .position(x: x, y: y)
         }
