@@ -21,14 +21,14 @@ struct LiveScreen: View {
                     // On an upright phone the small player stands above the list instead of floating over it.
                     let docked = !beside && model.player != nil && model.playerMini && model.nowPlayingChannel != nil
                     HStack(alignment: .top, spacing: 0) {
-                        CategoryRail(groups: lib.groups, extra: [AppModel.favouritesGroup], selected: model.groupBinding(.live), section: .live, width: rail)
+                        CategoryRail(groups: lib.groups, extra: [AppModel.favouritesGroup], selected: model.groupBinding(.live), section: .live, width: rail).zIndex(1)
                         VStack(spacing: 6) {
-                            if docked { LiveWindow(channel: shown, context: shelf.items, width: room - 14, radius: 15).padding(.top, 4).zIndex(1) }
+                            if docked { LiveWindow(channel: shown, context: shelf.items, width: room - 14, radius: 15).padding(.top, 4).zIndex(-1) }
                             content(beside: beside || docked, dots: !beside && room > 300 || beside && room - pane > 300)
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         if beside, !shelf.items.isEmpty {
-                            LivePane(channel: shown, context: shelf.items, width: pane).frame(width: pane, alignment: .leading).padding(.trailing, 12)
+                            LivePane(channel: shown, context: shelf.items, width: pane).frame(width: pane, alignment: .leading).padding(.trailing, 12).zIndex(-1)
                         }
                     }
                 }
@@ -214,6 +214,7 @@ struct LiveWindow: View {
     let width: CGFloat
     /// 0 for a picture from edge to edge.
     var radius: CGFloat = 18
+    private var reach: CGFloat { min(170, max(96, width * 0.36)) }
 
     var body: some View {
         let playing = channel != nil && model.player != nil && model.nowPlayingKey == channel!.ref.key
@@ -235,6 +236,7 @@ struct LiveWindow: View {
         .buttonStyle(.plain)
         .disabled(playing || channel == nil)
         .accessibilityLabel("Watch \(channel?.name ?? "")")
+        .background { RoomLight(reach: reach).padding(-reach).accessibilityHidden(true) }
         .background(GeometryReader { g in
             Color.clear
                 .onAppear { model.liveDock = g.frame(in: .global) }

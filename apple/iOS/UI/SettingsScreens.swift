@@ -150,6 +150,10 @@ struct SettingsScreen: View {
                     Toggle("", isOn: Binding(get: { model.settings.tidyNames }, set: { model.setTidyNames($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Tidy names")
                 }
                 RowLine()
+                SettingRow(icon: "light.max", title: "Room light", detail: "The picture that's playing lights the page around it") {
+                    Toggle("", isOn: Binding(get: { model.settings.roomLight }, set: { model.setRoomLight($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Room light")
+                }
+                RowLine()
                 SettingRow(icon: "clock", title: "24-hour clock") {
                     Toggle("", isOn: Binding(get: { model.settings.use24h }, set: { model.setUse24h($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("24-hour clock")
                 }

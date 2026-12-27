@@ -55,6 +55,17 @@ final class RiggyEngine {
     private var paused = false
     private var backgrounded = false
 
+    /// The one whose picture is showing.
+    private(set) static weak var showing: RiggyEngine?
+    /// Something on the page wants the picture's light (see RoomLight).
+    var glow = false { didSet { if glow != oldValue { session?.wantsSpots = glow } } }
+    /// The colours of the picture right now, nil while there is none.
+    var spots: [UInt8]? {
+        guard let s = session, s.clockStarted else { return nil }
+        let t = synchronizer.currentTime()
+        return t.isValid && !t.isIndefinite ? s.spots(at: t.seconds) : nil
+    }
+
     init() {
         synchronizer.addRenderer(view.displayLayer)
         synchronizer.addRenderer(audioRenderer)
@@ -75,14 +86,17 @@ final class RiggyEngine {
         let s = Session(url: url.absoluteString, userAgent: userAgent, referrer: referrer, live: live, previous: previous,
                         layer: view.displayLayer, audio: audioRenderer, synchronizer: synchronizer)
         s.rate = wantedRate
+        s.wantsSpots = glow
         session = s
         Self.last = s
+        Self.showing = self
         s.start()
     }
 
     func stop() {
         session?.cancel()
         session = nil
+        if Self.showing === self { Self.showing = nil }
         synchronizer.rate = 0
         view.displayLayer.flushAndRemoveImage()
         audioRenderer.flush()
@@ -299,6 +313,13 @@ private final class Session {
     private var _lastVideo: Double = 0
     private var _lastAudio: Double = 0
     private var _startWait = Date()
+    /// Very small copies of the picture, now and then, while something wants its light.
+    private var _spots: [(t: Double, rgb: [UInt8])] = []
+    private var _wantsSpots = false
+    private var lastSpots = -9.0        // the picture thread only
+
+    var wantsSpots: Bool { get { locked { _wantsSpots } } set { locked { _wantsSpots = newValue; if !newValue { _spots = [] } } } }
+    func spots(at t: Double) -> [UInt8]? { locked { (_spots.last { $0.t <= t + 0.05 } ?? _spots.first)?.rgb } }
 
     var state: RiggyEngine.State { locked { _state } }
     var buffering: Bool { locked { _buffering } }
@@ -879,6 +900,10 @@ private final class Session {
         var sb: CMSampleBuffer?
         CMSampleBufferCreateReadyWithImageBuffer(allocator: nil, imageBuffer: pb, formatDescription: desc, sampleTiming: &timing, sampleBufferOut: &sb)
         guard let sb, let layer else { return }
+        if abs(t - lastSpots) > 0.45, wantsSpots, let s = Spots.read(pb) {
+            lastSpots = t
+            locked { _spots.append((t, s)); if _spots.count > 30 { _spots.removeFirst(_spots.count - 30) } }
+        }
         while !layer.isReadyForMoreMediaData && !abort.isSet && vq.serial == serial {
             if layer.status == .failed { layer.flush() }
             // The renderer is full but nothing is playing yet: start now rather than wait forever.

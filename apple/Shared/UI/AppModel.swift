@@ -686,6 +686,7 @@ final class AppModel: ObservableObject {
     func setLayout(_ v: AppLayout) { settings.layout = v; repo.saveSettings(settings) }
     func setUse24h(_ v: Bool) { settings.use24h = v; repo.saveSettings(settings) }
     func setTidyNames(_ v: Bool) { settings.tidyNames = v; repo.saveSettings(settings) }
+    func setRoomLight(_ v: Bool) { settings.roomLight = v; repo.saveSettings(settings) }
     func setAutoplayNext(_ v: Bool) { settings.autoplayNext = v; repo.saveSettings(settings) }
     func clearHistory() { history = []; repo.saveHistory(history); show("Watch history cleared") }
     func clearFavourites() { favourites = []; repo.saveFavourites(favourites); show("Favourites cleared") }

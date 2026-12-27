@@ -442,7 +442,7 @@ struct ClassicLive: View {
                                 LiveWindow(channel: shown, context: shelf.items, width: w, radius: 16)
                                 if let c = shown { ScrollView(showsIndicators: false) { ChannelFacts(channel: c, later: 6).padding(.bottom, 20) } }
                             }
-                            .frame(width: w)
+                            .frame(width: w).zIndex(-1)
                         }
                         .padding(.horizontal, 12).padding(.top, 8)
                     } else {
