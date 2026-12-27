@@ -22,6 +22,7 @@ import com.riggyiptv.app.core.EpgMatcher
 import com.riggyiptv.app.core.Episode
 import com.riggyiptv.app.core.Errors
 import com.riggyiptv.app.core.Favourite
+import com.riggyiptv.app.core.Finder
 import com.riggyiptv.app.core.Library
 import com.riggyiptv.app.core.LiveFormat
 import com.riggyiptv.app.core.LiveLibrary
@@ -60,6 +61,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel as Line
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -139,6 +141,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     val selectedSeason = mutableStateMapOf<String, Int>()
     /** Xtream catch-up programme lists per channel, and the day chosen on each catch-up page. */
     val catchupLists = mutableStateMapOf<String, Load<List<Programme>>>()
+    private val catchupAt = HashMap<String, Long>()
     val selectedCatchupDay = mutableStateMapOf<String, Int>()
     /** The country that is open in each column of categories; null where it was closed by hand. */
     val openCountry = mutableStateMapOf<String, String?>()
@@ -316,6 +319,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     /** Opens a top-level section. [focusContent] moves focus into the section (used from Home tiles). */
     fun go(section: Section, focusContent: Boolean = false) {
         focus.save(screen.key)
+        // A page starts with all it has, not with what was looked for last time.
+        if (screen != Screen.Top(section)) { movieSearch.look(""); seriesSearch.look("") }
         stack = listOf(Screen.Top(section))
         if (focusContent) focus.request("first:${section.name}")
         when (section) {
@@ -958,16 +963,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         if (p.type != PlaylistType.XTREAM) { if (force) ensureEpg(force = true); return }
         val key = ch.ref.key
         val current = catchupLists[key]
-        if (!force && (current is Load.Ready || current is Load.Loading)) return
-        catchupLists[key] = Load.Loading
+        val now = android.os.SystemClock.elapsedRealtime()
+        // What has just ended is only marked as recorded in a new list.
+        val old = current is Load.Ready && now - (catchupAt[key] ?: 0L) > 10 * 60_000L
+        if (!force && !old && (current is Load.Ready || current is Load.Loading)) return
+        catchupAt[key] = now
+        if (force || !old) catchupLists[key] = Load.Loading
         viewModelScope.launch {
-            catchupLists[key] = try {
+            val new = try {
                 Load.Ready(repo.catchupListings(p, ch))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
                 Load.Failed(friendly(e, p))
             }
+            if (new is Load.Ready || catchupLists[key] !is Load.Ready) catchupLists[key] = new
         }
     }
 
@@ -1049,6 +1059,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
 
     // ---------- search ----------
 
+    /** The search box of a page: what is typed in it, and what of the page's own things was found. */
+    inner class PageSearch<T>(private val place: String, private val name: (T) -> String, private val all: () -> List<T>) {
+        var query by mutableStateOf(""); private set
+        /** Nothing while nothing is looked for. */
+        var found by mutableStateOf<List<T>?>(null, referentialEqualityPolicy()); private set
+        private var job: Job? = null
+
+        fun look(q: String) {
+            if (q.trim() != query.trim()) forgetPlace(place)
+            query = q
+            job?.cancel()
+            if (q.isBlank()) { found = null; return }
+            job = viewModelScope.launch {
+                delay(150)
+                val list = all()
+                found = withContext(Dispatchers.Default) { Finder.find(list, q, going = { isActive }, name = name) }
+            }
+        }
+        /** The list has changed. */
+        fun again() { if (query.isNotBlank()) look(query) }
+    }
+    val movieSearch = PageSearch<Movie>("movies:found", { it.name }) { (movies as? Load.Ready)?.data?.movies.orEmpty() }
+    val seriesSearch = PageSearch<Series>("series:found", { it.name }) { (series as? Load.Ready)?.data?.series.orEmpty() }
+
     fun updateSearch(q: String) {
         searchQuery = q
         searchJob?.cancel()
@@ -1060,9 +1094,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             delay(250)
             searchResults = withContext(Dispatchers.Default) {
                 SearchResults(
-                    channels = liveLib?.channels.orEmpty().asSequence().filter { Library.matches(it.name, q) }.take(60).toList(),
-                    movies = movieLib?.movies.orEmpty().asSequence().filter { Library.matches(it.name, q) }.take(60).toList(),
-                    series = seriesLib?.series.orEmpty().asSequence().filter { Library.matches(it.name, q) }.take(60).toList()
+                    channels = Finder.find(liveLib?.channels.orEmpty(), q, 60, { isActive }) { it.name }.filterNot { Names.isHeading(it.name) },
+                    movies = Finder.find(movieLib?.movies.orEmpty(), q, 60, { isActive }) { it.name },
+                    series = Finder.find(seriesLib?.series.orEmpty(), q, 60, { isActive }) { it.name }
                 )
             }
             delay(1_500)

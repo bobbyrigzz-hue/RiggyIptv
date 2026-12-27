@@ -228,7 +228,7 @@ fun GuideField(
                     CellInk(p, a, if (room < 12f) null else titles.of(p.title, pen.px(room).toInt(), p.isOnAt(now)))
                 }
                 val name = Tidy.channel(c.name).title
-                RowInk(pen.write(name, 13.sp, FontWeight.Medium, pen.px(NAMES - 60f).toInt(), 2, 16.sp), pen.write(letters(c.name), 14.sp, FontWeight.Bold), cells)
+                RowInk(pen.write(name, 13.sp, FontWeight.Medium, pen.px(NAMES - 60f).toInt(), 2, 16.sp), pen.write(letters(name), 14.sp, FontWeight.Bold), cells)
             }.also { new ->
                 val old = kept[0]
                 old?.before = null

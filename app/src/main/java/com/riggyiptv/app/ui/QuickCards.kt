@@ -421,7 +421,7 @@ internal fun posters(count: Int, key: (Int) -> String, image: (Int) -> String, t
         val room = pen.px(p.wide - 16f).toInt()
         PosterInk(
             pen.write(Tidy.film(title(i)).title, 13.sp, FontWeight.SemiBold, room, 2, 17.sp), under(i).ifBlank { null }?.let { pen.write(it, 13.sp, FontWeight.Normal, room) },
-            pen.write(letters(title(i)), 18.sp, FontWeight.Bold)
+            pen.write(letters(Tidy.film(title(i)).title), 18.sp, FontWeight.Bold)
         )
     }
 
@@ -440,7 +440,7 @@ fun KeeperField(vm: AppViewModel, channels: List<Channel>, mixed: Boolean, field
             KeeperInk(
                 pen.write(name.title, 14.5.sp, FontWeight.SemiBold, pen.px(p.wide - 94f - if (flag != null) 21f else 0f).toInt(), 2), flag,
                 pen.write("Last ${c.catchupDays} day" + if (c.catchupDays == 1) "" else "s", 13.sp, FontWeight.Normal, tall = 18.sp),
-                name.tags.firstOrNull()?.let { pen.write(it, 10.sp, FontWeight.SemiBold, tall = 13.sp) }, pen.write(letters(c.name), 18.sp, FontWeight.Bold)
+                name.tags.firstOrNull()?.let { pen.write(it, 10.sp, FontWeight.SemiBold, tall = 13.sp) }, pen.write(letters(name.title), 18.sp, FontWeight.Bold)
             )
         }
     }

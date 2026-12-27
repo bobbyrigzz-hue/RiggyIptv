@@ -450,6 +450,7 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         http == 404 || http == 410 -> "This stream isn't available from your provider right now (HTTP $http)."
         http != null && http >= 500 -> "Your provider's server had a problem (HTTP $http). Try again later."
         http != null -> "The stream server answered with HTTP $http."
+        generateSequence(error.cause) { it.cause }.take(6).any { it is javax.net.ssl.SSLException } -> "The secure (https) connection to your provider's stream server failed. ${Errors.secure(error)}"
         error.errorCode in NETWORK_ERRORS -> "The stream couldn't be reached. Check your internet connection, then try again."
         error.errorCode in DECODER_ERRORS -> "This device can't decode this stream's video or audio format."
         error.errorCode in FORMAT_ERRORS -> "The stream format wasn't recognised. Try another Live stream format in Settings."
@@ -501,6 +502,7 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         when {
             ui.error != null -> retry()
             p.playbackState == Player.STATE_ENDED -> if (isCatchup) openCatchup(0L, 0L) else { p.seekTo(0); p.play() }
+            p.playbackState == Player.STATE_IDLE && pendingJob?.isActive != true -> goOn()
             p.isPlaying || p.playWhenReady -> { pausedAt = System.currentTimeMillis(); p.pause() }
             // A channel paused for a while starts again at what's on now.
             current?.isLive == true && System.currentTimeMillis() - pausedAt > 10_000L -> { halt(); ui = ui.copy(buffering = true); prepare(0L, usingHls) }
@@ -608,15 +610,31 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         ui = PlayerUi()
     }
 
+    /** Another app is in front. The connection goes too: an account that allows one device would stay taken by this one. */
     fun onStop() {
         resumeOnStart = exo?.playWhenReady == true && isOpen
         exo?.pause()
         saveProgress(final = true)
+        if (!isOpen) return
+        pendingJob?.cancel()
+        cancelScrub()
+        halt()
     }
 
     fun onStart() {
-        if (!isOpen || !resumeOnStart) return
-        if (current?.isLive == true) { halt(); prepare(0L, usingHls) } else exo?.play()
+        if (isOpen && resumeOnStart && ui.error == null) goOn()
+    }
+
+    /** From where it was, after the connection was let go. A channel goes on with what's on now. */
+    private fun goOn() {
+        val p = exo ?: return
+        ui = ui.copy(buffering = true)
+        when {
+            current?.isLive == true -> { halt(); prepare(0L, usingHls) }
+            isCatchup -> openCatchup(ui.positionMs, 0L)
+            p.mediaItemCount == 0 -> prepare(ui.positionMs, null)
+            else -> { p.prepare(); p.play() }
+        }
     }
 
     fun release() {

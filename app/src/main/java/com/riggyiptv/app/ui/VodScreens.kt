@@ -2,6 +2,7 @@ package com.riggyiptv.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -109,6 +111,26 @@ fun PosterCard(title: String, subtitle: String, image: String, focusKey: String,
     }
 }
 
+/** The page's name, how many there are, and the box to look for one of them. Back leaves the search before it leaves the page. */
+@Composable
+private fun PageHead(vm: AppViewModel, title: String, section: Section, count: Int, what: String, search: AppViewModel.PageSearch<*>, key: String) {
+    BackHandler(enabled = search.query.isNotBlank()) { search.look(""); vm.focus.request("first:${section.name}") }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        ScreenTitle(title, section)
+        Spacer(Modifier.width(12.dp))
+        Text("${NumberFormat.getIntegerInstance().format(count)} $what", color = Riggy.Dim, fontSize = 14.sp, maxLines = 1)
+        Spacer(Modifier.width(16.dp))
+        Box(Modifier.weight(1f).padding(end = 12.dp), contentAlignment = Alignment.CenterEnd) {
+            SearchBar(search.query, search::look, "Search ${title.lowercase()}", key, Modifier.widthIn(max = 330.dp).fillMaxWidth()) { if (search.found?.isEmpty() == false) vm.focus.request("first:${section.name}") else vm.focus.request(key) }
+        }
+    }
+}
+
+@Composable
+private fun NothingFound(query: String, what: String, modifier: Modifier) {
+    MessageState(if (query.isBlank()) "Nothing here yet" else "Nothing found", if (query.isBlank()) "This category has no $what." else "No $what with \"$query\" in the name. Fewer letters find more.", modifier)
+}
+
 /** "2024  ★ 7.2" */
 private fun underPoster(year: String, name: String, rating: String): String =
     listOf(year.ifBlank { Tidy.film(name).year }, if (rating.isNotBlank()) "★ $rating" else "").filter { it.isNotBlank() }.joinToString("  ")
@@ -116,23 +138,24 @@ private fun underPoster(year: String, name: String, rating: String): String =
 @Composable
 fun MoviesScreen(vm: AppViewModel) {
     WithCatalogue(vm, vm.movies, "movies", "first:MOVIES", { it.movies.isEmpty() }, { vm.ensureMovies(force = true) }) { lib ->
-        val visible = remember(lib, vm.movieGroup) { vm.moviesIn(vm.movieGroup) }
+        val search = vm.movieSearch
+        val found = search.found
+        val visible = found ?: remember(lib, vm.movieGroup) { vm.moviesIn(vm.movieGroup) }
+        val shelf = if (found != null) "movies:found" else "movies:${vm.movieGroup}"
+        LaunchedEffect(lib) { search.again() }
         Column(Modifier.fillMaxSize()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ScreenTitle("Movies", Section.MOVIES)
-                Spacer(Modifier.width(12.dp))
-                Text("${NumberFormat.getIntegerInstance().format(visible.size)} titles", color = Riggy.Dim, fontSize = 14.sp)
-            }
-            Spacer(Modifier.height(10.dp))
+            PageHead(vm, "Movies", Section.MOVIES, visible.size, if (found != null) "found" else "titles", search, "movies:search")
+            Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxSize()) {
-                CategoryColumn(vm, "movies:groups", vm.movieShelves, vm.movieGroup, "movies:group", Modifier.width(categoryWidth()).fillMaxHeight(), "All movies", Icons.Outlined.Movie) { vm.movieGroup = it }
+                CategoryColumn(vm, "movies:groups", vm.movieShelves, if (found != null) "" else vm.movieGroup, "movies:group", Modifier.width(categoryWidth()).fillMaxHeight(), "All movies", Icons.Outlined.Movie) { search.look(""); vm.movieGroup = it }
                 Spacer(Modifier.width(12.dp))
-                if (LocalRemote.current) {
+                if (visible.isEmpty()) NothingFound(search.query, "movies", Modifier.weight(1f))
+                else if (LocalRemote.current) {
                     val hand = remember(visible) { posters(visible.size, { visible[it].ref.key }, { visible[it].poster }, { visible[it].name }) { val m = visible[it]; underPoster(m.year, m.name, m.rating) } }
-                    PosterField(vm, hand, vm.field("movies:${vm.movieGroup}"), "movie", "first:MOVIES", Modifier.weight(1f).fillMaxHeight(), { vm.toggleFavourite(visible[it]) }) { vm.push(Screen.MovieDetail(visible[it])) }
+                    PosterField(vm, hand, vm.field(shelf), "movie", "first:MOVIES", Modifier.weight(1f).fillMaxHeight(), { vm.toggleFavourite(visible[it]) }) { vm.push(Screen.MovieDetail(visible[it])) }
                 } else LazyVerticalGrid(
                     columns = GridCells.Adaptive(108.dp),
-                    state = vm.gridState("movies:${vm.movieGroup}"),
+                    state = vm.gridState(shelf),
                     modifier = Modifier.weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -153,23 +176,24 @@ fun MoviesScreen(vm: AppViewModel) {
 @Composable
 fun SeriesScreen(vm: AppViewModel) {
     WithCatalogue(vm, vm.series, "series", "first:SERIES", { it.series.isEmpty() }, { vm.ensureSeries(force = true) }) { lib ->
-        val visible = remember(lib, vm.seriesGroup) { vm.seriesIn(vm.seriesGroup) }
+        val search = vm.seriesSearch
+        val found = search.found
+        val visible = found ?: remember(lib, vm.seriesGroup) { vm.seriesIn(vm.seriesGroup) }
+        val shelf = if (found != null) "series:found" else "series:${vm.seriesGroup}"
+        LaunchedEffect(lib) { search.again() }
         Column(Modifier.fillMaxSize()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ScreenTitle("Series", Section.SERIES)
-                Spacer(Modifier.width(12.dp))
-                Text("${NumberFormat.getIntegerInstance().format(visible.size)} shows", color = Riggy.Dim, fontSize = 14.sp)
-            }
-            Spacer(Modifier.height(10.dp))
+            PageHead(vm, "Series", Section.SERIES, visible.size, if (found != null) "found" else "shows", search, "series:search")
+            Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxSize()) {
-                CategoryColumn(vm, "series:groups", vm.seriesShelves, vm.seriesGroup, "series:group", Modifier.width(categoryWidth()).fillMaxHeight(), "All series", Icons.Outlined.VideoLibrary) { vm.seriesGroup = it }
+                CategoryColumn(vm, "series:groups", vm.seriesShelves, if (found != null) "" else vm.seriesGroup, "series:group", Modifier.width(categoryWidth()).fillMaxHeight(), "All series", Icons.Outlined.VideoLibrary) { search.look(""); vm.seriesGroup = it }
                 Spacer(Modifier.width(12.dp))
-                if (LocalRemote.current) {
+                if (visible.isEmpty()) NothingFound(search.query, "series", Modifier.weight(1f))
+                else if (LocalRemote.current) {
                     val hand = remember(visible) { posters(visible.size, { visible[it].ref.key }, { visible[it].poster }, { visible[it].name }) { val s = visible[it]; underPoster(s.year, s.name, s.rating) } }
-                    PosterField(vm, hand, vm.field("series:${vm.seriesGroup}"), "series", "first:SERIES", Modifier.weight(1f).fillMaxHeight(), { vm.toggleFavourite(visible[it]) }) { vm.push(Screen.SeriesDetail(visible[it])) }
+                    PosterField(vm, hand, vm.field(shelf), "series", "first:SERIES", Modifier.weight(1f).fillMaxHeight(), { vm.toggleFavourite(visible[it]) }) { vm.push(Screen.SeriesDetail(visible[it])) }
                 } else LazyVerticalGrid(
                     columns = GridCells.Adaptive(108.dp),
-                    state = vm.gridState("series:${vm.seriesGroup}"),
+                    state = vm.gridState(shelf),
                     modifier = Modifier.weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),

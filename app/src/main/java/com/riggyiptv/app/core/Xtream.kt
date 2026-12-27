@@ -4,7 +4,10 @@ import java.net.URLDecoder
 import java.net.URLEncoder
 
 /** A problem the user can act on, with a message that is safe to show (never contains credentials). */
-class UserFacingException(message: String) : Exception(message)
+open class UserFacingException(message: String) : Exception(message)
+
+/** Something answered, but not a provider's server: the right one may be behind the other kind of address. */
+class NotXtreamException(message: String) : UserFacingException(message)
 
 data class XtreamAuth(
     val status: String,
@@ -44,15 +47,34 @@ class XtreamAccount(server: String, val username: String, val password: String) 
 }
 
 object XtreamUrls {
-    /** Removes trailing slashes and API paths people often paste by mistake. Keeps the scheme and port. */
+    private val scheme = Regex("""^(https?)(?::/*|//+)(?=[^/])""", RegexOption.IGNORE_CASE)
+
+    /**
+     * Removes trailing slashes and API paths people often paste by mistake, and puts right what a remote or a
+     * keyboard makes of the beginning: "Https://", "http:/", a space in the middle. Keeps the scheme and port.
+     */
     fun normalizeServer(input: String): String {
-        var s = input.trim()
+        var s = input.filterNot { it.isWhitespace() }
+        s = scheme.replace(s) { it.groupValues[1].lowercase() + "://" }
         for (suffix in listOf("/player_api.php", "/get.php", "/xmltv.php", "/panel_api.php")) {
             val i = s.indexOf(suffix, ignoreCase = true)
             if (i >= 0) s = s.substring(0, i)
         }
         s = s.substringBefore('?').trimEnd('/')
         return s
+    }
+
+    /**
+     * The addresses to try for what was typed. Without a beginning the safe one comes first. A server that only answers
+     * on https is also found from http://, but never the other way round: that would send the password openly.
+     */
+    fun candidates(input: String): List<String> {
+        val s = normalizeServer(input)
+        return when {
+            s.startsWith("https://") -> listOf(s)
+            s.startsWith("http://") -> listOf(s, "https://" + s.removePrefix("http://"))
+            else -> listOf("https://$s", "http://$s")
+        }
     }
 
     fun hasScheme(s: String) = s.trim().let { it.startsWith("http://", true) || it.startsWith("https://", true) }
@@ -105,7 +127,7 @@ object XtreamParser {
 
     fun parseAuth(v: JsonValue, nowMs: Long = System.currentTimeMillis()): XtreamAuth {
         val info = v["user_info"]
-        if (info !is JsonValue.Obj) throw UserFacingException(NOT_XTREAM)
+        if (info !is JsonValue.Obj) throw NotXtreamException(NOT_XTREAM)
         if (info["auth"].int(0) != 1) throw UserFacingException("Login refused. Check the username and password from your provider.")
         val status = info["status"].str()
         val expSecs = info["exp_date"].long(0L)
@@ -150,7 +172,7 @@ object XtreamParser {
             logo = item["stream_icon"].str(),
             epgId = item["epg_channel_id"].str(),
             number = item["num"].int(0),
-            catchupDays = if (item["tv_archive"].int(0) == 1) item["tv_archive_duration"].int(0).let { if (it <= 0) 3 else it.coerceAtMost(30) } else 0,
+            catchupDays = if (item["tv_archive"].int(0) == 1) item["tv_archive_duration"].int(0).let { if (it <= 0) 3 else it.coerceAtMost(Catchup.MOST_DAYS) } else 0,
             catchupType = if (item["tv_archive"].int(0) == 1) "xc" else ""
         )
     }

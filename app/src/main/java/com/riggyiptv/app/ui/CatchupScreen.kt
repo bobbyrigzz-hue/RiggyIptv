@@ -59,7 +59,7 @@ fun CatchupScreen(vm: AppViewModel, channel: Channel) {
     LaunchedEffect(channel.ref.key) { vm.ensureCatchup(channel) }
     val now = rememberNow()
     val screenKey = Screen.Catchup(channel).key
-    val days = channel.catchupDays.coerceIn(1, 14)
+    val days = channel.catchupDays.coerceIn(1, Catchup.MOST_DAYS)
     val selected = (vm.selectedCatchupDay[channel.ref.key] ?: 0).coerceIn(0, days - 1)
     val load = vm.catchupFor(channel)
     val use24 = vm.settings.use24h
@@ -70,7 +70,7 @@ fun CatchupScreen(vm: AppViewModel, channel: Channel) {
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 ChannelTitle(channel.name, 22.sp, weight = FontWeight.Bold, wide = true)
-                Text("Your provider keeps up to $days days for this channel. Press OK on a programme to watch it.", color = Riggy.Muted, fontSize = 13.sp)
+                Text("Your provider keeps ${if (days == 1) "one day" else "$days days"} of this channel. Press OK on a programme to watch it.", color = Riggy.Muted, fontSize = 13.sp)
             }
             TvButton("Refresh", { vm.ensureCatchup(channel, force = true) }, icon = Icons.Filled.Refresh, focusKey = "cu:refresh")
         }
@@ -96,18 +96,19 @@ fun CatchupScreen(vm: AppViewModel, channel: Channel) {
                 val trustFlag = remember(load.data) { load.data.any { it.hasArchive } }
                 val from = dayStart(now, selected)
                 val to = from + Catchup.DAY_MS
-                val shown = remember(load.data, selected, now / 60_000) {
+                val listed = remember(load.data, selected, now / 60_000) {
                     load.data
                         .filter { it.start in from until to && Catchup.isWatchable(it, days, now, trustFlag) }
                         .sortedByDescending { it.start }
                 }
+                // Many providers keep recordings for longer than the names of what was on: those days go by the hour.
+                val shown = listed.ifEmpty { remember(from, days, now / 3_600_000) { Catchup.hours(channel.epgId, from, days, now) } }
+                if (listed.isEmpty() && shown.isNotEmpty()) Text(
+                    "Your provider has no programme names for this day, so it goes by the hour.", color = Riggy.Dim, fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp, bottom = 4.dp)
+                )
                 if (shown.isEmpty()) {
-                    MessageState(
-                        "Nothing to catch up for this day",
-                        if (load.data.isEmpty()) "Your provider didn't list any past programmes for this channel."
-                        else "There are no recorded programmes on this channel for this day. Try another day."
-                    )
-                } else if (LocalRemote.current) PastList(vm, channel, shown, now, use24, vm.roll("catchup:${channel.ref.key}:$selected"), Modifier.fillMaxSize())
+                    MessageState("Nothing to catch up for this day", "Your provider has no recordings of this channel for this day. Try another day.")
+                } else if (LocalRemote.current) PastList(vm, channel, shown, now, use24, vm.roll("catchup:${channel.ref.key}:$selected"), Modifier.fillMaxSize()) { vm.focus.request(if (selected == 0) "first:$screenKey" else "cu:day:$selected") }
                 else {
                     LazyColumn(
                         state = vm.listState("catchup:${channel.ref.key}:$selected"),
@@ -130,7 +131,7 @@ private class PastInk(val time: TextLayoutResult, val title: TextLayoutResult, v
 
 /** The programmes of a day, for the remote. */
 @Composable
-private fun PastList(vm: AppViewModel, channel: Channel, shown: List<Programme>, now: Long, use24: Boolean, roll: Roll, modifier: Modifier) {
+private fun PastList(vm: AppViewModel, channel: Channel, shown: List<Programme>, now: Long, use24: Boolean, roll: Roll, modifier: Modifier, onUp: () -> Unit) {
     val pen = rememberPen()
     BoxWithConstraints(modifier.padding(start = 4.dp, end = 8.dp, top = 4.dp)) {
         val width = constraints.maxWidth
@@ -156,7 +157,7 @@ private fun PastList(vm: AppViewModel, channel: Channel, shown: List<Programme>,
             place(pending.substring(prefix.length + 1)).let { if (it >= 0) roll.jump(it) }
         }
         Quick(
-            vm, roll, rule, QuickKeys({ vm.playCatchup(channel, shown[it]) }), prefix, { "${shown[it].start}" }, { "${shown[it].title}, ${formatClock(shown[it].start, use24)}" }, Modifier, seen, ready
+            vm, roll, rule, QuickKeys({ vm.playCatchup(channel, shown[it]) }, onUp = onUp), prefix, { "${shown[it].start}" }, { "${shown[it].title}, ${formatClock(shown[it].start, use24)}" }, Modifier, seen, ready
         ) { i, top, near ->
             val l = ready.get(i) ?: return@Quick
             val h = (PAST - GAP).dp.toPx()

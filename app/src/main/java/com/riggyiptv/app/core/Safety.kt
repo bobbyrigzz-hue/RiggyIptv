@@ -27,6 +27,12 @@ object Redact {
 }
 
 object Errors {
+    /** What to do about a secure connection that couldn't be made. */
+    fun secure(e: Throwable): String =
+        if (generateSequence(e) { it.cause }.take(6).any { it is java.security.cert.CertificateException || it is java.security.cert.CertPathValidatorException || it is javax.net.ssl.SSLPeerUnverifiedException })
+            "This server's security certificate isn't valid or has run out. If your provider also gave you an address that starts with http://, use that one, or ask your provider."
+        else "This server doesn't answer on https. If your provider gave you an address that starts with http://, use that one."
+
     /** Converts any failure into a short, actionable message that never contains credentials. */
     fun friendly(e: Throwable, secrets: Collection<String> = emptyList()): String {
         val msg = when (e) {
@@ -42,7 +48,7 @@ object Errors {
             is UnknownHostException -> "The server address couldn't be found. Check the address and your internet connection."
             is SocketTimeoutException -> "The server took too long to respond. Your connection or the provider may be slow; try again."
             is ConnectException -> "Couldn't connect to the server. Check the address and port, or try again later."
-            is SSLException -> "A secure (HTTPS) connection couldn't be established with this server."
+            is SSLException -> secure(e)
             is MalformedURLException -> "That address isn't a valid URL. It should start with http:// or https://."
             is FileNotFoundException -> "The file or address couldn't be found."
             is JsonException -> "The server sent an unexpected response. Check that this is an Xtream Codes server address."

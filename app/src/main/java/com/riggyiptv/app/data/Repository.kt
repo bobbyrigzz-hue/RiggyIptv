@@ -28,7 +28,9 @@ import com.riggyiptv.app.core.Series
 import com.riggyiptv.app.core.SeriesLibrary
 import com.riggyiptv.app.core.Town
 import com.riggyiptv.app.core.Towns
+import com.riggyiptv.app.core.NotXtreamException
 import com.riggyiptv.app.core.UserFacingException
+import kotlinx.coroutines.CancellationException
 import com.riggyiptv.app.core.VodLibrary
 import com.riggyiptv.app.core.WatchEntry
 import com.riggyiptv.app.core.Weather
@@ -111,26 +113,29 @@ class Repository(private val context: Context) {
     // ---------- adding playlists ----------
 
     /**
-     * Logs in to an Xtream server. If the address has no http/https prefix, HTTPS is tried first and
-     * plain HTTP only if HTTPS fails. Returns the working server address and the account details.
+     * Logs in to an Xtream server at the first of [XtreamUrls.candidates] that answers like one. Returns the working
+     * server address and the account details.
      */
     suspend fun verifyXtream(server: String, username: String, password: String): Pair<String, XtreamAuth> = withContext(Quiet.io()) {
-        val trimmed = server.trim()
-        if (trimmed.isEmpty()) throw UserFacingException("Enter the server address from your provider.")
-        val candidates = if (XtreamUrls.hasScheme(trimmed)) listOf(trimmed) else listOf("https://$trimmed", "http://$trimmed")
-        var last: Throwable? = null
-        for (candidate in candidates) {
+        if (server.isBlank()) throw UserFacingException("Enter the server address from your provider.")
+        val typed = XtreamUrls.hasScheme(XtreamUrls.normalizeServer(server))
+        var problem: Throwable? = null
+        for (candidate in XtreamUrls.candidates(server)) {
             try {
                 val account = XtreamAccount(candidate, username, password)
                 val auth = XtreamParser.parseAuth(JsonValue.parse(Http.text(account.apiUrl())))
                 return@withContext account.base to auth
-            } catch (e: UserFacingException) {
-                throw e // the server answered; trying another scheme won't help
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                last = e
+                // The provider itself said no: another kind of address won't change that.
+                if (e is UserFacingException && e !is NotXtreamException) throw e
+                // What went wrong at the address that was typed says more than what went wrong at a guess.
+                if (problem == null || !typed) problem = e
+                if (typed && (e is java.net.UnknownHostException || e is java.net.SocketTimeoutException)) break
             }
         }
-        throw last ?: UserFacingException("Couldn't connect to the server.")
+        throw problem ?: UserFacingException("Couldn't connect to the server.")
     }
 
     suspend fun fetchM3u(playlistId: String, url: String): M3uLibrary = withContext(Quiet.io()) {
@@ -339,7 +344,7 @@ class Repository(private val context: Context) {
         if (url.isBlank()) throw UserFacingException("No TV guide address is set for this playlist. Add an XMLTV address in Playlists.")
         val ctx = currentCoroutineContext()
         // M3U catch-up programmes come from the guide, so keep past days for those playlists.
-        val catchupDays = if (p.type == PlaylistType.XTREAM) 0 else channels.maxOfOrNull { it.catchupDays }?.coerceAtMost(7) ?: 0
+        val catchupDays = if (p.type == PlaylistType.XTREAM) 0 else channels.maxOfOrNull { it.catchupDays }?.coerceAtMost(14) ?: 0
         val keepBefore = if (catchupDays > 0) catchupDays * Catchup.DAY_MS else 3 * 3600_000L
         guides.mkdirs()
         val writer = GuideWriter(File(guides, "${p.id}.${System.nanoTime()}.part"))
@@ -365,13 +370,20 @@ class Repository(private val context: Context) {
     fun serverTimezone(p: Playlist): String = authCache[p.id]?.serverTimezone.orEmpty()
 
     /**
-     * All addresses worth trying for [ref], best first. Catch-up differs between Xtream panels, so it
+     * All addresses worth trying for [ref], best first. Channels come as TS and as HLS. Catch-up differs between Xtream panels, so it
      * returns the common variants (TS / HLS, both start-time conventions, timeshift.php); the player
      * moves on to the next one if a variant fails.
      */
     fun streamUrls(p: Playlist, ref: MediaRef, format: LiveFormat): List<String> {
         if (ref.kind != ContentKind.CATCHUP || ref.directUrl.isNotBlank() || p.type != PlaylistType.XTREAM) {
-            return listOf(streamUrl(p, ref, format))
+            val first = streamUrl(p, ref, format)
+            // A provider that says it has both kinds may only have one of them for a channel.
+            if (ref.kind == ContentKind.LIVE && ref.directUrl.isBlank() && p.type == PlaylistType.XTREAM && format == LiveFormat.AUTO) {
+                val other = if (first.endsWith(".m3u8")) "ts" else "m3u8"
+                val known = authCache[p.id]?.allowedFormats.orEmpty()
+                if (known.isEmpty() || known.any { it.equals(other, true) }) return listOf(first, account(p).liveUrl(ref.id, other))
+            }
+            return listOf(first)
         }
         // id = "<stream id>|<start from provider list>|<minutes>[|<start computed in provider time zone>]"
         val parts = ref.id.split('|')

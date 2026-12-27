@@ -27,6 +27,8 @@ object SelfTest {
     }
     private suspend fun get(path: String): String = withContext(Dispatchers.IO) { runCatching { java.net.URL(server + path).readText() }.getOrDefault("") }
 
+    private suspend fun connections(): Int = Regex(""""active": (\d+)""").find(get("/_stats"))?.groupValues?.get(1)?.toIntOrNull() ?: -1
+
     /** The picture is moving: the clock goes forward by itself. */
     private suspend fun moving(what: String, limitMs: Long = 25_000) {
         val pb = vm.playback
@@ -168,7 +170,53 @@ object SelfTest {
         "${numbered.number}".forEach { vm.typeDigit(it.digitToInt()) }; delay(3_500)
         check(vm.channelNumbered(numbered.number)?.number == numbered.number && pb.current?.ref?.key == vm.channelNumbered(numbered.number)?.ref?.key, "classic box: a typed number changes channel")
         moving("classic box: the typed channel plays")
+        // Another app comes in front: the account is free for another device, and coming back it goes on.
+        pb.onStop()
+        delay(1_500); check(connections() == 0, "leaving the app lets go of the connection")
+        pb.onStart(); moving("coming back to the app: the channel goes on")
+        vm.closePlayer(); vm.playMovie(films[1]); moving("a film before the app is left")
+        pb.seekBy(300_000 - pb.ui.positionMs); moving("a film from five minutes on")
+        p = pb.ui.positionMs
+        pb.onStop(); delay(1_500)
+        check(connections() == 0, "leaving the app during a film lets go too")
+        pb.onStart(); moving("coming back to the app: the film goes on")
+        check(pb.ui.positionMs - p in -3_000..12_000, "the film goes on where it was ($p → ${pb.ui.positionMs})")
         vm.closePlayer(); vm.setLayout(com.riggyiptv.app.core.AppLayout.MODERN)
+
+        // Looking for something on the pages of films and series
+        val wanted = films[2].name
+        vm.movieSearch.look(wanted.take(5).uppercase())
+        check(until(3_000) { vm.movieSearch.found?.any { it.name == wanted } == true }, "the search box finds a film")
+        vm.movieSearch.look("zzqx"); check(until(3_000) { vm.movieSearch.found?.isEmpty() == true }, "the search box finds nothing where nothing is")
+        vm.movieSearch.look(""); check(vm.movieSearch.found == null, "an empty search box shows everything")
+
+        // A day the provider has recordings of but no names for
+        val hours = com.riggyiptv.app.core.Catchup.hours("", now / 86_400_000L * 86_400_000L - 6 * 86_400_000L, 7, now)
+        check(hours.size == 24, "a day without names goes by the hour")
+        hours.firstOrNull()?.let { vm.playCatchup(ch, it); moving("catch-up by the hour"); check(pb.ui.durationMs == 3_600_000L, "an hour of catch-up is an hour long") }
+        vm.closePlayer()
+
+        // The same provider on https
+        val tls = Regex(""""tls": (\d+)""").find(get("/_stats"))?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        val host = server.substringAfter("://").substringBefore(':')
+        suspend fun add(address: String, what: String) {
+            val before = vm.playlists.size
+            vm.saveXtream(null, what, address, "u", "p", "")
+            if (!until(40_000) { vm.playlists.size > before || vm.formError != null } || vm.formError != null) { check(false, "$what: signs in   ${vm.formError}"); return }
+            val list = { (vm.live as? Load.Ready<LiveLibrary>)?.data?.channels.orEmpty().filter { it.ref.playlistId == vm.activePlaylist?.id } }
+            check(until(30_000) { list().isNotEmpty() }, "$what: lists load, from ${vm.activePlaylist?.source}")
+            list().firstOrNull()?.let { vm.playChannel(it, list()); moving("$what: a channel plays"); pb.step(1); moving("$what: the next channel plays"); vm.closePlayer() }
+            vm.ensureMovies(); until(20_000) { vm.movies is Load.Ready }
+            (vm.movies as? Load.Ready)?.data?.movies?.firstOrNull()?.let { vm.playMovie(it); moving("$what: a film plays"); vm.closePlayer() }
+        }
+        if (tls == 0) note("      no https here") else {
+            add("Https://$host:$tls/", "https typed with a capital")
+            check(vm.activePlaylist?.source == "https://$host:$tls", "the address is put right (${vm.activePlaylist?.source})")
+            add("http://$host:$tls", "http typed for a server on https")
+            add("$host:$tls", "nothing typed before the address")
+            get("/_set?move=-1"); add("https://$host:$tls", "https that sends its channels on to http")
+            get("/_set?move=1"); add(server, "http that sends its channels on to https"); get("/_set?move=0")
+        }
         vm.closePlayer()
         val busy = Regex(""""refused": (\d+)""").find(get("/_stats"))?.groupValues?.get(1)
         note("      provider said busy $busy times in all")

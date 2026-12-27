@@ -299,7 +299,8 @@ fun CatchupChannelsScreen(vm: AppViewModel) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ScreenTitle("Catch-up", Section.CATCHUP)
                 Spacer(Modifier.width(12.dp))
-                Text("Pick a channel, then a day, then a programme", color = Riggy.Dim, fontSize = 14.sp)
+                val most = remember(all) { all.maxOf { it.catchupDays } }
+                Text("${if (most == 1) "The last day" else "Up to $most days back"}. Pick a channel, then a day, then a programme.", color = Riggy.Dim, fontSize = 14.sp)
             }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxSize()) {

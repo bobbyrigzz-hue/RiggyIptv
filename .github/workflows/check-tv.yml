@@ -20,6 +20,17 @@ jobs:
       - uses: android-actions/setup-android@v3
         with: { packages: "platform-tools platforms;android-35 build-tools;35.0.0" }
       - uses: gradle/actions/setup-gradle@v4
+      # The pretend provider also answers on https. Only the app built here for the test trusts its certificate, which is
+      # made anew every time; nothing of this is in the app that people get.
+      - name: A certificate for the test
+        run: |
+          mkdir -p /tmp/tls app/src/debug/res/raw app/src/debug/res/xml && cd /tmp/tls
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.pem -days 9 -subj "/CN=RiggyIPTV test" 2>/dev/null
+          openssl req -newkey rsa:2048 -nodes -keyout key.pem -out req.pem -subj "/CN=10.0.2.2" 2>/dev/null
+          printf 'subjectAltName=IP:10.0.2.2,DNS:localhost\n' > ext
+          openssl x509 -req -in req.pem -CA ca.pem -CAkey ca.key -CAcreateserial -days 9 -extfile ext -out cert.pem 2>/dev/null
+          cd - >/dev/null; cp /tmp/tls/ca.pem app/src/debug/res/raw/test_ca.pem
+          sed 's#</network-security-config>#  <debug-overrides><trust-anchors><certificates src="@raw/test_ca" /></trust-anchors></debug-overrides>\n</network-security-config>#' app/src/main/res/xml/network_security_config.xml > app/src/debug/res/xml/network_security_config.xml
       - name: Build
         run: |
           chmod +x gradlew && ./gradlew --no-daemon assembleDebug
@@ -36,8 +47,8 @@ jobs:
           sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg >/dev/null
           sh screenshots/make_media.sh /tmp/media
           rm -rf /tmp/media/art; cp -r screenshots/art /tmp/media/art
-          nohup python3 screenshots/mock_provider.py 8765 /tmp/media > /tmp/mock.log 2>&1 &
-          sleep 2; curl -sSf http://127.0.0.1:8765/_stats
+          nohup python3 screenshots/mock_provider.py 8765 /tmp/media 8766 /tmp/tls/cert.pem /tmp/tls/key.pem > /tmp/mock.log 2>&1 &
+          sleep 2; curl -sSf http://127.0.0.1:8765/_stats; curl -sSf --cacert /tmp/tls/ca.pem https://localhost:8766/_stats
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

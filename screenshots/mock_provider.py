@@ -8,15 +8,18 @@
   - live channels are endless MPEG-TS sent at playing speed after a short burst;
   - catch-up is plain MPEG-TS without a length (no ranges), starting at the minute asked for.
 
-Usage: mock_provider.py PORT MEDIA_DIR      (MEDIA_DIR has live.ts, movie.mp4, movie.mkv, catchup.ts, epg table made here)
+Usage: mock_provider.py PORT MEDIA_DIR [TLS_PORT CERT KEY]     (MEDIA_DIR has live.ts, movie.mp4, movie.mkv, catchup.ts, epg table made here)
+With a certificate the same provider also answers on https. "move=1" sends every stream on from http to https, "move=-1" from https to http.
+"days" is how long recordings are kept, "named" for how many of those days there are programme names.
 GET /_stats  -> {"connections":…, "refused":…, "overlaps":…}     GET /_set?linger=1.5&drop=0
 """
-import base64, datetime, json, mmap, os, re, secrets, sys, threading, time
+import base64, datetime, json, mmap, os, re, secrets, ssl, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 port, media = int(sys.argv[1]), sys.argv[2]
-cfg = {"linger": 1.0, "drop": 0, "livedrop": 0, "limit": 1, "big": 0, "heavy": 0, "weather": "partlycloudy_night"}
+tls = int(sys.argv[3]) if len(sys.argv) > 5 else 0
+cfg = {"linger": 1.0, "drop": 0, "livedrop": 0, "limit": 1, "big": 0, "heavy": 0, "weather": "partlycloudy_night", "move": 0, "days": 7, "named": 5}
 lock = threading.Lock()
 active, released, tokens = 0, 0.0, {}
 stats = {"connections": 0, "refused": 0, "log": []}
@@ -52,9 +55,15 @@ class H(BaseHTTPRequestHandler):
     def no(self, code):
         self.send_response(code); self.send_header("Content-Length", "0"); self.send_header("Connection", "close"); self.end_headers(); self.close_connection = True
 
+    def base(self): return ("https" if isinstance(self.connection, ssl.SSLSocket) else "http") + "://" + self.headers["Host"]
+    def on(self, path):
+        host = self.headers["Host"].split(":")[0]
+        if tls and cfg["move"]: return (f"https://{host}:{tls}" if cfg["move"] > 0 else f"http://{host}:{port}") + path
+        return self.base() + path
+
     def do_GET(self):
         u = urlparse(self.path); q = {k: v[0] for k, v in parse_qs(u.query).items()}; p = u.path
-        if p == "/_stats": return self.js(stats | {"active": active})
+        if p == "/_stats": return self.js(stats | {"active": active, "tls": tls})
         if p == "/_reset": stats.update(connections=0, refused=0, log=[]); return self.js(cfg)
         if p == "/_set":
             for k, v in q.items(): cfg[k] = v if k == "weather" else float(v)
@@ -73,7 +82,7 @@ class H(BaseHTTPRequestHandler):
         if re.match(r"^/(live|movie|series|timeshift)/", p):
             t = secrets.token_hex(8); tokens[t] = self.path
             stats["log"].append(p)
-            self.send_response(302); self.send_header("Location", f"http://{self.headers['Host']}/t/{t}/x"); self.send_header("Content-Length", "0"); self.send_header("Connection", "close"); self.end_headers(); self.close_connection = True; return
+            self.send_response(302); self.send_header("Location", self.on(f"/t/{t}/x")); self.send_header("Content-Length", "0"); self.send_header("Connection", "close"); self.end_headers(); self.close_connection = True; return
         if p.startswith("/t/"):
             real = tokens.pop(p.split("/")[2], None)
             if not real: return self.no(403)
@@ -81,7 +90,7 @@ class H(BaseHTTPRequestHandler):
             if not take(): print(f"{time.time():.2f} busy   {urlparse(real).path} {rng} active={active}", flush=True); return self.no(401)
             print(f"{time.time():.2f} open   {urlparse(real).path} {rng}", flush=True)
             try: self.stream(urlparse(real).path)
-            except (BrokenPipeError, ConnectionResetError): pass
+            except (BrokenPipeError, ConnectionResetError, ssl.SSLError): pass
             finally: print(f"{time.time():.2f} closed {urlparse(real).path} {rng}", flush=True); give(); self.close_connection = True
             return
         self.no(404)
@@ -133,7 +142,7 @@ class H(BaseHTTPRequestHandler):
     # ---- catalogue ----
     CH = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "catalogue.json")))
     def api(self, q):
-        a = q.get("action", ""); base = f"http://{self.headers['Host']}"
+        a = q.get("action", ""); base = self.base()
         if cfg["big"] and a in BIG: return self.raw(made(a, base))
         cats = []
         for c in self.CH["channels"]:
@@ -142,7 +151,7 @@ class H(BaseHTTPRequestHandler):
             return self.js({"user_info": {"auth": 1, "status": "Active", "exp_date": str(int(time.time()) + 90 * 86400), "max_connections": str(int(cfg["limit"]) or 5), "active_cons": "0", "allowed_output_formats": ["m3u8", "ts"]}, "server_info": {"timezone": "UTC"}})
         if a == "get_live_categories": return self.js([{"category_id": str(i + 1), "category_name": c} for i, c in enumerate(cats)])
         if a == "get_live_streams":
-            return self.js([{"num": i + 1, "stream_id": i + 1, "name": c[0], "category_id": str(cats.index(c[3]) + 1), "stream_icon": f"{base}/art/channel-{i+1}.png", "epg_channel_id": f"ch{i+1}", "tv_archive": 1 if i % 3 != 2 else 0, "tv_archive_duration": "7"} for i, c in enumerate(self.CH["channels"])])
+            return self.js([{"num": i + 1, "stream_id": i + 1, "name": c[0], "category_id": str(cats.index(c[3]) + 1), "stream_icon": f"{base}/art/channel-{i+1}.png", "epg_channel_id": f"ch{i+1}", "tv_archive": 1 if i % 3 != 2 else 0, "tv_archive_duration": str(int(cfg["days"]))} for i, c in enumerate(self.CH["channels"])])
         if a == "get_vod_categories": return self.js([{"category_id": "1", "category_name": "VOD | EN - LATEST RELEASES & NEW FILMS"}, {"category_id": "2", "category_name": "VOD | EN - THRILLERS"}])
         if a == "get_vod_streams": return self.js([{"stream_id": 100 + i, "name": f"{m[0]} ({m[1]})", "category_id": str(i % 2 + 1), "stream_icon": f"{base}/art/movie-{i+1}.png", "rating": str(6.4 + i * .3), "container_extension": "mkv" if i % 2 else "mp4"} for i, m in enumerate(self.CH["movies"])])
         if a == "get_vod_info": return self.js({"info": {"plot": "When a deep-space relay station picks up a message that shouldn't exist, its last engineer has one night to decide whether to answer.", "genre": "Sci-Fi, Thriller", "cast": "Ava Morgan, Daniel Reyes, Priya Shah", "director": "Lena Hart", "duration_secs": 7440, "releasedate": "2025-03-14", "backdrop_path": [f"{base}/art/backdrop-1.png"]}, "movie_data": {}})
@@ -152,7 +161,7 @@ class H(BaseHTTPRequestHandler):
             return self.js({"info": {"plot": "A coastal town, a missing ship, and a radio that only answers at night.", "genre": "Mystery, Drama"}, "seasons": [{"season_number": 1, "name": "Season 1"}], "episodes": {"1": [{"id": str(300 + i), "episode_num": i + 1, "title": t, "season": 1, "container_extension": "mp4", "info": {"duration_secs": 3000, "plot": "New evidence washes ashore."}} for i, t in enumerate(["Pilot", "The Relay", "Dead Air", "Static"])]}})
         if a == "get_simple_data_table":
             i = int(q.get("stream_id", 1)); e = lambda s: base64.b64encode(s.encode()).decode(); out = []
-            for s, t, title in shows(i, 5): 
+            for s, t, title in shows(i, cfg["named"]): 
                 d = datetime.datetime.fromtimestamp(s, datetime.timezone.utc)
                 out.append({"title": e(title), "description": e(f"A new episode of {title}."), "start": d.strftime("%Y-%m-%d %H:%M:%S"), "start_timestamp": str(s), "stop_timestamp": str(t), "has_archive": 1 if t < time.time() else 0})
             return self.js({"epg_listings": out})
@@ -168,7 +177,7 @@ class H(BaseHTTPRequestHandler):
 
 SH = {"News": ["Morning Briefing", "World Today", "Business Hour", "The Debate", "Evening News"], "Sports": ["Matchday Live", "Goals of the Week", "Training Ground", "Race Weekend"], "Entertainment": ["The Big Quiz", "Feature Film", "Stand-Up Stage"], "Kids": ["Robo Pals", "Ocean Explorers", "Story Time"], "Documentaries": ["Planet Deep", "Wild Coasts", "Ancient Skies"], "Music": ["Retro Countdown", "Live Sessions", "80s Anthems"], "Lifestyle": ["Kitchen Masters", "Weekend Bakes", "Street Food Tour"]}
 def shows(i, days):
-    names = SH[H.CH["channels"][(i - 1) % 12][3]]; now = int(time.time()); t = (now - days * 86400) // 3600 * 3600; k = i; out = []
+    names = SH[H.CH["channels"][(i - 1) % 12][3]]; now = int(time.time()); t = int(now - days * 86400) // 3600 * 3600; k = i; out = []
     while t < now + 12 * 3600:
         d = [1800, 3600, 2700, 3600, 5400][k % 5]; out.append((t, t + d, names[k % len(names)])); t += d; k += 1
     return out
@@ -190,7 +199,7 @@ def big_live(base):
             i = len(out) + 1
             name = f"##### {c.replace('|', '')} #####" if j % 90 == 0 else f"{p}| {r.choice(WORDS)} {r.choice(kinds)} {j % 40 + 1}{r.choice(MARKS)}" if p != "4K" else f"4K: {r.choice(WORDS)} {r.choice(kinds)} {j % 40 + 1} ᵁᴴᴰ ³⁸⁴⁰ᴾ{' (LIVE-EVENT)' if j % 7 == 0 else ''}"
             if j % 5 == 3: name = f"{p}{':' if p == '4K' else '|'} {r.choice(WORDS)} {LONG[j // 5 % 4]}{' ᵁᴴᴰ ³⁸⁴⁰ᴾ' if p == '4K' else ' FHD'}"
-            out.append({"num": i, "stream_id": i, "name": name, "category_id": str(ci + 1), "stream_icon": f"{base}/art/channel-{i % 12 + 1}.png", "epg_channel_id": f"big{i}" if i <= 3000 else "", "tv_archive": 1 if i % 3 == 0 else 0, "tv_archive_duration": "7"})
+            out.append({"num": i, "stream_id": i, "name": name, "category_id": str(ci + 1), "stream_icon": f"{base}/art/channel-{i % 12 + 1}.png", "epg_channel_id": f"big{i}" if i <= 3000 else "", "tv_archive": 1 if i % 3 == 0 else 0, "tv_archive_duration": str(int(cfg["days"]))})
     return json.dumps(out).encode()
 def big_films(base):
     r = random.Random(2); A = "The Last,Midnight,Paper,Glass,Silent,Orbit,Echo,Northern,Golden,Broken,Hidden,Crimson".split(","); B = "Signal,Harbour,Lanterns,City,Tide,Run,Valley,Road,Winter,Garden,Kingdom,Letter".split(",")
@@ -220,4 +229,9 @@ BIG = {"get_live_categories": lambda b: json.dumps([{"category_id": str(i + 1), 
        "get_series_categories": lambda b: json.dumps([{"category_id": str(i + 1), "category_name": f"{['EN', 'NL', 'DE', 'FR'][i // 10]}| {FILMS[i % 10]}"} for i in range(40)]).encode(), "get_series": big_series}
 
 ThreadingHTTPServer.daemon_threads = True
+if tls:
+    safe = ThreadingHTTPServer(("0.0.0.0", tls), H)
+    how = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); how.load_cert_chain(sys.argv[4], sys.argv[5])
+    safe.socket = how.wrap_socket(safe.socket, server_side=True, do_handshake_on_connect=False)
+    threading.Thread(target=safe.serve_forever, daemon=True).start()
 ThreadingHTTPServer(("0.0.0.0", port), H).serve_forever()

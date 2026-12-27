@@ -10,6 +10,18 @@ import java.util.TimeZone
 /** Catch-up (timeshift) rules and URL building for Xtream Codes and M3U playlists. */
 object Catchup {
     const val DAY_MS = 86_400_000L
+    /** The provider says how many days it keeps. This is only there for nonsense. */
+    const val MOST_DAYS = 90
+
+    /**
+     * A day the provider has recordings of but no programmes for, in hours. [from] is when the day begins; only what is
+     * kept and has been is in it, the last first.
+     */
+    fun hours(channelId: String, from: Long, days: Int, now: Long): List<Programme> {
+        val hour = 3_600_000L
+        val oldest = now - days * DAY_MS
+        return (23 downTo 0).map { from + it * hour }.filter { it + hour <= now && it >= oldest }.map { Programme(channelId, it, it + hour, "Recording") }
+    }
 
     /** "2024-01-01 20:00:00" (provider clock) -> "2024-01-01:20-00". Returns "" if unrecognised. */
     fun xtreamStartFromServer(s: String): String {
@@ -72,7 +84,7 @@ object Catchup {
         return true
     }
 
-    private val xtreamLive = Regex("""^(https?://[^/]+(?:/[^/]+)*?)/(?:live/)?([^/]+)/([^/]+)/(\d+)(?:\.\w+)?(\?.*)?$""")
+    private val xtreamLive = Regex("""^(https?://[^/]+(?:/[^/]+)*?)/(?:live/)?([^/]+)/([^/]+)/(\d+)(?:\.\w+)?(\?.*)?$""", RegexOption.IGNORE_CASE)
     private val placeholder = Regex("""\$?\{([A-Za-z]+)(?::(\d+))?\}""")
 
     /** Builds an M3U catch-up URL from the channel URL and its catchup / catchup-source attributes. */

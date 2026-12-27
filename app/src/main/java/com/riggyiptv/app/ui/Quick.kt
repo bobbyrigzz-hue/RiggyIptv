@@ -166,7 +166,9 @@ class QuickKeys(
     val onMenu: ((Int) -> Unit)? = null,
     /** Nothing: the remote goes to whatever is on that side. */
     val onLeft: (() -> Unit)? = null,
-    val onRight: (() -> Unit)? = null
+    val onRight: (() -> Unit)? = null,
+    /** From the first line. */
+    val onUp: (() -> Unit)? = null
 )
 
 /** Holding a key goes faster the longer it's held. */
@@ -215,7 +217,11 @@ fun Quick(
         val again = e.nativeKeyEvent.repeatCount
         when (e.key) {
             // At the ends one more press goes on to what is above or below; a held key stops there.
-            Key.DirectionUp -> return !down || step(-stride(again)) || again > 0
+            Key.DirectionUp -> {
+                if (!down || step(-stride(again)) || again > 0) return true
+                val f = hand.value.onUp ?: return false
+                f(); return true
+            }
             Key.DirectionDown -> return !down || step(stride(again)) || again > 0
             Key.ChannelUp, Key.PageUp -> { if (down) step(-max(1, seen - 2)); return true }
             Key.ChannelDown, Key.PageDown -> { if (down) step(max(1, seen - 2)); return true }

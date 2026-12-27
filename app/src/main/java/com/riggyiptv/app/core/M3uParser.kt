@@ -72,7 +72,7 @@ object M3uParser {
                         tvgId = attrs["tvg-id"].orEmpty(),
                         tvgName = tvgName,
                         catchupType = if (cDays > 0) cType.ifBlank { "shift" } else "",
-                        catchupDays = cDays.coerceIn(0, 30),
+                        catchupDays = cDays.coerceIn(0, Catchup.MOST_DAYS),
                         catchupSource = attrs["catchup-source"].orEmpty().ifBlank { defSource }
                     )
                     extGroup = ""; ua = ""; ref = ""

@@ -193,7 +193,7 @@ fun LogoList(vm: AppViewModel, channels: List<Channel>, roll: Roll, prefix: Stri
                 val on = vm.nowNext(c, now).first
                 LogoInk(
                     pen.write(p.title, 14.5.sp, FontWeight.SemiBold, room - pen.px(20f + if (flag != null) 21f else 0f).toInt() - (tag?.let { it.size.width + pen.px(17f).toInt() } ?: 0), 2, 18.sp),
-                    pen.write(letters(c.name), 18.sp, FontWeight.Bold), tag, flag, pen.write(on?.title ?: Tidy.group(c.group).title, 12.5.sp, FontWeight.Normal, room, tall = 17.sp), on
+                    pen.write(letters(p.title), 18.sp, FontWeight.Bold), tag, flag, pen.write(on?.title ?: Tidy.group(c.group).title, 12.5.sp, FontWeight.Normal, room, tall = 17.sp), on
                 )
             }.also { new ->
                 val old = kept[0]

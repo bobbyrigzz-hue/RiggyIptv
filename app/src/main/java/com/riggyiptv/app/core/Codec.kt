@@ -87,15 +87,7 @@ object Library {
         if (list.any { it.ref.key == fav.ref.key }) list.filterNot { it.ref.key == fav.ref.key } else list + fav
 
     /** Case- and accent-insensitive match on every word of the query. */
-    fun matches(text: String, query: String): Boolean {
-        val q = fold(query).split(' ').filter { it.isNotBlank() }
-        if (q.isEmpty()) return true
-        val t = fold(text)
-        return q.all { it in t }
-    }
-
-    private fun fold(s: String): String =
-        java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
+    fun matches(text: String, query: String): Boolean = Finder(query).matches(text)
 
     /** Should a movie/episode resume from the saved position? Not if nearly finished or barely started. */
     fun resumePosition(entry: WatchEntry?): Long {

@@ -17,6 +17,7 @@ import java.util.concurrent.TimeUnit
 import javax.net.SocketFactory
 import kotlin.concurrent.thread
 import okhttp3.Call
+import okhttp3.ConnectionSpec
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 
@@ -43,6 +44,8 @@ object StreamHttp {
         OkHttpClient.Builder()
             .socketFactory(Sockets)
             .protocols(listOf(Protocol.HTTP_1_1))
+            // Lists come through the device's own connections, which take older servers too. A channel must then play as well.
+            .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS, ConnectionSpec.COMPATIBLE_TLS, ConnectionSpec.CLEARTEXT))
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
