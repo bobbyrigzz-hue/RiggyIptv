@@ -106,7 +106,7 @@ struct PlayingBars: UIViewRepresentable {
         init(_ c: UIColor) {
             super.init(frame: .zero)
             isUserInteractionEnabled = false
-            for _ in 0..<3 { let l = CALayer(); l.backgroundColor = c.cgColor; l.cornerRadius = 1; l.anchorPoint = CGPoint(x: 0.5, y: 1); layer.addSublayer(l); bars.append(l) }
+            for _ in 0..<3 { let l = CALayer(); l.backgroundColor = c.cgColor; l.cornerRadius = 1; l.anchorPoint = CGPoint(x: 0.5, y: 1); l.transform = CATransform3DMakeScale(1, 0.55, 1); layer.addSublayer(l); bars.append(l) }
         }
         required init?(coder: NSCoder) { fatalError() }
         override func layoutSubviews() {
@@ -120,15 +120,21 @@ struct PlayingBars: UIViewRepresentable {
         }
         override func didMoveToWindow() { super.didMoveToWindow(); if window != nil { move() } }
         private func move() {
-            for (i, b) in bars.enumerated() {
-                b.transform = CATransform3DMakeScale(1, 0.55, 1)
-                guard !UIAccessibility.isReduceMotionEnabled else { continue }
-                let a = CAKeyframeAnimation(keyPath: "transform.scale.y")
-                a.values = [[0.35, 0.95, 0.5, 0.8, 0.35], [0.9, 0.4, 1.0, 0.45, 0.9], [0.5, 0.75, 0.3, 1.0, 0.5]][i]
-                a.duration = [1.05, 0.9, 1.2][i]; a.repeatCount = .infinity; a.isRemovedOnCompletion = false
-                a.timingFunctions = Array(repeating: CAMediaTimingFunction(name: .easeInEaseOut), count: 4)
-                b.add(a, forKey: "bars")
-            }
+            guard !UIAccessibility.isReduceMotionEnabled else { return }
+            for (i, b) in bars.enumerated() where b.animation(forKey: "bars") == nil { b.add(BarsView.beats[i], forKey: "bars") }
+        }
+
+        private static let beats = [beat(0.35, 0.95, 0.5, 0.8, 1.05), beat(0.9, 0.4, 1.0, 0.45, 0.9), beat(0.5, 0.75, 0.3, 1.0, 1.2)]
+        /// One bar's way up and down, once round. The heights go in one by one: handed over as a list chosen from
+        /// several, the compiler keeps them only until the end of the line, and the app stops when they're let go.
+        private static func beat(_ a: Double, _ b: Double, _ c: Double, _ d: Double, _ length: Double) -> CAKeyframeAnimation {
+            let v = NSMutableArray()
+            for x in [a, b, c, d, a] { v.add(NSNumber(value: x)) }
+            let k = CAKeyframeAnimation(keyPath: "transform.scale.y")
+            k.setValue(v, forKey: "values")
+            k.calculationMode = .cubic
+            k.duration = length; k.repeatCount = .infinity; k.isRemovedOnCompletion = false
+            return k
         }
     }
 }

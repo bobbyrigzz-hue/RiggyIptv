@@ -287,8 +287,22 @@ struct SearchField: View {
 
 extension View {
     /// Sheets are black lacquer too.
-    @ViewBuilder func sheetLook(_ detents: Set<PresentationDetent>) -> some View {
-        let v = background(FilmBackground()).presentationDetents(detents).presentationDragIndicator(.visible).preferredColorScheme(.dark)
+    func sheetLook(_ detents: Set<PresentationDetent>) -> some View { modifier(SheetLook(detents: detents)) }
+}
+
+private struct SheetLook: ViewModifier {
+    @Environment(\.verticalSizeClass) private var height
+    @Environment(\.dismiss) private var dismiss
+    let detents: Set<PresentationDetent>
+
+    func body(content: Content) -> some View {
+        // Held sideways a sheet fills the screen and can't be pulled down, so there it has a button.
+        let v = content
+            .padding(.trailing, height == .compact ? 58 : 0)
+            .overlay(alignment: .topTrailing) {
+                if height == .compact { RoundGlass(icon: "xmark", label: "Close", size: 44) { dismiss() }.padding(.top, 14).padding(.trailing, 6) }
+            }
+            .background(FilmBackground()).presentationDetents(detents).presentationDragIndicator(.visible).preferredColorScheme(.dark)
         if #available(iOS 16.4, *) { v.presentationCornerRadius(30).presentationBackground { FilmBackground() } } else { v }
     }
 }

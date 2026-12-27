@@ -40,6 +40,21 @@ def warm(u):
     launch(u, "-demoServer", base, "-demoScreen", "home"); time.sleep(25)
 def fresh(u):
     sh("xcrun", "simctl", "uninstall", u, ID); sh("xcrun", "simctl", "install", u, app)
+def running(): return subprocess.run(["pgrep", "-x", "RiggyIPTV"], capture_output=True).returncode == 0
+told = set()
+def crashes():
+    """Copies new crash logs and prints where the app stopped."""
+    time.sleep(4)
+    d = os.path.expanduser("~/Library/Logs/DiagnosticReports")
+    for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+        if not f.startswith("RiggyIPTV") or not f.endswith(".ips") or f in told: continue
+        told.add(f); text = open(os.path.join(d, f)).read(); open(os.path.join(out, f), "w").write(text)
+        try:
+            j = json.loads(text.split("\n", 1)[1]); im = j["usedImages"]
+            print("CRASH", f, j.get("exception", {}).get("type"), j.get("exception", {}).get("subtype", ""), json.dumps(j.get("asi"))[:500], flush=True)
+            for x in (j.get("lastExceptionBacktrace") or [])[:30] + [{}] + j["threads"][j["faultingThread"]]["frames"][:30]:
+                print("   ", im[x["imageIndex"]].get("name", "?"), x.get("symbol", "?")[:160], "+", x.get("symbolLocation", 0), x.get("sourceFile", ""), x.get("sourceLine", "")) if x else print("    --")
+        except Exception as e: print("CRASH", f, "(can't be read)", e)
 def screens(u, names, pre, *extra):
     """One start of the app shows all of them; it waits for each picture to be taken before going on."""
     docs = container(u); ready, go = os.path.join(docs, "demo-ready"), os.path.join(docs, "demo-next")
@@ -52,14 +67,16 @@ def screens(u, names, pre, *extra):
         launch(u, "-demoServer", base, "-demoScreens", ",".join(left + ["home"]), *extra)
         while left:
             n = left[0]; t = time.time()
-            while time.time() - t < 100 and not (os.path.exists(ready) and open(ready).read() == n): time.sleep(0.2)
-            late = time.time() - t >= 100
-            shot(u, pre + n); print(pre + n, round(time.time() - t, 1), "s", "LATE" if late else "", flush=True)
+            seen = time.time(); gone = False
+            while time.time() - t < 100 and not gone and not (os.path.exists(ready) and open(ready).read() == n):
+                time.sleep(0.2)
+                if time.time() - seen > 3: seen = time.time(); gone = not running()
+            late = gone or time.time() - t >= 100
+            shot(u, pre + n); print(pre + n, round(time.time() - t, 1), "s", "GONE" if gone else "LATE" if late else "", flush=True)
             left.pop(0)
-            if late: tries += 1; break
+            if late: tries += 1; crashes(); break
             open(go, "w").close()
             while os.path.exists(go) and time.time() - t < 130: time.sleep(0.1)
-    subprocess.run(["bash", "-c", f"cp ~/Library/Logs/DiagnosticReports/RiggyIPTV*.ips {out}/ 2>/dev/null"])
 def film(u, name, secs, wait, *a):
     sh("xcrun", "simctl", "terminate", u, ID, check=False)
     if wait: launch(u, *a); time.sleep(wait)
@@ -69,19 +86,19 @@ def film(u, name, secs, wait, *a):
 def written(u, flag, file):
     """Starts one of the app's own tests and prints what it writes, as it goes. Returns how many parts failed."""
     sh("xcrun", "simctl", "launch", "--terminate-running-process", "--stdout=" + os.path.join(out, "app.log"), "--stderr=" + os.path.join(out, "app.err"), u, ID, flag, base)
-    f = os.path.join(container(u), file); seen = 0; quiet = time.time(); sampled = 0; failed = 0
+    f = os.path.join(container(u), file); seen = 0; quiet = began = time.time(); sampled = 0; failed = 0
     while time.time() - quiet < 150:
         text = open(f).read().split("\n") if os.path.exists(f) else []
         for l in text[seen:]: print(l, flush=True); quiet = time.time(); failed += l.startswith("FAIL")
         seen = len(text)
         if text and text[-1] == "done": break
+        if time.time() - began > 20 and not running(): print("FAIL  the app stopped"); failed += 1; shot(u, "stuck"); crashes(); break
         if time.time() - quiet > 30 and time.time() - sampled > 40:
             # Nothing for half a minute: note what the app is doing.
             sampled = time.time()
             subprocess.run(["bash", "-c", f"uptime; sample RiggyIPTV 2 -file {out}/stall-{int(sampled)}.txt >/dev/null 2>&1; ps -Ao pcpu,comm -r | head -6"])
         time.sleep(1)
-    else: print("FAIL  the test stopped (crash?)"); failed += 1; shot(u, "stuck")
-    subprocess.run(["bash", "-c", f"cp ~/Library/Logs/DiagnosticReports/RiggyIPTV*.ips {out}/ 2>/dev/null"])
+    else: print("FAIL  the test stopped"); failed += 1; shot(u, "stuck"); crashes()
     fresh(u)
     return failed
 def opening(u, name, screen):
@@ -100,7 +117,7 @@ def opening(u, name, screen):
             if not os.path.exists(m): print("no opening for", name, run, h)
             shot(u, f"{name}{run}-{h}")
 
-UPRIGHT = ["home", "home2", "live", "guide", "card", "catchup", "movies", "movie", "movie2", "show", "schedule", "recordings", "mini", "series", "search", "searching", "favourites", "recent", "downloads", "settings", "settings2", "playlists", "addplaylist", "vpn", "player", "filmplayer", "channels"]
+UPRIGHT = ["home", "home2", "live", "dock", "guide", "card", "catchup", "movies", "movie", "movie2", "show", "schedule", "recordings", "mini", "series", "search", "searching", "favourites", "recent", "downloads", "settings", "settings2", "playlists", "addplaylist", "vpn", "player", "filmplayer", "channels"]
 SIDEWAYS = ["home-wide", "dock-wide", "live-wide", "guide-wide", "movies-wide", "movie-wide", "show-wide", "search-wide", "settings-wide"]
 failed = 0
 if set(SETS) & {"test", "perf", "phone", "one", "two", "three", "wide", "box", "films", "opening"}:
