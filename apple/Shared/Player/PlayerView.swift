@@ -180,7 +180,12 @@ struct PlayerView: View {
                 .gesture(DragGesture(minimumDistance: 8, coordinateSpace: .global)
                     .onChanged { if !docked { drag = $0.translation } }
                     .onEnded { v in
-                        if docked { return }
+                        if docked {
+                            // A flick across the picture goes to the next or the previous channel.
+                            let dx = v.translation.width
+                            if c.isLive, c.items.count > 1, abs(dx) > 50, abs(dx) > abs(v.translation.height) * 1.5 { Knock.chosen(); if dx < 0 { c.next() } else { c.previous() } }
+                            return
+                        }
                         withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
                             corner = UnitPoint(x: v.predictedEndLocation.x < size.width / 2 ? 0 : 1, y: v.predictedEndLocation.y < size.height / 2 ? 0 : 1)
                             drag = .zero
