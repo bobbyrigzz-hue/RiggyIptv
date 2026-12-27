@@ -30,7 +30,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -268,13 +270,15 @@ fun Artwork(
     contentScale: ContentScale = ContentScale.Crop,
     placeholder: Brush = Brush.linearGradient(listOf(Riggy.Panel2, Color(0xFF231C1E)))
 ) {
+    // Many logos have nothing behind them: the letters are only for while there is no picture.
+    var shown by remember(url) { mutableStateOf(false) }
     Box(modifier.background(placeholder), contentAlignment = Alignment.Center) {
-        Text(
+        if (!shown) Text(
             initials(title), color = Color.White.copy(alpha = 0.55f), fontSize = 18.sp, fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center
         )
         if (url.isNotBlank()) {
-            AsyncImage(model = url, contentDescription = null, contentScale = contentScale, modifier = Modifier.fillMaxSize())
+            AsyncImage(model = url, contentDescription = null, contentScale = contentScale, modifier = Modifier.fillMaxSize(), onSuccess = { shown = true })
         }
     }
 }

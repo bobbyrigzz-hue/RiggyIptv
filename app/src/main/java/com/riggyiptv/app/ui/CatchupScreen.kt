@@ -1,6 +1,9 @@
+@file:Suppress("DEPRECATION")
+
 package com.riggyiptv.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -24,8 +27,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -37,6 +44,8 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import kotlin.math.max
+import kotlin.math.min
 
 /** Start of the local day [daysAgo] days before [now]. */
 private fun dayStart(now: Long, daysAgo: Int): Long = Calendar.getInstance().apply {
@@ -98,7 +107,8 @@ fun CatchupScreen(vm: AppViewModel, channel: Channel) {
                         if (load.data.isEmpty()) "Your provider didn't list any past programmes for this channel."
                         else "There are no recorded programmes on this channel for this day. Try another day."
                     )
-                } else {
+                } else if (LocalRemote.current) PastList(vm, channel, shown, now, use24, vm.roll("catchup:${channel.ref.key}:$selected"), Modifier.fillMaxSize())
+                else {
                     LazyColumn(
                         state = vm.listState("catchup:${channel.ref.key}:$selected"),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -110,6 +120,53 @@ fun CatchupScreen(vm: AppViewModel, channel: Channel) {
                     }
                 }
             }
+        }
+    }
+}
+
+private const val PAST = 66f + GAP
+
+private class PastInk(val time: TextLayoutResult, val title: TextLayoutResult, val about: TextLayoutResult?)
+
+/** The programmes of a day, for the remote. */
+@Composable
+private fun PastList(vm: AppViewModel, channel: Channel, shown: List<Programme>, now: Long, use24: Boolean, roll: Roll, modifier: Modifier) {
+    val pen = rememberPen()
+    BoxWithConstraints(modifier.padding(start = 4.dp, end = 8.dp, top = 4.dp)) {
+        val width = constraints.maxWidth
+        val prefix = "cu:${channel.ref.key}"
+        val seen = (maxHeight.value / PAST).toInt() + 3
+        fun place(key: String?) = shown.indexOfFirst { "${it.start}" == key }
+        val rule = remember(shown) { Rule(shown.size, PAST) }
+        remember(shown) { place(roll.key).let { if (it >= 0) roll.shift(it - roll.at) else roll.jump(roll.at.coerceIn(0, shown.lastIndex)) } }
+        val here = remember(pen) { pen.write("On now, from the start", 13.sp, FontWeight.SemiBold) }
+        val ready = remember(shown, width, pen, use24) {
+            Ready(shown.size) { i ->
+                val p = shown[i]
+                val room = width - pen.px(14f + 130f + 14f).toInt() - if (p.isOnAt(now)) here.size.width + pen.px(10f).toInt() else 0
+                PastInk(
+                    pen.write("${formatClock(p.start, use24)} – ${formatClock(p.stop, use24)}", 14.sp, FontWeight.Normal), pen.write(p.title, 16.sp, FontWeight.SemiBold, room),
+                    vm.about(p).ifBlank { null }?.let { pen.write(it, 13.sp, FontWeight.Normal, room, tall = 18.sp) }
+                )
+            }.also { r -> for (i in max(0, roll.at - seen / 2) until min(shown.size, roll.at + seen)) r.ready(i) }
+        }
+        val pending = vm.focus.pending
+        LaunchedEffect(pending, shown) {
+            if (pending == null || !pending.startsWith("$prefix:")) return@LaunchedEffect
+            place(pending.substring(prefix.length + 1)).let { if (it >= 0) roll.jump(it) }
+        }
+        Quick(
+            vm, roll, rule, QuickKeys({ vm.playCatchup(channel, shown[it]) }), prefix, { "${shown[it].start}" }, { "${shown[it].title}, ${formatClock(shown[it].start, use24)}" }, Modifier, seen, ready
+        ) { i, top, near ->
+            val l = ready.get(i) ?: return@Quick
+            val h = (PAST - GAP).dp.toPx()
+            if (near < 0.5f) lineBack(top, h, Color(0x0BFFFFFF))
+            val middle = top + h / 2
+            drawText(l.time, lerp(Riggy.Muted, Color.White, near), Offset(14.dp.toPx(), middle - l.time.size.height / 2f))
+            val y = middle - (l.title.size.height + (l.about?.size?.height ?: 0)) / 2f
+            drawText(l.title, Color.White, Offset(144.dp.toPx(), y))
+            l.about?.let { drawText(it, Riggy.Muted, Offset(144.dp.toPx(), y + l.title.size.height)) }
+            if (shown[i].isOnAt(now)) drawText(here, Riggy.Green, Offset(size.width - 14.dp.toPx() - here.size.width, middle - here.size.height / 2f))
         }
     }
 }

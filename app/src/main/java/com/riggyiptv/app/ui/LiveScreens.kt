@@ -43,6 +43,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
@@ -69,6 +70,7 @@ import com.riggyiptv.app.core.Names
 import com.riggyiptv.app.core.Programme
 import com.riggyiptv.app.core.Tidy
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import java.text.NumberFormat
 
 /** Ticks every 30 seconds so now/next information stays current. */
@@ -121,6 +123,19 @@ fun LiveScreen(vm: AppViewModel) {
         // The channel the remote is on: its details fill the right-hand side.
         var shown by remember(real) { mutableStateOf<Channel?>(null) }
         val detail = shown ?: real.firstOrNull()
+        val remote = LocalRemote.current
+        val roll = vm.roll("live:${vm.liveGroup}")
+        if (remote) {
+            LaunchedEffect(vm.focus.pending, channels) {
+                if (vm.focus.pending != "first:LIVE") return@LaunchedEffect
+                val c = channels.getOrNull(roll.at)?.takeIf { !Names.isHeading(it.name) } ?: real.firstOrNull()
+                vm.focus.request(if (c == null) "live:group:${vm.liveGroup}" else "live:ch:${c.ref.key}")
+            }
+            // Its details come when the remote rests.
+            LaunchedEffect(roll, channels) {
+                snapshotFlow { if (roll.still) roll.at else -1 }.collectLatest { at -> if (at >= 0) { delay(30); shown = channels.getOrNull(at)?.takeIf { !Names.isHeading(it.name) } } }
+            }
+        }
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth > 700.dp
             Column(Modifier.fillMaxSize()) {
@@ -135,6 +150,11 @@ fun LiveScreen(vm: AppViewModel) {
                     Spacer(Modifier.width(12.dp))
                     if (channels.isEmpty()) {
                         MessageState("Nothing here yet", "Press the Menu (≡) button on a channel to keep it in Favourites.", Modifier.weight(1f))
+                    } else if (remote) {
+                        LogoList(
+                            vm, channels, roll, "live:ch", now, vm.playback.current?.ref, mixed, Modifier.weight(1.15f).fillMaxHeight().padding(start = 4.dp, end = 8.dp, top = 4.dp),
+                            QuickKeys({ i -> vm.playChannel(channels[i], real) }, onMenu = { i -> vm.toggleFavourite(channels[i]) })
+                        )
                     } else {
                         LazyColumn(
                             state = vm.listState("live:channels:${vm.liveGroup}"),
@@ -147,10 +167,10 @@ fun LiveScreen(vm: AppViewModel) {
                                 else ChannelRow(vm, ch, now, if (ch === real.first()) "first:LIVE" else "live:ch:${ch.ref.key}", buttons = !wide, onFocus = { shown = ch }, flag = mixed) { vm.playChannel(ch, real) }
                             }
                         }
-                        if (wide && detail != null) {
-                            Spacer(Modifier.width(12.dp))
-                            ChannelDetail(vm, detail, now, Modifier.weight(1f).fillMaxHeight().padding(bottom = 20.dp)) { vm.playChannel(detail, real) }
-                        }
+                    }
+                    if (channels.isNotEmpty() && wide && detail != null) {
+                        Spacer(Modifier.width(12.dp))
+                        ChannelDetail(vm, detail, now, Modifier.weight(1f).fillMaxHeight().padding(bottom = 20.dp)) { vm.playChannel(detail, real) }
                     }
                 }
             }
@@ -285,7 +305,8 @@ fun CatchupChannelsScreen(vm: AppViewModel) {
             Row(Modifier.fillMaxSize()) {
                 CategoryColumn(vm, "catchup:groups", vm.catchupShelves, vm.catchupGroup, "catchup:group", Modifier.width(categoryWidth()).fillMaxHeight(), allIcon = Icons.Outlined.Replay) { vm.catchupGroup = it }
                 Spacer(Modifier.width(12.dp))
-                LazyVerticalGrid(
+                if (LocalRemote.current) KeeperField(vm, channels, vm.catchupGroup == AppViewModel.ALL, vm.field("catchup:${vm.catchupGroup}"), "catchup:ch", "first:CATCHUP", Modifier.weight(1f).fillMaxHeight()) { vm.openCatchup(it) }
+                else LazyVerticalGrid(
                     columns = GridCells.Adaptive(210.dp), state = vm.gridState("catchup:${vm.catchupGroup}"), modifier = Modifier.weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = GridPadding
                 ) {
@@ -313,15 +334,17 @@ fun CatchupChannelsScreen(vm: AppViewModel) {
 
 // ---------- TV guide ----------
 
-private const val SLOT_MS = 30 * 60_000L
 private const val WINDOW_MS = 3 * 3600_000L
 
 @Composable
 fun GuideScreen(vm: AppViewModel) {
     WithLiveLibrary(vm, "first:GUIDE") { lib ->
         val now = rememberNow()
-        var offsetSlots by remember { mutableIntStateOf(0) }
-        val windowStart = (now / SLOT_MS) * SLOT_MS + offsetSlots * SLOT_MS
+        val remote = LocalRemote.current
+        // The hours start at the present each time the page is opened.
+        val place = remember(vm.guideGroup) { vm.guidePlace("guide:${vm.guideGroup}").also { it.slot = 0 } }
+        val base = (now / SLOT_MS) * SLOT_MS
+        val windowStart = base + place.slot * SLOT_MS
         val windowEnd = windowStart + WINDOW_MS
         var focusedProgramme by remember { mutableStateOf<Pair<Channel, Programme?>?>(null) }
         val channels = remember(lib, vm.guideGroup) { vm.channelsIn(vm.guideGroup).filterNot { Names.isHeading(it.name) } }
@@ -332,6 +355,7 @@ fun GuideScreen(vm: AppViewModel) {
             if (vm.focus.pending != "first:GUIDE" || picking) return@LaunchedEffect
             val ch = channels.firstOrNull()
             if (ch == null || !ready) { vm.focus.request("guide:groups"); return@LaunchedEffect }
+            if (remote) return@LaunchedEffect // it finds its own way
             val p = EpgMatcher.inWindow(vm.programmesFor(ch), windowStart, windowEnd).firstOrNull { it.isOnAt(now) || it.start > now }
             vm.focus.request("guide:${ch.ref.key}:${p?.start ?: "none"}")
         }
@@ -351,11 +375,11 @@ fun GuideScreen(vm: AppViewModel) {
                     color = Riggy.Dim, fontSize = 13.sp
                 )
                 Spacer(Modifier.weight(1f))
-                TvButton("Earlier", { offsetSlots = (offsetSlots - 4).coerceAtLeast(-6) }, focusKey = "guide:earlier")
+                TvButton("Earlier", { place.slot = (place.slot - 4).coerceAtLeast(FIRST_SLOT) }, focusKey = "guide:earlier")
                 Spacer(Modifier.width(6.dp))
-                TvButton("Now", { offsetSlots = 0 }, focusKey = "guide:now")
+                TvButton("Now", { place.slot = 0 }, focusKey = "guide:now")
                 Spacer(Modifier.width(6.dp))
-                TvButton("Later", { offsetSlots = (offsetSlots + 4).coerceAtMost(60) }, focusKey = "guide:later")
+                TvButton("Later", { place.slot = (place.slot + 4).coerceAtMost(LAST_SLOT) }, focusKey = "guide:later")
                 Spacer(Modifier.width(6.dp))
                 TvButton("Refresh", { vm.ensureEpg(force = true) }, icon = Icons.Filled.Refresh, focusKey = "guide:refresh")
             }
@@ -365,7 +389,7 @@ fun GuideScreen(vm: AppViewModel) {
                     picking = !picking
                     vm.focus.request(if (picking) "guide:g:${vm.guideGroup}" else "first:GUIDE")
                 }
-                ProgrammeDetail(vm, focusedProgramme, vm.settings.use24h, Modifier.weight(1f).height(66.dp))
+                ProgrammeDetail(vm, { focusedProgramme }, vm.settings.use24h, Modifier.weight(1f).height(66.dp))
             }
             Spacer(Modifier.height(6.dp))
 
@@ -384,14 +408,24 @@ fun GuideScreen(vm: AppViewModel) {
                     if (p != null) TvButton("Edit playlist", { vm.push(Screen.EditPlaylist(p.id)) }, icon = Icons.Outlined.Edit)
                 }
                 is Load.Loading -> LoadingState("Downloading and reading the TV guide. Large guides can take a minute on TV sticks…")
-                else -> GuideGrid(vm, channels, windowStart, windowEnd, now) { ch, prog -> focusedProgramme = ch to prog }
+                else -> if (remote) GuideField(vm, channels, place, base, now, Modifier.fillMaxSize(), { ch, prog -> focusedProgramme = ch to prog }) { ch, prog -> openProgramme(vm, ch, prog, channels, now) }
+                else GuideGrid(vm, channels, windowStart, windowEnd, now) { ch, prog -> focusedProgramme = ch to prog }
             }
         }
     }
 }
 
+/** OK on a programme: watches what's on, or a recording of what has been. */
+private fun openProgramme(vm: AppViewModel, ch: Channel, p: Programme?, channels: List<Channel>, now: Long) = when {
+    p == null || p.isOnAt(now) -> vm.playChannel(ch, channels)
+    p.start > now -> vm.show("${p.title} starts at ${formatClock(p.start, vm.settings.use24h)}")
+    ch.hasCatchup && Catchup.isWatchable(p, ch.catchupDays, now, trustArchiveFlag = false) -> vm.playCatchup(ch, p)
+    else -> vm.show("${p.title} has finished. This channel doesn't offer catch-up for it.")
+}
+
 @Composable
-private fun ProgrammeDetail(vm: AppViewModel, sel: Pair<Channel, Programme?>?, use24h: Boolean, modifier: Modifier) {
+private fun ProgrammeDetail(vm: AppViewModel, chosen: () -> Pair<Channel, Programme?>?, use24h: Boolean, modifier: Modifier) {
+    val sel = chosen()
     Box(modifier.background(Riggy.Panel, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 8.dp)) {
         if (sel == null) {
             Text("Move through the guide to see programme details. Press OK to watch what's on now, or an earlier programme on a catch-up channel.", color = Riggy.Muted, fontSize = 14.sp)
@@ -472,14 +506,7 @@ private fun GuideGrid(
                                         "guide:${ch.ref.key}:${p.start}",
                                         gone = if (onNow) stripWidth * ((now - from) / span) else null,
                                         onFocus = { onFocus(ch, p) },
-                                        onClick = {
-                                            when {
-                                                onNow -> vm.playChannel(ch, channels)
-                                                p.start > now -> vm.show("${p.title} starts at ${formatClock(p.start, vm.settings.use24h)}")
-                                                ch.hasCatchup && Catchup.isWatchable(p, ch.catchupDays, now, trustArchiveFlag = false) -> vm.playCatchup(ch, p)
-                                                else -> vm.show("${p.title} has finished. This channel doesn't offer catch-up for it.")
-                                            }
-                                        }
+                                        onClick = { openProgramme(vm, ch, p, channels, now) }
                                     )
                                 }
                             }

@@ -21,7 +21,7 @@ import com.riggyiptv.app.core.Tidy
 import com.riggyiptv.app.data.Trouble
 import com.riggyiptv.app.ui.AppViewModel
 import com.riggyiptv.app.ui.DemoMode
-import com.riggyiptv.app.ui.PosterMemory
+import com.riggyiptv.app.ui.PictureMemory
 import com.riggyiptv.app.ui.RiggyApp
 import kotlinx.coroutines.Dispatchers
 
@@ -61,10 +61,19 @@ class MainActivity : ComponentActivity() {
         return super.dispatchKeyEvent(event)
     }
 
+    /**
+     * Back always goes back, and at once. Compose would first take the remote out of the list it is in, and leave the
+     * list there until Back was pressed a second time.
+     */
+    private fun back(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) onBackPressedDispatcher.onBackPressed()
+        return true
+    }
+
     /** During the opening the remote does nothing behind it. Back, or OK after a while, goes on to the app. */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         vm.touched = SystemClock.elapsedRealtime()
-        val o = vm.opening ?: return step(event)
+        val o = vm.opening ?: return if (event.keyCode == KeyEvent.KEYCODE_BACK) back(event) else step(event)
         if (event.keyCode in SYSTEM_KEYS) return super.dispatchKeyEvent(event)
         if (event.action == KeyEvent.ACTION_DOWN && !o.isLeaving) when (event.keyCode) {
             KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> o.leaveNow()
@@ -89,7 +98,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= TRIM_MEMORY_RUNNING_LOW) { Coil.imageLoader(applicationContext).memoryCache?.clear(); Tidy.forget(); PosterMemory.forget() }
+        if (level >= TRIM_MEMORY_RUNNING_LOW) { Coil.imageLoader(applicationContext).memoryCache?.clear(); Tidy.forget(); PictureMemory.forget() }
     }
 
     override fun onStart() {

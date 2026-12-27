@@ -170,7 +170,7 @@ class QuickKeys(
 )
 
 /** Holding a key goes faster the longer it's held. */
-private fun stride(again: Int): Int = when { again < 12 -> 1; again < 28 -> 2; again < 55 -> 4; again < 95 -> 8; else -> 16 }
+internal fun stride(again: Int): Int = when { again < 12 -> 1; again < 28 -> 2; again < 55 -> 4; again < 95 -> 8; else -> 16 }
 
 /**
  * The list itself. [stands] says which lines the remote can be on; [line] draws one of them, with its top at the

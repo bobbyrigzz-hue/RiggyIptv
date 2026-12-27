@@ -128,11 +128,8 @@ fun MoviesScreen(vm: AppViewModel) {
                 CategoryColumn(vm, "movies:groups", vm.movieShelves, vm.movieGroup, "movies:group", Modifier.width(categoryWidth()).fillMaxHeight(), "All movies", Icons.Outlined.Movie) { vm.movieGroup = it }
                 Spacer(Modifier.width(12.dp))
                 if (LocalRemote.current) {
-                    PosterField(
-                        vm, visible.size, vm.field("movies:${vm.movieGroup}"), "movie", "first:MOVIES",
-                        remember(visible) { { i: Int -> val m = visible[i]; Poster(m.ref.key, m.name, underPoster(m.year, m.name, m.rating), m.poster) } }, remember(visible) { { k: String -> visible.indexOfFirst { it.ref.key == k } } },
-                        Modifier.weight(1f).fillMaxHeight(), { vm.toggleFavourite(visible[it]) }
-                    ) { vm.push(Screen.MovieDetail(visible[it])) }
+                    val hand = remember(visible) { posters(visible.size, { visible[it].ref.key }, { visible[it].poster }, { visible[it].name }) { val m = visible[it]; underPoster(m.year, m.name, m.rating) } }
+                    PosterField(vm, hand, vm.field("movies:${vm.movieGroup}"), "movie", "first:MOVIES", Modifier.weight(1f).fillMaxHeight(), { vm.toggleFavourite(visible[it]) }) { vm.push(Screen.MovieDetail(visible[it])) }
                 } else LazyVerticalGrid(
                     columns = GridCells.Adaptive(108.dp),
                     state = vm.gridState("movies:${vm.movieGroup}"),
@@ -168,11 +165,8 @@ fun SeriesScreen(vm: AppViewModel) {
                 CategoryColumn(vm, "series:groups", vm.seriesShelves, vm.seriesGroup, "series:group", Modifier.width(categoryWidth()).fillMaxHeight(), "All series", Icons.Outlined.VideoLibrary) { vm.seriesGroup = it }
                 Spacer(Modifier.width(12.dp))
                 if (LocalRemote.current) {
-                    PosterField(
-                        vm, visible.size, vm.field("series:${vm.seriesGroup}"), "series", "first:SERIES",
-                        remember(visible) { { i: Int -> val s = visible[i]; Poster(s.ref.key, s.name, underPoster(s.year, s.name, s.rating), s.poster) } }, remember(visible) { { k: String -> visible.indexOfFirst { it.ref.key == k } } },
-                        Modifier.weight(1f).fillMaxHeight(), { vm.toggleFavourite(visible[it]) }
-                    ) { vm.push(Screen.SeriesDetail(visible[it])) }
+                    val hand = remember(visible) { posters(visible.size, { visible[it].ref.key }, { visible[it].poster }, { visible[it].name }) { val s = visible[it]; underPoster(s.year, s.name, s.rating) } }
+                    PosterField(vm, hand, vm.field("series:${vm.seriesGroup}"), "series", "first:SERIES", Modifier.weight(1f).fillMaxHeight(), { vm.toggleFavourite(visible[it]) }) { vm.push(Screen.SeriesDetail(visible[it])) }
                 } else LazyVerticalGrid(
                     columns = GridCells.Adaptive(108.dp),
                     state = vm.gridState("series:${vm.seriesGroup}"),
