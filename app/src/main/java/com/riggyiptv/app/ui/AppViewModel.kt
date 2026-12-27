@@ -972,7 +972,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         val added = !isFavourite(ref)
         favourites = Library.toggleFavourite(favourites, Favourite(ref, title, image, group, System.currentTimeMillis()))
         persist { repo.saveFavourites(favourites) }
-        show(if (added) "Added $title to Favourites" else "Removed $title from Favourites")
+        val name = shownName(ref, title)
+        show(if (added) "Added $name to Favourites" else "Removed $name from Favourites")
     }
 
     fun toggleFavourite(ch: Channel) = toggleFavourite(ch.ref, ch.name, ch.logo, ch.group)

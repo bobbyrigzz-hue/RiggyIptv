@@ -102,7 +102,9 @@ class Wheel {
     /** A new list; the chosen line stays in the middle, wherever it is now. */
     fun show(new: List<HomeRow>) {
         if (new === rows) return
-        val i = new.indexOfFirst { it.key == chosen }.takeIf { it >= 0 } ?: new.indexOfFirst { it.key == HOME_ALL }.coerceAtLeast(0)
+        fun find(key: String?) = new.indexOfFirst { it.key == key }.takeIf { it >= 0 }
+        // Where the chosen one is gone, a list without "everything" goes on with its neighbour.
+        val i = find(chosen) ?: find(HOME_ALL) ?: if (rows.isEmpty()) 0 else Math.floorMod(at, rows.size).coerceIn(0, new.lastIndex.coerceAtLeast(0))
         val by = i - at
         if (rows.isNotEmpty() && rows.size != new.size) { reveal.jump(0f); reveal.to(1f) }
         rows = new

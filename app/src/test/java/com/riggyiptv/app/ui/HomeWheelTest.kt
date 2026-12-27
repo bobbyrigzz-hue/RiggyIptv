@@ -48,6 +48,19 @@ class HomeWheelTest {
         assertEquals("one that's gone gives way to everything", HOME_ALL, w.current?.key)
     }
 
+    @Test fun takingAFavouriteOffTheList() {
+        val w = Wheel()
+        w.show(rows("f:1", "f:2", "f:3", "allf"))
+        assertEquals("f:1", w.current?.key)
+        w.step(2)
+        w.show(rows("f:1", "f:2", "allf"))
+        assertEquals("its neighbour takes its place", "allf", w.current?.key)
+        w.show(rows("none"))
+        assertEquals("none", w.current?.key)
+        w.show(emptyList())
+        assertNull(w.current)
+    }
+
     @Test fun anotherPlaylistStartsOver() {
         val home = HomeState()
         val w = home.wheel(Section.LIVE)
