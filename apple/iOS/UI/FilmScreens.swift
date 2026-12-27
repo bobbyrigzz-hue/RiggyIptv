@@ -60,7 +60,7 @@ struct PosterWall<Tile: View>: View, Equatable {
 
     var body: some View {
         let least: CGFloat = width < 420 ? 94 : width < 700 ? 116 : 146
-        ScrollView {
+        SoftScroll {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: least, maximum: least * 1.8), spacing: 13, alignment: .top)], spacing: 17) {
                 ForEach(0..<count, id: \.self) { i in tile(i).inGrid() }
             }

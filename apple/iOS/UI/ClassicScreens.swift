@@ -13,7 +13,7 @@ struct ClassicShell: View {
                 if model.section == .home {
                     ClassicHome()
                 } else {
-                    ClassicBar(section: model.section)
+                    ClassicBar(section: model.section).zIndex(1)
                     Group { if model.section == .live { ClassicLive() } else { SectionScreen(section: model.section) } }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
@@ -437,7 +437,7 @@ struct ClassicLive: View {
                     if wide {
                         let w = min(640, g.size.width * 0.47)
                         HStack(alignment: .top, spacing: 18) {
-                            VStack(spacing: 0) { bar(groups); list }
+                            VStack(spacing: 0) { bar(groups).zIndex(1); list }
                             VStack(spacing: 14) {
                                 LiveWindow(channel: shown, context: shelf.items, width: w, radius: 16)
                                 if let c = shown { ScrollView(showsIndicators: false) { ChannelFacts(channel: c, later: 6).padding(.bottom, 20) } }
@@ -450,7 +450,7 @@ struct ClassicLive: View {
                             LiveWindow(channel: shown, context: shelf.items, width: g.size.width, radius: 0)
                                 .overlay(alignment: .bottom) { LinearGradient(colors: [.clear, Theme.hex(0xECE6E2, 0.35), .clear], startPoint: .leading, endPoint: .trailing).frame(height: 0.8) }
                             if let c = shown { ChannelFacts(channel: c, later: 1, low: true).padding(.horizontal, 16).padding(.top, 13).padding(.bottom, 5) }
-                            bar(groups).padding(.horizontal, 10)
+                            bar(groups).padding(.horizontal, 10).zIndex(1)
                             list.padding(.horizontal, 5)
                         }
                     }
@@ -520,10 +520,11 @@ struct ClassicLive: View {
             BigList(count: items.count, stamp: shelf.key, pulse: model.rowPulse(minute.now), height: 54,
                     tall: { Names.isHeading(items[$0].name) ? 42 : nil },
                     go: { model.placeOfPlaying(items) }, goKey: "\(shelf.key)|\(model.player == nil ? "" : model.nowPlayingKey)",
-                    insets: UIEdgeInsets(top: 2, left: 0, bottom: 30, right: 0)) { i in
+                    insets: UIEdgeInsets(top: 2 + SoftEdge.height, left: 0, bottom: 30, right: 0)) { i in
                 if i < items.count { ClassicRow(model: model, channel: items[i], number: items[i].number > 0 ? items[i].number : i + 1, context: items, pulse: model.rowPulse(minute.now)) }
             }
             .ignoresSafeArea(.container, edges: .bottom)
+            .softTop()
         }
     }
 }

@@ -100,7 +100,7 @@ struct SearchScreen: View {
         } else {
             VStack(spacing: 0) {
                 SearchField(text: $text, prompt: "Channels, movies, series", focus: $typing).onSubmit(keep)
-                    .padding(.horizontal, Theme.pad).padding(.bottom, 10)
+                    .padding(.horizontal, Theme.pad).padding(.bottom, 10).zIndex(1)
                 if text.isBlank { start } else { results }
             }
             .onAppear {
@@ -128,7 +128,7 @@ struct SearchScreen: View {
     // MARK: before anything is typed
 
     private var start: some View {
-        ScrollView {
+        SoftScroll {
             VStack(alignment: .leading, spacing: 6) {
                 if recent.isEmpty {
                     EmptyScene(art: "search", title: "Find anything", text: "A channel, a film, a series, or what's on tonight.").frame(minHeight: 400)
@@ -169,7 +169,7 @@ struct SearchScreen: View {
                 LoadingView(text: "Searching…")
             }
         } else {
-            ScrollView {
+            SoftScroll {
                 LazyVStack(alignment: .leading, spacing: 24) {
                     if !f.channels.isEmpty { channels(f.channels) }
                     if !f.movies.isEmpty {

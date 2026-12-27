@@ -144,7 +144,7 @@ struct ScheduleScreen: View {
             EmptyScene(art: "guide", title: model.epg.isLoading ? "Loading the TV guide…" : "No guide for this channel")
         } else {
             ScrollViewReader { proxy in
-                ScrollView {
+                SoftScroll {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(list.enumerated()), id: \.element.id) { i, p in
                             if i == 0 || !Calendar.current.isDate(date(list[i - 1].start), inSameDayAs: date(p.start)) { day(p.start) }
@@ -153,7 +153,6 @@ struct ScheduleScreen: View {
                     }
                     .padding(.horizontal, 10).padding(.bottom, 40)
                 }
-                .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.03)], startPoint: .top, endPoint: .bottom))
                 .onAppear {
                     model.refreshReminders()
                     if let cur = list.first(where: { $0.isOn(at: now) }) { DispatchQueue.main.async { proxy.scrollTo(cur.id, anchor: UnitPoint(x: 0.5, y: 0.35)) } }
@@ -222,7 +221,7 @@ struct RecordingsScreen: View {
             let days = byDay.keys.sorted(by: >).map { k in DayStrip.Day(id: k, date: Date(timeIntervalSince1970: Double(byDay[k]?.first?.start ?? 0) / 1000), count: byDay[k]?.count ?? 0) }
             let day = byDay[chosen] == nil ? days.first?.id ?? "" : chosen
             DayStrip(days: days, chosen: Binding(get: { day }, set: { chosen = $0 }))
-            ScrollView {
+            SoftScroll {
                 LazyVStack(spacing: 0) {
                     ForEach(byDay[day] ?? []) { p in recording(p, now) }
                 }
@@ -286,7 +285,7 @@ struct CatchupScreen: View {
             MessageView(icon: "clock.arrow.circlepath", title: group == AppModel.all ? "No catch-up in this playlist" : "Nothing here",
                         text: group == AppModel.all ? "Your provider doesn't keep recordings for these channels." : "No channel in this category keeps recordings.", art: "clock")
         } else {
-            BigList(count: items.count, stamp: shelf.key, pulse: "\(model.settings.tidyNames)", height: 62, insets: UIEdgeInsets(top: 4, left: 0, bottom: 30, right: 0), clear: model.player != nil) { i in
+            BigList(count: items.count, stamp: shelf.key, pulse: "\(model.settings.tidyNames)", height: 62, insets: UIEdgeInsets(top: 4 + SoftEdge.height, left: 0, bottom: 30, right: 0), clear: model.player != nil) { i in
                 if i < items.count {
                     let c = items[i]
                     Button { Knock.light(); model.channelPage = .init(channel: c, catchup: true) } label: {
@@ -305,6 +304,7 @@ struct CatchupScreen: View {
                 }
             }
             .ignoresSafeArea(.container, edges: .bottom)
+            .softTop()
         }
     }
 }

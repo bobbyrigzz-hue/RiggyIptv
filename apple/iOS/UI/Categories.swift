@@ -64,7 +64,7 @@ struct CategoryRail: View {
     var body: some View {
         let tree = CategoryTree(groups)
         ScrollViewReader { proxy in
-            ScrollView(showsIndicators: false) {
+            SoftScroll(bars: false) {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     ForEach(extra + [AppModel.all], id: \.self) { row($0) }
                     if tree.flat {

@@ -14,7 +14,7 @@ struct PhoneShell: View {
             }
             NavigationStack {
                 VStack(spacing: 0) {
-                    SectionHeader(section: model.section)
+                    SectionHeader(section: model.section).zIndex(1)
                     SectionScreen(section: model.section).frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 .toolbar(.hidden, for: .navigationBar)

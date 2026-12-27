@@ -87,7 +87,7 @@ struct SettingsScreen: View {
     @State private var clearing: String?
 
     var body: some View {
-        ScrollView {
+        SoftScroll {
             VStack(alignment: .leading, spacing: 28) {
                 SettingGroup {
                     go(.playlists, model.activePlaylist?.name ?? "Add your first playlist")
@@ -278,7 +278,7 @@ struct VpnScreen: View {
 
     var body: some View {
         let on = model.vpn == .active
-        ScrollView {
+        SoftScroll {
             VStack(spacing: 24) {
                 VStack(spacing: 10) {
                     LivingPicture(name: "shield").frame(width: 210, height: 210)
@@ -342,7 +342,7 @@ struct PlaylistsScreen: View {
     @State private var throwing: Playlist?
 
     var body: some View {
-        ScrollView {
+        SoftScroll {
             VStack(alignment: .leading, spacing: 24) {
                 if model.playlists.isEmpty {
                     VStack(spacing: 8) {

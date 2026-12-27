@@ -23,7 +23,7 @@ struct LiveScreen: View {
                     HStack(alignment: .top, spacing: 0) {
                         CategoryRail(groups: lib.groups, extra: [AppModel.favouritesGroup], selected: model.groupBinding(.live), section: .live, width: rail)
                         VStack(spacing: 6) {
-                            if docked { LiveWindow(channel: shown, context: shelf.items, width: room - 14, radius: 15).padding(.top, 4) }
+                            if docked { LiveWindow(channel: shown, context: shelf.items, width: room - 14, radius: 15).padding(.top, 4).zIndex(1) }
                             content(beside: beside || docked, dots: !beside && room > 300 || beside && room - pane > 300)
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -58,12 +58,13 @@ struct LiveScreen: View {
             BigList(count: items.count, stamp: shelf.key, pulse: model.rowPulse(minute.now), height: 64,
                     tall: { Names.isHeading(items[$0].name) ? 44 : nil },
                     go: { model.placeOfPlaying(items) }, goKey: "\(shelf.key)|\(model.player == nil ? "" : model.nowPlayingKey)",
-                    insets: UIEdgeInsets(top: 4, left: 0, bottom: 30, right: 0), clear: model.player != nil && !beside) { i in
+                    insets: UIEdgeInsets(top: 4 + SoftEdge.height, left: 0, bottom: 30, right: 0), clear: model.player != nil && !beside) { i in
                 if i < items.count {
                     ChannelLine(model: model, channel: items[i], context: items, beside: beside, dots: dots, pulse: model.rowPulse(minute.now))
                 }
             }
             .ignoresSafeArea(.container, edges: .bottom)
+            .softTop()
         }
     }
 }

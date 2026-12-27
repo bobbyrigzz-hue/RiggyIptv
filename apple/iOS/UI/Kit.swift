@@ -162,6 +162,34 @@ struct Shimmer: UIViewRepresentable {
     }
 }
 
+// MARK: pages that scroll
+
+/// What leaves a page at the top fades there, just under the title, instead of being cut off.
+struct SoftEdge: View {
+    static let height: CGFloat = 12
+    var body: some View {
+        VStack(spacing: 0) {
+            LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black.opacity(0.35), location: 0.45), .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom)
+                .frame(height: Self.height)
+            Color.black
+        }
+        .ignoresSafeArea()
+    }
+}
+
+extension View {
+    /// For lists that keep their own margins: they begin a little higher up, and that part is for fading.
+    func softTop() -> some View { mask(SoftEdge()).padding(.top, -SoftEdge.height) }
+}
+
+struct SoftScroll<V: View>: View {
+    var bars = true
+    @ViewBuilder let content: () -> V
+    var body: some View {
+        ScrollView(showsIndicators: bars) { content().padding(.top, SoftEdge.height) }.softTop()
+    }
+}
+
 // MARK: names
 
 /// Providers' names as they're shown, kept so a list doesn't take the same one apart again and again.

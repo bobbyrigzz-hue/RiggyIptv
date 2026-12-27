@@ -14,7 +14,7 @@ struct FavouritesScreen: View {
             EmptyScene(art: "heart", title: "No favourites yet", text: "Tap the heart on a channel, a film or a series and it's kept here.")
         } else {
             GeometryReader { g in
-                ScrollView {
+                SoftScroll {
                     VStack(alignment: .leading, spacing: 28) {
                         if !channels.isEmpty {
                             VStack(alignment: .leading, spacing: 12) {
@@ -96,7 +96,7 @@ struct RecentScreen: View {
             EmptyScene(art: "clock", title: "Nothing watched yet", text: "Channels, movies and episodes you watch appear here.")
         } else {
             let days = Dictionary(grouping: list) { Fmt.format($0.updatedAt, "yyyy-MM-dd") }
-            ScrollView {
+            SoftScroll {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(days.keys.sorted(by: >), id: \.self) { k in
                         Text(title(days[k]?.first?.updatedAt ?? 0)).font(.wide(15, .bold)).foregroundStyle(Theme.metalText).padding(.top, 18).padding(.bottom, 8).padding(.leading, 8)
@@ -153,7 +153,7 @@ struct DownloadsScreen: View {
             EmptyScene(art: "download", title: "No downloads yet", text: "Open a film or a series and tap Download to watch it without Wi-Fi or mobile data.",
                        actionTitle: model.activePlaylist == nil ? nil : "Choose a film") { model.section = .movies }
         } else {
-            ScrollView {
+            SoftScroll {
                 VStack(alignment: .leading, spacing: 14) {
                     storage
                     LazyVStack(spacing: 2) { ForEach(dl.records) { row($0) } }

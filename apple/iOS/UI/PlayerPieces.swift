@@ -186,10 +186,11 @@ struct ChannelPanel: View {
             Text(group == AppModel.favouritesGroup ? "No favourite channels yet." : "No channels in this category.").font(.system(size: 14)).foregroundColor(Theme.dim).padding(20).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             BigList(count: items.count, stamp: shelf.key, pulse: "\(playing?.id ?? "")|\(model.rowPulse(minute.now))", height: 60, tall: { Names.isHeading(items[$0].name) ? 42 : nil },
-                    go: { items.firstIndex { $0.ref.id == playing?.id } }, goKey: shelf.key, insets: UIEdgeInsets(top: 6, left: 0, bottom: 20, right: 0)) { i in
+                    go: { items.firstIndex { $0.ref.id == playing?.id } }, goKey: shelf.key, insets: UIEdgeInsets(top: 6 + SoftEdge.height, left: 0, bottom: 20, right: 0)) { i in
                 if i < items.count { row(items[i], items, on: items[i].ref.id == playing?.id) }
             }
             .ignoresSafeArea(.container, edges: .bottom)
+            .softTop()
         }
     }
 
