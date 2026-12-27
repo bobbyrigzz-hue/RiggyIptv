@@ -19,7 +19,9 @@ adb logcat -d | grep -E "EventLogger|MediaCodec|OMX|AudioTrack|AudioFlinger|C2|C
 if [ -n "${ONLY_TEST:-}" ]; then
   for s in $ONLY_TEST; do
     open $s; for i in $(seq 1 90); do adb logcat -d -s RiggyDemo:I | grep -qw "ready $s" && break; sleep 1; done; sleep 2; shot 10-$s
-    case $s in movie|show) key 20; sleep 1; shot 10-$s-down;; live|boxlive) key 23; sleep 7; shot 10-$s-picture;; esac
+    case $s in movie|show) key 20; sleep 1; shot 10-$s-down;; live|boxlive) key 23; sleep 7; shot 10-$s-picture;;
+      # A film with a wide picture that can't be had, and one that has none.
+      movies) key 22 23; sleep 2; shot 10-$s-second; key 4; sleep 1; key 22 23; sleep 2; shot 10-$s-third;; esac
     adb logcat -d -s AndroidRuntime:E | grep -v '^-----' | head -40 | sed "s/^/$s: /" >> "$OUT/crashes.txt"
   done
   exit 0

@@ -56,7 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
@@ -153,14 +153,17 @@ private fun Stage(title: String, poster: String, about: About?, cardWidth: Dp, l
             onSuccess = { there = true }, onError = { failed = true },
             modifier = Modifier.fillMaxSize().graphicsLayer { alpha = picture; compositingStrategy = CompositingStrategy.ModulateAlpha }
         )
-        Box(Modifier.fillMaxSize().drawBehind {
-            if (compact) drawRect(Brush.verticalGradient(0f to Riggy.BgDeep.copy(alpha = 0.3f), 0.5f to Riggy.BgDeep.copy(alpha = 0.86f), 1f to Riggy.BgDeep))
-            else {
-                drawRect(Brush.horizontalGradient(0f to Riggy.BgDeep.copy(alpha = 0.97f), 0.3f to Riggy.BgDeep.copy(alpha = 0.86f), 0.52f to Riggy.BgDeep.copy(alpha = 0.45f), 0.78f to Riggy.BgDeep.copy(alpha = 0.06f), 1f to Riggy.BgDeep.copy(alpha = 0.1f)))
-                drawRect(Brush.verticalGradient(0f to Riggy.BgDeep.copy(alpha = 0.3f), 0.25f to Color.Transparent, 0.55f to Riggy.BgDeep.copy(alpha = 0.15f), 0.82f to Riggy.BgDeep.copy(alpha = 0.85f), 1f to Riggy.BgDeep))
+        Box(Modifier.fillMaxSize().drawWithCache {
+            fun dark(a: Float) = Riggy.BgDeep.copy(alpha = a)
+            val across = if (compact) null else Brush.horizontalGradient(0f to dark(0.97f), 0.3f to dark(0.86f), 0.52f to dark(0.45f), 0.78f to dark(0.06f), 1f to dark(0.1f))
+            val down = if (compact) Brush.verticalGradient(0f to dark(0.3f), 0.5f to dark(0.86f), 1f to Riggy.BgDeep)
+            else Brush.verticalGradient(0f to dark(0.3f), 0.25f to Color.Transparent, 0.55f to dark(0.15f), 0.82f to dark(0.85f), 1f to Riggy.BgDeep)
+            onDrawBehind {
+                if (across != null) drawRect(across)
+                drawRect(down)
+                val g = gone()
+                if (g > 0f) drawRect(Riggy.BgDeep, alpha = 0.62f * g)
             }
-            val g = gone()
-            if (g > 0f) drawRect(Riggy.BgDeep, alpha = 0.62f * g)
         })
         if (card > 0f && !compact) {
             val shape = RoundedCornerShape(18.dp)
