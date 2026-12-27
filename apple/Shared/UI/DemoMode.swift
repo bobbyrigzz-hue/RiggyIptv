@@ -128,7 +128,6 @@ struct DemoScreenRunner: ViewModifier {
             model.section = .live
             await Self.rest(1)
             if let first { model.channelPage = .init(channel: first, catchup: screen == "recordings") }
-            if screen == "recordings" { await Self.rest(2.5); NotificationCenter.default.post(name: .demoTap, object: nil) }
         case "settings", "settings2": model.section = .settings
         case "playlists": model.section = .playlists
         case "addplaylist": model.section = .playlists; form = true

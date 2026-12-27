@@ -9,7 +9,7 @@ struct GuideScreen: View {
     @State private var picking = false
     @State private var chosen: GuidePick?
     @State private var away = false
-    @State private var board = GuideBoardHandle()
+    @StateObject private var board = GuideBoardHandle()
     private var group: String { model.lastGroup[.guide] ?? AppModel.all }
 
     var body: some View {
@@ -40,12 +40,13 @@ struct GuideScreen: View {
                     CategoryRail(groups: lib.groups, extra: [AppModel.favouritesGroup], selected: model.groupBinding(.guide), section: .guide, width: rail)
                 }
                 VStack(spacing: 0) {
-                    HStack(spacing: 10) {
-                        if rail == 0 { CategoryButton(group: group, section: .guide) { picking = true } }
-                        dayMenu(data)
-                        if rail > 0 { Spacer(minLength: 0) }
+                    if rail > 0 { dayRow } else {
+                        HStack(spacing: 10) {
+                            CategoryButton(group: group, section: .guide) { picking = true }
+                            dayMenu(data)
+                        }
+                        .padding(.horizontal, 12).padding(.bottom, 9)
                     }
-                    .padding(.horizontal, 12).padding(.bottom, 9)
                     chart(data, wide: g.size.width - rail > 560)
                         .overlay(alignment: .bottomTrailing) { if away && chosen == nil { nowButton } }
                         .overlay(alignment: .bottom) { card(low: g.size.height < 420) }
@@ -88,6 +89,32 @@ struct GuideScreen: View {
             }
             .ignoresSafeArea(.container, edges: .bottom)
         }
+    }
+
+    /// With room for them, the days stand side by side; the lit one is the day at the left edge of the chart.
+    private var dayRow: some View {
+        let cal = Calendar.current
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(board.days, id: \.self) { d in
+                    let on = cal.isDate(d, inSameDayAs: board.day), today = cal.isDateInToday(d)
+                    Button { Knock.chosen(); if today { board.toNow() } else { board.move(toDay: d) } } label: {
+                        Text(today ? "Today" : cal.isDateInTomorrow(d) ? "Tomorrow" : cal.isDateInYesterday(d) ? "Yesterday" : d.formatted(.dateTime.weekday(.abbreviated).day()))
+                            .font(.system(size: 14.5, weight: on ? .semibold : .medium)).foregroundColor(on ? .white : Theme.muted)
+                            .padding(.horizontal, 17).frame(height: 38)
+                            .background {
+                                if on { Chosen(radius: 19, light: false) }
+                                else { Capsule().fill(Theme.lacquer).overlay(Capsule().strokeBorder(Color.white.opacity(0.09), lineWidth: 0.8)) }
+                            }
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(CardButtonStyle())
+                    .accessibilityLabel(d.formatted(.dateTime.weekday(.wide).day().month(.wide))).accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, 12).padding(.top, 2)
+        }
+        .frame(height: 51, alignment: .top)
     }
 
     /// The same time on another day.
@@ -195,8 +222,11 @@ struct GuideCard: View {
 
 // MARK: the chart
 
-@MainActor final class GuideBoardHandle {
+@MainActor final class GuideBoardHandle: ObservableObject {
     fileprivate weak var view: GuideBoardView?
+    /// The days the guide has, and the one at the left edge of the chart.
+    @Published fileprivate(set) var days: [Date] = []
+    @Published fileprivate(set) var day = Date()
     func toNow() { view?.toNow(animated: true) }
     func move(toDay d: Date) { view?.move(toDay: d) }
     func covers(_ d: Date) -> Bool { view?.covers(d) ?? false }
@@ -220,6 +250,10 @@ private struct GuideBoard: UIViewRepresentable {
     func updateUIView(_ v: GuideBoardView, context: Context) { feed(v) }
     private func feed(_ v: GuideBoardView) {
         v.programmes = programmes; v.pick = pick; v.away = away
+        v.told = { [weak handle] days, day in
+            // Not while the page is being worked out.
+            DispatchQueue.main.async { if let h = handle { if h.days != days { h.days = days }; if h.day != day { h.day = day } } }
+        }
         v.show(channels, stamp: stamp, names: names, use24h: use24h, now: now, chosen: chosen, reminders: reminders, playing: playing)
     }
 }
@@ -230,6 +264,8 @@ final class GuideBoardView: UIView, UIScrollViewDelegate {
     var programmes: (Channel) -> [Programme] = { _ in [] }
     var pick: (GuidePick) -> Void = { _ in }
     var away: (Bool) -> Void = { _ in }
+    var told: ([Date], Date) -> Void = { _, _ in }
+    private var days: [Date] = [], day = 0
 
     private struct Key: Hashable { let row: Int, start: Int }
     private let row: CGFloat = 62, ruler: CGFloat = 34
@@ -297,6 +333,10 @@ final class GuideBoardView: UIView, UIScrollViewDelegate {
         let half = 30 * 60_000
         start = max(from, min(first, now - half)) / half * half
         end = max(now + 6 * 3_600_000, min(to, last))
+        days = (-7..<9).compactMap { cal.date(byAdding: .day, value: $0, to: today) }.filter {
+            let a = Int($0.timeIntervalSince1970 * 1000); return a + 86_400_000 > start && a < end
+        }
+        day = 0
     }
 
     func covers(_ d: Date) -> Bool {
@@ -424,8 +464,12 @@ final class GuideBoardView: UIView, UIScrollViewDelegate {
         for (k, l) in times where !wanted.contains(k) { l.removeFromSuperview(); spareTimes.append(l); times[k] = nil }
 
         // which day this is
-        let day = Calendar.current.isDateInToday(Date(timeIntervalSince1970: Double(t0 + 60_000) / 1000)) ? "Today" : Fmt.format(t0 + 60_000, names > 100 ? "EEEE d" : "EEE d")
-        if corner.text != day { corner.text = day }
+        if t0 < day || t0 >= day + 86_400_000 {
+            let d = Calendar.current.startOfDay(for: Date(timeIntervalSince1970: Double(t0 + 60_000) / 1000))
+            day = Int(d.timeIntervalSince1970 * 1000); told(days, d)
+        }
+        let name = Calendar.current.isDateInToday(Date(timeIntervalSince1970: Double(t0 + 60_000) / 1000)) ? "Today" : Fmt.format(t0 + 60_000, names > 100 ? "EEEE d" : "EEE d")
+        if corner.text != name { corner.text = name }
 
         // now
         let nx = x(now)

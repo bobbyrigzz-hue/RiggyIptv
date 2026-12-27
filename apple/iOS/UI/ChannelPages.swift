@@ -208,10 +208,6 @@ struct RecordingsScreen: View {
         }
         .frame(maxWidth: 820).frame(maxWidth: .infinity)
         .onAppear { model.ensureCatchup(channel) }
-        #if DEBUG
-        // Pictures are often made just after midnight, when today has next to nothing yet.
-        .onReceive(NotificationCenter.default.publisher(for: .demoTap)) { _ in chosen = Fmt.format(nowMs() - 86_400_000, "yyyy-MM-dd") }
-        #endif
     }
 
     @ViewBuilder private func recordings(_ all: [Programme]) -> some View {
@@ -226,8 +222,15 @@ struct RecordingsScreen: View {
             let day = byDay[chosen] == nil ? days.first?.id ?? "" : chosen
             DayStrip(days: days, chosen: Binding(get: { day }, set: { chosen = $0 }))
             SoftScroll {
-                LazyVStack(spacing: 0) {
+                LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(byDay[day] ?? []) { p in recording(p, now) }
+                    // Just after midnight today has next to nothing yet, and what people missed was yesterday.
+                    if (byDay[day]?.count ?? 0) < 5, let i = days.firstIndex(where: { $0.id == day }), i + 1 < days.count {
+                        Text(Calendar.current.isDateInYesterday(days[i + 1].date) ? "Yesterday" : days[i + 1].date.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+                            .font(.wide(17, .bold)).foregroundStyle(Theme.metalText).padding(.horizontal, 12).padding(.top, 22).padding(.bottom, 8)
+                            .accessibilityAddTraits(.isHeader)
+                        ForEach(byDay[days[i + 1].id] ?? []) { p in recording(p, now) }
+                    }
                 }
                 .padding(.horizontal, 8).padding(.bottom, 40)
             }
