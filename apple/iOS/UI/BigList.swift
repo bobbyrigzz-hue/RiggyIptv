@@ -90,7 +90,10 @@ struct BigList<Row: View>: UIViewRepresentable {
             c.contentConfiguration = UIHostingConfiguration { list.row(i) }.margins(.all, 0).minSize(width: 0, height: 0)
         }
         func tableView(_ t: UITableView, numberOfRowsInSection section: Int) -> Int { list.count }
-        func tableView(_ t: UITableView, heightForRowAt p: IndexPath) -> CGFloat { list.tall(p.row) ?? list.height }
+        func tableView(_ t: UITableView, heightForRowAt p: IndexPath) -> CGFloat {
+            // The list may already be a shorter one, a moment before the table hears of it.
+            p.row < list.count ? list.tall(p.row) ?? list.height : list.height
+        }
         func tableView(_ t: UITableView, cellForRowAt p: IndexPath) -> UITableViewCell {
             let c = t.dequeueReusableCell(withIdentifier: "row", for: p)
             c.backgroundColor = .clear; c.selectionStyle = .none
