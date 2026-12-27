@@ -211,7 +211,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     private val rolls = HashMap<String, Roll>()
     fun roll(key: String): Roll = rolls.getOrPut(key) { Roll() }
     /** A list opened anew starts at its top. */
-    fun forgetPlace(key: String) { listStates.remove(key); gridStates.remove(key); rolls.remove(key) }
+    fun forgetPlace(key: String) { listStates.remove(key); gridStates.remove(key); rolls.remove(key); fields.remove(key) }
+    private val fields = HashMap<String, Field>()
+    fun field(key: String): Field = fields.getOrPut(key) { Field() }
 
     /** A key that was answered when it went down. Its coming up again is nobody's business, least of all the next page's. */
     var handled = 0
@@ -543,7 +545,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         live = Load.Idle; movies = Load.Idle; series = Load.Idle; epg = Load.Idle
         epgMap = emptyMap(); seasons.clear(); movieInfo.clear(); seriesPlots.clear(); selectedSeason.clear()
         catchupLists.clear(); selectedCatchupDay.clear(); openCountry.clear()
-        listStates.clear(); gridStates.clear(); rolls.clear()
+        listStates.clear(); gridStates.clear(); rolls.clear(); fields.clear()
     }
 
     private fun upsertPlaylist(p: Playlist, activate: Boolean) {

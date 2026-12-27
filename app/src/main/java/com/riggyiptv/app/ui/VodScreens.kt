@@ -109,6 +109,10 @@ fun PosterCard(title: String, subtitle: String, image: String, focusKey: String,
     }
 }
 
+/** "2024  ★ 7.2" */
+private fun underPoster(year: String, name: String, rating: String): String =
+    listOf(year.ifBlank { Tidy.film(name).year }, if (rating.isNotBlank()) "★ $rating" else "").filter { it.isNotBlank() }.joinToString("  ")
+
 @Composable
 fun MoviesScreen(vm: AppViewModel) {
     WithCatalogue(vm, vm.movies, "movies", "first:MOVIES", { it.movies.isEmpty() }, { vm.ensureMovies(force = true) }) { lib ->
@@ -123,7 +127,13 @@ fun MoviesScreen(vm: AppViewModel) {
             Row(Modifier.fillMaxSize()) {
                 CategoryColumn(vm, "movies:groups", vm.movieShelves, vm.movieGroup, "movies:group", Modifier.width(categoryWidth()).fillMaxHeight(), "All movies", Icons.Outlined.Movie) { vm.movieGroup = it }
                 Spacer(Modifier.width(12.dp))
-                LazyVerticalGrid(
+                if (LocalRemote.current) {
+                    PosterField(
+                        vm, visible.size, vm.field("movies:${vm.movieGroup}"), "movie", "first:MOVIES",
+                        remember(visible) { { i: Int -> val m = visible[i]; Poster(m.ref.key, m.name, underPoster(m.year, m.name, m.rating), m.poster) } }, remember(visible) { { k: String -> visible.indexOfFirst { it.ref.key == k } } },
+                        Modifier.weight(1f).fillMaxHeight(), { vm.toggleFavourite(visible[it]) }
+                    ) { vm.push(Screen.MovieDetail(visible[it])) }
+                } else LazyVerticalGrid(
                     columns = GridCells.Adaptive(108.dp),
                     state = vm.gridState("movies:${vm.movieGroup}"),
                     modifier = Modifier.weight(1f),
@@ -133,7 +143,7 @@ fun MoviesScreen(vm: AppViewModel) {
                 ) {
                     items(visible, key = { it.ref.key }) { m ->
                         PosterCard(
-                            m.name, listOf(m.year.ifBlank { Tidy.film(m.name).year }, m.rating.let { if (it.isNotBlank()) "★ $it" else "" }).filter { it.isNotBlank() }.joinToString("  "),
+                            m.name, underPoster(m.year, m.name, m.rating),
                             m.poster, if (m === visible.first()) "first:MOVIES" else "movie:${m.ref.key}", vm.isFavourite(m.ref)
                         ) { vm.push(Screen.MovieDetail(m)) }
                     }
@@ -157,7 +167,13 @@ fun SeriesScreen(vm: AppViewModel) {
             Row(Modifier.fillMaxSize()) {
                 CategoryColumn(vm, "series:groups", vm.seriesShelves, vm.seriesGroup, "series:group", Modifier.width(categoryWidth()).fillMaxHeight(), "All series", Icons.Outlined.VideoLibrary) { vm.seriesGroup = it }
                 Spacer(Modifier.width(12.dp))
-                LazyVerticalGrid(
+                if (LocalRemote.current) {
+                    PosterField(
+                        vm, visible.size, vm.field("series:${vm.seriesGroup}"), "series", "first:SERIES",
+                        remember(visible) { { i: Int -> val s = visible[i]; Poster(s.ref.key, s.name, underPoster(s.year, s.name, s.rating), s.poster) } }, remember(visible) { { k: String -> visible.indexOfFirst { it.ref.key == k } } },
+                        Modifier.weight(1f).fillMaxHeight(), { vm.toggleFavourite(visible[it]) }
+                    ) { vm.push(Screen.SeriesDetail(visible[it])) }
+                } else LazyVerticalGrid(
                     columns = GridCells.Adaptive(108.dp),
                     state = vm.gridState("series:${vm.seriesGroup}"),
                     modifier = Modifier.weight(1f),
@@ -167,7 +183,7 @@ fun SeriesScreen(vm: AppViewModel) {
                 ) {
                     items(visible, key = { it.ref.key }) { s ->
                         PosterCard(
-                            s.name, listOf(s.year.ifBlank { Tidy.film(s.name).year }, s.rating.let { if (it.isNotBlank()) "★ $it" else "" }).filter { it.isNotBlank() }.joinToString("  "),
+                            s.name, underPoster(s.year, s.name, s.rating),
                             s.poster, if (s === visible.first()) "first:SERIES" else "series:${s.ref.key}", vm.isFavourite(s.ref)
                         ) { vm.push(Screen.SeriesDetail(s)) }
                     }

@@ -21,6 +21,7 @@ import com.riggyiptv.app.core.Tidy
 import com.riggyiptv.app.data.Trouble
 import com.riggyiptv.app.ui.AppViewModel
 import com.riggyiptv.app.ui.DemoMode
+import com.riggyiptv.app.ui.PosterMemory
 import com.riggyiptv.app.ui.RiggyApp
 import kotlinx.coroutines.Dispatchers
 
@@ -88,7 +89,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= TRIM_MEMORY_RUNNING_LOW) { Coil.imageLoader(applicationContext).memoryCache?.clear(); Tidy.forget() }
+        if (level >= TRIM_MEMORY_RUNNING_LOW) { Coil.imageLoader(applicationContext).memoryCache?.clear(); Tidy.forget(); PosterMemory.forget() }
     }
 
     override fun onStart() {

@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -231,6 +232,7 @@ fun Quick(
     }
 
     LaunchedEffect(roll) { roll.move.run() }
+    DisposableEffect(roll) { onDispose { vm.anyPace(roll, false) } }
     LaunchedEffect(roll, ready, seen) {
         snapshotFlow { roll.at }.collectLatest { at ->
             withContext(Ready.thread) { ready.around(at, roll.way, seen) }

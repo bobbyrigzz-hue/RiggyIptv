@@ -62,6 +62,7 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -111,6 +112,7 @@ fun PlayerScreen(vm: AppViewModel) {
     val retryFocus = remember { FocusRequester() }
     /** Whether the remote is here. */
     val remote = remember { booleanArrayOf(false) }
+    DisposableEffect(remote) { onDispose { vm.anyPace(remote, false) } }
 
     var channels by remember { mutableStateOf(false) }
 

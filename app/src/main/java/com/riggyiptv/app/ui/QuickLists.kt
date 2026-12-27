@@ -51,7 +51,7 @@ import kotlin.math.roundToInt
 // The two lists there are: channels with their numbers, and categories. How they move is in Quick.kt.
 
 /** Measures words. It keeps nothing, so any thread can use it. */
-private class Pen(resolver: FontFamily.Resolver, private val density: Density) {
+internal class Pen(resolver: FontFamily.Resolver, private val density: Density) {
     private val measurer = TextMeasurer(resolver, density, LayoutDirection.Ltr, 0)
     fun write(text: String, size: TextUnit, weight: FontWeight, room: Int = Int.MAX_VALUE, lines: Int = 1, tall: TextUnit = size * 1.27f, wide: Boolean = false): TextLayoutResult = measurer.measure(
         text, TextStyle(fontFamily = if (wide) Faces.Wide else Faces.Text, fontWeight = weight, fontSize = size, lineHeight = tall), overflow = TextOverflow.Ellipsis,
@@ -61,7 +61,7 @@ private class Pen(resolver: FontFamily.Resolver, private val density: Density) {
 }
 
 @Composable
-private fun rememberPen(): Pen {
+internal fun rememberPen(): Pen {
     val density = LocalDensity.current
     val resolver = LocalFontFamilyResolver.current
     return remember(density.density, density.fontScale, resolver) { Pen(resolver, Density(density.density, density.fontScale)) }

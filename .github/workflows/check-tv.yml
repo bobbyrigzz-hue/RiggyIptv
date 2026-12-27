@@ -4,7 +4,7 @@ name: Check RiggyIPTV on TV
 on:
   workflow_dispatch:
   push:
-    branches: [fire-2, fire-2-check]
+    branches: [fire-2, "fire-2-check*"]
     paths-ignore: ["**.md"]
 permissions:
   contents: read

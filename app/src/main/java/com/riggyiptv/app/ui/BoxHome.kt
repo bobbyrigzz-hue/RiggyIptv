@@ -39,6 +39,7 @@ import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
@@ -216,6 +217,7 @@ fun BoxHome(vm: AppViewModel) {
 private fun Control(vm: AppViewModel, home: HomeState, width: Dp, top: Dp) {
     val row = home.wheel(home.section).current
     val words = "${home.section.label}. ${row?.title.orEmpty()} ${row?.count ?: ""}"
+    DisposableEffect(home) { onDispose { vm.anyPace(home, false) } }
     Box(
         Modifier.fillMaxSize()
             .focusKey("first:HOME")
