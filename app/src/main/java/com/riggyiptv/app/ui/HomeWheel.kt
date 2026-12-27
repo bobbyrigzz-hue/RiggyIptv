@@ -200,6 +200,7 @@ private fun categories(shelves: Shelves?, wheel: Wheel, go: (String) -> Unit): L
     }
     if (sh.tree.flat) return sh.groups.map { row(it, false) }
     return sh.tree.branches.flatMap { b ->
+        b.only?.let { g -> return@flatMap listOf(HomeRow("g:$g", b.title, sh.counts[g], place = b.place) { go(g) }) }
         val open = wheel.open == b.place
         listOf(HomeRow("c:${b.place}", b.title, b.groups.sumOf { sh.counts[it] ?: 0 }, place = b.place, opens = open) { wheel.open = if (open) null else b.place }) +
             if (open) b.groups.map { row(it, true) } else emptyList()

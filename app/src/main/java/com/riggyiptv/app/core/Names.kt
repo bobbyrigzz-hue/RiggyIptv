@@ -2,6 +2,7 @@ package com.riggyiptv.app.core
 
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.min
 
 /**
  * A provider's name for a channel, category or film, taken apart for showing.
@@ -83,6 +84,57 @@ object Names {
         "KU" to "Kurdish", "KURD" to "Kurdish", "CAR" to "Caribbean", "MENA" to "Middle East", "MULTI" to "Several languages"
     )
 
+    /** What categories call a country when they write it out: "GREECE | SPORT". Only used for categories. */
+    private val written: Map<String, String> by lazy {
+        HashMap<String, String>().apply {
+            for (iso in countries) put(Locale("", iso).getDisplayCountry(Locale.ENGLISH).uppercase(Locale.ROOT), if (iso == "GB") "UK" else iso)
+            for (p in ("ENGLAND:UK BRITAIN:UK GREAT_BRITAIN:UK SCOTLAND:UK WALES:UK AMERICA:US UNITED_STATES_OF_AMERICA:US HOLLAND:NL NEDERLAND:NL TURKEY:TR TURKIYE:TR TÜRKIYE:TR TÜRKİYE:TR " +
+                "DEUTSCHLAND:DE ESPANA:ES ESPAÑA:ES ITALIA:IT POLSKA:PL SUOMI:FI SVERIGE:SE NORGE:NO DANMARK:DK BELGIE:BE BELGIQUE:BE BRASIL:BR HELLAS:GR ΕΛΛΑΔΑ:GR ΚΥΠΡΟΣ:CY РОССИЯ:RU " +
+                "CZECH:CZ CZECH_REPUBLIC:CZ BOSNIA:BA MACEDONIA:MK SAUDI:SA EMIRATES:AE KOREA:KR ARABIC:AR ENGLISH:EN LATIN_AMERICA:LATAM AFRICA:AFR ASIA:ASIA SCANDINAVIA:SCAN EUROPE:EU " +
+                "BALKAN:EX-YU BALKANS:EX-YU EX_YU:EX-YU EX-YUGOSLAVIA:EX-YU KURDISH:KU KURDISTAN:KU CARIBBEAN:CAR INTERNATIONAL:INT " +
+                "BRITISH:UK AMERICAN:US IRISH:IE CANADIAN:CA AUSTRALIAN:AU GERMAN:DE FRENCH:FR SPANISH:ES ITALIAN:IT PORTUGUESE:PT DUTCH:NL GREEK:GR TURKISH:TR POLISH:PL ROMANIAN:RO " +
+                "BULGARIAN:BG HUNGARIAN:HU SERBIAN:RS CROATIAN:HR ALBANIAN:AL RUSSIAN:RU UKRAINIAN:UA SWEDISH:SE NORWEGIAN:NO DANISH:DK FINNISH:FI INDIAN:IN HINDI:IN PAKISTANI:PK URDU:PK " +
+                "PERSIAN:IR IRANIAN:IR AFGHAN:AF HEBREW:IL BRAZILIAN:BR MEXICAN:MX KOREAN:KR JAPANESE:JP CHINESE:CN THAI:TH FILIPINO:PH AFRICAN:AFR ASIAN:ASIA").split(' ')) put(p.substringBefore(':').replace('_', ' '), p.substringAfter(':'))
+        }
+    }
+
+    /** Codes that can stand in front of a category without any sign after them, because they aren't words: "UK SPORT". */
+    private val sure = ("UK US USA CA AU NZ IE DE FR ES PT NL GR CY TR PL RO BG HU CZ SK RS HR DK FI PK BD BR MX AE UAE KSA EX-YU EXYU LATAM " +
+        "GER FRA ITA ESP POR POL TUR SWE NOR DEN FIN NED BEL SUI AUT GRE GRC ROM BUL HUN CZE SRB CRO ALB RUS UKR IRL CAN AUS IND PAK BRA MEX ARG").split(' ').toSet()
+
+    /** "🇬🇧 SPORT": the flag's country and what follows it. */
+    private fun flagInFront(s: String): Pair<String, String>? {
+        if (s.length < 5) return null
+        val a = s.codePointAt(0)
+        if (a !in 0x1F1E6..0x1F1FF) return null
+        val b = s.codePointAt(2)
+        if (b !in 0x1F1E6..0x1F1FF) return null
+        val iso = "${'A' + (a - 0x1F1E6)}${'A' + (b - 0x1F1E6)}"
+        val rest = s.substring(4).trimStart { it == ' ' || it in BARS || it == '-' || it == ':' }
+        if (rest.isEmpty() || iso !in places) return null
+        return (if (iso == "GB") "UK" else iso) to rest
+    }
+
+    /** "GREECE | SPORT" is Sport from Greece. "GREECE SPORT" and "UK SPORT" are from there too, and keep their whole name. */
+    private fun writtenInFront(s: String): Pair<String, String>? {
+        val end = s.indices.firstOrNull { i -> i in 3..26 && (s[i] in BARS || s[i] == ':' || (s[i] in "-–" && s[i - 1] == ' ' && s.getOrNull(i + 1) == ' ')) }
+        if (end != null) {
+            val rest = s.substring(end + 1).trimStart { it == ' ' || it in BARS }
+            written[s.substring(0, end).trim().uppercase(Locale.ROOT)]?.let { if (rest.isNotEmpty()) return it to rest }
+        }
+        val words = s.split(' ').filter { it.isNotEmpty() }
+        if (words.isEmpty()) return null
+        if (words[0] in sure || (words.size == 1 && flag(words[0]) != null)) return (if (words[0] == "EXYU") "EX-YU" else words[0]) to s
+        for (n in min(3, words.size) downTo 1) written[words.take(n).joinToString(" ").uppercase(Locale.ROOT)]?.let { return it to s }
+        return null
+    }
+
+    /** A category's name that says itself where it is from. */
+    fun saysWhere(title: String): Boolean = writtenInFront(title) != null
+
+    /** Codes that mean the same place: "US" and "USA". */
+    fun samePlace(place: String): String = flag(place) ?: regions[place] ?: place
+
     /** "United Kingdom" for "UK", in the device's language. */
     fun country(place: String): String {
         val iso = flag(place) ?: return regions[place] ?: place
@@ -152,7 +204,13 @@ object Names {
 
     /** Categories shout less than channels do: "ENTERTAINMENT" becomes "Entertainment". */
     fun category(name: String): NameParts {
-        val p = channel(name)
+        val flagged = flagInFront(name.trim())
+        var p = channel(flagged?.second ?: name)
+        // Raised letters are gone by now, so the country's name is easy to see.
+        if (p.place.isEmpty() || p.place in written) {
+            (if (p.place.isEmpty()) writtenInFront(p.title) else written.getValue(p.place) to p.title)?.let { (place, title) -> p = p.copy(place = place, title = title) }
+        }
+        if (flagged != null && flag(p.place) == null) p = p.copy(place = flagged.first)
         // "Sport (Live Events)" may stand beside "Sport".
         return p.copy(title = calm(p.title)).wholeAgain()
     }
@@ -319,6 +377,8 @@ object Names {
             val w = word.toString()
             word.setLength(0)
             when {
+                // Greek capitals have no accents and small letters must: as they are, they're right.
+                w.any { it in '\u0370'..'\u03FF' } -> out.append(w)
                 w in little && out.isNotEmpty() -> out.append(w.lowercase())
                 (w.length <= 3 && w !in little && w !in common) || w in shouts || w.any { it.isDigit() } -> out.append(w)
                 else -> out.append(w[0]).append(w.substring(1).lowercase())
@@ -350,7 +410,17 @@ object Tidy {
 /** A playlist's categories gathered by country, when it has many countries. */
 class CategoryTree(val groups: List<String>) {
     class Branch(val place: String, val groups: List<String>) {
-        val title: String get() = if (place.isEmpty()) "Other" else Names.country(place)
+        /** The only category there is of its kind: it opens at once, without a list of one. */
+        val only: String? get() = groups.singleOrNull()
+        val title: String get() {
+            val name = only?.let { Tidy.group(it).title }
+            return when {
+                name == null -> if (place.isEmpty()) "Other" else Names.country(place)
+                place.isEmpty() || Names.saysWhere(name) -> name
+                Names.flag(place) != null -> Names.country(place)
+                else -> "${Names.country(place)} $name"
+            }
+        }
     }
 
     /** Without countries to speak of, it stays one plain list. */
@@ -358,12 +428,22 @@ class CategoryTree(val groups: List<String>) {
     val branches: List<Branch>
 
     init {
-        val found = LinkedHashMap<String, MutableList<String>>()
-        for (g in groups) found.getOrPut(Tidy.group(g).place) { ArrayList() } += g
-        val loose = found.remove("")
-        flat = groups.size < 10 || found.size < 2 || (groups.size - (loose?.size ?: 0)) * 2 < groups.size
-        branches = found.map { Branch(it.key, it.value) } + listOfNotNull(loose?.let { Branch("", it) })
+        class Found(val place: String) { val groups = ArrayList<String>() }
+        val found = LinkedHashMap<String, Found>()
+        var loose = 0
+        for (g in groups) {
+            val p = Tidy.group(g).place
+            // The ones without a country keep their own place in the list for now.
+            if (p.isEmpty()) { loose++; found.getOrPut("\u0000$g") { Found("") }.groups += g }
+            else found.getOrPut(Names.samePlace(p)) { Found(p) }.groups += g
+        }
+        flat = groups.size < 10 || found.values.count { it.place.isNotEmpty() } < 2 || (groups.size - loose) * 2 < groups.size
+        // A few of those are lines like the others; many go together at the end.
+        branches = if (loose <= FEW) found.values.map { Branch(it.place, it.groups) }
+        else found.values.filter { it.place.isNotEmpty() }.map { Branch(it.place, it.groups) } + Branch("", found.values.filter { it.place.isEmpty() }.flatMap { it.groups })
     }
 
     fun branchOf(group: String): Branch? = if (flat) null else branches.firstOrNull { group in it.groups }
+
+    private companion object { const val FEW = 6 }
 }

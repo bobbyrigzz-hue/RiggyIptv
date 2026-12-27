@@ -127,9 +127,9 @@ private object Page {
     const val COLUMN_TOP = 32f
     const val COLUMN_HEIGHT = 474f
     /** The list, inside the column. */
-    const val WHEEL_TOP = 14f
-    const val WHEEL_HEIGHT = 254f
-    const val LINE = 36f
+    const val WHEEL_TOP = 12f
+    const val WHEEL_HEIGHT = 255f
+    const val LINE = 35f
     /** How far apart the pictures stand, and the size of the middle one. */
     const val STEP = 304f
     const val PICTURE = 276f
@@ -467,9 +467,9 @@ private fun WheelView(vm: AppViewModel, home: HomeState, i: Int, width: Dp, top:
             if (fade <= 0.01f) continue
             line(row, words, room, middle.x - room / 2 + shift, y, near, fade, painters, sheet, globe, dots)
         }
-        // More above, more below.
+        // More above, more below: between the last line and the edge, clear of both.
         val more = Color(0xFFD6CFCB)
-        val gap = (Page.WHEEL_HEIGHT / 2 - 5f).dp.toPx()
+        val gap = (Page.WHEEL_HEIGHT / 2).dp.toPx()
         if (wheel.round || turn > 0.5f) chevron(Offset(middle.x, middle.y - gap), -1f, more.copy(alpha = 0.8f * shown))
         if (wheel.round || turn < wheel.rows.lastIndex - 0.5f) chevron(Offset(middle.x, middle.y + gap), 1f, more.copy(alpha = 0.8f * shown))
     }

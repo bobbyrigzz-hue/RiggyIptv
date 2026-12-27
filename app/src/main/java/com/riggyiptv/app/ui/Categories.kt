@@ -122,6 +122,8 @@ fun CategoryColumn(
             fun row(g: String, inside: Boolean) { val p = Tidy.group(g); out += HomeRow(g, p.title, sh.counts[g], place = p.place.ifEmpty { null }, inside = inside) }
             if (tree.flat) sh.groups.forEach { row(it, false) }
             else for (b in tree.branches) {
+                val only = b.only
+                if (only != null) { out += HomeRow(only, b.title, sh.counts[only], place = b.place); continue }
                 out += HomeRow("c:${b.place}", b.title, b.groups.sumOf { sh.counts[it] ?: 0 }, place = b.place, opens = b.place == open)
                 if (b.place == open) b.groups.forEach { row(it, true) }
             }

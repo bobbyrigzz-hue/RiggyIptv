@@ -69,4 +69,39 @@ class NamesTest {
         assertTrue("a few stay one list", CategoryTree(many.take(6)).flat)
         assertTrue("without countries too", CategoryTree((1..20).map { "Category $it" }).flat)
     }
+
+    /** Other ways providers say where a category is from. */
+    @Test fun countriesInFrontOfCategories() {
+        Locale.setDefault(Locale.UK)
+        fun c(name: String) = Names.category(name).let { it.place to it.title }
+        assertEquals("UK" to "Sport", c("🇬🇧 SPORT"))
+        assertEquals("UK" to "Sport", c("🇬🇧 UK | SPORT"))
+        assertEquals("RU" to "Спорт", c("🇷🇺 Россия | Спорт"))
+        assertEquals("GR" to "Movies", c("GREECE | MOVIES"))
+        assertEquals("DE" to "News", c("GERMANY - NEWS"))
+        assertEquals("UK" to "Kids", c("United Kingdom: Kids"))
+        assertEquals("a name without a sign is kept whole", "UK" to "UK Sport", c("UK SPORT"))
+        assertEquals("GR" to "Greek Movies", c("GREEK MOVIES"))
+        assertEquals("USA" to "USA", c("USA"))
+        assertEquals("GR" to "Greece", c("##### GREECE #####"))
+        assertEquals("" to "In the Spotlight", c("IN THE SPOTLIGHT"))
+        assertEquals("" to "Sport - News", c("SPORT - NEWS"))
+        assertEquals("" to "🇬🇧", c("🇬🇧"))
+        assertEquals("Greek capitals stay as they are", "GR" to "ΑΘΛΗΤΙΚΑ", c("GR| ΑΘΛΗΤΙΚΑ ᴴᴰ"))
+        assertEquals("only categories: a film may be named after a country", "", Names.film("Australia - The Movie (2008)").place)
+    }
+
+    @Test fun oneCategoryOpensAtOnce() {
+        Locale.setDefault(Locale.UK)
+        val names = listOf("4K| ᵁᴴᴰ ³⁸⁴⁰ᴾ") + listOf("SPORT", "NEWS", "KIDS", "MOVIES").map { "UK| $it" } + listOf("US| SPORT", "USA - LOCALS", "CY| GENERAL", "MT| MALTA", "XXX| ADULTS", "EVENTS", "UK| MUSIC")
+        val t = CategoryTree(names)
+        assertFalse(t.flat)
+        assertEquals("in the playlist's order", listOf("4K Ultra HD", "United Kingdom", "United States", "Cyprus", "Malta", "XXX Adults", "Events"), t.branches.map { it.title })
+        assertEquals(listOf("4K| ᵁᴴᴰ ³⁸⁴⁰ᴾ", null, null, "CY| GENERAL", "MT| MALTA", "XXX| ADULTS", "EVENTS"), t.branches.map { it.only })
+        assertEquals("one country, two codes", listOf("US| SPORT", "USA - LOCALS"), t.branches[2].groups)
+        assertEquals("nothing is lost", names.toSet(), t.branches.flatMap { it.groups }.toSet())
+        val many = CategoryTree(names + names.filter { it.startsWith("UK") }.map { it.replace("UK", "NL") } + (1..12).map { "Extra $it" })
+        assertEquals("many without a country go together at the end", "Other", many.branches.last().title)
+        assertEquals(14, many.branches.last().groups.size)
+    }
 }
