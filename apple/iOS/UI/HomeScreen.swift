@@ -248,7 +248,9 @@ struct ContinueCard: View {
             .padding(11)
             .frame(width: 282, height: 130)
             .background {
+                // White lettering at the foot of a poster would leave a grey mist there.
                 Theme.panel.overlay { SoftPicture(url: entry.image).opacity(0.62) }
+                    .overlay(LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: UnitPoint(x: 0.5, y: 0.2), endPoint: .bottom))
             }
             .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.metal, lineWidth: 0.8))

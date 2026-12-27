@@ -323,7 +323,8 @@ private final class Session {
     func spots(at t: Double) -> [UInt8]? { locked { (_spots.last { $0.t <= t + 0.05 } ?? _spots.first)?.rgb } }
 
     var state: RiggyEngine.State { locked { _state } }
-    var buffering: Bool { locked { _buffering } }
+    /// A skip counts as waiting from the moment it's asked for, not from when the reader gets round to it.
+    var buffering: Bool { locked { _buffering || (!live && _seekToMs != nil) } }
     var sawVideo: Bool { locked { _sawVideo } }
     var videoSize: CGSize { locked { _videoSize } }
     var durationMs: Int { locked { _durationMs } }
