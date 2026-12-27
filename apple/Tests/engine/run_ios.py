@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Runs the app in the simulator: run_ios.py APP BASE_URL OUT_DIR SET [SET …] [--names home,live]
-Sets: test (the self test), perf (a very large playlist), phone (or a third of it: one, two, three), wide, ipad, box, ipadbox (pictures of every screen),
+Sets: test (the self test), perf (a very large playlist), phone (or a third of it: one, two, three), wide, ipad, box, ipadbox, ipadwide (pictures of every screen),
 films (Home, a film's page and the Classic box's row, filmed), opening (the opening, stopped at a few points),
 big (pictures with a very large, untidy playlist)."""
 import json, os, subprocess, sys, time, urllib.request
@@ -78,6 +78,11 @@ def screens(u, names, pre, *extra):
             if late: tries += 1; crashes(); break
             open(go, "w").close()
             while os.path.exists(go) and time.time() - t < 130: time.sleep(0.1)
+def rotate():
+    """Turns the simulated device a quarter to the left. An iPad can't be turned from inside the app."""
+    subprocess.run(["open", "-a", "Simulator"]); time.sleep(12)
+    r = subprocess.run(["osascript", "-e", 'tell application "Simulator" to activate', "-e", "delay 2", "-e", 'tell application "System Events" to key code 123 using command down'], capture_output=True, text=True, timeout=60)
+    print("turned", r.returncode, r.stderr.strip(), flush=True); time.sleep(5)
 def film(u, name, secs, wait, *a):
     sh("xcrun", "simctl", "terminate", u, ID, check=False)
     if wait: launch(u, *a); time.sleep(wait)
@@ -155,8 +160,12 @@ if set(SETS) & {"test", "perf", "phone", "one", "two", "three", "wide", "box", "
         film(u, "film-row", 26, 13, "-demoServer", base, "-demoScreen", "home", "-demoLayout", "classic", "-demoSwipe")
     if "opening" in SETS: opening(u, "opening-tall-", "opening"); opening(u, "opening-wide-", "opening-wide")
     sh("xcrun", "simctl", "shutdown", u, check=False)
-if set(SETS) & {"ipad", "ipadbox"}:
+if set(SETS) & {"ipad", "ipadbox", "ipadwide"}:
     u = boot(pick("iPad Pro", "13-inch")); warm(u)
-    if "ipad" in SETS: screens(u, ["home", "live", "dock", "guide", "movies", "movie", "show", "search", "settings", "playlists", "home-wide", "dock-wide", "guide-wide", "movies-wide", "movie-wide"], "ipad-")
-    if "ipadbox" in SETS: screens(u, ["home", "dock", "home-wide", "dock-wide"], "ipadbox-", "-demoLayout", "classic")
+    if "ipad" in SETS: screens(u, ["home", "live", "dock", "guide", "movies", "movie", "show", "search", "settings", "playlists", "home2"], "ipad-")
+    if "ipadbox" in SETS: screens(u, ["home", "live", "dock", "movies"], "ipadbox-", "-demoLayout", "classic")
+    if "ipadwide" in SETS:
+        rotate()
+        screens(u, [n + "-wide" for n in ("home", "home2", "live", "dock", "guide", "movies", "movie", "show", "search", "settings", "player")], "ipad-")
+        screens(u, ["home-wide", "live-wide", "dock-wide", "movies-wide"], "ipadbox-", "-demoLayout", "classic")
 print("failed:", failed); sys.exit(1 if failed else 0)
