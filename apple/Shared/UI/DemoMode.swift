@@ -31,13 +31,14 @@ extension AppModel {
         if playlists.isEmpty {
             _ = await saveXtream(editing: nil, name: "My TV", server: url, username: "demo", password: "demo", epgUrl: "")
         }
-        for _ in 0..<80 where live.value == nil { try? await Task.sleep(nanoseconds: 250_000_000) }
+        // A very large playlist takes a while on the machine that makes the pictures.
+        for _ in 0..<400 where live.value == nil { try? await Task.sleep(nanoseconds: 250_000_000) }
         ensureMovies()
         ensureSeries()
         ensureEpg()
-        for _ in 0..<80 where movies.value == nil || series.value == nil { try? await Task.sleep(nanoseconds: 250_000_000) }
+        for _ in 0..<400 where movies.value == nil || series.value == nil { try? await Task.sleep(nanoseconds: 250_000_000) }
         let base = url
-        let channels = live.value?.channels ?? []
+        let channels = (live.value?.channels.prefix(200) ?? []).filter { !Names.isHeading($0.name) }
         let films = movies.value?.movies ?? []
         let shows = series.value?.series ?? []
 
@@ -103,10 +104,12 @@ struct DemoScreenRunner: ViewModifier {
 
     /// Goes to a screen the way a person would.
     @MainActor private func present(_ screen: String) async {
-        let first = model.live.value?.channels.first
+        let first = model.live.value?.channels.first { !Names.isHeading($0.name) }
         switch screen {
         case "opening": break
         case "live", "categories", "keypad": model.section = .live
+        // A category somewhere down the list, as people use it.
+        case "group": model.section = .live; if let g = model.live.value?.groups, g.count > 20 { model.lastGroup[.live] = g[9] }
         case "dock": model.section = .live; await Self.rest(1.5); watch(first); model.playerMini = true
         case "guide": model.section = .guide
         case "card": model.section = .guide; await Self.rest(3); NotificationCenter.default.post(name: .demoTap, object: nil)
