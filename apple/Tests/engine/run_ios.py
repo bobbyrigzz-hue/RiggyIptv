@@ -166,6 +166,6 @@ if set(SETS) & {"ipad", "ipadbox", "ipadwide"}:
     if "ipadbox" in SETS: screens(u, ["home", "live", "dock", "movies"], "ipadbox-", "-demoLayout", "classic")
     if "ipadwide" in SETS:
         rotate()
-        screens(u, [n + "-wide" for n in ("home", "home2", "live", "dock", "guide", "movies", "movie", "show", "search", "settings", "player")], "ipad-")
+        screens(u, [n + "-wide" for n in ("home", "home2", "live", "dock", "guide", "movies", "movie", "show", "search", "player", "settings")], "ipad-")
         screens(u, ["home-wide", "live-wide", "dock-wide", "movies-wide"], "ipadbox-", "-demoLayout", "classic")
 print("failed:", failed); sys.exit(1 if failed else 0)
