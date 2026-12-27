@@ -408,6 +408,8 @@ struct PlayerView: View {
                     }
                 }
                 .opacity(scrub == nil ? 1 : 0)
+                // On a phone held sideways the information bar is tall: the buttons stand in the room above it.
+                .offset(y: box && wide && g.size.height < 560 ? -72 : 0)
             }
         }
     }

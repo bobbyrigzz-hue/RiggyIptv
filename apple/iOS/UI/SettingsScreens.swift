@@ -440,17 +440,21 @@ struct PhonePanel: View {
             Text("Add from another phone").font(.wide(16, .bold)).foregroundColor(.white).accessibilityAddTraits(.isHeader)
             Text("Scan the code, type the playlist there, and it appears here by itself. It's encrypted for this device.")
                 .font(.system(size: 14)).foregroundColor(Theme.dim).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 18) {
-                QrCodeView(text: link).frame(width: 142, height: 142)
-                VStack(alignment: .leading, spacing: 11) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Device code").font(.system(size: 12.5)).foregroundColor(Theme.dim)
-                        Text(model.pairing.deviceCode).font(.wide(17, .bold)).foregroundStyle(Theme.metalText).minimumScaleFactor(0.5).lineLimit(1)
-                    }
-                    ShareLink(item: link) { Label("Share", systemImage: "square.and.arrow.up") }.buttonStyle(PillButtonStyle())
-                    Button("Check now") { model.checkPhonePlaylists(force: true) }.buttonStyle(PillButtonStyle())
+            // Beside the code where there's room, below it on a narrow phone.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: 20) {
+                    QrCodeView(text: link).frame(width: 142, height: 142)
+                    VStack(alignment: .leading, spacing: 13) { code; buttons(link) }
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
+                VStack(alignment: .leading, spacing: 15) {
+                    HStack(spacing: 16) {
+                        QrCodeView(text: link).frame(width: 128, height: 128)
+                        code
+                        Spacer(minLength: 0)
+                    }
+                    buttons(link)
+                }
             }
             if !model.phoneStatus.isEmpty { Text(model.phoneStatus).font(.system(size: 12)).foregroundColor(Theme.dim) }
         }
@@ -462,6 +466,23 @@ struct PhonePanel: View {
                 try? await Task.sleep(nanoseconds: 10_000_000_000)
             }
         }
+    }
+
+    private var code: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Device code").font(.system(size: 12.5)).foregroundColor(Theme.dim)
+            // In its three parts, one below the other: easier to read out, and it always fits.
+            Text(model.pairing.deviceCode.replacingOccurrences(of: "-", with: "\n")).font(.wide(19, .bold)).monospacedDigit().foregroundStyle(Theme.metalText).lineSpacing(1).fixedSize()
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func buttons(_ link: String) -> some View {
+        HStack(spacing: 10) {
+            ShareLink(item: link) { Label("Share", systemImage: "square.and.arrow.up") }.buttonStyle(PillButtonStyle())
+            Button("Check now") { model.checkPhonePlaylists(force: true) }.buttonStyle(PillButtonStyle())
+        }
+        .fixedSize()
     }
 }
 

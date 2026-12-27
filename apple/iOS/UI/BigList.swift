@@ -23,11 +23,13 @@ struct BigList<Row: View>: UIViewRepresentable {
 
     func makeCoordinator() -> Keeper { Keeper(self) }
 
-    func makeUIView(context: Context) -> UITableView {
-        let t = UITableView(frame: .zero, style: .plain)
+    func makeUIView(context: Context) -> RowTable {
+        let t = RowTable(frame: .zero, style: .plain)
         t.backgroundColor = .clear; t.separatorStyle = .none; t.indicatorStyle = .white
         t.estimatedRowHeight = 0; t.estimatedSectionHeaderHeight = 0; t.estimatedSectionFooterHeight = 0
         t.sectionHeaderTopPadding = 0; t.allowsSelection = false; t.contentInset = insets
+        // The heights are known: a row that's drawn again never moves the others.
+        t.selfSizingInvalidation = .disabled
         t.keyboardDismissMode = .onDrag
         t.register(UITableViewCell.self, forCellReuseIdentifier: "row")
         t.dataSource = context.coordinator; t.delegate = context.coordinator
@@ -35,32 +37,48 @@ struct BigList<Row: View>: UIViewRepresentable {
         return t
     }
 
-    func updateUIView(_ t: UITableView, context: Context) {
+    func updateUIView(_ t: RowTable, context: Context) {
         let k = context.coordinator, old = k.list
         k.list = self
         // Keeps clear of the small player while it's there.
         let foot = insets.bottom + (clear ? 150 : 0)
         if t.contentInset.bottom != foot { t.contentInset.bottom = foot }
-        if old.stamp != stamp || old.count != count {
-            t.reloadData()
-            if old.stamp != stamp { t.setContentOffset(CGPoint(x: 0, y: -t.adjustedContentInset.top), animated: false) }
-        } else if old.pulse != pulse, let seen = t.indexPathsForVisibleRows, !seen.isEmpty {
-            t.reconfigureRows(at: seen)
-        }
+        if old.stamp != stamp || old.count != count { k.reload(top: old.stamp != stamp) }
+        else if old.pulse != pulse { k.redraw() }
         if goKey != k.gone { k.gone = goKey; k.reveal(animated: old.stamp == stamp && k.shown) }
     }
 
     final class Keeper: NSObject, UITableViewDataSource, UITableViewDelegate {
         var list: BigList
-        weak var table: UITableView?
+        weak var table: RowTable?
         var gone = "\u{0}", shown = false
+        private var due = false
         init(_ l: BigList) { list = l }
 
+        func reload(top: Bool) {
+            guard let t = table else { return }
+            guard !t.busy else { DispatchQueue.main.async { [weak self] in self?.reload(top: top) }; return }
+            t.reloadData()
+            if top { t.setContentOffset(CGPoint(x: 0, y: -t.adjustedContentInset.top), animated: false) }
+        }
+
+        /// The rows on the screen again, each in its place, a moment later and all at once.
+        func redraw() {
+            guard !due else { return }
+            due = true
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.due = false
+                guard let t = self.table else { return }
+                for c in t.visibleCells { if let p = t.indexPath(for: c), p.row < self.list.count { self.fill(c, p.row) } }
+            }
+        }
+
         func reveal(animated: Bool) {
-            guard let t = table, let i = list.go?(), i >= 0, i < list.count else { return }
+            guard let i = list.go?(), i >= 0, i < list.count else { return }
             // Once the table has its size.
-            DispatchQueue.main.async { [weak self, weak t] in
-                guard let self, let t, i < t.numberOfRows(inSection: 0) else { return }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let t = self.table, i < t.numberOfRows(inSection: 0) else { return }
                 t.layoutIfNeeded()
                 let r = t.rectForRow(at: IndexPath(row: i, section: 0))
                 if self.shown, t.bounds.inset(by: t.adjustedContentInset).contains(r) { return }
@@ -68,15 +86,25 @@ struct BigList<Row: View>: UIViewRepresentable {
                 self.shown = true
             }
         }
+        private func fill(_ c: UITableViewCell, _ i: Int) {
+            c.contentConfiguration = UIHostingConfiguration { list.row(i) }.margins(.all, 0).minSize(width: 0, height: 0)
+        }
         func tableView(_ t: UITableView, numberOfRowsInSection section: Int) -> Int { list.count }
         func tableView(_ t: UITableView, heightForRowAt p: IndexPath) -> CGFloat { list.tall(p.row) ?? list.height }
         func tableView(_ t: UITableView, cellForRowAt p: IndexPath) -> UITableViewCell {
             let c = t.dequeueReusableCell(withIdentifier: "row", for: p)
             c.backgroundColor = .clear; c.selectionStyle = .none
-            c.contentConfiguration = UIHostingConfiguration { list.row(p.row) }.margins(.all, 0).minSize(width: 0, height: 0)
+            fill(c, p.row)
             return c
         }
     }
+}
+
+/// Knows when it's in the middle of placing its rows: drawing one of them can bring news for the whole list,
+/// and changing the list at that moment would stop the app.
+final class RowTable: UITableView {
+    private(set) var busy = false
+    override func layoutSubviews() { busy = true; super.layoutSubviews(); busy = false }
 }
 
 /// The time, twice a minute, for everything that shows what's on now.
