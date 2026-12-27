@@ -144,7 +144,7 @@ if set(SETS) & {"test", "perf", "phone", "one", "two", "three", "wide", "box", "
     warm(u)
     if "big" in SETS:
         fresh(u); urllib.request.urlopen(base + "/_set?big=1").read()
-        screens(u, ["home", "home2", "live", "group", "dock", "guide", "movies", "movie", "series", "search", "searching", "favourites", "player", "live-wide", "dock-wide", "movies-wide"], "big-")
+        screens(u, ["home", "home2", "live", "group", "dock", "guide", "card", "catchup", "movies", "series", "searching", "channels", "live-wide", "dock-wide"], "big-")
         screens(u, ["home", "live", "group", "dock", "categories", "movies", "player", "home-wide", "dock-wide"], "bigbox-", "-demoLayout", "classic")
         fresh(u); urllib.request.urlopen(base + "/_set?big=0").read()
     if "phone" in SETS: screens(u, UPRIGHT, "phone-")
