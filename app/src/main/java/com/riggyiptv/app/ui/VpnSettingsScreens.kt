@@ -144,7 +144,7 @@ fun VpnScreen(vm: AppViewModel) {
             for ((app, installed) in apps.take(4)) {
                 Panel(Modifier.weight(1f)) {
                     Text(app.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    Text(app.tag, color = Riggy.AccentBright, fontSize = 13.sp, maxLines = 1)
+                    Text(app.tag, color = Riggy.AccentBright, fontSize = 13.sp, lineHeight = 17.sp, minLines = 2, maxLines = 2)
                     Text(if (installed) "Installed" else "Not installed", color = if (installed) Riggy.Green else Riggy.Dim, fontSize = 13.sp)
                     Spacer(Modifier.height(10.dp))
                     if (installed) {

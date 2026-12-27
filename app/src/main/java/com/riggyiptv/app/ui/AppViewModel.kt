@@ -41,6 +41,7 @@ import com.riggyiptv.app.core.UserFacingException
 import com.riggyiptv.app.core.VodLibrary
 import com.riggyiptv.app.core.WatchEntry
 import com.riggyiptv.app.core.Weather
+import com.riggyiptv.app.core.XtreamParser
 import com.riggyiptv.app.core.XtreamUrls
 import com.riggyiptv.app.core.shelved
 import com.riggyiptv.app.core.tally
@@ -189,6 +190,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
 
     var searchQuery by mutableStateOf(""); private set
     var searchResults by mutableStateOf(SearchResults()); private set
+    /** What those are for: while the next letters are typed, they're still those of the last ones. */
+    var searched by mutableStateOf(""); private set
 
     /** Categories with how many things they hold, sorted out in the background when a list arrives. */
     var liveShelves by mutableStateOf<Shelves?>(null); private set
@@ -196,7 +199,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     var movieShelves by mutableStateOf<Shelves?>(null); private set
     var seriesShelves by mutableStateOf<Shelves?>(null); private set
 
-    /** What was looked for since the app opened, the last one first. */
+    /** What was looked for, the last one first. */
     var recentSearches by mutableStateOf<List<String>>(emptyList()); private set
 
     private fun <T> sortOut(what: () -> Load<T>, put: (Shelves?) -> Unit, make: (T) -> Shelves) {
@@ -244,10 +247,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     /** When the remote was last used. */
     var touched = 0L
 
+    /** A channel with the list it was chosen from, or nothing for its own category: an old list would keep sixty thousand old channels. */
+    class Seat(val item: PlayItem, val list: List<PlayItem>?)
+
+    /** The channel that was on before this one, for going back and forth between two matches. */
+    var before by mutableStateOf<Seat?>(null)
+        private set
+    private var seat: Seat? = null
+
+    // What's used from here on has to be above this.
     init {
         playlists = repo.loadPlaylists()
         settings = repo.loadSettings()
         history = repo.loadHistory()
+        recentSearches = repo.loadSearches()
         favourites = repo.loadFavourites()
         if (repo.storageUnlockFailed) {
             show("Saved data couldn't be unlocked on this device, so you may need to add your playlists again.", error = true)
@@ -435,14 +448,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
 
     /** A 0 by itself is the channel before this one, as on other boxes. */
     fun typeDigit(d: Int) { if (typed.isEmpty() && d == 0) lastChannel() else if (typed.length < 6) typed += d }
-
-    /** A channel with the list it was chosen from, or nothing for its own category: an old list would keep sixty thousand old channels. */
-    class Seat(val item: PlayItem, val list: List<PlayItem>?)
-
-    /** The channel that was on before this one, for going back and forth between two matches. */
-    var before by mutableStateOf<Seat?>(null)
-        private set
-    private var seat: Seat? = null
 
     fun lastChannel() {
         val b = before ?: return
@@ -780,6 +785,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
                 live = Load.Ready(old)
                 loadEpg(p, old.channels)
                 if (aged(p, ContentKind.LIVE)) renew(p, old)
+                // An account that ran out, or is about to, may have been renewed since.
+                else if (XtreamParser.ending(p.expiresAt, System.currentTimeMillis()) != null) { whenCalm(); saved { repo.renewAuth(p) }; afterCatalogueLoaded(p) }
                 return@launch
             }
             try {
@@ -853,7 +860,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     private suspend fun <T> saved(load: suspend () -> T): T? =
         try { load() } catch (e: CancellationException) { throw e } catch (_: Throwable) { null }
 
-    private fun afterCatalogueLoaded(p: Playlist) {
+    private fun afterCatalogueLoaded(of: Playlist) {
+        // As it is by now: it can have been given another name since.
+        val p = playlists.firstOrNull { it.id == of.id } ?: return
         val auth = repo.cachedAuth(p.id)
         var updated = p
         if (auth != null && auth.expiresAt != p.expiresAt) updated = updated.copy(expiresAt = auth.expiresAt)
@@ -1162,7 +1171,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         historyJob?.cancel()
         clearCatalogues()
         persist { repo.eraseEverything() }
-        playlists = emptyList(); history = emptyList(); favourites = emptyList(); settings = AppSettings()
+        playlists = emptyList(); history = emptyList(); favourites = emptyList(); recentSearches = emptyList(); settings = AppSettings()
         stack = listOf(Screen.Top(Section.HOME))
         focus.request("first:HOME")
         show("All RiggyIPTV data was removed from this device")
@@ -1214,10 +1223,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     val movieSearch = PageSearch<Movie>("movies:found", { it.name }) { (movies as? Load.Ready)?.data?.movies.orEmpty() }
     val seriesSearch = PageSearch<Series>("series:found", { it.name }) { (series as? Load.Ready)?.data?.series.orEmpty() }
 
+    fun forgetSearches() { recentSearches = emptyList(); persist { repo.saveSearches(emptyList()) } }
+
     fun updateSearch(q: String) {
         searchQuery = q
         searchJob?.cancel()
-        if (q.isBlank()) { searchResults = SearchResults(); return }
+        if (q.isBlank()) { searchResults = SearchResults(); searched = ""; return }
         val liveLib = (live as? Load.Ready)?.data
         val movieLib = (movies as? Load.Ready)?.data
         val seriesLib = (series as? Load.Ready)?.data
@@ -1230,12 +1241,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
                     series = Finder.find(seriesLib?.series.orEmpty(), q, 60, { isActive }) { it.name }
                 )
             }
+            searched = q
             delay(1_500)
             val r = searchResults
             if (q.trim().length >= 3 && (r.channels.isNotEmpty() || r.movies.isNotEmpty() || r.series.isNotEmpty())) {
                 val t = q.trim()
                 // "arena" typed on from "are" takes its place.
-                recentSearches = (listOf(t) + recentSearches.filterNot { t.startsWith(it, ignoreCase = true) }).take(8)
+                val all = (listOf(t) + recentSearches.filterNot { t.startsWith(it, ignoreCase = true) }).take(8)
+                if (all != recentSearches) { recentSearches = all; persist { repo.saveSearches(all) } }
             }
         }
     }

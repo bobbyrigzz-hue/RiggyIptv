@@ -76,6 +76,8 @@ class Repository(private val context: Context) {
     fun savePlaylists(items: List<Playlist>) = store.write(K_PLAYLISTS, Codec.playlistsToJson(items))
     fun saveHistory(items: List<WatchEntry>) = store.write(K_HISTORY, Codec.historyToJson(items))
     fun saveFavourites(items: List<Favourite>) = store.write(K_FAVOURITES, Codec.favouritesToJson(items))
+    fun loadSearches(): List<String> = readSaved(K_SEARCHES, emptyList()) { t -> JsonValue.parse(t).list().map { it.str() }.filter { it.isNotBlank() } }
+    fun saveSearches(items: List<String>) = store.write(K_SEARCHES, JsonValue.Arr(items.map { JsonValue.Str(it) }).toJson())
     fun saveSettings(s: AppSettings) = store.write(K_SETTINGS, Codec.settingsToJson(s))
 
     /** The last forecast, so that opening the app again soon doesn't ask for another. */
@@ -235,6 +237,8 @@ class Repository(private val context: Context) {
         if (from != Source.FRESH) authCache[p.id]?.let { return it }
         return withContext(Quiet.io()) { reply(p, "auth", account(p).apiUrl(), from, XtreamParser::parseAuth).also { authCache[p.id] = it } }
     }
+
+    suspend fun renewAuth(p: Playlist) { if (p.type == PlaylistType.XTREAM) auth(p, Source.FRESH) }
 
     fun cachedAuth(playlistId: String): XtreamAuth? = authCache[playlistId]
 
@@ -481,5 +485,6 @@ class Repository(private val context: Context) {
         private const val K_SETTINGS = "settings"
         private const val K_PAIRING = "pairing"
         private const val K_WEATHER = "weather"
+        private const val K_SEARCHES = "searches"
     }
 }

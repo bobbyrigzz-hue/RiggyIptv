@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -22,6 +25,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -145,6 +150,7 @@ fun RecentScreen(vm: AppViewModel) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SearchScreen(vm: AppViewModel) {
     val results = vm.searchResults
@@ -165,8 +171,22 @@ fun SearchScreen(vm: AppViewModel) {
         )
         if (loadingNote.isNotEmpty()) Text("Still loading ${loadingNote.joinToString(" and ")}; results will include them when ready.", color = Riggy.Dim, fontSize = 13.sp)
         Spacer(Modifier.height(8.dp))
-        if (vm.searchQuery.isNotBlank() && results.channels.isEmpty() && results.movies.isEmpty() && results.series.isEmpty()) {
-            Text("No matches for \"${vm.searchQuery}\".", color = Riggy.Muted, fontSize = 15.sp)
+        // Typing takes a while with a remote: what was looked for before is one press away.
+        if (vm.searchQuery.isBlank()) {
+            if (vm.recentSearches.isEmpty()) MessageState("What are you looking for?", "Type a few letters of a channel, a movie or a series. Capitals and accents don't matter.", icon = sectionIcon(Section.SEARCH))
+            else {
+                Spacer(Modifier.height(6.dp))
+                SectionTitle("Last searches")
+                FlowRow(Modifier.widthIn(max = 720.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    for (q in vm.recentSearches) TvButton(q, { vm.updateSearch(q); vm.focus.request("first:SEARCH") }, icon = Icons.Outlined.History, focusKey = "search:q:$q", modifier = Modifier.widthIn(max = 340.dp))
+                    TvButton("Clear", { vm.forgetSearches(); vm.focus.request("first:SEARCH") }, icon = Icons.Outlined.Close, focusKey = "search:clear")
+                }
+            }
+            return@Column
+        }
+        if (vm.searched == vm.searchQuery && results.channels.isEmpty() && results.movies.isEmpty() && results.series.isEmpty()) {
+            MessageState("Nothing found", "Nothing has \"${vm.searchQuery.trim()}\" in its name. Fewer letters find more.", icon = sectionIcon(Section.SEARCH))
+            return@Column
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 24.dp, end = 8.dp, start = 4.dp)) {
             if (results.channels.isNotEmpty()) {
