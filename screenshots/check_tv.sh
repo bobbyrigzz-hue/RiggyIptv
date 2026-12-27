@@ -7,6 +7,8 @@ PKG=com.riggyiptv.app.debug; S=http://10.0.2.2:8765
 open() { adb shell am force-stop $PKG; adb logcat -c; adb shell am start -n $PKG/com.riggyiptv.app.MainActivity --es demoServer $S --es demoScreen $1 >/dev/null; }
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; echo "shot $1"; }
 key() { for k in "$@"; do adb shell input keyevent $k; sleep 0.7; done; }
+# A fresh emulator can take a while to be on the network.
+for i in $(seq 1 60); do adb shell ping -c 1 -W 1 10.0.2.2 2>/dev/null | grep -q "1 received\|1 packets received" && break; sleep 1; done; echo "on the network after $i s"
 shot 00-boot
 adb shell am start -n $PKG/com.riggyiptv.app.MainActivity >/dev/null; sleep 12; shot 01-first-run
 open selftest

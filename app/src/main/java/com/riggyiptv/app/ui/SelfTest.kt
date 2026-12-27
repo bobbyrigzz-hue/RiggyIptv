@@ -247,6 +247,13 @@ object SelfTest {
         check(until(5_000) { vm.channelsIn(AppViewModel.ALL).size == whole - gone && vm.liveShelves?.groups?.none { it in some } == true } && gone > 0, "hidden categories are gone everywhere ($gone of $whole channels)")
         vm.hide(Section.LIVE, vm.liveShelves!!.groups, true); check(until(5_000) { vm.live is Load.Ready && vm.channelsIn(AppViewModel.ALL).isEmpty() }, "all of them can be hidden")
         vm.hide(Section.LIVE, vm.hiddenIn(Section.LIVE), false); check(until(5_000) { vm.channelsIn(AppViewModel.ALL).size == whole }, "and shown again")
+        vm.choosePin("4711"); check(!vm.unlocked && !vm.unlock("4712") && !vm.unlocked && vm.unlock("4711") && vm.unlocked, "only the PIN opens what's hidden")
+        vm.lockAgain(); repeat(5) { vm.unlock("0000") }; check(!vm.unlock("4711") && vm.pinWait() > 20_000, "after five wrong ones there's a pause"); vm.removePin(); check(vm.pin == null, "the PIN is gone again")
+
+        // What the pages of films and series tell
+        vm.ensureMovieInfo(films[0]); check(until(6_000) { vm.about[films[0].ref.key]?.backdrop?.endsWith("backdrop-1.png") == true } && vm.about[films[0].ref.key]?.runtime == "2h 4m", "a film's own picture, and how long it is")
+        val more = vm.moreLike(films[0]); check(more.isNotEmpty() && more.none { it.ref.key == films[0].ref.key } && more.all { it.isIn(films[0].group) }, "others like it: ${more.size}")
+        (vm.series as? Load.Ready)?.data?.series?.firstOrNull()?.let { x -> vm.ensureSeasons(x); check(until(6_000) { (vm.seasons[x.ref.key] as? Load.Ready)?.data?.size == 2 && vm.about[x.ref.key]?.genres?.size == 2 }, "a series' seasons and what it's about") }
 
         // A day the provider has recordings of but no names for
         val hours = com.riggyiptv.app.core.Catchup.hours("", now / 86_400_000L * 86_400_000L - 6 * 86_400_000L, 7, now)
@@ -290,6 +297,7 @@ object SelfTest {
         }
         vm.liveGroup = "A category that has gone"; vm.updateContent()
         check(until(30_000) { vm.live is Load.Ready && vm.liveGroup == AppViewModel.ALL }, "a category that has gone gives way to all channels")
+        until(60_000) { !vm.updating }
         // Packages made of channels that have a category of their own too, as four kinds of panels tell it
         suspend fun update(): Boolean { delay(300); vm.updateContent(); return until(60_000) { !vm.updating } }
         for ((mode, how) in listOf(1 to "a list of categories", 2 to "a line for each", 3 to "only when asked for", 4 to "nowhere")) {

@@ -49,6 +49,7 @@ object StreamHttp {
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
+            .apply { com.riggyiptv.app.data.OldTrust.added?.let { sslSocketFactory(it.sockets, it.manager) } }
             .build()
     }
 

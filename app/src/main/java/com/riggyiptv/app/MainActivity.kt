@@ -23,6 +23,7 @@ import coil.request.ImageResult
 import coil.size.Dimension
 import com.riggyiptv.app.core.PosterSize
 import com.riggyiptv.app.core.Tidy
+import com.riggyiptv.app.data.OldTrust
 import com.riggyiptv.app.data.Trouble
 import com.riggyiptv.app.ui.AppViewModel
 import com.riggyiptv.app.ui.DemoMode
@@ -48,6 +49,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Trouble.begin(applicationContext)
+        OldTrust.begin(applicationContext)
         limitPosters()
         // The picture shows through the window. Said now, or the whole screen blinks when the first channel starts.
         window.setFormat(PixelFormat.TRANSLUCENT)
