@@ -1,0 +1,23 @@
+# App Store: version 2.2.0
+
+## What's new in this version
+
+RiggyIPTV has been redesigned from top to bottom.
+
+- A new look in black, brushed metal and red, with moving pictures for each part of the app
+- Classic box: a second layout with one row of big pictures, a numbered channel list and a keypad. Choose it in Settings, under Look
+- The TV guide is a timeline: swipe through the day, pinch to see more, tap a programme for details
+- Tidy names: a flag and a small 4K mark instead of codes in channel names. You can turn this off
+- One search for channels, films, series and what's on tonight
+- Room light: the picture that's playing lights the page around it
+- Lock screen and headphone buttons work while you watch
+- Channels on https servers play, and skipping in films waits when your provider is busy
+
+## Promotional text
+
+A new look, a TV guide you can swipe through, and a second layout for people who like a classic TV box.
+
+## Before you submit
+
+- Choose the 2.2.0 build in TestFlight that you've tried yourself
+- New screenshots are needed: the old ones show the previous design
