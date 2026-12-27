@@ -1,3 +1,8 @@
 iOS 26.5 ['phone', 'big'] {'channels', 'home', 'error', 'catchup', 'playerup', 'dock', 'live', 'home2', 'card', 'group', 'guide'}
 iPhone 17 Pro
 1 0 KB 5.4 s
+get_live_streams 13213 KB 10.1 s
+get_vod_streams 18619 KB 13.2 s
+get_series 5242 KB 4.6 s
+p 18509 KB 10.5 s
+0 0 KB 0.0 s
