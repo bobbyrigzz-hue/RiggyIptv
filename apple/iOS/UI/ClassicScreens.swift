@@ -166,7 +166,7 @@ struct ClassicHome: View {
     private func detail(_ s: AppSection) -> String {
         func count(_ n: Int?, _ word: String, _ other: String) -> String { n.map { $0 > 0 ? "\($0.formatted()) \(word)" : other } ?? other }
         switch s {
-        case .live: return count(model.liveShown.value?.channels.count, "channels", "Watch now")
+        case .live: return count(model.liveShown.value.map { model.groupCounts[.live]?[AppModel.all] ?? $0.channels.count }, "channels", "Watch now")
         case .movies: return count(model.moviesShown.value?.movies.count, "movies", "Movies")
         case .series: return count(model.seriesShown.value?.series.count, "series", "Box sets")
         case .guide: return "What's on now and next"

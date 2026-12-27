@@ -232,15 +232,32 @@ struct ChannelName: View {
     var weight: Font.Weight = .semibold
     var place = false
     var tags = 1
+    /// Narrow lists give a long name ("SPORTS PREMIER LEAGUE") a second line, a little smaller, instead of cutting it.
+    var lines = 1
     var body: some View {
         let p = Tidy.channel(name)
         HStack(spacing: 6) {
-            (Text(place && !p.place.isEmpty ? p.place + "  " : "").foregroundColor(Theme.dim).font(.system(size: size - 2, weight: .medium)) + Text(p.title).foregroundColor(.white).font(.system(size: size, weight: weight)))
-                .lineLimit(1).truncationMode(Tidy.on ? .middle : .tail).allowsTightening(true).minimumScaleFactor(0.84).layoutPriority(1)
+            Group {
+                if lines > 1 {
+                    ViewThatFits(in: .horizontal) {
+                        words(p, size).lineLimit(1)
+                        words(p, size * 0.92).lineLimit(1)
+                        words(p, size * 0.875).lineLimit(lines).minimumScaleFactor(0.84).fixedSize(horizontal: false, vertical: true)
+                    }
+                } else {
+                    words(p, size).lineLimit(1).minimumScaleFactor(0.84)
+                }
+            }
+            .truncationMode(Tidy.on ? .middle : .tail).allowsTightening(true).layoutPriority(1)
             ForEach(p.tags.prefix(tags), id: \.self) { Tag(text: $0) }
             if tags > 1 && !p.note.isEmpty { Text(p.note).font(.system(size: size - 2)).foregroundColor(Theme.dim).lineLimit(1) }
         }
         .accessibilityElement(children: .ignore).accessibilityLabel(name)
+    }
+
+    private func words(_ p: NameParts, _ s: CGFloat) -> Text {
+        Text(place && !p.place.isEmpty ? p.place + "  " : "").foregroundColor(Theme.dim).font(.system(size: s - 2, weight: .medium))
+            + Text(p.title).foregroundColor(.white).font(.system(size: s, weight: weight))
     }
 }
 

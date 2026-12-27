@@ -276,7 +276,7 @@ struct CatchupScreen: View {
 
     private func fill(_ lib: LiveLibrary, _ key: String) {
         let g = group, all = lib.channels
-        shelf.want(key) { all.filter { $0.hasCatchup && (g == AppModel.all || $0.group == g) } }
+        shelf.want(key) { all.filter { $0.hasCatchup && (g == AppModel.all || $0.group == g) && !Names.isHeading($0.name) } }
         let names = lib.groups
         Task {
             let have = await Task.detached(priority: .userInitiated) { let s = Set(all.lazy.filter(\.hasCatchup).map(\.group)); return names.filter(s.contains) }.value
@@ -299,7 +299,7 @@ struct CatchupScreen: View {
                         HStack(spacing: 11) {
                             LogoPlate(url: c.logo, name: c.name, size: 44)
                             VStack(alignment: .leading, spacing: 3) {
-                                ChannelName(name: c.name, size: 15.5, tags: 0)
+                                ChannelName(name: c.name, size: 15.5, tags: 0, lines: 2)
                                 UnderName(name: c.name, text: "Last \(c.catchupDays) day\(c.catchupDays == 1 ? "" : "s")")
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)

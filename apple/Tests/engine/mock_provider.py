@@ -167,6 +167,7 @@ PLACES = "UK US NL DE FR ES IT PT TR PL RO SE NO DK GR CA IE AU BE CH AT AL EX-Y
 KINDS = {"ENTERTAINMENT": "ONE TWO PLUS LIFE GOLD", "SPORTS": "SPORT ARENA MATCH RACING GOLF", "MOVIES": "CINEMA ACTION COMEDY DRAMA PREMIERE", "NEWS": "NEWS WORLD BUSINESS WEATHER LOCAL",
          "KIDS": "KIDS JUNIOR TOONS PLAY", "MUSIC": "MUSIC HITS CLASSIC DANCE", "DOCUMENTARY": "HISTORY NATURE SCIENCE TRAVEL", "PPV EVENTS": "EVENT BOX"}
 WORDS = "NORTH RIVER METRO PRIME NOVA ATLAS ORION CORAL VISTA EMBER ARENA SUMMIT HARBOUR LUMEN COMET ECHO CEDAR DELTA FALCON GRANITE".split()
+LONG = ["SPORT MAIN EVENT", "CINEMA ACTION & ADVENTURE", "ONE NORTHERN COUNTIES", "SPORT CRICKET AND TENNIS"]
 MARKS = ["", " HD", " ᴴᴰ", " FHD", " ᶠᴴᴰ", " ᵁᴴᴰ ³⁸⁴⁰ᴾ", " HEVC", " ᴿᴬᵂ", " SD", " ᴴᴰ ᴴᴱⱽᶜ"]
 import functools, random
 CATS = ["4K| ᵁᴴᴰ ³⁸⁴⁰ᴾ"] + [f"{p}| {k}{' ᴴᴰ' if i % 3 == 1 else ''}" for p in PLACES for i, k in enumerate(KINDS)]
@@ -178,6 +179,7 @@ def big_live(base):
         for j in range(per):
             i = len(out) + 1
             name = f"##### {c.replace('|', '')} #####" if j % 90 == 0 else f"{p}| {r.choice(WORDS)} {r.choice(kinds)} {j % 40 + 1}{r.choice(MARKS)}" if p != "4K" else f"4K: {r.choice(WORDS)} {r.choice(kinds)} {j % 40 + 1} ᵁᴴᴰ ³⁸⁴⁰ᴾ{' (LIVE-EVENT)' if j % 7 == 0 else ''}"
+            if j % 5 == 3: name = f"{p}{':' if p == '4K' else '|'} {r.choice(WORDS)} {LONG[j // 5 % 4]}{' ᵁᴴᴰ ³⁸⁴⁰ᴾ' if p == '4K' else ' FHD'}"
             out.append({"num": i, "stream_id": i, "name": name, "category_id": str(ci + 1), "stream_icon": f"{base}/art/channel-{i % 12 + 1}.png", "epg_channel_id": f"big{i}" if i <= 3000 else "", "tv_archive": 1 if i % 3 == 0 else 0, "tv_archive_duration": "7"})
     return json.dumps(out).encode()
 @functools.lru_cache(None)

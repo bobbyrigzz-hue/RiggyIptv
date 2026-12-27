@@ -3,7 +3,7 @@
 What it prints goes to run.log; the pictures go to OUT_DIR.
 Sets: test (the self test), perf (a very large playlist), phone (or a third of it: one, two, three), wide, ipad, box, ipadbox, ipadwide (pictures of every screen),
 films (Home, a film's page and the Classic box's row, filmed), opening (the opening, stopped at a few points),
-big (pictures with a very large, untidy playlist)."""
+big (pictures with a very large, untidy playlist), small (the screens with most on them, on the smallest phone)."""
 import json, os, subprocess, sys, time, urllib.request
 app, base, out = sys.argv[1:4]
 args = sys.argv[4:]
@@ -132,11 +132,11 @@ def opening(u, name, screen):
 UPRIGHT = ["home", "home2", "live", "dock", "guide", "card", "catchup", "movies", "movie", "movie2", "show", "schedule", "recordings", "mini", "series", "search", "searching", "found", "favourites", "recent", "downloads", "settings", "settings2", "playlists", "addplaylist", "vpn", "player", "playerup", "filmplayer", "error", "channels"]
 SIDEWAYS = ["home-wide", "dock-wide", "live-wide", "guide-wide", "movies-wide", "movie-wide", "show-wide", "search-wide", "settings-wide", "filmplayer-wide"]
 failed = 0
-if set(SETS) & {"test", "perf", "phone", "one", "two", "three", "wide", "box", "films", "opening", "big"}:
+if set(SETS) & {"test", "perf", "phone", "one", "two", "three", "wide", "box", "films", "opening", "big", "small"}:
     # The tall screens on an ordinary phone, the rest on the largest.
-    u = boot(newest("iPhone 17 Pro", "iPhone 16 Pro", "iPhone 17") if set(SETS) & {"phone", "one", "two", "three", "big"} else newest("iPhone 17 Pro Max", "iPhone 16 Pro Max"))
+    u = boot(newest("iPhone SE (3rd generation)", "iPhone 16e", "iPhone 17e") if "small" in SETS else newest("iPhone 17 Pro", "iPhone 16 Pro", "iPhone 17") if set(SETS) & {"phone", "one", "two", "three", "big"} else newest("iPhone 17 Pro Max", "iPhone 16 Pro Max"))
     if "test" in SETS: failed += written(u, "-selfTest", "selftest.txt")
-    if set(SETS) & {"perf", "big"}:
+    if set(SETS) & {"perf", "big", "small"}:
         # The very large lists are written before anyone asks for them.
         q = "/player_api.php?username=u&password=p&action="
         for a in ("/_set?big=1", q + "get_live_streams", q + "get_vod_streams", q + "get_series", "/xmltv.php?username=u&password=p", "/_set?big=0"):
@@ -147,6 +147,11 @@ if set(SETS) & {"test", "perf", "phone", "one", "two", "three", "wide", "box", "
         fresh(u); urllib.request.urlopen(base + "/_set?big=1").read()
         screens(u, ["home", "home2", "live", "group", "dock", "guide", "card", "catchup", "movies", "series", "searching", "channels", "live-wide", "dock-wide"], "big-")
         screens(u, ["home", "live", "group", "dock", "categories", "movies", "player", "home-wide", "dock-wide"], "bigbox-", "-demoLayout", "classic")
+        fresh(u); urllib.request.urlopen(base + "/_set?big=0").read()
+    if "small" in SETS:
+        fresh(u); urllib.request.urlopen(base + "/_set?big=1").read()
+        screens(u, ["home", "home2", "live", "dock", "guide", "card", "catchup", "movies", "movie", "show", "search", "channels", "playerup", "error", "settings", "addplaylist", "live-wide", "dock-wide", "home-wide", "movie-wide"], "small-")
+        screens(u, ["home", "live", "dock", "categories", "movies", "home-wide", "dock-wide"], "smallbox-", "-demoLayout", "classic")
         fresh(u); urllib.request.urlopen(base + "/_set?big=0").read()
     if "phone" in SETS: screens(u, UPRIGHT, "phone-")
     # The same in three parts, to run side by side.

@@ -192,6 +192,12 @@ struct PosterShimmer: View {
 
 // MARK: a film's page
 
+private struct PageMarginKey: EnvironmentKey { static let defaultValue: CGFloat = Theme.pad }
+extension EnvironmentValues {
+    /// How far from the edge the things on a page begin: rows that run from edge to edge start in line with the rest.
+    var pageMargin: CGFloat { get { self[PageMarginKey.self] } set { self[PageMarginKey.self] = newValue } }
+}
+
 /// The picture, the poster and the words of a film's or series' page.
 private struct TitlePage<Words: View, Below: View>: View {
     let backdrop: String
@@ -219,7 +225,7 @@ private struct TitlePage<Words: View, Below: View>: View {
                     }
                     .padding(.horizontal, wide ? 26 : Theme.pad)
                     .padding(.top, wide ? -150 : -196)
-                    below(g.size.width).padding(.top, 26)
+                    below(g.size.width).padding(.top, 26).environment(\.pageMargin, wide ? 26 : Theme.pad)
                 }
                 .padding(.bottom, 40)
                 .frame(width: g.size.width)
@@ -331,14 +337,15 @@ struct FilmScreen: View {
 /// Others from the same category.
 private struct MoreFilms: View {
     @EnvironmentObject var model: AppModel
+    @Environment(\.pageMargin) private var margin
     let like: Movie
     @State private var list: [Movie] = []
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if !list.isEmpty {
-                Heading(text: "More like this").padding(.horizontal, Theme.pad)
+                Heading(text: "More like this").padding(.horizontal, margin)
                 PosterRow(count: list.count) { i in
-                    DetailLink { FilmScreen(movie: list[i]) } label: { PosterTile(name: list[i].name, image: list[i].poster, year: list[i].year, rating: list[i].rating, width: 112) }
+                    DetailLink { FilmScreen(movie: list[i]) } label: { PosterTile(name: list[i].name, image: list[i].poster, year: list[i].year, rating: list[i].rating, width: margin > 20 ? 148 : 112) }
                 }
             }
         }
@@ -351,12 +358,13 @@ private struct MoreFilms: View {
 
 /// Posters side by side, from edge to edge.
 struct PosterRow<Tile: View>: View {
+    @Environment(\.pageMargin) private var margin
     let count: Int
     @ViewBuilder let tile: (Int) -> Tile
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(alignment: .top, spacing: 13) { ForEach(0..<count, id: \.self) { tile($0).inRow() } }
-                .padding(.horizontal, Theme.pad).padding(.vertical, 2)
+                .padding(.horizontal, margin).padding(.vertical, 2)
         }
     }
 }
@@ -422,7 +430,7 @@ struct SeriesPage: View {
         } below: { width in
             switch load {
             case .ready(let list) where list.isEmpty: EmptyScene(art: "tv", title: "No episodes", text: "Your provider hasn't listed any for this series.").frame(height: 380)
-            case .ready(let list): episodes(list, wide: width > 640)
+            case .ready(let list): episodes(list, width)
             case .failed(let m): EmptyScene(art: "tv", title: "Couldn't load the episodes", text: m, actionTitle: "Try again") { model.ensureSeasons(series, force: true) }.frame(height: 420)
             default: LoadingView(text: "Loading episodes…").frame(height: 300)
             }
@@ -438,19 +446,21 @@ struct SeriesPage: View {
         return (all[i], e.progress > 0.95 ? 0 : e.progress)
     }
 
-    private func episodes(_ list: [Season], wide: Bool) -> some View {
+    private func episodes(_ list: [Season], _ width: CGFloat) -> some View {
         let started = next(list).flatMap { n in list.firstIndex { $0.episodes.contains { $0.ref.id == n.episode.ref.id } } } ?? 0
         let i = min(season ?? started, list.count - 1)
         return VStack(alignment: .leading, spacing: 10) {
             SeasonTabs(names: list.map(\.name), chosen: Binding(get: { i }, set: { season = $0 }))
-            LazyVStack(spacing: 2) { ForEach(list[i].episodes) { EpisodeLine(series: series, episode: $0, seasons: list, wide: wide) } }
-                .padding(.horizontal, 8)
+            // The rows are 8 wider than their pictures on each side, for the light behind the one that's playing.
+            LazyVStack(spacing: 2) { ForEach(list[i].episodes) { EpisodeLine(series: series, episode: $0, seasons: list, wide: width > 640) } }
+                .padding(.horizontal, width > 560 ? 18 : 8)
         }
     }
 }
 
 /// Seasons as words, with the red light under the open one.
 private struct SeasonTabs: View {
+    @Environment(\.pageMargin) private var margin
     let names: [String]
     @Binding var chosen: Int
     @Namespace private var space
@@ -474,7 +484,7 @@ private struct SeasonTabs: View {
                         .accessibilityAddTraits(on ? .isSelected : [])
                     }
                 }
-                .padding(.horizontal, Theme.pad).padding(.bottom, 8)
+                .padding(.horizontal, margin).padding(.bottom, 8)
             }
             .onAppear { proxy.scrollTo(chosen, anchor: .center) }
         }

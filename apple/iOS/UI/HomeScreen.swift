@@ -113,7 +113,7 @@ struct HomeScreen: View {
     private func detail(_ s: AppSection) -> String {
         func count(_ n: Int?, _ one: String, _ many: String, _ other: String) -> String { n.map { $0 > 0 ? "\($0.formatted()) \($0 == 1 ? one : many)" : other } ?? other }
         switch s {
-        case .live: return count(model.liveShown.value?.channels.count, "channel", "channels", "Watch now")
+        case .live: return count(model.liveShown.value.map { model.groupCounts[.live]?[AppModel.all] ?? $0.channels.count }, "channel", "channels", "Watch now")
         case .movies: return count(model.moviesShown.value?.movies.count, "movie", "movies", "Movies")
         default: return count(model.seriesShown.value?.series.count, "series", "series", "Box sets")
         }

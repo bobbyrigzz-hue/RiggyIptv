@@ -69,7 +69,8 @@ struct ChannelTile: View {
                     else if let t = Tidy.channel(entry.title).tags.first { Tag(text: t).padding(.top, 2) }
                 }
                 VStack(alignment: .leading, spacing: 3) {
-                    ChannelName(name: entry.title, size: 14.5, tags: 0)
+                    // Room for a long name's second line, so tiles side by side are the same height.
+                    ChannelName(name: entry.title, size: 14.5, tags: 0, lines: 2).frame(height: 32, alignment: .bottomLeading)
                     Text(now?.title ?? Tidy.group(entry.subtitle).title.ifBlank("Live")).font(.system(size: 12.5)).foregroundColor(Theme.dim).lineLimit(1)
                 }
                 Meter(value: now?.progress(at: nowMs()) ?? 0, lit: playing, height: 2.5).opacity(now == nil ? 0 : 1)

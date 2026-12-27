@@ -156,7 +156,7 @@ struct ChannelLine: View {
                             }
                             Text(under).font(.system(size: 12.5)).foregroundColor(shade).lineLimit(1)
                         } else {
-                            ChannelName(name: channel.name, size: 15.5, tags: 0)
+                            ChannelName(name: channel.name, size: 15.5, tags: 0, lines: 2)
                             UnderName(name: channel.name, text: under, color: shade)
                         }
                         if let now { Meter(value: now.progress(at: nowMs()), lit: playing, height: 2.5) }
@@ -267,7 +267,7 @@ struct ChannelFacts: View {
                 if !low { LogoPlate(url: channel.logo, name: channel.name, size: 46) }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(on?.title ?? Tidy.channel(channel.name).title).font(.wide(16.5, .bold)).foregroundColor(.white).lineLimit(2).minimumScaleFactor(0.85)
-                    if on != nil { ChannelName(name: channel.name, size: 13.5, weight: .medium, place: true, tags: 2) }
+                    if on != nil { ChannelName(name: channel.name, size: 13.5, weight: .medium, place: true, tags: 2, lines: 2) }
                     else { Text(Tidy.group(channel.group).title).font(.system(size: 13.5)).foregroundColor(Theme.dim).lineLimit(1) }
                 }
                 Spacer(minLength: 0)
