@@ -163,9 +163,19 @@ class H(BaseHTTPRequestHandler):
         if a in BIG: return self.js(self.small(a, base))
         if not a:
             return self.js({"user_info": {"auth": 1, "status": "Active", "exp_date": str(int(time.time()) + 90 * 86400), "max_connections": str(int(cfg["limit"]) or 5), "active_cons": "0", "allowed_output_formats": ["m3u8", "ts"]}, "server_info": {"timezone": "UTC"}})
-        if a == "get_vod_info": return self.js({"info": {"plot": "When a deep-space relay station picks up a message that shouldn't exist, its last engineer has one night to decide whether to answer.", "genre": "Sci-Fi, Thriller", "cast": "Ava Morgan, Daniel Reyes, Priya Shah", "director": "Lena Hart", "duration_secs": 7440, "releasedate": "2025-03-14", "backdrop_path": [f"{base}/art/backdrop-1.png"]}, "movie_data": {}})
+        if a == "get_vod_info":
+            # The first has everything, the next a wide picture that isn't there, and some have next to nothing.
+            i = int(q.get("vod_id", 100)) - 100
+            if i % 4 == 3: return self.js({"info": [], "movie_data": {}})
+            info = {"plot": "When a deep-space relay station picks up a message that shouldn't exist, its last engineer has one night to decide whether to answer.", "genre": "Sci-Fi, Thriller", "cast": "Ava Morgan, Daniel Reyes, Priya Shah", "director": "Lena Hart", "duration_secs": 7440, "releasedate": "2025-03-14", "mpaa_rating": "12A"}
+            if i % 4 != 2: info["backdrop_path"] = [f"{base}/art/backdrop-{1 if i % 4 == 0 else 7}.png"]
+            return self.js({"info": info, "movie_data": {}})
         if a == "get_series_info":
-            return self.js({"info": {"plot": "A coastal town, a missing ship, and a radio that only answers at night.", "genre": "Mystery, Drama"}, "seasons": [{"season_number": 1, "name": "Season 1"}], "episodes": {"1": [{"id": str(300 + i), "episode_num": i + 1, "title": t, "season": 1, "container_extension": "mp4", "info": {"duration_secs": 3000, "plot": "New evidence washes ashore."}} for i, t in enumerate(["Pilot", "The Relay", "Dead Air", "Static"])]}})
+            i = int(q.get("series_id", 200)) - 200
+            info = {"plot": "A coastal town, a missing ship, and a radio that only answers at night.", "genre": "Mystery, Drama", "cast": "Mara Quinn, Tom Ellery", "releaseDate": "2025-01-09"}
+            if i % 2 == 0: info["backdrop_path"] = [f"{base}/art/backdrop-9.png"]
+            part = lambda s, names: [{"id": str(300 + 20 * s + k), "episode_num": k + 1, "title": t, "season": s, "container_extension": "mp4", "info": {"duration_secs": 3000, "plot": "New evidence washes ashore."}} for k, t in enumerate(names)]
+            return self.js({"info": info, "seasons": [{"season_number": 1, "name": "Season 1"}, {"season_number": 2, "name": "Season 2"}], "episodes": {"1": part(1, ["Pilot", "The Relay", "Dead Air", "Static"]), "2": part(2, ["Low Water", "The Second Light", "Fog", "Signal Found", "Home Port", "North by Night"])}})
         if a == "get_simple_data_table":
             i = int(q.get("stream_id", 1)); e = lambda s: base64.b64encode(s.encode()).decode(); out = []
             for s, t, title in shows(i, cfg["named"]): 

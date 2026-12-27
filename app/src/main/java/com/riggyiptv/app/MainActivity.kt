@@ -16,7 +16,12 @@ import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
 import coil.Coil
 import coil.ImageLoader
+import coil.intercept.Interceptor
 import coil.memory.MemoryCache
+import coil.request.ErrorResult
+import coil.request.ImageResult
+import coil.size.Dimension
+import com.riggyiptv.app.core.PosterSize
 import com.riggyiptv.app.core.Tidy
 import com.riggyiptv.app.data.Trouble
 import com.riggyiptv.app.ui.AppViewModel
@@ -25,6 +30,17 @@ import com.riggyiptv.app.ui.PictureMemory
 import com.riggyiptv.app.ui.RiggyApp
 import com.riggyiptv.app.ui.Typing
 import kotlinx.coroutines.Dispatchers
+
+/** Asks for a picture that's as large as it's shown (see [PosterSize]), and for the one that was linked to if there isn't one. */
+private object RightSize : Interceptor {
+    override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
+        val url = chain.request.data as? String ?: return chain.proceed(chain.request)
+        val better = PosterSize.fit(url, (chain.size.width as? Dimension.Pixels)?.px ?: 0)
+        if (better == url) return chain.proceed(chain.request)
+        val r = chain.proceed(chain.request.newBuilder().data(better).build())
+        return if (r is ErrorResult) chain.proceed(chain.request) else r
+    }
+}
 
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
@@ -93,6 +109,7 @@ class MainActivity : ComponentActivity() {
             ImageLoader.Builder(applicationContext)
                 .memoryCache { MemoryCache.Builder(applicationContext).maxSizeBytes((if (small) 20 else 40) * 1024 * 1024).build() }
                 .allowRgb565(small)
+                .components { add(RightSize) }
                 .decoderDispatcher(Dispatchers.IO.limitedParallelism(2))
                 .build()
         )

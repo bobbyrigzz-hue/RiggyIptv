@@ -253,7 +253,9 @@ fun EditPlaylistScreen(vm: AppViewModel, playlistId: String?) {
             }
             Spacer(Modifier.height(10.dp))
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Down from the last field always leads to the first button, not to Cancel because that's nearer to the field's middle.
+        val door = remember { Door() }
+        Row(Modifier.door(door), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val label = when {
                 editing != null && kind == AddKind.FILE -> "Save"
                 kind == AddKind.XTREAM -> "Sign in and save"
@@ -270,7 +272,7 @@ fun EditPlaylistScreen(vm: AppViewModel, playlistId: String?) {
                         else -> pickFile()
                     }
                 },
-                focusKey = "add:save", style = ButtonStyle.Primary, enabled = busy == null
+                Modifier.behind(door), focusKey = "add:save", style = ButtonStyle.Primary, enabled = busy == null
             )
             TvButton("Cancel", { vm.back() }, focusKey = "add:cancel")
         }

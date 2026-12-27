@@ -27,6 +27,8 @@ object Redact {
 }
 
 object Errors {
+    private val BROKEN_OFF = Regex("reset|broken pipe|unexpected end|connection abort|connection closed|prematurely", RegexOption.IGNORE_CASE)
+
     /** What to do about a secure connection that couldn't be made. */
     fun secure(e: Throwable): String =
         if (generateSequence(e) { it.cause }.take(6).any { it is java.security.cert.CertificateException || it is java.security.cert.CertPathValidatorException || it is javax.net.ssl.SSLPeerUnverifiedException })
@@ -47,13 +49,16 @@ object Errors {
             }
             is UnknownHostException -> "The server address couldn't be found. Check the address and your internet connection."
             is SocketTimeoutException -> "The server took too long to respond. Your connection or the provider may be slow; try again."
-            is ConnectException -> "Couldn't connect to the server. Check the address and port, or try again later."
+            is java.net.NoRouteToHostException -> "The server can't be reached. Check your internet connection, or try again later."
+            is ConnectException -> if (e.message.orEmpty().contains("unreachable", true)) "There's no internet connection. Check this device's network settings."
+                else "Couldn't connect to the server. Check the address and port, or try again later."
             is SSLException -> secure(e)
             is MalformedURLException -> "That address isn't a valid URL. It should start with http:// or https://."
             is FileNotFoundException -> "The file or address couldn't be found."
             is JsonException -> "The server sent an unexpected response. Check that this is an Xtream Codes server address."
             is OutOfMemoryError -> "This playlist is too large for this device's memory."
-            is IOException -> "Network error: ${e.message ?: e.javaClass.simpleName}"
+            is IOException -> if (e is java.io.EOFException || BROKEN_OFF.containsMatchIn(e.message.orEmpty())) "The provider's server broke off the connection. Try again in a moment."
+                else "Network error: ${e.message ?: e.javaClass.simpleName}"
             is LinkageError, is ExceptionInInitializerError ->
                 "Something went wrong inside RiggyIPTV (internal error ${e.javaClass.simpleName}). Please report this."
             else -> e.message?.takeIf { it.length > 6 && ' ' in it }

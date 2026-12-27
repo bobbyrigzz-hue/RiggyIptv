@@ -82,7 +82,9 @@ data class Movie(
     val year: String = "",
     val plot: String = "",
     val also: List<String> = emptyList()
-)
+) {
+    fun isIn(category: String) = group == category || category in also
+}
 
 data class Series(
     val ref: MediaRef,

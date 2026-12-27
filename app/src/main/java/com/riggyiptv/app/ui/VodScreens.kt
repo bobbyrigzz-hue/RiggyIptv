@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -17,18 +16,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.VideoLibrary
@@ -38,18 +32,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.riggyiptv.app.core.Episode
-import com.riggyiptv.app.core.Library
 import com.riggyiptv.app.core.Movie
-import com.riggyiptv.app.core.Season
 import com.riggyiptv.app.core.Series
 import com.riggyiptv.app.core.Tidy
 
@@ -135,7 +124,7 @@ private fun NothingFound(query: String, what: String, modifier: Modifier) {
 }
 
 /** "2024  ★ 7.2" */
-private fun underPoster(year: String, name: String, rating: String): String =
+internal fun underPoster(year: String, name: String, rating: String): String =
     listOf(year.ifBlank { Tidy.film(name).year }, if (rating.isNotBlank()) "★ $rating" else "").filter { it.isNotBlank() }.joinToString("  ")
 
 @Composable
@@ -207,182 +196,6 @@ fun SeriesScreen(vm: AppViewModel) {
                             s.name, underPoster(s.year, s.name, s.rating),
                             s.poster, if (s === visible.first()) "first:SERIES" else "show:${s.ref.key}", vm.isFavourite(s.ref)
                         ) { vm.push(Screen.SeriesDetail(s)) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-// ---------- details ----------
-
-/** The film's own artwork, faint, behind its page. */
-@Composable
-private fun DetailBackdrop(image: String) {
-    if (image.isBlank()) return
-    Box(Modifier.fillMaxSize()) {
-        coil.compose.AsyncImage(model = image, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, alpha = 0.22f, modifier = Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Riggy.BgDeep, Color.Transparent))))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Riggy.Bg, Color.Transparent, Riggy.BgDeep))))
-    }
-}
-
-@Composable
-private fun DetailHeader(title: String, meta: String, plot: String, image: String, actions: @Composable () -> Unit) {
-    Row(Modifier.fillMaxWidth()) {
-        Artwork(image, title, Modifier.width(168.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(16.dp)))
-        Spacer(Modifier.width(22.dp))
-        Column(Modifier.weight(1f)) {
-            Text(Tidy.film(title).title, color = Color.White, fontSize = 31.sp, lineHeight = 36.sp, fontFamily = Faces.Wide, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (meta.isNotBlank()) {
-                Spacer(Modifier.height(4.dp))
-                Text(meta, color = Riggy.Muted, fontSize = 14.sp)
-            }
-            Spacer(Modifier.height(10.dp))
-            Text(plot.ifBlank { "No description from your provider." }, color = Riggy.Muted, fontSize = 15.sp, maxLines = 5, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { actions() }
-        }
-    }
-}
-
-@Composable
-fun MovieDetailScreen(vm: AppViewModel, movie: Movie) {
-    LaunchedEffect(movie.ref.key) { vm.ensureMovieInfo(movie) }
-    val m = vm.movieInfo[movie.ref.key] ?: movie
-    val entry = vm.history.firstOrNull { it.ref.key == m.ref.key }
-    val resume = Library.resumePosition(entry)
-    val screenKey = Screen.MovieDetail(movie).key
-    val fav = vm.isFavourite(m.ref)
-    DetailBackdrop(m.poster)
-    Column(Modifier.fillMaxSize().padding(top = 26.dp)) {
-        DetailHeader(
-            m.name,
-            listOf(m.year.ifBlank { Tidy.film(m.name).year }, if (m.rating.isNotBlank()) "★ ${m.rating}" else "", Tidy.group(m.group).title).filter { it.isNotBlank() }.joinToString("     "),
-            m.plot, m.poster
-        ) {
-            TvButton(
-                if (resume > 0) "Resume from ${formatDuration(resume)}" else "Play",
-                { vm.playMovie(m) }, icon = Icons.Filled.PlayArrow, focusKey = "first:$screenKey", style = ButtonStyle.Primary
-            )
-            if (resume > 0) {
-                TvButton("Play from start", {
-                    vm.onProgress(com.riggyiptv.app.player.PlayItem(m.ref, m.name), 0L, entry?.durationMs ?: 0L, final = true)
-                    vm.playMovie(m)
-                }, focusKey = "movie:restart")
-            }
-            TvButton(
-                if (fav) "Remove favourite" else "Add to favourites", { vm.toggleFavourite(m) },
-                icon = if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, focusKey = "movie:fav"
-            )
-        }
-        if (entry != null && entry.durationMs > 0) {
-            Spacer(Modifier.height(14.dp))
-            ProgressLine(entry.progress, Modifier.width(320.dp))
-        }
-    }
-}
-
-@Composable
-fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
-    LaunchedEffect(series.ref.key) { vm.ensureSeasons(series) }
-    val screenKey = Screen.SeriesDetail(series).key
-    val load = vm.seasons[series.ref.key] ?: Load.Loading
-    val fav = vm.isFavourite(series.ref)
-    val seasons = (load as? Load.Ready)?.data.orEmpty()
-    val nextUp = remember(seasons, vm.history) { nextEpisode(vm, series, seasons) }
-
-    DetailBackdrop(series.poster)
-    Column(Modifier.fillMaxSize().padding(top = 6.dp)) {
-        DetailHeader(
-            series.name,
-            listOf(series.year.ifBlank { Tidy.film(series.name).year }, if (series.rating.isNotBlank()) "★ ${series.rating}" else "", Tidy.group(series.group).title,
-                if (seasons.isNotEmpty()) "${seasons.size} season" + (if (seasons.size == 1) "" else "s") else "")
-                .filter { it.isNotBlank() }.joinToString("     "),
-            vm.seriesPlots[series.ref.key] ?: if (load is Load.Loading) " " else series.plot, series.poster
-        ) {
-            TvButton(
-                when {
-                    load is Load.Loading -> "Loading episodes…"
-                    nextUp == null -> "Play"
-                    else -> "${if (vm.history.any { it.parentId == series.ref.key }) "Continue" else "Play"} S${nextUp.season} E${nextUp.number}"
-                },
-                {
-                    if (nextUp != null) vm.playEpisode(series, seasons, nextUp)
-                    else if (load is Load.Failed) vm.ensureSeasons(series, force = true)
-                },
-                icon = Icons.Filled.PlayArrow, focusKey = "first:$screenKey", style = ButtonStyle.Primary
-            )
-            TvButton(
-                if (fav) "Remove favourite" else "Add to favourites", { vm.toggleFavourite(series) },
-                icon = if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, focusKey = "series:fav"
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        when (load) {
-            is Load.Loading, Load.Idle -> LoadingState("Loading seasons and episodes…")
-            is Load.Failed -> MessageState("Couldn't load episodes", load.message, isError = true) {
-                TvButton("Try again", { vm.ensureSeasons(series, force = true) }, icon = Icons.Filled.Refresh, focusKey = "series:retry")
-            }
-            is Load.Ready -> EpisodeBrowser(vm, series, load.data, nextUp?.season)
-        }
-    }
-}
-
-private fun nextEpisode(vm: AppViewModel, series: Series, seasons: List<Season>): Episode? {
-    val all = seasons.flatMap { it.episodes }
-    if (all.isEmpty()) return null
-    val last = vm.history.firstOrNull { it.parentId == series.ref.key } ?: return all.first()
-    val idx = all.indexOfFirst { it.ref.key == last.ref.key }
-    if (idx < 0) return all.first()
-    val finished = last.durationMs > 0 && last.positionMs > last.durationMs * 95 / 100
-    return if (finished) all.getOrNull(idx + 1) ?: all[idx] else all[idx]
-}
-
-@Composable
-private fun EpisodeBrowser(vm: AppViewModel, series: Series, seasons: List<Season>, next: Int?) {
-    // It opens at the season that is being watched.
-    val selectedNumber = vm.selectedSeason[series.ref.key] ?: next ?: seasons.first().number
-    val season = seasons.firstOrNull { it.number == selectedNumber } ?: seasons.first()
-    Column(Modifier.fillMaxSize()) {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(4.dp)) {
-            items(seasons, key = { "s:${it.number}" }) { s ->
-                GroupPill(s.name, s.number == season.number, { vm.selectedSeason[series.ref.key] = s.number }, focusKey = "season:${series.ref.key}:${s.number}")
-            }
-        }
-        Spacer(Modifier.height(6.dp))
-        LazyColumn(
-            state = vm.listState("episodes:${series.ref.key}:${season.number}"),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            contentPadding = PaddingValues(start = 4.dp, end = 8.dp, top = 4.dp, bottom = 24.dp)
-        ) {
-            items(season.episodes, key = { it.ref.key }) { ep ->
-                val entry = vm.history.firstOrNull { it.ref.key == ep.ref.key }
-                TvSurface(
-                    onClick = { vm.playEpisode(series, seasons, ep) },
-                    focusKey = "ep:${ep.ref.key}",
-                    modifier = Modifier.fillMaxWidth().height(74.dp),
-                    scaleOnFocus = 1.02f
-                ) { _ ->
-                    Row(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.width(96.dp).height(54.dp).clip(RoundedCornerShape(6.dp))) {
-                            Artwork(ep.image.ifBlank { series.poster }, ep.title, Modifier.fillMaxSize())
-                            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x99000000)))))
-                            Text("E${ep.number}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.BottomStart).padding(5.dp))
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(ep.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            val meta = listOfNotNull(
-                                if (ep.durationSecs > 0) "${ep.durationSecs / 60} min" else null,
-                                ep.plot.takeIf { it.isNotBlank() }
-                            ).joinToString("  ·  ")
-                            if (meta.isNotBlank()) Text(meta, color = Riggy.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (entry != null && entry.durationMs > 0) {
-                                Spacer(Modifier.height(4.dp))
-                                ProgressLine(entry.progress, Modifier.width(200.dp), height = 3.dp)
-                            }
-                        }
                     }
                 }
             }

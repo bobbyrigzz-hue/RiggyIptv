@@ -3,9 +3,12 @@ package com.riggyiptv.app.ui
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.os.Build
 import android.os.SystemClock
 import android.view.View
 import android.view.Window
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.runtime.Composable
@@ -29,10 +32,12 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Opens the keyboard for one field, and closes it before the remote leaves the field.
@@ -69,11 +74,25 @@ class Typing(private val view: View, private val scope: CoroutineScope, private 
         window(view)?.clearFlags(APART)
         // The window has to be laid out once as one that may have a keyboard before there can be one.
         repeat(2) { withFrameNanos { } }
+        granted()
         runCatching { field.requestFocus() }
         controller?.show()
         // A TV that's busy can let that pass.
         repeat(8) { delay(100); if (open || leaving != null) return }
         keyboard.showSoftInput(view, 0)
+    }
+
+    /**
+     * From Android 11 on a window is given the keyboard a moment after it may have one. Asked for before that, it would come
+     * back by itself after it was closed.
+     */
+    private suspend fun granted() {
+        if (Build.VERSION.SDK_INT < 30) return
+        val insets = view.windowInsetsController ?: return
+        val has = CompletableDeferred<Unit>()
+        val listener = WindowInsetsController.OnControllableInsetsChangedListener { _, types -> if (types and WindowInsets.Type.ime() != 0) has.complete(Unit) }
+        insets.addOnControllableInsetsChangedListener(listener)
+        try { withTimeoutOrNull(600) { has.await() } } finally { insets.removeOnControllableInsetsChangedListener(listener) }
     }
 
     /** The field got the remote, or lost it: then the button is there again. */
@@ -116,7 +135,11 @@ class Typing(private val view: View, private val scope: CoroutineScope, private 
         rest()
     }
 
-    private fun hide() { view.windowToken?.let { keyboard.hideSoftInputFromWindow(it, 0) } }
+    /** At once, and not with the next picture as Compose does it: by then the field has gone and the keyboard been started anew. */
+    private fun hide() {
+        view.windowToken?.let { keyboard.hideSoftInputFromWindow(it, 0) }
+        if (Build.VERSION.SDK_INT >= 30) view.windowInsetsController?.hide(WindowInsets.Type.ime())
+    }
 
     private fun rest() {
         if (user !== this) return

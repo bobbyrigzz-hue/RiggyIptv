@@ -13,11 +13,13 @@ import xml.etree.ElementTree as E
 try: root = E.parse('/tmp/u.xml').getroot()
 except Exception as x: print('?', x); raise SystemExit
 on = [n for n in root.iter('node') if n.get('focused') == 'true']
-print(' | '.join((' '.join(t for m in n.iter('node') for t in [m.get('text') or m.get('content-desc')] if t) or n.get('bounds')) for n in on) or 'nothing')
+def words(n): return ' '.join(sorted({t.split('\u00b7')[0].strip() for m in n.iter('node') for t in [m.get('text') or m.get('content-desc') or ''] if t.strip() and not t.startswith('Press OK')}))
+print(' | '.join(words(n) or n.get('bounds') for n in on) or 'nothing')
 P
 }
 ime() { adb shell dumpsys input_method | grep -oE "mInputShown=[a-z]+|mCurMethodId=[^ ]+|mCurId=[^ ]+" | sort -u | tr '\n' ' '; }
-state() { adb shell dumpsys input_method | grep -E "mInputShown|mShowRequested|mWindowVisible|mInputViewStarted|mServedView" | tr -s ' ' | tr '\n' ';' | cut -c1-900 >> "$OUT/typing.txt"; echo >> "$OUT/typing.txt"; adb shell dumpsys window | grep -E "mCurrentFocus|InputMethodTarget|imeLayeringTarget|imeInputTarget" | tr -s ' ' >> "$OUT/typing.txt"; }
+state() { adb shell dumpsys input_method | grep -E "mInputShown|mShowRequested|mWindowVisible|mInputViewStarted|mServedView" | tr -s ' ' | tr '\n' ';' | cut -c1-900 >> "$OUT/typing.txt"; echo >> "$OUT/typing.txt"; adb shell dumpsys window | grep -E "mCurrentFocus|InputMethodTarget|imeLayeringTarget|imeInputTarget" | tr -s ' ' >> "$OUT/typing.txt"
+  adb shell dumpsys input_method | grep -A40 "SoftInputShowHideHistory" | grep -E "#|reason" | tail -8 >> "$OUT/typing.txt"; }
 good() { say "ok    $1"; }
 bad() { N=$((N + 1)); say "FAIL  $1"; shot "fail"; state; }
 # goto WORDS KEY: presses KEY until the remote is on something with these words.
@@ -25,11 +27,16 @@ goto() { local a i; for i in 1 2 3 4 5 6 7 8 9; do a=$(at); case "$a" in *"$1"*)
 opens() { key 23; for i in 1 2 3 4 5 6; do sleep 0.5; ime | grep -q "mInputShown=true" && return 0; done; bad "no keyboard for $1: $(ime)"; return 1; }
 leave() { case $1 in
   enter) key 66;;
-  tick) key 20 20 20 22 22 22 22 22 22 22 22 22 22 23;;
+  # The keyboard's own button for being done: the last one of the last row.
+  tick) if ime | grep -q leanback.ime; then key 20 20 20 22 22 22 22 22 22 22 22 22 22 23; else key 20 20 20 22 22 22 22 22 22 23; fi;;
   back) key 4 20;;
   quick) adb shell "input keyevent 66 20";;
 esac; sleep 1; }
-works() { local a b c; a=$(at); key 20; b=$(at); key 19; c=$(at); if [ "$a" = "$b" ]; then bad "$1: stuck on '$a'"; return 1; elif [ "$a" != "$c" ]; then bad "$1: from '$a' down to '$b' and up to '$c'"; else good "$1: on '$a', down to '$b', and back"; fi; ime | grep -q "mInputShown=true" && bad "$1: the keyboard is still there"; return 0; }
+works() { local a b c d=20 u=19; a=$(at)
+  # Some keyboards take Enter for themselves and stay: then Back closes them, as it would for anyone.
+  if ime | grep -q "mInputShown=true"; then say "      the keyboard is still there after $1"; key 4; sleep 1; a=$(at); fi
+  case "$a" in "Sign in"*) d=19; u=20;; esac
+  key $d; b=$(at); key $u; c=$(at); if [ "$a" = "$b" ]; then bad "$1: stuck on '$a'"; return 1; elif [ "$a" != "$c" ]; then bad "$1: from '$a' on to '$b' and back to '$c'"; else good "$1: on '$a', on to '$b', and back"; fi; ime | grep -q "mInputShown=true" && bad "$1: the keyboard is still there"; return 0; }
 fresh() { adb shell pm clear $PKG >/dev/null; adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 14; key 23; sleep 2; }
 
 curl -s "http://127.0.0.1:8765/_set?big=0.02&heavy=0"; echo

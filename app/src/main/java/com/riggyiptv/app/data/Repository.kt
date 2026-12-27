@@ -2,6 +2,7 @@ package com.riggyiptv.app.data
 
 import android.content.Context
 import android.net.Uri
+import com.riggyiptv.app.core.About
 import com.riggyiptv.app.core.AppSettings
 import com.riggyiptv.app.core.Catchup
 import com.riggyiptv.app.core.Programme
@@ -350,26 +351,23 @@ class Repository(private val context: Context) {
     }
 
     /** A series' episodes, and what it is about: the list of all series goes without that, because it's read one at a time. */
-    suspend fun seasons(p: Playlist, s: Series): Pair<List<Season>, String> = when (p.type) {
+    suspend fun seasons(p: Playlist, s: Series): Pair<List<Season>, About> = when (p.type) {
         PlaylistType.XTREAM -> withContext(Quiet.io()) {
             val json = JsonValue.parse(Http.text(account(p).apiUrl("get_series_info", "&series_id=${s.ref.id}")))
-            XtreamParser.parseSeriesInfo(json, p.id).map { x -> x.copy(episodes = x.episodes.distinctBy { it.ref.key }) } to json["info"]["plot"].str()
+            XtreamParser.parseSeriesInfo(json, p.id).map { x -> x.copy(episodes = x.episodes.distinctBy { it.ref.key }) } to About.of(json["info"])
         }
-        else -> m3u(p).seasons[s.ref.id].orEmpty() to ""
+        else -> m3u(p).seasons[s.ref.id].orEmpty() to About()
     }
 
-    /** Latest movie details (plot, rating) for Xtream; returns the input if the provider has none. */
-    suspend fun movieDetails(p: Playlist, m: Movie): Movie {
-        if (p.type != PlaylistType.XTREAM) return m
+    /** What a film is about, who is in it and how long it is, and a poster if it had none. */
+    suspend fun movieDetails(p: Playlist, m: Movie): Pair<Movie, About> {
+        if (p.type != PlaylistType.XTREAM) return m to About()
         return withContext(Quiet.io()) {
             runCatching {
                 val info = JsonValue.parse(Http.text(account(p).apiUrl("get_vod_info", "&vod_id=${m.ref.id}")))["info"]
-                m.copy(
-                    plot = info["plot"].str().ifBlank { info["description"].str() }.ifBlank { m.plot },
-                    year = m.year.ifBlank { info["releasedate"].str().take(4) },
-                    poster = m.poster.ifBlank { info["movie_image"].str() }
-                )
-            }.getOrDefault(m)
+                val about = About.of(info)
+                m.copy(plot = about.plot.ifBlank { m.plot }, year = m.year.ifBlank { about.year }, poster = m.poster.ifBlank { info["movie_image"].str().ifBlank { info["cover_big"].str() } }) to about
+            }.getOrDefault(m to About())
         }
     }
 

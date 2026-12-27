@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.riggyiptv.app.core.About
 import com.riggyiptv.app.core.AppSettings
 import com.riggyiptv.app.core.Catchup
 import com.riggyiptv.app.core.Channel
@@ -147,8 +148,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     var epgMap by mutableStateOf<Map<String, String>>(emptyMap(), referentialEqualityPolicy()); private set
     val seasons = mutableStateMapOf<String, Load<List<Season>>>()
     val movieInfo = mutableStateMapOf<String, Movie>()
-    /** What each series that was opened is about. */
-    val seriesPlots = mutableStateMapOf<String, String>()
+    /** What each film and series that was opened is about; nothing until the provider has told. */
+    val about = mutableStateMapOf<String, About>()
     /** Season chosen on each series page, so it survives playing an episode and coming back. */
     val selectedSeason = mutableStateMapOf<String, Int>()
     /** Xtream catch-up programme lists per channel, and the day chosen on each catch-up page. */
@@ -489,6 +490,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         val lib = (movies as? Load.Ready)?.data ?: return emptyList()
         return if (group == ALL) lib.movies else movieShelves?.of(lib, group) ?: lib.movies.filter { it.group == group || group in it.also }
     }
+    /** Others from the same category, beginning after this one, so that each film leads on to different ones. */
+    suspend fun moreLike(m: Movie): List<Movie> {
+        val lib = (movies as? Load.Ready)?.data ?: return emptyList()
+        return withContext(Dispatchers.Default) {
+            val near = lib.movies.filter { it.isIn(m.group) }
+            val at = near.indexOfFirst { it.ref.key == m.ref.key }
+            (near.asSequence().drop(at + 1) + near.asSequence().take(at.coerceAtLeast(0))).filter { it.poster.isNotBlank() && it.ref.key != m.ref.key }.take(14).toList()
+        }
+    }
     fun seriesIn(group: String): List<Series> {
         val lib = (series as? Load.Ready)?.data ?: return emptyList()
         return if (group == ALL) lib.series else seriesShelves?.of(lib, group) ?: lib.series.filter { it.group == group || group in it.also }
@@ -686,7 +696,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         liveJob?.cancel(); moviesJob?.cancel(); seriesJob?.cancel(); epgJob?.cancel()
         live = Load.Idle; movies = Load.Idle; series = Load.Idle; epg = Load.Idle
         hideJob?.cancel(); wholeLive = null; wholeMovies = null; wholeSeries = null
-        epgMap = emptyMap(); seasons.clear(); movieInfo.clear(); seriesPlots.clear(); selectedSeason.clear()
+        epgMap = emptyMap(); seasons.clear(); movieInfo.clear(); about.clear(); selectedSeason.clear()
         catchupLists.clear(); selectedCatchupDay.clear(); openCountry.clear()
         listStates.clear(); gridStates.clear(); rolls.clear(); fields.clear(); guidePlaces.clear()
         before = null; seat = null
@@ -984,8 +994,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         seasons[key] = Load.Loading
         viewModelScope.launch {
             seasons[key] = try {
-                val (list, about) = repo.seasons(p, s)
-                if (about.isNotBlank()) seriesPlots[key] = about
+                val (list, more) = repo.seasons(p, s)
+                about[key] = more
                 if (list.isEmpty()) Load.Failed("Your provider didn't list any episodes for this series.") else Load.Ready(list)
             } catch (e: CancellationException) {
                 throw e
@@ -1000,8 +1010,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         val p = playlists.firstOrNull { it.id == m.ref.playlistId } ?: return
         movieInfo[m.ref.key] = m
         viewModelScope.launch {
-            val detailed = repo.movieDetails(p, m)
+            val (detailed, more) = repo.movieDetails(p, m)
             movieInfo[m.ref.key] = detailed
+            about[m.ref.key] = more
         }
     }
 

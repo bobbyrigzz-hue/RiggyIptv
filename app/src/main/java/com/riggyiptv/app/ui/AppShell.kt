@@ -218,11 +218,11 @@ private fun Shell(vm: AppViewModel, compact: Boolean, behind: Boolean) {
     Box(Modifier.fillMaxSize().onFocusChanged { anyFocus = it.hasFocus }) {
         // The home of the Classic box has the whole screen to itself.
         val whole = vm.classic && screen == Screen.Top(Section.HOME)
-        Box(
-            if (whole) Modifier.fillMaxSize() else Modifier.fillMaxSize().padding(
-                start = if (vm.classic) (if (compact) 10.dp else 28.dp) else RAIL + if (compact) 10.dp else 22.dp, end = if (compact) 10.dp else 24.dp, top = if (compact) 10.dp else 20.dp
-            )
-        ) {
+        val edge = remember(vm.classic, compact, whole) {
+            if (whole) PageEdge(0.dp, 0.dp, 0.dp)
+            else PageEdge(if (vm.classic) (if (compact) 10.dp else 28.dp) else RAIL + if (compact) 10.dp else 22.dp, if (compact) 10.dp else 20.dp, if (compact) 10.dp else 24.dp)
+        }
+        CompositionLocalProvider(LocalPageEdge provides edge) { Box(Modifier.fillMaxSize().padding(start = edge.left, end = edge.right, top = edge.top)) {
             when (val s = screen) {
                 is Screen.Top -> when (s.s) {
                     Section.HOME -> if (vm.classic) BoxHome(vm) else HomeScreen(vm, compact)
@@ -245,7 +245,7 @@ private fun Shell(vm: AppViewModel, compact: Boolean, behind: Boolean) {
                 Screen.TownChoice -> TownScreen(vm)
                 Screen.CategoryChoice -> CategoryChoiceScreen(vm)
             }
-        }
+        } }
         if (!vm.classic) SideRail(vm, compact, navRequesters)
     }
 }

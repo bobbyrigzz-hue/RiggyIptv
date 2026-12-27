@@ -12,6 +12,16 @@ import java.io.ByteArrayOutputStream
 import java.io.StringReader
 import java.util.zip.GZIPOutputStream
 
+class ErrorsTest {
+    @Test fun aConnectionThatEndsIsSaidInWords() {
+        for (e in listOf(java.io.EOFException(), java.net.SocketException("Connection reset"), java.io.IOException("Unexpected end of file from server"), java.io.IOException("unexpected end of stream on http://x/..."), java.net.SocketException("Software caused connection abort")))
+            assertEquals("The provider's server broke off the connection. Try again in a moment.", Errors.friendly(e))
+        assertEquals("There's no internet connection. Check this device's network settings.", Errors.friendly(java.net.ConnectException("Network is unreachable")))
+        assertEquals("Couldn't connect to the server. Check the address and port, or try again later.", Errors.friendly(java.net.ConnectException("Connection refused")))
+        assertEquals("Network error: Strange", Errors.friendly(java.io.IOException("Strange")))
+    }
+}
+
 class JsonTest {
     @Test fun parsesNestedValues() {
         val v = JsonValue.parse("""{"a":1,"b":"x\"yé","c":[true,false,null],"d":{"e":-2.5e1}}""")
