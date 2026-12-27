@@ -98,7 +98,7 @@ def written(u, flag, file):
         for l in text[seen:]: print(l, flush=True); quiet = time.time(); failed += l.startswith("FAIL")
         seen = len(text)
         if text and text[-1] == "done": break
-        if time.time() - began > 20 and not running(): print("FAIL  the app stopped"); failed += 1; shot(u, "stuck"); crashes(); break
+        if time.time() - began > 20 and not running(): print("FAIL  the app stopped", flush=True); failed += 1; shot(u, "stuck"); crashes(); break
         if time.time() - quiet > 30 and time.time() - sampled > 40:
             # Nothing for half a minute: note what the app is doing.
             sampled = time.time()
@@ -108,7 +108,7 @@ def written(u, flag, file):
             # Looking can take a while on a busy Mac; that's not the app's fault.
             quiet += time.time() - sampled
         time.sleep(1)
-    else: print("FAIL  the test stopped"); failed += 1; shot(u, "stuck"); crashes()
+    else: print("FAIL  the test stopped", flush=True); failed += 1; shot(u, "stuck"); crashes()
     subprocess.run(["bash", "-c", f"cp '{os.path.dirname(f)}/ffmpeg.log' {out}/ffmpeg.txt 2>/dev/null; df -h /tmp | tail -1"])
     fresh(u)
     return failed
