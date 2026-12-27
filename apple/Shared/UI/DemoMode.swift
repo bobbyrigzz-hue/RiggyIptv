@@ -53,7 +53,7 @@ extension AppModel {
         if let s = shows.first {
             seriesExtras[s.id] = MediaExtras(genre: "Mystery, Drama", cast: "Maya Brooks, Leo Grant, Sam Okafor",
                                              director: "Jon Avery", runtime: "50 min", country: "Ireland", ageRating: "15",
-                                             released: "2025", backdrop: "", trailer: "")
+                                             released: "2025", backdrop: "\(base)/art/backdrop-9.png", trailer: "")
         }
 
         let now = nowMs()
