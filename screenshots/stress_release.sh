@@ -18,9 +18,9 @@ adb shell cmd package compile -m speed-profile -f $PKG
 ( adb logcat -v time > "$OUT/logcat.txt" ) & LOG=$!
 adb shell am start -W -n $PKG/.MainActivity | grep -E "TotalTime|WaitTime"; sleep 14; shot 01-first
 key 23; sleep 2; shot 02-form
-type() { key 20; key 23; sleep 1.2; adb shell input text "$1"; sleep 0.8; key 66; sleep 0.8; }
-key 20; type "http://$H"; type u; type p; shot 03-typed
-key 20 20; shot 04-ready; say "signs in"; key 23
+# After each field the remote is on the next one by itself, and after the last on the button.
+type() { key 23; sleep 1.5; adb shell input text "$1"; sleep 0.8; key 66; sleep 1.2; }
+key 20 20; type "http://$H"; type u; type p; shot 04-ready; say "signs in"; key 23
 for i in $(seq 1 45); do mem "loading $i"; [ $((i % 5)) = 0 ] && shot 05-loading-$i; done
 say "looked at"; shot 06-home; frames start
 key 20 20 20 20; key 22 22 22 21 21 21; frames "home"
