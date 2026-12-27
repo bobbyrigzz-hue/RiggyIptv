@@ -1,273 +1,168 @@
 import Foundation
 import Compression
 
-/// Guide data kept in memory: programmes per XMLTV channel id (lower-case) and the channels' display names.
-struct EpgData {
-    var programmes: [String: [Programme]]
-    var channelNames: [String: [String]]
-    var warning: String = ""
-    var programmeCount: Int { programmes.values.reduce(0) { $0 + $1.count } }
-}
+/// A file's bytes, piece by piece, and unpacked on the way when it's a .gz: a guide is never in memory as a whole.
+final class Unpacked {
+    private let d: NSData
+    private let p: UnsafePointer<UInt8>
+    private var at = 0
+    private let zipped: Bool
+    private var stream: UnsafeMutablePointer<compression_stream>?
+    private var broken = false
 
-enum XmltvTime {
-    private static func days(_ y: Int, _ m: Int, _ d: Int) -> Int {
-        let y2 = m <= 2 ? y - 1 : y
-        let era = (y2 >= 0 ? y2 : y2 - 399) / 400
-        let yoe = y2 - era * 400
-        let mp = (m + 9) % 12
-        let doy = (153 * mp + 2) / 5 + d - 1
-        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
-        return era * 146_097 + doe - 719_468
+    init(_ url: URL) throws {
+        guard let d = try? NSData(contentsOf: url, options: .alwaysMapped) else { throw UserFacingError("The guide file couldn't be opened.") }
+        self.d = d
+        p = d.bytes.assumingMemoryBound(to: UInt8.self)
+        zipped = d.length > 18 && p[0] == 0x1f && p[1] == 0x8b
+        if zipped { try part() }
     }
 
-    /// Parses "20240101203000 +0100" (seconds, offset and the space are optional). Returns 0 if invalid.
-    static func parse(_ text: String) -> Int {
-        let b = Array(text.trimmed.utf8)
-        var n = 0
-        while n < b.count, b[n] >= 48, b[n] <= 57 { n += 1 }
-        guard n >= 12 else { return 0 }
-        func num(_ from: Int, _ len: Int) -> Int {
-            var v = 0
-            for i in from..<(from + len) { v = v * 10 + Int(b[i] - 48) }
-            return v
-        }
-        let sec = n >= 14 ? num(12, 2) : 0
-        var ms = ((days(num(0, 4), num(4, 2), num(6, 2)) * 24 + num(8, 2)) * 60 + num(10, 2)) * 60_000 + sec * 1000
-        var i = n
-        while i < b.count, b[i] == 32 { i += 1 }
-        if i + 5 <= b.count, b[i] == 43 || b[i] == 45 {
-            let digits = b[(i + 1)..<(i + 5)]
-            if digits.allSatisfy({ $0 >= 48 && $0 <= 57 }) {
-                let hh = num(i + 1, 2), mm = num(i + 3, 2)
-                let offset = (hh * 60 + mm) * 60_000
-                ms = b[i] == 43 ? ms - offset : ms + offset
-            }
-        }
-        return ms
-    }
-}
+    deinit { close() }
 
-enum Gzip {
-    static func isGzip(_ url: URL) -> Bool {
-        guard let h = try? FileHandle(forReadingFrom: url) else { return false }
-        defer { try? h.close() }
-        let d = h.readData(ofLength: 2)
-        return d.count == 2 && d[d.startIndex] == 0x1f && d[d.startIndex + 1] == 0x8b
+    private func close() {
+        guard let s = stream else { return }
+        compression_stream_destroy(s)
+        s.deallocate()
+        stream = nil
     }
 
-    /// Decompresses a .gz file to `dst` in chunks, so large guides never sit in memory twice.
-    static func gunzip(_ src: URL, to dst: URL) throws {
-        let data = try Data(contentsOf: src, options: .mappedIfSafe)
-        let bytes = [UInt8](data.prefix(64 * 1024))
-        guard bytes.count > 18, bytes[0] == 0x1f, bytes[1] == 0x8b, bytes[2] == 8 else {
-            throw UserFacingError("The guide file is compressed in a format that isn't supported.")
-        }
-        let flags = bytes[3]
-        var pos = 10
-        if flags & 4 != 0, pos + 2 <= bytes.count { pos += 2 + (Int(bytes[pos]) | Int(bytes[pos + 1]) << 8) }
-        if flags & 8 != 0 { while pos < bytes.count && bytes[pos] != 0 { pos += 1 }; pos += 1 }
-        if flags & 16 != 0 { while pos < bytes.count && bytes[pos] != 0 { pos += 1 }; pos += 1 }
-        if flags & 2 != 0 { pos += 2 }
-        guard pos < data.count else { throw UserFacingError("The guide file is damaged.") }
-
-        FileManager.default.createFile(atPath: dst.path, contents: nil)
-        let out = try FileHandle(forWritingTo: dst)
-        defer { try? out.close() }
-
-        let stream = UnsafeMutablePointer<compression_stream>.allocate(capacity: 1)
-        defer { stream.deallocate() }
-        guard compression_stream_init(stream, COMPRESSION_STREAM_DECODE, COMPRESSION_ZLIB) != COMPRESSION_STATUS_ERROR else {
+    /// Passes over what a .gz says about itself.
+    private func part() throws {
+        guard at + 18 < d.length, p[at + 2] == 8 else { throw UserFacingError("The guide file is compressed in a format that isn't supported.") }
+        let flags = p[at + 3]
+        at += 10
+        if flags & 4 != 0 { at += 2 + (Int(p[at]) | Int(p[at + 1]) << 8) }
+        for f: UInt8 in [8, 16] where flags & f != 0 { while at < d.length, p[at] != 0 { at += 1 }; at += 1 }
+        if flags & 2 != 0 { at += 2 }
+        guard at < d.length else { throw UserFacingError("The guide file is damaged.") }
+        let s = UnsafeMutablePointer<compression_stream>.allocate(capacity: 1)
+        guard compression_stream_init(s, COMPRESSION_STREAM_DECODE, COMPRESSION_ZLIB) != COMPRESSION_STATUS_ERROR else {
+            s.deallocate()
             throw UserFacingError("The guide file couldn't be decompressed.")
         }
-        defer { compression_stream_destroy(stream) }
+        s.pointee.src_ptr = p + at
+        s.pointee.src_size = d.length - at
+        stream = s
+    }
 
-        let bufSize = 256 * 1024
-        let buf = UnsafeMutablePointer<UInt8>.allocate(capacity: bufSize)
-        defer { buf.deallocate() }
-
-        try data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
-            guard let base = raw.bindMemory(to: UInt8.self).baseAddress else { return }
-            stream.pointee.src_ptr = UnsafePointer(base + pos)
-            stream.pointee.src_size = raw.count - pos
-            stream.pointee.dst_ptr = buf
-            stream.pointee.dst_size = bufSize
-            var status = COMPRESSION_STATUS_OK
-            repeat {
-                status = compression_stream_process(stream, Int32(COMPRESSION_STREAM_FINALIZE.rawValue))
-                if status == COMPRESSION_STATUS_ERROR {
-                    throw UserFacingError("The guide file is damaged.")
-                }
-                let produced = bufSize - stream.pointee.dst_size
-                if produced > 0 { out.write(Data(bytes: buf, count: produced)) }
-                stream.pointee.dst_ptr = buf
-                stream.pointee.dst_size = bufSize
-                // Trailing bytes (CRC, size) remain once the deflate stream ends.
-                if status == COMPRESSION_STATUS_OK && stream.pointee.src_size == 0 && produced == 0 { break }
-            } while status == COMPRESSION_STATUS_OK
+    /// Fills the room it's given as far as it can, and says how far that was; 0 at the end.
+    func next(_ room: UnsafeMutableBufferPointer<UInt8>) throws -> Int {
+        guard let to = room.baseAddress, room.count > 0 else { return 0 }
+        if !zipped {
+            let n = min(room.count, d.length - at)
+            if n > 0 { memcpy(to, p + at, n); at += n }
+            return n
         }
-    }
-}
-
-/// Streaming XMLTV reader. Only channels accepted by `wanted` are kept, and only programmes in the window.
-final class XmltvParser: NSObject, XMLParserDelegate {
-    private let from: Int
-    private let to: Int
-    private let maxProgrammes: Int
-    private let wanted: (String, [String]) -> Bool
-    private let isActive: () -> Bool
-
-    private var programmes: [String: [Programme]] = [:]
-    private var channelNames: [String: [String]] = [:]
-    private var wantedIds = Set<String>()
-    private var rejectedIds = Set<String>()
-    private var count = 0
-    private var warning = ""
-    private var stopped = false
-    private var cancelled = false
-
-    private var inChannel = false
-    private var channelId = ""
-    private var names: [String] = []
-    private var progChannel = ""
-    private var progStart = 0
-    private var progStop = 0
-    private var keepProg = false
-    private var title: String?
-    private var desc: String?
-    private var capture: String?
-    private var captureTag = ""
-
-    init(now: Int, keepBeforeMs: Int = 3 * 3_600_000, keepAfterMs: Int = 36 * 3_600_000, maxProgrammes: Int = 120_000,
-         wanted: @escaping (String, [String]) -> Bool, isActive: @escaping () -> Bool = { true }) {
-        from = now - keepBeforeMs
-        to = now + keepAfterMs
-        self.maxProgrammes = maxProgrammes
-        self.wanted = wanted
-        self.isActive = isActive
-    }
-
-    func parse(fileAt url: URL) throws -> EpgData {
-        guard let stream = InputStream(url: url) else { throw UserFacingError("The guide file couldn't be opened.") }
-        let parser = XMLParser(stream: stream)
-        parser.shouldResolveExternalEntities = false
-        parser.delegate = self
-        let ok = parser.parse()
-        if cancelled { throw CancellationError() }
-        if !ok && !stopped {
-            if count == 0 { throw UserFacingError("The guide file isn't valid XMLTV.") }
-            warning = "The guide file is damaged part-way through; \(count) programmes were loaded."
-        }
-        var sorted: [String: [Programme]] = [:]
-        for (k, v) in programmes { sorted[k] = v.sorted { $0.start < $1.start } }
-        return EpgData(programmes: sorted, channelNames: channelNames, warning: warning)
-    }
-
-    private func isWanted(_ id: String) -> Bool {
-        if wantedIds.contains(id) { return true }
-        if rejectedIds.contains(id) { return false }
-        let ok = wanted(id, [])
-        if ok { wantedIds.insert(id) } else { rejectedIds.insert(id) }
-        return ok
-    }
-
-    func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName qName: String?, attributes: [String: String] = [:]) {
-        switch elementName.lowercased() {
-        case "channel":
-            inChannel = true
-            channelId = (attributes["id"] ?? "").trimmed.lowercased()
-            names = []
-        case "display-name":
-            if inChannel { capture = ""; captureTag = "display-name" }
-        case "programme":
-            if !isActive() { cancelled = true; stopped = true; parser.abortParsing(); return }
-            progChannel = (attributes["channel"] ?? "").trimmed.lowercased()
-            progStart = XmltvTime.parse(attributes["start"] ?? "")
-            progStop = XmltvTime.parse(attributes["stop"] ?? "")
-            if progStop <= progStart { progStop = progStart + 30 * 60_000 }
-            keepProg = progStart > 0 && progStop > from && progStart < to && isWanted(progChannel)
-            title = nil; desc = nil
-        case "title":
-            if keepProg && title == nil { capture = ""; captureTag = "title" }
-        case "desc":
-            if keepProg && desc == nil { capture = ""; captureTag = "desc" }
-        default: break
-        }
-    }
-
-    func parser(_ parser: XMLParser, foundCharacters string: String) {
-        if let c = capture, c.count < 2000 { capture = c + string }
-    }
-
-    func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
-        let tag = elementName.lowercased()
-        if let c = capture, tag == captureTag {
-            let text = c.trimmed
-            switch tag {
-            case "display-name": if !text.isEmpty { names.append(text) }
-            case "title": title = text
-            case "desc": desc = text
-            default: break
+        while let s = stream, !broken {
+            s.pointee.dst_ptr = to
+            s.pointee.dst_size = room.count
+            let status = compression_stream_process(s, Int32(COMPRESSION_STREAM_FINALIZE.rawValue))
+            let made = room.count - s.pointee.dst_size
+            if status == COMPRESSION_STATUS_END {
+                // Eight bytes to check it by, and then there may be another one: files that were put one after the other.
+                at = d.length - s.pointee.src_size + 8
+                close()
+                if at + 18 < d.length, p[at] == 0x1f, p[at + 1] == 0x8b { try part() }
+                if made > 0 { return made }
+                continue
             }
-            capture = nil
+            // It was cut off, or something is wrong from here on: what came before is still good.
+            if status == COMPRESSION_STATUS_ERROR || made == 0 { broken = true }
+            return made
         }
-        switch tag {
-        case "channel":
-            inChannel = false
-            if !channelId.isEmpty {
-                if wanted(channelId, names) { wantedIds.insert(channelId); channelNames[channelId] = names }
-                else { rejectedIds.insert(channelId) }
-            }
-        case "programme":
-            if keepProg, let t = title, !t.isBlank {
-                programmes[progChannel, default: []].append(
-                    Programme(channelId: progChannel, start: progStart, stop: progStop, title: t, description: desc ?? ""))
-                count += 1
-                if count >= maxProgrammes {
-                    warning = "The guide is very large; only the first \(maxProgrammes) programmes were loaded."
-                    stopped = true
-                    parser.abortParsing()
-                }
-            }
-            keepProg = false
-        default: break
-        }
+        return 0
     }
 }
 
 enum EpgMatcher {
-    private static let prefixRx = Rx("^\\s*(\\|[a-z0-9 ]{1,6}\\||\\[[a-z0-9 ]{1,6}\\]|[a-z]{2,3}\\s*[:|]|[a-z]{2,3}\\s+-\\s+)\\s*")
-    private static let qualityRx = Rx("\\b(fhd|uhd|hd|sd|4k|hevc|h265|1080p|720p|backup|raw)\\b")
-    private static let nonAlnumRx = Rx("[^a-z0-9]+")
+    private static let quality: Set<String> = ["fhd", "uhd", "hd", "sd", "4k", "hevc", "h265", "1080p", "720p", "backup", "raw"]
 
-    /// "UK: BBC One HD" -> "bbcone", so playlist and guide names can be compared.
+    /// "UK: BBC One HD" -> "bbcone", so playlist and guide names can be compared. A playlist can have sixty thousand names,
+    /// so this goes through each of them once, by hand.
     static func normalize(_ name: String) -> String {
-        var s = name.lowercased().trimmed
-        s = prefixRx.replace(s, with: "")
-        s = s.replacingOccurrences(of: "&", with: "and").replacingOccurrences(of: "+", with: "plus")
-        s = qualityRx.replace(s, with: " ")
-        return nonAlnumRx.replace(s, with: "")
+        if name.utf8.allSatisfy({ $0 < 0x80 }) {
+            return joined(name.utf8.lazy.map { (65...90).contains($0) ? UInt32($0 | 0x20) : UInt32($0) }) { _ in false }
+        }
+        // Greek, Arabic or Cyrillic names, and raised letters: "ΑΝΤ1 ᴴᴰ" is "αντ1".
+        let s = Names.simple(name).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).lowercased()
+        return joined(s.unicodeScalars.lazy.map(\.value)) { UnicodeScalar($0).map { $0.properties.isAlphabetic || $0.properties.numericType != nil } ?? false }
     }
 
+    private static func joined<S: Sequence>(_ letters: S, _ other: (UInt32) -> Bool) -> String where S.Element == UInt32 {
+        let s = Array(letters)
+        var out = String.UnicodeScalarView(), word = String.UnicodeScalarView()
+        func close() {
+            if !word.isEmpty, !quality.contains(String(word)) { out.append(contentsOf: word) }
+            word.removeAll(keepingCapacity: true)
+        }
+        func add(_ c: UInt32) { if let u = UnicodeScalar(c) { word.append(u) } }
+        for c in s[afterPrefix(s)...] {
+            switch c {
+            case 97...122, 48...57: add(c)
+            case 38: "and".unicodeScalars.forEach { word.append($0) }
+            case 43: "plus".unicodeScalars.forEach { word.append($0) }
+            default: if c > 127, other(c) { add(c) } else { close() }
+            }
+        }
+        close()
+        return String(out)
+    }
+
+    /// Where a name begins after "|uk| ", "[uk] ", "uk: ", "uk| " or "uk - ".
+    private static func afterPrefix(_ s: [UInt32]) -> Int {
+        var i = 0
+        func at(_ k: Int) -> UInt32 { k < s.count ? s[k] : 0 }
+        func space(_ c: UInt32) -> Bool { c == 32 || (9...13).contains(c) || c == 0xA0 }
+        func letter(_ c: UInt32) -> Bool { (97...122).contains(c) }
+        while space(at(i)) { i += 1 }
+        let from = i, c = at(i)
+        if c == 124 || c == 91 {
+            let end: UInt32 = c == 124 ? 124 : 93
+            i += 1
+            let inside = i
+            while i - inside < 6, letter(at(i)) || (48...57).contains(at(i)) || at(i) == 32 { i += 1 }
+            if i == inside || at(i) != end { return from }
+            i += 1
+            while space(at(i)) { i += 1 }
+            return i
+        }
+        while letter(at(i)) { i += 1 }
+        guard (2...3).contains(i - from) else { return from }
+        let letters = i
+        while space(at(i)) { i += 1 }
+        switch at(i) {
+        case 58, 124: i += 1
+        case 45: if i > letters, space(at(i + 1)) { i += 1 } else { return from }
+        default: return from
+        }
+        while space(at(i)) { i += 1 }
+        return i
+    }
+
+    /// Whether a channel of a guide belongs to one of the playlist's, by its id or one of its names.
     static func wantedPredicate(_ channels: [Channel]) -> (String, [String]) -> Bool {
-        let ids = Set(channels.map { $0.epgId.trimmed.lowercased() }.filter { !$0.isEmpty })
-        let names = Set(channels.map { normalize($0.name) }.filter { !$0.isEmpty })
+        let ids = Set(channels.lazy.map { $0.epgId.trimmed.lowercased() }.filter { !$0.isEmpty })
+        let names = Set(channels.lazy.map { normalize($0.name) }.filter { !$0.isEmpty })
         return { id, display in ids.contains(id) || display.contains { names.contains(normalize($0)) } }
     }
 
-    /// Maps each playlist channel id to an XMLTV channel id that has programmes.
-    static func match(_ channels: [Channel], _ epg: EpgData) -> [String: String] {
-        var byName: [String: String] = [:]
-        for (id, names) in epg.channelNames where epg.programmes[id] != nil {
-            for n in names {
-                let k = normalize(n)
-                if !k.isEmpty && byName[k] == nil { byName[k] = id }
+    /// Which channel of the guide each of the playlist's is.
+    static func match(_ channels: [Channel], _ epg: EpgData) -> [String: Int] {
+        var byName: [String: Int] = [:]
+        // In the guide's own order, so it's always the same one that a name belongs to.
+        for n in epg.all.sorted() {
+            for name in epg.names(n) {
+                let k = normalize(name)
+                if !k.isEmpty && byName[k] == nil { byName[k] = n }
             }
         }
-        var out: [String: String] = [:]
+        var out: [String: Int] = [:]
+        out.reserveCapacity(channels.count)
         for ch in channels {
             let id = ch.epgId.trimmed.lowercased()
-            if !id.isEmpty && epg.programmes[id] != nil { out[ch.id] = id }
-            else if let hit = byName[normalize(ch.name)] { out[ch.id] = hit }
+            if !id.isEmpty, let n = epg.number(id) { out[ch.id] = n }
+            else if !byName.isEmpty, let n = byName[normalize(ch.name)] { out[ch.id] = n }
         }
         return out
     }

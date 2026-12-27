@@ -88,7 +88,7 @@ extension AppModel {
     }
 
     /// Changes when something in the rows on the screen may look different.
-    func rowPulse(_ now: Int) -> String { "\(player == nil ? "" : nowPlayingKey)|\(favouriteKeys.count)|\(epgMatch.count)|\(now / 30_000)|\(settings.tidyNames)" }
+    func rowPulse(_ now: Int) -> String { "\(player == nil ? "" : nowPlayingKey)|\(favouriteKeys.count)|\(epgStamp)|\(now / 30_000)|\(settings.tidyNames)" }
 
     var nowPlayingChannel: Channel? {
         let p = nowPlayingKey.components(separatedBy: "|")

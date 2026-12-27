@@ -49,6 +49,7 @@ final class Repository {
         store.wipe()
         try? FileManager.default.removeItem(at: playlistDir())
         try? FileManager.default.removeItem(at: savedDir())
+        try? FileManager.default.removeItem(at: guides())
         locked { m3uCache.removeAll(); authCache.removeAll() }
     }
 
@@ -125,6 +126,7 @@ final class Repository {
         locked { m3uCache[playlistId] = nil; authCache[playlistId] = nil }
         if keepSaved { return }
         store.delete("auth.\(playlistId)")
+        try? FileManager.default.removeItem(at: guideFile(playlistId))
         for f in (try? FileManager.default.contentsOfDirectory(at: savedDir(), includingPropertiesForKeys: nil)) ?? [] where f.lastPathComponent.hasPrefix("\(playlistId).") {
             try? FileManager.default.removeItem(at: f)
         }
@@ -311,25 +313,47 @@ final class Repository {
         return advertised.ifBlank(p.advertisedEpgUrl)
     }
 
+    // The guide has no names or passwords in it, so it isn't encrypted: it's read a little at a time, where it lies.
+    private func guides() -> URL {
+        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("guide", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+    private func guideFile(_ playlistId: String) -> URL { guides().appendingPathComponent("\(playlistId).guide") }
+    /// Another address means another guide.
+    private func guideKey(_ p: Playlist) -> Int32 {
+        var h: UInt32 = 2_166_136_261
+        for b in "\(p.type)|\(p.source)|\(p.epgUrl.ifBlank(p.advertisedEpgUrl))".utf8 { h = (h ^ UInt32(b)) &* 16_777_619 }
+        return Int32(bitPattern: h)
+    }
+
+    /// The guide as it was last received, as long as it still says what's on.
+    func savedGuide(_ p: Playlist) -> EpgData? {
+        guard let g = EpgData(guideFile(p.id)), g.key == guideKey(p), g.until > nowMs() + 2 * 3_600_000 else { return nil }
+        return g
+    }
+
     func epg(_ p: Playlist, channels: [Channel], isActive: @escaping () -> Bool) async throws -> EpgData {
         let url = epgUrl(for: p)
         if url.isBlank { throw UserFacingError("No TV guide address is set for this playlist. Add an XMLTV address in Playlists.") }
         let file = try await Http.download(url, timeout: 180)
         defer { try? FileManager.default.removeItem(at: file) }
-        var xml = file
-        var unzipped: URL?
-        if Gzip.isGzip(file) {
-            let dst = FileManager.default.temporaryDirectory.appendingPathComponent("epg-\(UUID().uuidString).xml")
-            try Gzip.gunzip(file, to: dst)
-            xml = dst
-            unzipped = dst
-        }
-        defer { if let u = unzipped { try? FileManager.default.removeItem(at: u) } }
         // M3U catch-up programmes come from the guide, so keep past days for those playlists.
         let catchupDays = p.type == .xtream ? 0 : min(14, channels.map(\.catchupDays).max() ?? 0)
         let keepBefore = catchupDays > 0 ? catchupDays * Catchup.dayMs : 3 * 3_600_000
-        let parser = XmltvParser(now: nowMs(), keepBeforeMs: keepBefore, wanted: EpgMatcher.wantedPredicate(channels), isActive: isActive)
-        return try parser.parse(fileAt: xml)
+        let now = nowMs(), part = guides().appendingPathComponent("\(p.id).\(UUID().uuidString).part"), writer = try GuideWriter(part)
+        do {
+            let source = try Unpacked(file)
+            let reader = XmltvReader(now: now, keepBeforeMs: keepBefore, into: writer, wanted: EpgMatcher.wantedPredicate(channels), isActive: isActive)
+            let warning = try reader.read(source.next)
+            try writer.finish(madeAt: now, key: guideKey(p), warning: warning)
+        } catch { writer.drop(); throw error }
+        // The last one may be open; whoever reads it goes on reading it.
+        guard rename(part.path, guideFile(p.id).path) == 0, let g = EpgData(guideFile(p.id)) else {
+            try? FileManager.default.removeItem(at: part)
+            throw UserFacingError("The TV guide couldn't be saved. There may be no room left on this device.")
+        }
+        return g
     }
 
     /// The provider's past programme list for one Xtream channel, with recording flags.

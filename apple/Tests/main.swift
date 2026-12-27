@@ -1,6 +1,9 @@
 // Command-line checks for the shared core logic. CI compiles this together with Shared/Core on macOS:
 //   swiftc -O Shared/Core/*.swift Tests/main.swift -o corechecks && ./corechecks
 import Foundation
+#if canImport(FoundationXML)
+import FoundationXML
+#endif
 
 var failures = 0
 var passes = 0
@@ -104,24 +107,177 @@ func fmtX(_ ms: Int) -> String {
     return f.string(from: Date(timeIntervalSince1970: Double(ms) / 1000)) + " +0000"
 }
 let tmp = FileManager.default.temporaryDirectory
-let xmlFile = tmp.appendingPathComponent("guide-test.xml")
-try! xml.write(to: xmlFile, atomically: true, encoding: .utf8)
+let xmlFile = tmp.appendingPathComponent("guide-test.xml"), guideFile = tmp.appendingPathComponent("guide-test.guide")
 let guideChannels = [Channel(ref: MediaRef(playlistId: "p", kind: .live, id: "1"), name: "BBC One", group: "UK", epgId: "")]
-let gz = tmp.appendingPathComponent("guide-test.xml.gz")
-try? FileManager.default.removeItem(at: gz)
-let proc = Process()
-proc.executableURL = URL(fileURLWithPath: "/usr/bin/gzip")
-proc.arguments = ["-k", "-f", xmlFile.path]
-try! proc.run(); proc.waitUntilExit()
-check(Gzip.isGzip(gz), "gzip detected")
-let unz = tmp.appendingPathComponent("guide-test-out.xml")
-try! Gzip.gunzip(gz, to: unz)
-eq(try! String(contentsOf: unz), xml, "gunzip round trip")
-let epg = try! XmltvParser(now: nowMs(), wanted: EpgMatcher.wantedPredicate(guideChannels)).parse(fileAt: unz)
-eq(epg.programmeCount, 1, "xmltv keeps wanted channel only")
-let match = EpgMatcher.match(guideChannels, epg)
-eq(match[guideChannels[0].id] ?? "", "bbc1.uk", "epg matched by name")
-eq(EpgMatcher.nowNext(epg.programmes["bbc1.uk"], now: nowMs()).0?.title ?? "", "Now Show", "epg now")
+
+/// Reads a guide as the app does, through a room of some size.
+func readGuide(_ next: @escaping (UnsafeMutableBufferPointer<UInt8>) throws -> Int, now: Int = nowMs(), before: Int = 3 * 3_600_000, after: Int = 8 * Catchup.dayMs, most: Int = 2_000_000, buffer: Int = 1 << 20,
+               wanted: @escaping (String, [String]) -> Bool = { _, _ in true }) throws -> (EpgData?, String) {
+    let w = try GuideWriter(guideFile)
+    let said = try XmltvReader(now: now, keepBeforeMs: before, keepAfterMs: after, maxProgrammes: most, into: w, buffer: buffer, wanted: wanted).read(next)
+    try w.finish(madeAt: now, key: 77, warning: said)
+    return (EpgData(guideFile), said)
+}
+/// The bytes of a text, a few at a time.
+func bytes(_ d: [UInt8], step: Int = .max) -> (UnsafeMutableBufferPointer<UInt8>) throws -> Int {
+    var at = 0
+    return { room in
+        let n = min(room.count, step, d.count - at)
+        for i in 0..<n { room[i] = d[at + i] }
+        at += n
+        return n
+    }
+}
+do {
+    try! xml.write(to: xmlFile, atomically: true, encoding: .utf8)
+    var file = xmlFile
+    // linux: skip
+    let gz = tmp.appendingPathComponent("guide-test.xml.gz")
+    func zip(_ from: URL) { let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/gzip"); p.arguments = ["-k", "-f", from.path]; try! p.run(); p.waitUntilExit() }
+    zip(xmlFile)
+    file = gz
+    // Two of them one after the other are one
+    let half = xml.index(xml.startIndex, offsetBy: xml.count / 2)
+    var both = Data()
+    for part in [String(xml[..<half]), String(xml[half...])] {
+        try! part.write(to: tmp.appendingPathComponent("part.xml"), atomically: true, encoding: .utf8); zip(tmp.appendingPathComponent("part.xml"))
+        both += try! Data(contentsOf: tmp.appendingPathComponent("part.xml.gz"))
+    }
+    try! both.write(to: tmp.appendingPathComponent("both.gz"))
+    for (name, u) in [("a .gz", gz), ("two .gz in one", tmp.appendingPathComponent("both.gz"))] {
+        let source = try! Unpacked(u); var got: [UInt8] = []; let room = UnsafeMutableBufferPointer<UInt8>.allocate(capacity: 100)
+        while case let n = try! source.next(room), n > 0 { got += room[0..<n] }
+        eq(String(decoding: got, as: UTF8.self), xml, "\(name) unpacked"); room.deallocate()
+    }
+    let cut = try! Data(contentsOf: gz); try! cut.prefix(cut.count - 60).write(to: tmp.appendingPathComponent("cut.gz"))
+    let source = try! Unpacked(tmp.appendingPathComponent("cut.gz")); let r = try! readGuide(source.next)
+    check(r.1.contains("damaged"), "a .gz that was cut off")
+    // linux: go on
+    let source2 = try! Unpacked(file)
+    let (data, said) = try! readGuide(source2.next, wanted: EpgMatcher.wantedPredicate(guideChannels))
+    let epg = data!
+    eq(said, "", "nothing to say about it"); eq(epg.programmeCount, 1, "xmltv keeps wanted channel only"); eq(epg.key, 77, "its key"); check(!epg.isEmpty, "not empty")
+    let match = EpgMatcher.match(guideChannels, epg), n = match[guideChannels[0].id] ?? -1
+    eq(epg.list(n).first?.channelId ?? "", "bbc1.uk", "epg matched by name")
+    eq(epg.nowNext(n, now: nowMs()).0?.title ?? "", "Now Show", "epg now"); eq(epg.nowNext(n, now: nowMs()).0?.description ?? "", "D", "what it's about")
+    check(epg.nowNext(n, now: nowMs()).1 == nil && epg.nowNext(n, now: nowMs() + 3_600_000).0 == nil && epg.nowNext(-1, now: 0).0 == nil && epg.nowNext(99, now: 0).1 == nil, "nothing after it")
+}
+
+// A guide read by the byte says the same as Apple's XMLParser does.
+final class Reference: NSObject, XMLParserDelegate {
+    var out: [String: [Programme]] = [:], names: [String: [String]] = [:]
+    private var id = "", start = 0, stop = 0, title: String?, desc: String?, text = "", inside = "", inChannel = false
+    static func tidy(_ s: String) -> String { s.split(whereSeparator: { $0 == " " || $0.isNewline || $0 == "\t" }).joined(separator: " ") }
+    func parser(_ p: XMLParser, didStartElement e: String, namespaceURI: String?, qualifiedName: String?, attributes a: [String: String] = [:]) {
+        if e == "channel" { id = (a["id"] ?? "").trimmed.lowercased(); names[id] = []; inChannel = true }
+        if e == "programme" { id = (a["channel"] ?? "").trimmed.lowercased(); start = XmltvTime.parse(a["start"] ?? ""); stop = XmltvTime.parse(a["stop"] ?? ""); title = nil; desc = nil }
+        if ["title", "desc", "display-name"].contains(e) { inside = e; text = "" }
+    }
+    func parser(_ p: XMLParser, foundCharacters s: String) { if !inside.isEmpty { text += s } }
+    func parser(_ p: XMLParser, foundCDATA d: Data) { if !inside.isEmpty { text += String(decoding: d, as: UTF8.self) } }
+    func parser(_ p: XMLParser, didEndElement e: String, namespaceURI: String?, qualifiedName: String?) {
+        if e == inside {
+            inside = ""
+            if e == "title", title == nil { title = Self.tidy(text) }
+            if e == "desc", desc == nil { desc = text.trimmed }
+            if e == "display-name", inChannel, !Self.tidy(text).isEmpty { names[id]!.append(Self.tidy(text)) }
+        }
+        if e == "channel" { inChannel = false }
+        if e == "programme", start > 0, let t = title, !t.isEmpty { out[id, default: []].append(Programme(channelId: id, start: start, stop: stop <= start ? start + 1_800_000 : stop, title: t, description: desc ?? "")) }
+    }
+    /// By time, each start once, and none longer than until the next one.
+    func list(_ id: String) -> [Programme] {
+        var l: [Programme] = []
+        for (_, p) in (out[id] ?? []).enumerated().sorted(by: { ($0.element.start, $0.offset) < ($1.element.start, $1.offset) }) {
+            if let x = l.last { if x.start == p.start { continue }; if x.stop > p.start { l[l.count - 1].stop = p.start } }
+            l.append(p)
+        }
+        return l
+    }
+}
+do {
+    var seed: UInt64 = 7
+    func dice(_ n: Int) -> Int { seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407; return Int((seed >> 33) % UInt64(n)) }
+    let bits = ["News", " ", "&amp;", "&lt;b&gt;", "é", "日本", "&#39;", "&#x1F31F;", "\n", "  ", "&quot;Q&quot;", "<![CDATA[a <b> & c]]>", "ⱽᴵᴾ", "1", "-->", "]]&gt;", "'", "x", "Ω", "."]
+    func words(_ n: Int) -> String { (0..<dice(n)).map { _ in bits[dice(bits.count)] }.joined() }
+    func stamp(_ s: Int) -> String {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "UTC"); f.dateFormat = "yyyyMMddHHmmss"
+        return f.string(from: Date(timeIntervalSince1970: Double(s)))
+    }
+    let zero = 1_700_000_000
+    func guide(_ n: Int) -> String {
+        var x = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE tv SYSTEM \"xmltv.dtd\">\n<!-- <programme> not one --><tv generator-info-name=\"a > b\">"
+        for c in 0..<9 {
+            let q = dice(2) == 0 ? "\"" : "'"
+            x += "<channel \(dice(2) == 0 ? "\n" : "")id=\(q)Ch\(c)&amp;.UK\(q)>" + (0..<dice(3)).map { _ in "<display-name lang=\"en\">\(words(4))</display-name>" }.joined() + (dice(2) == 0 ? "<icon src=\"http://a/b.png\" />" : "") + "</channel>\n"
+        }
+        for _ in 0..<n {
+            let c = dice(11), a = zero + dice(900) * 300, zone = ["", " +0000", " +0200", " -0130"][dice(4)]
+            let st = "start=\"\(stamp(a))\(zone)\"", en = dice(9) == 0 ? "" : "stop='\(stamp(a + dice(8) * 900))\(zone)'", ch = "channel=\"Ch\(c)&amp;.UK\""
+            x += "<programme " + [[st, en, ch], [ch, st, en], [en, ch, st]][dice(3)].joined(separator: dice(4) == 0 ? "\n  " : " ") + (dice(5) == 0 ? " >" : ">")
+            if dice(6) == 0 { x += "<!-- </programme> -->" }
+            var parts = ["<title lang=\"en\">\(words(6))</title>", dice(3) == 0 ? "" : "<desc>\(words(20))</desc>", "<category>\(words(2))</category>", dice(4) == 0 ? "<title>second</title>" : "", dice(4) == 0 ? "<desc/>" : "", "<icon src='x>y'/>", dice(5) == 0 ? "<titles>no</titles>" : ""]
+            parts.sort { _, _ in dice(2) == 0 }
+            x += parts.joined(separator: dice(2) == 0 ? "\n" : "") + "</programme>\n"
+        }
+        return x + "</tv>\n"
+    }
+    func agree(_ x: String, _ buffer: Int, _ step: Int) {
+        let r = Reference(), p = XMLParser(data: Data(x.utf8)); p.delegate = r
+        guard p.parse() else { return check(false, "the test's own guide isn't right: \(p.parserError.debugDescription)") }
+        guard let (data, said) = try? readGuide(bytes(Array(x.utf8), step: step), now: zero * 1000, before: Catchup.dayMs, after: 30 * Catchup.dayMs, buffer: buffer), let g = data else { return check(false, "a guide can't be read") }
+        eq(said, "", "a whole guide")
+        for id in r.out.keys.sorted() {
+            let a = g.list(id), b = r.list(id)
+            if a != b, let i = (0..<max(a.count, b.count)).first(where: { $0 >= a.count || $0 >= b.count || a[$0] != b[$0] }) { return check(false, "\(id), programme \(i), through \(buffer): got \(i < a.count ? "\(a[i])" : "none"), expected \(i < b.count ? "\(b[i])" : "none")") }
+            if let n = g.number(id) {
+                eq(g.names(n), r.names[id] ?? [], "the names of \(id)")
+                for t in stride(from: (zero - 3000) * 1000, to: (zero + 280_000) * 1000, by: 7_777_000) { let (x, y) = (g.nowNext(n, now: t), EpgMatcher.nowNext(a, now: t)); if x.0 != y.0 || x.1 != y.1 { return check(false, "now and next on \(id) at \(t)") } }
+            }
+        }
+        eq(g.programmeCount, r.out.keys.reduce(0) { $0 + r.list($1).count }, "nothing more than there is"); check(g.list("ch99").isEmpty, "a channel that isn't there")
+    }
+    for (n, buffer, step) in [(300, 1 << 20, Int.max), (300, 64, 7), (200, 100, 100), (300, 1000, 333), (0, 64, 1), (1500, 4096, 5000)] { agree(guide(n), buffer, step) }
+    // Cut off anywhere
+    let whole = Array(guide(60).utf8)
+    var odd = 0
+    for cut in stride(from: 0, to: whole.count - 7, by: 97) {
+        let r = try? readGuide(bytes(Array(whole[0..<cut])), now: zero * 1000, before: Catchup.dayMs, after: 30 * Catchup.dayMs, buffer: 200)
+        if let r { if !r.1.contains("damaged") || r.0 == nil { odd += 1 } } else if cut > 400 { odd += 1 }
+    }
+    eq(odd, 0, "a guide that was cut off is told, and what came is kept")
+    // Things that aren't right
+    func titles(_ s: String, _ most: Int = 100) -> [String] { ((try? readGuide(bytes(Array(s.utf8)), now: zero * 1000, before: Catchup.dayMs, most: most))?.0).map { g in g.all.sorted().flatMap { g.list($0).map(\.title) } } ?? ["?"] }
+    let at = "start=\"\(stamp(zero))\" stop=\"\(stamp(zero + 1800))\"", later = "start=\"\(stamp(zero + 1800))\" stop=\"\(stamp(zero + 3600))\""
+    eq(titles("<html><body>Sorry</body></html>"), ["?"], "not a guide"); eq(titles(""), ["?"], "nothing at all")
+    eq(titles("<tv><programme \(at) channel=\"a\"><title>One<programme \(later) channel=\"a\"><title>Two</title></programme></tv>"), ["One", "Two"], "one that was never closed")
+    eq(titles("<TV><PROGRAMME \(at.replacingOccurrences(of: "start", with: "START")) CHANNEL=\"a\"><TITLE>Big</TITLE></PROGRAMME></TV>"), ["Big"], "capitals")
+    eq(titles("<tv><programme \(at) channel=\"a\"><title>Tom &amp;amp; Jerry &amp;#39;s &unknown; AT&T</title></programme></tv>"), ["Tom & Jerry 's &unknown; AT&T"], "written twice over")
+    eq(titles("<tv>" + (0..<9).map { "<programme start=\"\(stamp(zero + $0 * 600))\" stop=\"\(stamp(zero + $0 * 600 + 600))\" channel=\"a\"><title>\($0)</title></programme>" }.joined() + "</tv>", 4), ["0", "1", "2", "3"], "no more than there's room for")
+    eq(titles("<tv><!DOCTYPE x [ <!ENTITY a \"b>c\"> ]><programme \(at) channel=\"a\"><title>After</title></programme></tv>"), ["After"], "declarations")
+    let latin = Array("<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><tv><programme \(at) channel=\"a\"><title>Caf".utf8) + [0xE9] + Array("</title></programme></tv>".utf8)
+    eq(try! readGuide(bytes(latin), now: zero * 1000).0?.list("a").first?.title ?? "", "Café", "other letters")
+    // A file that isn't one of ours, or not all of it
+    _ = try! readGuide(bytes(whole), now: zero * 1000, before: Catchup.dayMs, after: 30 * Catchup.dayMs)
+    let good = try! Data(contentsOf: guideFile), broken = tmp.appendingPathComponent("broken.guide")
+    var opened = 0
+    for k in 0..<300 {
+        var d = good
+        if k < 100 { d = d.prefix(d.count * k / 100) } else { for _ in 0..<(1 + dice(6)) { d[dice(k < 200 ? 64 : d.count)] = UInt8(dice(256)) } }
+        try! d.write(to: broken)
+        if let g = EpgData(broken) { opened += 1; for n in g.all { _ = g.list(n); _ = g.nowNext(n, now: zero * 1000); _ = g.names(n) } }
+    }
+    check(opened < 300 && EpgData(tmp.appendingPathComponent("not there")) == nil, "a damaged file doesn't open, or does no harm")
+    // Finding a title
+    let (d, _) = try! readGuide(bytes(Array(guide(400).utf8)), now: zero * 1000, before: Catchup.dayMs, after: 30 * Catchup.dayMs)
+    var known: [Int32: Bool] = [:], found = 0, expected = 0
+    for n in d!.all { found += d!.find(n, from: zero * 1000, to: (zero + 86_400) * 1000, known: &known) { $0.contains("News") }.count; expected += d!.list(n).filter { $0.stop > zero * 1000 && $0.start < (zero + 86_400) * 1000 && $0.title.contains("News") }.count }
+    check(found == expected && found > 0, "found by title: \(found) of \(expected)")
+}
+
+// Names of channels and guides compared
+for (a, b) in [("UK: BBC One HD", "bbcone"), ("|UK| BBC One", "bbcone"), ("[UK] BBC 1 FHD", "bbc1"), ("UK - ITV 2 +1", "itv2plus1"), ("uk| sky sports  f1 ᵁᴴᴰ", "skysportsf1"), ("A&E", "aande"), ("4K", ""), ("  ", ""), ("GR: ΕΡΤ1 HD", "ερτ1"), ("ΑΝΤ1", "αντ1"),
+               ("Тнт", "тнт"), ("Canal Física", "canalfisica"), ("TRT 1 ᴴᴰ", "trt1"), ("US-A", "usa"), ("DAZN 1", "dazn1"), ("THE BOX", "thebox"), ("العربية", "العربية"), ("|| x", "x"), ("abc:def", "def"), ("abcd:def", "abcddef")] { eq(EpgMatcher.normalize(a), b, "normalize \(a)") }
 
 // MARK: catch-up
 
@@ -376,6 +532,16 @@ do {
     let before = took { (channels.raw as! [Any]).compactMap { XtreamParser.parseLive(J($0), playlistId: "p", cats: cats, ext: "ts") }.count }
         + took { (films.raw as! [Any]).compactMap { XtreamParser.parseMovie(J($0), playlistId: "p", cats: cats) }.count }
     print("\(n) channels and \(n) films: \(now) ms (\(alone) of them to read); the old way \(read + before) ms (\(read) to read)")
+    let programmes = (0..<(n * 4)).map { i in "<programme start=\"\(fmtX(1_700_000_000_000 + (i % 120) * 1_800_000).before(" ")) +0000\" stop=\"\(20231114223320 + i % 60) +0000\" channel=\"ch\(i / 120).uk\"><title lang=\"en\">Match of the Day \(i % 700)</title><desc lang=\"en\">Highlights &amp; analysis of the weekend's games, number \(i % 5000), with everybody who was there.</desc><category>Sport</category></programme>\n" }.joined()
+    let guideText = Array(("<tv>" + programmes + "</tv>").utf8)
+    var kept = 0
+    let byByte = took { kept = try! readGuide(bytes(guideText), now: 1_700_000_000_000).0!.programmeCount; return n }
+    let reference = Reference(), apple = XMLParser(data: Data(guideText)); apple.delegate = reference
+    let byApple = took { _ = apple.parse(); return n }
+    check(kept > n, "a large guide")
+    print("a guide of \(guideText.count >> 20) MB with \(kept) programmes: \(byByte) ms (\(byApple) ms with XMLParser)")
+    let names = (0..<n).map { Channel(ref: MediaRef(playlistId: "p", kind: .live, id: "\($0)"), name: $0 % 3 == 0 ? "UK| CITY ONE \($0) ᵁᴴᴰ" : "UK| CITY ONE \($0) FHD", group: "x") }
+    print("\(n) channels matched with it: \(took { _ = EpgMatcher.wantedPredicate(names); return EpgMatcher.match(names, EpgData(guideFile)!).isEmpty ? n : n }) ms")
     let text = "#EXTM3U\n" + (0..<n).map { "#EXTINF:-1 tvg-id=\"cityone.uk\" tvg-name=\"UK| CITY ONE\" tvg-logo=\"http://logos.example/uk/city-one.png\" group-title=\"UK| SPORT\",UK| CITY ONE ᵁᴴᴰ\nhttp://tv.example:8080/live/user/password/\($0).ts\n" }.joined()
     let m3u = took { M3uParser.toLibrary(playlistId: "p", result: M3uParser.parse(text)).live.channels.count }
     print("\(n) channels from a playlist file: \(m3u) ms")

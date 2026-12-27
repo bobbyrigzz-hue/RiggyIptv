@@ -18,7 +18,7 @@ struct GuideScreen: View {
         } else {
             LoadSwitch(load: model.liveShown, loadingText: "Loading channels…", retry: model.retryLive) { lib in
                 switch model.epg {
-                case .ready(let data) where data.programmes.isEmpty:
+                case .ready(let data) where data.isEmpty:
                     MessageView(icon: "calendar", title: "No TV guide", text: "Your provider doesn't send one with this playlist. You can add a guide link when you edit the playlist.",
                                 actionTitle: "Playlists", action: { model.section = .playlists }, art: "guide")
                 case .ready(let data): page(lib, data)
@@ -32,7 +32,7 @@ struct GuideScreen: View {
     }
 
     private func page(_ lib: LiveLibrary, _ data: EpgData) -> some View {
-        let key = "\(model.channelListKey(lib, group))|\(model.epgMatch.count)"
+        let key = "\(model.channelListKey(lib, group))|\(model.epgStamp)"
         return GeometryReader { g in
             let rail: CGFloat = g.size.width > 880 ? 216 : 0
             HStack(spacing: 0) {
@@ -84,9 +84,9 @@ struct GuideScreen: View {
         } else if shelf.items.isEmpty {
             MessageView(icon: "calendar", title: "No guide here", text: group == AppModel.favouritesGroup ? "Your favourite channels don't have a guide." : "The channels in this category don't have one.", art: "guide")
         } else {
-            GuideBoard(handle: board, channels: shelf.items, stamp: "\(shelf.key)|\(model.epgMatch.count)", names: wide ? 164 : 62, use24h: model.settings.use24h,
+            GuideBoard(handle: board, channels: shelf.items, stamp: "\(shelf.key)|\(model.epgStamp)", names: wide ? 164 : 62, use24h: model.settings.use24h,
                        now: minute.now, chosen: chosen, reminders: model.reminders, playing: model.player == nil ? "" : model.nowPlayingKey,
-                       programmes: { model.programmes(for: $0) }, away: { away = $0 }) { pick in
+                       programmes: { model.programmes(for: $0) }, span: { model.guideSpan($0) }, away: { away = $0 }) { pick in
                 Knock.light()
                 withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) { chosen = pick }
             }
@@ -246,13 +246,14 @@ private struct GuideBoard: UIViewRepresentable {
     let reminders: Set<String>
     let playing: String
     let programmes: (Channel) -> [Programme]
+    let span: (Channel) -> (from: Int, to: Int)?
     let away: (Bool) -> Void
     let pick: (GuidePick) -> Void
 
     func makeUIView(context: Context) -> GuideBoardView { let v = GuideBoardView(); handle.view = v; feed(v); return v }
     func updateUIView(_ v: GuideBoardView, context: Context) { feed(v) }
     private func feed(_ v: GuideBoardView) {
-        v.programmes = programmes; v.pick = pick; v.away = away
+        v.programmes = programmes; v.guideSpan = span; v.pick = pick; v.away = away
         v.told = { [weak handle] days, day in
             // Not while the page is being worked out.
             DispatchQueue.main.async { if let h = handle { if h.days != days { h.days = days }; if h.day != day { h.day = day } } }
@@ -265,6 +266,7 @@ private struct GuideBoard: UIViewRepresentable {
 /// thousand scroll the same.
 final class GuideBoardView: UIView, UIScrollViewDelegate {
     var programmes: (Channel) -> [Programme] = { _ in [] }
+    var guideSpan: (Channel) -> (from: Int, to: Int)? = { _ in nil }
     var pick: (GuidePick) -> Void = { _ in }
     var away: (Bool) -> Void = { _ in }
     var told: ([Date], Date) -> Void = { _, _ in }
@@ -326,10 +328,9 @@ final class GuideBoardView: UIView, UIScrollViewDelegate {
     private func span() {
         let cal = Calendar.current, today = cal.startOfDay(for: Date())
         var first = Int.max, last = 0
-        for c in channels.prefix(400) {
-            let l = programmes(c)
-            if let a = l.first { first = min(first, a.start) }
-            if let b = l.last { last = max(last, b.stop) }
+        for c in channels.prefix(2_000) {
+            guard let s = guideSpan(c) else { continue }
+            first = min(first, s.from); last = max(last, s.to)
         }
         let from = Int((cal.date(byAdding: .day, value: -7, to: today) ?? today).timeIntervalSince1970 * 1000)
         let to = Int((cal.date(byAdding: .day, value: 8, to: today) ?? today).timeIntervalSince1970 * 1000)

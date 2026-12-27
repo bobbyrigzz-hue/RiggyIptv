@@ -133,8 +133,7 @@ final class Opening: ObservableObject {
             default:
                 switch model.epg {
                 case .ready(let d):
-                    let last = d.programmes.values.compactMap { $0.last?.stop }.max() ?? 0
-                    let days = max(0, (last - nowMs() + Catchup.dayMs / 2) / Catchup.dayMs)
+                    let days = max(0, (d.until - nowMs() + Catchup.dayMs / 2) / Catchup.dayMs)
                     if days > 0, parts.count > 3 { parts[3].suffix = days == 1 ? " day" : " days"; settle(3, days) }
                     done = true
                 case .failed: done = true

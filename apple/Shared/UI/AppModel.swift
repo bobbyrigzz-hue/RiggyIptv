@@ -126,7 +126,10 @@ final class AppModel: ObservableObject {
     var groupIndex: [String: [String]] = [:]
     var pendingChannelKey: String?
     @Published var epg: Load<EpgData> = .idle
-    @Published var epgMatch: [String: String] = [:]
+    /// Which channel of the guide each channel is, by its key.
+    @Published var epgMatch: [String: Int] = [:]
+    /// Another number whenever the guide or what belongs to it is new, for what is drawn from it.
+    @Published private(set) var epgStamp = 0
     @Published var seasons: [String: Load<[Season]>] = [:]
     @Published var catchupLists: [String: Load<[Programme]>] = [:]
     @Published var movieInfo: [String: Movie] = [:]
@@ -185,6 +188,9 @@ final class AppModel: ObservableObject {
     private var phoneTask: Task<Void, Never>?
     private var catalogueTasks: [String: Task<Void, Never>] = [:]
     private var epgTask: Task<Void, Never>?
+    private var fetchingEpg = false
+    /// Lists and guides are asked for again after this long.
+    private static let newEnough = 8 * 3_600_000
     private var lastHistorySave = Date.distantPast
 
     init() {
@@ -336,6 +342,7 @@ final class AppModel: ObservableObject {
         for t in catalogueTasks.values { t.cancel() }
         catalogueTasks.removeAll()
         epgTask?.cancel()
+        fetchingEpg = false
         live = .idle; movies = .idle; series = .idle; epg = .idle
         epgMatch = [:]; seasons = [:]; catchupLists = [:]; movieInfo = [:]
         lastGroup = [:]
@@ -429,7 +436,7 @@ final class AppModel: ObservableObject {
         q.name = name.trimmed.ifBlank(p.name)
         q.epgUrl = epgUrl.trimmed
         upsert(q, activate: false)
-        if q.id == settings.activePlaylistId { epg = .idle; epgMatch = [:] }
+        if q.id == settings.activePlaylistId, q.epgUrl != p.epgUrl { epgTask?.cancel(); fetchingEpg = false; epg = .idle; epgMatch = [:]; ensureEpg() }
         show("Saved \(q.name)")
     }
 
@@ -437,7 +444,48 @@ final class AppModel: ObservableObject {
 
     private func run(_ key: String, _ work: @escaping () async -> Void) {
         catalogueTasks[key]?.cancel()
-        catalogueTasks[key] = Task { await work() }
+        catalogueTasks[key] = Task { [weak self] in
+            await work()
+            if !Task.isCancelled { self?.catalogueTasks[key] = nil }
+        }
+    }
+
+    /// The app is in front again, perhaps after days: iOS keeps it as it was left. What couldn't be loaded then is tried
+    /// again, and what has grown old is fetched anew without anybody noticing.
+    func freshen() {
+        guard let p = activePlaylist, !updating, player == nil else { return }
+        #if os(iOS)
+        if opening != nil { return }
+        #endif
+        guard live.value != nil else { if case .failed = live { loadLive(p) }; return }
+        func old(_ kind: CategoryKind) -> Bool { p.type != .m3uFile && (repo.savedAge(p, kind) ?? 0) * 1000 > Double(Self.newEnough) }
+        if catalogueTasks["live"] == nil, old(.live) { run("live") { [weak self] in await self?.renewLive(p) } }
+        if case .failed = movies { ensureMovies(force: true) } else if movies.value != nil, catalogueTasks["movies"] == nil, old(.movie) {
+            run("movies") { [weak self] in
+                guard let self, let new = try? await self.repo.movies(p, from: .provider), !new.movies.isEmpty, !Task.isCancelled else { return }
+                if await self.differs(new.movies, self.movies.value?.movies) { self.movies = .ready(new) }
+            }
+        }
+        if case .failed = series { ensureSeries(force: true) } else if series.value != nil, catalogueTasks["series"] == nil, old(.series) {
+            run("series") { [weak self] in
+                guard let self, let new = try? await self.repo.series(p, from: .provider), !new.series.isEmpty, !Task.isCancelled else { return }
+                if await self.differs(new.series, self.series.value?.series) { self.series = .ready(new) }
+            }
+        }
+        if case .failed = epg { ensureEpg(force: true) } else { ensureEpg() }
+    }
+
+    /// Everything that hangs on a list is worked out again when it's replaced, so not for the same one.
+    private func differs<T: Equatable & Sendable>(_ new: [T], _ old: [T]?) async -> Bool {
+        await Task.detached(priority: .utility) { new != old }.value && !Task.isCancelled
+    }
+
+    private func renewLive(_ p: Playlist) async {
+        guard let new = try? await repo.live(p, format: settings.liveFormat, from: .fresh), !new.channels.isEmpty, !Task.isCancelled else { return }
+        noteExpiry(p)
+        guard await differs(new.channels, live.value?.channels) || new.groups != live.value?.groups, !Task.isCancelled else { return }
+        live = .ready(new)
+        matchAgain()
     }
 
     func loadLive(_ p: Playlist, refresh: Bool = false) {
@@ -451,11 +499,7 @@ final class AppModel: ObservableObject {
                 if Task.isCancelled { return }
                 self.live = .ready(lib)
                 self.ensureEpg()
-                guard (self.repo.savedAge(p, .live) ?? 0) > 1_800 else { return }
-                if let new = try? await self.repo.live(p, format: format, from: .fresh), !new.channels.isEmpty, !Task.isCancelled {
-                    self.live = .ready(new)
-                    self.noteExpiry(p)
-                }
+                if (self.repo.savedAge(p, .live) ?? 0) > 1_800 { await self.renewLive(p) }
                 return
             }
             do {
@@ -499,7 +543,7 @@ final class AppModel: ObservableObject {
                 if Task.isCancelled { return }
                 self.movies = .ready(lib)
                 guard (self.repo.savedAge(p, .movie) ?? 0) > 6 * 3_600 else { return }
-                if let new = try? await self.repo.movies(p, from: .provider), !new.movies.isEmpty, !Task.isCancelled { self.movies = .ready(new) }
+                if let new = try? await self.repo.movies(p, from: .provider), !new.movies.isEmpty, await self.differs(new.movies, lib.movies) { self.movies = .ready(new) }
                 return
             }
             do {
@@ -525,7 +569,7 @@ final class AppModel: ObservableObject {
                 if Task.isCancelled { return }
                 self.series = .ready(lib)
                 guard (self.repo.savedAge(p, .series) ?? 0) > 6 * 3_600 else { return }
-                if let new = try? await self.repo.series(p, from: .provider), !new.series.isEmpty, !Task.isCancelled { self.series = .ready(new) }
+                if let new = try? await self.repo.series(p, from: .provider), !new.series.isEmpty, await self.differs(new.series, lib.series) { self.series = .ready(new) }
                 return
             }
             do {
@@ -561,14 +605,26 @@ final class AppModel: ObservableObject {
         Task { movieInfo[m.id] = await repo.movieDetails(p, m) }
     }
 
+    /// The guide: the last one opens at once as long as it still says what's on, and a newer one then replaces it without
+    /// anybody noticing.
     func ensureEpg(force: Bool = false) {
         guard let p = activePlaylist, let lib = live.value else { return }
-        if !force, epg.value != nil || epg.isLoading { return }
-        epg = .loading
+        let showing = epg.value
+        if !force, epg.isLoading || fetchingEpg || showing.map({ nowMs() - $0.madeAt < Self.newEnough }) == true { return }
+        if showing == nil || force { epg = .loading }
         epgTask?.cancel()
-        let channels = lib.channels
-        let repo = self.repo
+        fetchingEpg = true
+        let channels = lib.channels, repo = self.repo
         epgTask = Task { [weak self] in
+            defer { if !Task.isCancelled { self?.fetchingEpg = false } }
+            func last() async -> (EpgData, [String: Int])? {
+                await Task.detached(priority: .userInitiated) { repo.savedGuide(p).map { ($0, EpgMatcher.match(channels, $0)) } }.value
+            }
+            if !force, showing == nil, let (data, match) = await last() {
+                guard let self, !Task.isCancelled else { return }
+                self.open(data, match, channels.count)
+                if nowMs() - data.madeAt < Self.newEnough { return }
+            }
             do {
                 let flag = CancelFlag()
                 let (data, match) = try await withTaskCancellationHandler {
@@ -578,22 +634,49 @@ final class AppModel: ObservableObject {
                     }.value
                 } onCancel: { flag.set() }
                 guard let self, !Task.isCancelled else { return }
-                self.epg = .ready(data)
-                self.epgMatch = match
+                self.open(data, match, channels.count)
             } catch {
-                guard let self, !Task.isCancelled, !(error is CancellationError) else { return }
-                self.epg = .failed(self.message(error, secrets: self.secrets(p)))
+                if Task.isCancelled || error is CancellationError { return }
+                let old = force ? await last() : nil
+                guard let self, !Task.isCancelled, self.epg.value == nil else { return }
+                if let old { self.open(old.0, old.1, channels.count) } else { self.epg = .failed(self.message(error, secrets: self.secrets(p))) }
             }
         }
     }
 
+    private func open(_ data: EpgData, _ match: [String: Int], _ channels: Int) {
+        epgMatch = match
+        epg = .ready(data)
+        epgStamp += 1
+        // The channels were replaced by newer ones in the meantime.
+        if live.value?.channels.count != channels { matchAgain() }
+    }
+
+    /// Newer channels find their place in the guide that's there.
+    private func matchAgain() {
+        guard let data = epg.value, let channels = live.value?.channels else { return }
+        Task { [weak self] in
+            let m = await Task.detached(priority: .utility) { EpgMatcher.match(channels, data) }.value
+            guard let self, self.epg.value === data else { return }
+            self.epgMatch = m
+            self.epgStamp += 1
+        }
+    }
+
     func programmes(for ch: Channel) -> [Programme] {
-        guard let data = epg.value, let id = epgMatch[ch.id] else { return [] }
-        return data.programmes[id] ?? []
+        guard let data = epg.value, let n = epgMatch[ch.id] else { return [] }
+        return data.list(n)
+    }
+
+    /// When the guide of a channel begins and ends.
+    func guideSpan(_ ch: Channel) -> (from: Int, to: Int)? {
+        guard let data = epg.value, let n = epgMatch[ch.id] else { return nil }
+        return data.span(n)
     }
 
     func nowNext(_ ch: Channel, now: Int = nowMs()) -> (Programme?, Programme?) {
-        EpgMatcher.nowNext(programmes(for: ch), now: now)
+        guard let data = epg.value, let n = epgMatch[ch.id] else { return (nil, nil) }
+        return data.nowNext(n, now: now)
     }
 
     // MARK: catch-up

@@ -21,7 +21,7 @@ import SwiftUI
         guard !words.isEmpty else { found = Found(); answered = ""; return }
         let channels = model.liveShown.value?.channels ?? [], movies = model.moviesShown.value?.movies ?? [], series = model.seriesShown.value?.series ?? []
         let stamp = "\(channels.count)|\(movies.count)|\(series.count)|\(model.activePlaylist?.id ?? "")|\(channels.last?.ref.id ?? "")"
-        let guide = model.epg.value?.programmes ?? [:], match = model.epgMatch, kept = names, now = nowMs()
+        let guide = model.epg.value, match = model.epgMatch, kept = names, now = nowMs()
         task = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 110_000_000)
             if Task.isCancelled { return }
@@ -33,7 +33,7 @@ import SwiftUI
             next.showings = self.answered.isEmpty ? [] : self.found.showings.filter { s in words.allSatisfy { Fmt.fold(s.programme.title).contains($0) } }
             self.found = next; self.answered = text
             // Then what's on or coming up, which takes longer to go through.
-            guard text.count >= 3, !guide.isEmpty else { return }
+            guard text.count >= 3, let guide else { return }
             let more = Task.detached(priority: .utility) { Self.showings(words, channels, guide, match, now) }
             let shows = await withTaskCancellationHandler { await more.value } onCancel: { more.cancel() }
             guard !Task.isCancelled, let shows, self.answered == text else { return }
@@ -55,15 +55,14 @@ import SwiftUI
     }
 
     /// What's on now or in the next two days with these words in its title.
-    nonisolated private static func showings(_ words: [String], _ channels: [Channel], _ guide: [String: [Programme]], _ match: [String: String], _ now: Int) -> [Showing]? {
-        var out: [Showing] = [], used = Set<String>()
-        for c in channels {
-            if Task.isCancelled { return nil }
-            guard let id = match[c.id], used.insert(id).inserted, let list = guide[id] else { continue }
-            for p in list where p.stop > now && p.start < now + 48 * 3_600_000 {
-                if words.allSatisfy({ p.title.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil }) { out.append(Showing(channel: c, programme: p)) }
-            }
-            if out.count > 200 { break }
+    nonisolated private static func showings(_ words: [String], _ channels: [Channel], _ guide: EpgData, _ match: [String: Int], _ now: Int) -> [Showing]? {
+        var out: [Showing] = [], used = Set<Int>(), known: [Int32: Bool] = [:]
+        for (i, c) in channels.enumerated() {
+            if i % 128 == 0, Task.isCancelled { return nil }
+            guard let n = match[c.id], used.insert(n).inserted else { continue }
+            let here = guide.find(n, from: now, to: now + 48 * 3_600_000, known: &known) { t in let f = Fmt.fold(t); return words.allSatisfy { f.contains($0) } }
+            for p in here { out.append(Showing(channel: c, programme: p)) }
+            if out.count > 300 { break }
         }
         return Array(out.sorted { ($0.programme.start, $0.channel.number) < ($1.programme.start, $1.channel.number) }.prefix(20))
     }

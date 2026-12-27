@@ -21,16 +21,32 @@ enum PerfTest {
         while Date().timeIntervalSince(t) < limit { if f() { return true }; await sleep(0.05) }
         return false
     }
+    private static var port: thread_act_t = 0
+    /// How long the main thread has worked so far. Unlike the clock, this doesn't go on while a busy Mac does other things.
+    private static func worked() -> Double {
+        var i = thread_basic_info(), n = mach_msg_type_number_t(MemoryLayout<thread_basic_info>.size / MemoryLayout<natural_t>.size)
+        let r = withUnsafeMutablePointer(to: &i) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(n)) { thread_info(port, thread_flavor_t(THREAD_BASIC_INFO), $0, &n) } }
+        guard r == KERN_SUCCESS else { return 0 }
+        return Double(i.user_time.seconds + i.system_time.seconds) + Double(i.user_time.microseconds + i.system_time.microseconds) / 1e6
+    }
+    /// The same for the whole app, and how much memory it takes.
+    private static func used() -> (work: Double, megabytes: Int) {
+        var u = rusage(); getrusage(RUSAGE_SELF, &u)
+        var v = task_vm_info_data_t(), n = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        _ = withUnsafeMutablePointer(to: &v) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(n)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &n) } }
+        return (Double(u.ru_utime.tv_sec + u.ru_stime.tv_sec) + Double(u.ru_utime.tv_usec + u.ru_stime.tv_usec) / 1e6, Int(v.phys_footprint >> 20))
+    }
     /// Does something and reports the longest time the screen stood still, and how much in all.
     private static func step(_ what: String, settle: Double = 1.5, _ f: () async -> Void) async {
         _ = watch.take()
         await sleep(0.05); _ = watch.take()
-        let t = Date()
+        let t = Date(), before = worked(), all = used().work
         await f()
         let took = Date().timeIntervalSince(t)
         await sleep(settle)
-        let r = watch.take()
-        note(String(format: "%@  longest %4.0f ms, %5.0f ms in all in %d stops, took %.1f s", what.padding(toLength: 34, withPad: " ", startingAt: 0), r.worst * 1000, r.total * 1000, r.stops, took))
+        let r = watch.take(), now = used()
+        note(String(format: "%@  work %5.0f ms (app %5.0f), longest %4.0f ms, %5.0f ms in all in %d stops, took %.1f s, %d MB", what.padding(toLength: 28, withPad: " ", startingAt: 0), (worked() - before) * 1000, (now.work - all) * 1000,
+                    r.worst * 1000, r.total * 1000, r.stops, took, now.megabytes))
         // Finding the names takes a while; not on the main thread, which is what's being watched.
         let seen = r.seen
         for l in await Task.detached(operation: { MainWatch.names(seen) }).value { note("          " + l) }
@@ -59,6 +75,7 @@ enum PerfTest {
 
     static func run(_ model: AppModel) async {
         guard let server else { return }
+        port = pthread_mach_thread_np(pthread_self())
         try? FileManager.default.removeItem(at: file)
         _ = try? await Http.data(server + "/_set?big=1")
         peek_start()
@@ -68,7 +85,18 @@ enum PerfTest {
             model.ensureMovies(); model.ensureSeries(); model.ensureEpg()
             if !(await until(120, { model.live.value != nil && model.movies.value != nil && model.series.value != nil && model.epg.value != nil })) { note("FAIL  loading") }
         }
-        note("      \(model.live.value?.channels.count ?? 0) channels, \(model.movies.value?.movies.count ?? 0) films, \(model.series.value?.series.count ?? 0) series")
+        note("      \(model.live.value?.channels.count ?? 0) channels, \(model.movies.value?.movies.count ?? 0) films, \(model.series.value?.series.count ?? 0) series, \(model.epg.value?.programmeCount ?? 0) programmes for \(model.epgMatch.count) channels")
+        // What's saved opens again, as when the app starts.
+        if let p = model.activePlaylist {
+            await step("everything that was saved", settle: 3) {
+                let r = model.repo
+                let t = Date()
+                _ = await Task.detached { (try? await r.live(p, format: .auto, from: .saved), try? await r.movies(p, from: .saved), try? await r.series(p, from: .saved)) }.value
+                let lists = Date().timeIntervalSince(t)
+                let g = await Task.detached { r.savedGuide(p) }.value
+                note(String(format: "      lists %.1f s, guide %.1f s (%d programmes)", lists, Date().timeIntervalSince(t) - lists, g?.programmeCount ?? 0))
+            }
+        }
         if let c = model.live.value?.channels {
             model.history = c.suffix(6).enumerated().map { WatchEntry(ref: $1.ref, title: $1.name, subtitle: $1.group, image: $1.logo, updatedAt: nowMs() - $0 * 1000) }
         }

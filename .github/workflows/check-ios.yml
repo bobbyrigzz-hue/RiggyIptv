@@ -54,13 +54,18 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      # Fetching what's kept can hang for as long as the job may take; without it everything is just fetched anew.
       - uses: actions/cache@v4
+        timeout-minutes: 4
+        continue-on-error: true
         with:
           path: |
             apple/Pods
             ~/tools
           key: ios-pods-${{ hashFiles('apple/Podfile') }}-2
       - uses: actions/cache@v4
+        timeout-minutes: 4
+        continue-on-error: true
         with: { path: /tmp/spm, key: "ios-packages-${{ hashFiles('apple/project.yml') }}" }
       - name: Prepare project
         working-directory: apple

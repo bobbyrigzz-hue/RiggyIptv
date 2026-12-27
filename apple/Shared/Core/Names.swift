@@ -226,7 +226,9 @@ enum Names {
     /// Categories shout less than channels do: "ENTERTAINMENT" becomes "Entertainment".
     static func category(_ original: String) -> NameParts {
         // "V.I.P", "V I P" and "Vip" are all VIP.
-        let name = letters(original).replacingOccurrences(of: #"(?<![\p{L}\p{N}])[Vv][. _-]?[Ii][. _-]?[Pp](?![\p{L}\p{N}])\.?"#, with: "VIP", options: .regularExpression)
+        let plain = letters(original)
+        // Asking for a pattern takes long, and only a few have these letters.
+        let name = !plain.utf8.contains(where: { $0 | 0x20 == 118 }) || !plain.utf8.contains(where: { $0 | 0x20 == 112 }) ? plain : plain.replacingOccurrences(of: #"(?<![\p{L}\p{N}])[Vv][. _-]?[Ii][. _-]?[Pp](?![\p{L}\p{N}])\.?"#, with: "VIP", options: .regularExpression)
         var sold = Sold()
         let flagged = flagInFront(name.trimmingCharacters(in: .whitespacesAndNewlines))
         let bare = withoutOrnaments(flagged?.rest ?? name)
