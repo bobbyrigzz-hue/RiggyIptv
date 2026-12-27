@@ -126,6 +126,13 @@ object SelfTest {
             val still = stillest(26)
             check(still < 2_500 && opened() == before && pb.ui.error == null, "a clock that goes $what: the picture stood still for $still ms at most, opened again ${opened() - before} times")
         }
+        // The same within the first second or two, before there has been a picture
+        for (w in listOf("0.6", "1.3", "2.1")) {
+            get("/_set?wrap=0&leap=0"); get("/_set?wrap=$w")
+            val t = System.currentTimeMillis(); val before = opened()
+            pb.step(1); moving("a channel whose clock goes back after $w s")
+            check(System.currentTimeMillis() - t < 9_000 && opened() - before <= 1, "it starts at the first try")
+        }
         get("/_set?wrap=0&leap=0")
 
         listOf("MP4 film", "MKV film", "next film straight away").forEachIndexed { i, name ->

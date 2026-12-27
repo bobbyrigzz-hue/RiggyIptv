@@ -71,14 +71,29 @@ class SteadyClockTest {
     }
 
     @Test fun picturesAndSoundThatNeverAgreed() {
-        // Ten seconds apart from the first: that is how the channel is, and it stays so.
+        // Ten seconds apart from the first: what comes together belongs together, and it stays so.
         val c = SteadyClock()
         for (i in 0 until 3000) {
             val t = i * 40_000L
-            assertEquals(t, c.at(1, true, t))
-            assertEquals(t + 10 * s, c.at(2, true, t + 10 * s))
+            val a = c.at(1, true, t); val b = c.at(2, true, t + 10 * s)
+            assertEquals(t, a)
+            assertTrue("$a and $b", abs(a - b) <= 40_000L)
         }
-        assertTrue(c.leaps <= 1)
+        assertEquals(1, c.leaps)
+    }
+
+    @Test fun aLeapBeforeTheFirstPicture() {
+        // The sound begins a second before the source begins again, and the first whole picture is the first after that.
+        val c = SteadyClock()
+        for (i in 0 until 47) assertEquals(i * s / 47, c.at(2, true, i * s / 47))
+        val first = c.at(1, true, -58 * s)
+        assertTrue("the picture comes when the sound has got there: $first", first in s - 100_000L..s + 100_000L)
+        for (i in 0 until 250) {
+            val v = c.at(1, true, -58 * s + i * 40_000L)
+            val a = c.at(2, true, -58 * s - 300_000L + i * 40_000L)
+            assertTrue("$v and $a", v > 0 && a > 0 && abs(v - a) < 500_000L)
+        }
+        assertEquals(1, c.leaps)
     }
 
     @Test fun subtitlesFollowAndAnotherPlaceStartsAfresh() {

@@ -32,8 +32,8 @@ class SteadyClock {
             near(now, raw) -> now
             // The other track has gone on already, and this one is still where it was; long ago that no longer counts.
             before?.let { samples - it.used < RECENT && near(it, raw) } == true -> before!!
-            line.top == Long.MIN_VALUE -> line.on
-            else -> { leaps++; before = now; Stretch(line.top + STEP - raw).also { now = it } }
+            // The first picture may come after the leap: then it belongs with the sound that is just coming.
+            else -> { leaps++; before = now; Stretch((if (line.top != Long.MIN_VALUE) line.top else lines.values.maxOf { it.top }) + STEP - raw).also { now = it } }
         }
         val s = line.on
         s.raw = raw; s.used = samples; s.fresh = false
