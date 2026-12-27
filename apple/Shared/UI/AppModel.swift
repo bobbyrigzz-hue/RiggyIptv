@@ -799,8 +799,10 @@ final class AppModel: ObservableObject {
 
     /// The channels around one in its list. They're enough for next and previous, and a list can have tens of thousands.
     func around(_ c: Channel, in context: [Channel]) -> (list: [Channel], index: Int) {
-        var list = context.isEmpty ? [c] : context
-        var idx = list.firstIndex { $0.ref.id == c.ref.id && $0.ref.playlistId == c.ref.playlistId } ?? 0
+        var list = context
+        var idx = list.firstIndex { $0.ref.id == c.ref.id && $0.ref.playlistId == c.ref.playlistId } ?? -1
+        // Not in that list (any more): it still plays, in front of the others.
+        if idx < 0 { list.insert(c, at: 0); idx = 0 }
         if list.count > 900 {
             let from = max(0, idx - 400)
             list = Array(list[from..<min(list.count, idx + 400)]); idx -= from
