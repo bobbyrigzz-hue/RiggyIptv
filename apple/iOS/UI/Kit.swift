@@ -74,13 +74,16 @@ struct Meter: View {
     var lit = false
     var height: CGFloat = 3
     var body: some View {
-        GeometryReader { g in
-            Capsule().fill(Theme.track)
-                .overlay(alignment: .leading) {
-                    Capsule().fill(lit ? Theme.accentBright : Theme.ivory.opacity(0.62)).frame(width: max(height, g.size.width * min(1, max(0, value))))
-                }
-        }
-        .frame(height: height)
+        Capsule().fill(Theme.track)
+            .overlay { Part(value: min(1, max(0, value))).fill(lit ? Theme.accentBright : Theme.ivory.opacity(0.62)) }
+            .frame(height: height)
+    }
+
+    /// How far it's filled, as one shape: rows by the dozen have one of these.
+    private struct Part: Shape {
+        var value: Double
+        var animatableData: Double { get { value } set { value = newValue } }
+        func path(in r: CGRect) -> Path { Capsule().path(in: CGRect(x: r.minX, y: r.minY, width: max(r.height, r.width * value), height: r.height)) }
     }
 }
 
