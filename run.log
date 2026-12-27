@@ -19,3 +19,7 @@ box-settings 5.8 s
 box-player 27.9 s 
 box-home-wide 6.0 s 
 box-live-wide 7.1 s 
+box-dock-wide 101.3 s LATE
+box-keypad-wide 13.7 s 
+box-movies-wide 5.8 s 
+failed: 0
