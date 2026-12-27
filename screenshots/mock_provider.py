@@ -11,17 +11,24 @@
 Usage: mock_provider.py PORT MEDIA_DIR      (MEDIA_DIR has live.ts, movie.mp4, movie.mkv, catchup.ts, epg table made here)
 GET /_stats  -> {"connections":…, "refused":…, "overlaps":…}     GET /_set?linger=1.5&drop=0
 """
-import base64, datetime, json, os, re, secrets, sys, threading, time
+import base64, datetime, json, mmap, os, re, secrets, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 port, media = int(sys.argv[1]), sys.argv[2]
-cfg = {"linger": 1.0, "drop": 0, "livedrop": 0, "limit": 1, "big": 0, "weather": "partlycloudy_night"}
+cfg = {"linger": 1.0, "drop": 0, "livedrop": 0, "limit": 1, "big": 0, "heavy": 0, "weather": "partlycloudy_night"}
 lock = threading.Lock()
 active, released, tokens = 0, 0.0, {}
 stats = {"connections": 0, "refused": 0, "log": []}
 TS = 188
 CATCHUP_SECS = 600   # length of catchup.ts
+
+FILES = {}
+def whole(name):
+    """The file as bytes, without reading it all."""
+    if name not in FILES:
+        f = open(os.path.join(media, name), "rb"); FILES[name] = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
+    return FILES[name]
 
 def take():
     global active
@@ -84,10 +91,12 @@ class H(BaseHTTPRequestHandler):
         if "/live/" in p:
             sid = int(re.search(r"/(\d+)\.\w+$", p).group(1))
             if sid == 99: self.send_response(404); self.end_headers(); return
-            data = open(os.path.join(media, "live.ts"), "rb").read(); secs = 60
+            # "heavy" is what a 4K channel sends: 25 Mbit/s, three minutes of it.
+            heavy = cfg["heavy"] and os.path.exists(os.path.join(media, "heavy.ts"))
+            data = whole("heavy.ts" if heavy else "live.ts"); secs = 180 if heavy else 60
             self.send_response(200); self.send_header("Content-Type", "video/mp2t"); self.send_header("Connection", "close"); self.end_headers()
             rate = len(data) / secs; began = time.time(); sent = 0; burst = rate * 3
-            off = int(began % secs * rate) // TS * TS
+            off = 0 if heavy else int(began % secs * rate) // TS * TS
             while True:
                 if cfg["livedrop"] and time.time() - began > cfg["livedrop"]: return
                 due = (time.time() - began) * rate + burst - sent
@@ -188,13 +197,14 @@ def big_films(base):
     return json.dumps([{"stream_id": 100 + i, "name": f"{r.choice(['EN', 'NL', 'DE', 'FR', '4K-EN'])} - {r.choice(A)} {r.choice(B)} {'' if r.random() < .6 else r.randint(2, 4)} ({r.randint(1970, 2026)})".replace("  ", " "), "category_id": str(i % 60 + 1), "stream_icon": f"{base}/art/movie-{i % 8 + 1}.png", "rating": f"{r.uniform(3, 9):.1f}", "added": str(1600000000 + r.randint(0, 190000000)), "container_extension": "mkv" if i % 2 else "mp4"} for i in range(int(90000 * cfg["big"]))]).encode()
 def big_series(base):
     r = random.Random(3); return json.dumps([{"series_id": 200 + i, "name": f"{r.choice(['EN', 'NL', 'DE'])} - {r.choice(['Signal Lost', 'Harbour Lights', 'Cold Water', 'The Relay', 'Night Shift'])} {i % 90 + 1} ({r.randint(1990, 2026)})", "category_id": str(i % 40 + 1), "cover": f"{base}/art/series-{i % 2 + 1}.png", "rating": f"{r.uniform(3, 9):.1f}", "plot": "A coastal town, a missing ship, and a radio that only answers at night.", "last_modified": str(1600000000 + r.randint(0, 190000000))} for i in range(int(20000 * cfg["big"]))]).encode()
+TALK = "In the harbour town nobody sleeps while the light on the breakwater turns the wrong way round; the crew of the last ferry has a theory, the mayor has another, and a visitor from the north seems to know more than either of them is ready to hear tonight."
 def big_guide():
     x = ['<?xml version="1.0"?><tv>']; f = lambda s: time.strftime("%Y%m%d%H%M%S +0000", time.gmtime(s)); names = [t for v in SH.values() for t in v]; now = int(time.time()) // 3600 * 3600 - 6 * 3600
     for i in range(1, 3001): x.append(f'<channel id="big{i}"><display-name>Channel {i}</display-name></channel>')
     for i in range(1, 3001):
         t = now - i % 4 * 900
         for k in range(36):
-            d = [1800, 3600, 2700, 3600, 5400][(k + i) % 5]; n = names[(k * 7 + i) % len(names)]; x.append(f'<programme start="{f(t)}" stop="{f(t + d)}" channel="big{i}"><title>{n}</title><desc>A new episode of {n}.</desc></programme>'); t += d
+            d = [1800, 3600, 2700, 3600, 5400][(k + i) % 5]; n = names[(k * 7 + i) % len(names)]; x.append(f'<programme start="{f(t)}" stop="{f(t + d)}" channel="big{i}"><title>{n}</title><desc>A new episode of {n}, number {k} on channel {i}. {TALK}</desc></programme>'); t += d
     return "".join(x + ["</tv>"]).encode()
 FILMS = "ACTION,COMEDY,DRAMA,THRILLER,HORROR,SCI-FI,ROMANCE,FAMILY,WESTERN,DOCUMENTARY".split(",")
 MADE = {}
