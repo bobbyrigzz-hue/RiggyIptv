@@ -4,8 +4,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/socket.h>
-#include <unistd.h>
 #if __has_include(<Libavutil/time.h>)
 #include <Libavutil/time.h>
 #include <Libavutil/mem.h>
@@ -61,32 +59,16 @@ static int nap(RiggyIO *r, double seconds) {
     return stopped(r) ? AVERROR_EXIT : 0;
 }
 
-// FFmpeg has these two but leaves them out of its public headers: together they give a connection's socket.
-struct URLContext;
-extern struct URLContext *ffio_geturlcontext(AVIOContext *s);
-extern int ffurl_get_file_handle(struct URLContext *h);
-
-static int socket_of(AVIOContext *c) {
-    struct URLContext *u = c ? ffio_geturlcontext(c) : NULL;
-    int fd = u ? ffurl_get_file_handle(u) : -1, type = 0; socklen_t n = sizeof type;
-    return fd > 2 && !getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &n) && type == SOCK_STREAM ? fd : -1;
-}
-
 /// Closes the connection so that the provider notices straight away.
 ///
 /// When we've been reading slower than the provider sends, its side is paused by TCP, and on Apple's
-/// systems a plain close isn't noticed there until its next probe, 5 to 60 seconds later. Until then
-/// the account counts as in use and everything else is refused. So the socket is told to cut the line
-/// (a TCP reset) instead. If that can't be done, take in what has already arrived: that wakes
-/// the sender, and its next packet usually meets a closed door.
+/// systems a close isn't noticed there until its next probe, 5 to 60 seconds later (asking for a reset
+/// with SO_LINGER makes no difference). Until then the account counts as in use and everything else is
+/// refused. So first take in what has already arrived: that wakes the sender, and its next packet meets
+/// a closed door.
 static void hang_up(RiggyIO *r) {
     if (!r->net) return;
-    int cut = 0, fd = socket_of(r->net);
-    if (fd > 0) {
-        struct linger now = { 1, 0 };
-        cut = !setsockopt(fd, SOL_SOCKET, SO_LINGER, &now, sizeof now);
-    }
-    if (!cut && (!r->live || av_gettime_relative() - r->last_read > 250000)) {
+    if (!r->live || av_gettime_relative() - r->last_read > 250000) {
         uint8_t *bin = av_malloc(PIPE);
         int64_t t = av_gettime_relative();
         r->hanging = t + 150000;
@@ -364,7 +346,6 @@ void riggy_io_free(RiggyIO **pr) {
 int64_t riggy_io_size(RiggyIO *r) { return r->size; }
 int riggy_io_seekable(RiggyIO *r) { return r->out && r->out->seekable; }
 void riggy_io_hang_up(RiggyIO *r) { hang_up(r); }
-int riggy_io_can_cut(RiggyIO *r) { return socket_of(r->net) > 0; }
 int riggy_io_connections(RiggyIO *r) { return atomic_load(&r->connections); }
 int riggy_io_reopened(RiggyIO *r) { return atomic_load(&r->reopened); }
 int riggy_io_waiting(RiggyIO *r) { return atomic_load(&r->waiting); }
