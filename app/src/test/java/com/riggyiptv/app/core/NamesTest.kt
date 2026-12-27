@@ -142,6 +142,39 @@ class NamesTest {
         assertNull(Names.channel("UK| CITY ONE").mark)
     }
 
+    /** Providers dress letters up in every way there is. */
+    @Test fun vipInFancyDress() {
+        Locale.setDefault(Locale.UK)
+        fun c(name: String) = Names.category(name).let { Triple(it.place, it.title, it.land) }
+        for (vip in listOf("VIP", "Vip", "V.I.P", "V.I.P.", "V I P", "V-I-P", "ⱽᴵᴾ", "ᵛᶦᵖ", "ᵛⁱᵖ", "ᴠɪᴘ", "🆅🅸🅿", "🆅 🅸 🅿", "🅅🄸🄿", "🅥🅘🅟", "Ⓥ︎ⒾⓅ".replace("\uFE0E", ""), "ⓥⓘⓟ", "ＶＩＰ", "𝐕𝐈𝐏", "𝗩𝗜𝗣",
+            "𝗏𝗂𝗉", "𝙑𝙄𝙋", "𝚅𝙸𝙿", "𝕍𝕀ℙ", "𝒱ℐ𝒫", "𝖁𝕴𝕻", "🇻🇮🇵", "🇻 🇮 🇵", "🆅🅸🅿\uFE0F")) {
+            assertEquals(vip, Triple("VIP", "VIP UK Sport", "UK"), c("$vip | UK SPORT"))
+            assertEquals(vip, Triple("VIP", "VIP UK Sport", "UK"), c("$vip UK SPORT"))
+            assertEquals(vip, Triple("VIP", "VIP UK Sport", "UK"), c("★ $vip ★ UK SPORT".replace("★ UK", "UK")))
+            assertEquals(vip, Triple("VIP", "VIP", ""), c("★ $vip ★"))
+            assertTrue(vip, c("UK | SPORT $vip").let { it.first == "UK" && it.second.uppercase().endsWith("SPORT VIP") })
+            assertTrue(vip, Names.isVip("UK | SPORT $vip") && Names.isVip(vip))
+            assertTrue("$vip is found by its letters", Finder("vip").matches("UK $vip Sport") || vip.length > 3 && !vip[1].isLetterOrDigit())
+        }
+        assertEquals(Triple("VIP", "VIP+ UK", "UK"), c("VIP+ UK"))
+        assertEquals(Triple("VIP", "VVIP UK Sport", "UK"), c("VVIP UK SPORT"))
+        assertEquals("no country has it", Triple("VIP", "Super VIP", ""), c("SUPER VIP"))
+        assertEquals(Triple("VIP", "Sport VIP", ""), c("SPORT ⱽᴵᴾ"))
+        assertEquals(Triple("VIP", "Gold VIP Cinema", ""), c("GOLD VIP CINEMA"))
+        assertTrue(!Names.isVip("Vipers") && !Names.isVip("UK| SPORT") && !Names.isVip("TV I PLAYER"))
+        // The rest of a name comes out of its dress too, and flags stay flags.
+        assertEquals("UK" to "Sport", c("🇬🇧 𝗦𝗣𝗢𝗥𝗧").let { it.first to it.second })
+        assertEquals(listOf("4K"), Names.channel("UK| 𝗖𝗜𝗧𝗬 𝟭 🆄🅷🅳").tags)
+        assertEquals("CITY 1", Names.channel("UK| 𝗖𝗜𝗧𝗬 𝟭 🆄🅷🅳").title)
+        assertEquals("Sky one", Names.channel("𝗦𝗸𝘆 𝗼𝗻𝗲").title)
+        for (s in listOf("🇬🇧", "№ 1 ™", "20℃", "Kış", "ΕΛΛΑΔΑ", "日本", "🎬 ⭐", "العربية", "")) assertEquals(s, Names.letters(s))
+        assertEquals("ABCDEFGHIJKLMNOPQRSTUVWXYZ", Names.letters("𝒜ℬ𝒞𝒟ℰℱ𝒢ℋℐ𝒥𝒦ℒℳ𝒩𝒪𝒫𝒬ℛ𝒮𝒯𝒰𝒱𝒲𝒳𝒴𝒵"))
+        assertEquals("ABCDEFGHIJKLMNOPQRSTUVWXYZ", Names.letters("𝔸𝔹ℂ𝔻𝔼𝔽𝔾ℍ𝕀𝕁𝕂𝕃𝕄ℕ𝕆ℙℚℝ𝕊𝕋𝕌𝕍𝕎𝕏𝕐ℤ"))
+        assertEquals("ABCDEFGHIJKLMNOPQRSTUVWXYZ", Names.letters("𝔄𝔅ℭ𝔇𝔈𝔉𝔊ℌℑ𝔍𝔎𝔏𝔐𝔑𝔒𝔓𝔔ℜ𝔖𝔗𝔘𝔙𝔚𝔛𝔜ℨ"))
+        assertEquals("abcdefghijklmnopqrstuvwxyz", Names.letters("𝒶𝒷𝒸𝒹ℯ𝒻ℊ𝒽𝒾𝒿𝓀𝓁𝓂𝓃ℴ𝓅𝓆𝓇𝓈𝓉𝓊𝓋𝓌𝓍𝓎𝓏"))
+        assertEquals("0123456789", Names.letters("𝟎𝟏𝟐𝟑𝟒𝟓𝟔𝟕𝟖𝟗"))
+    }
+
     @Test fun vipPackagesStandTogetherInFront() {
         Locale.setDefault(Locale.UK)
         val names = listOf("UK", "US", "NL").flatMap { p -> listOf("SPORT", "NEWS", "KIDS", "MOVIES").map { "$p| $it" } } + listOf("VIP| UK: SPORT", "UK| SPORT ⱽᴵᴾ", "VIP| MOVIES", "UK| SPORT ᵁᴴᴰ")

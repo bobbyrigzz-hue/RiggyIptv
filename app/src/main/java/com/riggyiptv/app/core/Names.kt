@@ -37,7 +37,51 @@ object Names {
         add("ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻ", "ABCDEFGHIJKLMNOPRSTUVWXYZ")
         add("ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘʀꜱᴛᴜᴠᴡʏᴢ", "ABCDEFGHIJKLMNOPRSTUVWYZ")
         add("⁰¹²³⁴⁵⁶⁷⁸⁹₀₁₂₃₄₅₆₇₈₉⁺⁻", "01234567890123456789+-")
+        add("ᶦᶫᶰᶸ", "ILNU")
     }
+
+    /** What a letter in fancy dress stands for: "🆅", "Ⓥ", "𝗩", "Ｖ". */
+    private fun dressed(c: Int): Char? = when (c) {
+        in 0xFF01..0xFF5E -> (c - 0xFEE0).toChar()
+        in 0x24B6..0x24CF -> 'A' + (c - 0x24B6)
+        in 0x24D0..0x24E9 -> 'a' + (c - 0x24D0)
+        in 0x1F130..0x1F149 -> 'A' + (c - 0x1F130)
+        in 0x1F150..0x1F169 -> 'A' + (c - 0x1F150)
+        in 0x1F170..0x1F189 -> 'A' + (c - 0x1F170)
+        in 0x1D400..0x1D6A3 -> ((c - 0x1D400) % 52).let { if (it < 26) 'A' + it else 'a' + (it - 26) }
+        in 0x1D7CE..0x1D7FF -> '0' + (c - 0x1D7CE) % 10
+        in 0x2102..0x2134 -> older[c.toChar()]
+        else -> null
+    }
+    /** Those that were there before the rest of their alphabets. */
+    private val older = "ℂℊℋℌℍℎℐℑℒℕℙℚℛℜℝℤℨℬℭℯℰℱℳℴ".zip("CgHHHhIILNPQRRRZZBCeEFMo").toMap()
+    private val FLAGS = 0x1F1E6..0x1F1FF
+
+    /** A name with ordinary letters where a provider dressed them up: "🆅🅸🅿 | 𝗦𝗣𝗢𝗥𝗧" is "VIP | SPORT". */
+    fun letters(s: String): String {
+        if (s.all { it.code < 0x2100 }) return s
+        val out = StringBuilder(s.length)
+        var i = 0
+        while (i < s.length) {
+            val c = s.codePointAt(i)
+            if (c in FLAGS) {
+                // Two of them are a flag. One or three spell something: "🇻🇮🇵".
+                var j = i
+                while (j < s.length && s.codePointAt(j) in FLAGS) j += 2
+                if ((j - i) % 4 == 0) out.append(s, i, j) else for (k in i until j step 2) out.append('A' + (s.codePointAt(k) - 0x1F1E6))
+                i = j
+                continue
+            }
+            i += Character.charCount(c)
+            val d = dressed(c)
+            if (d == null) out.appendCodePoint(c)
+            else { out.append(d); if (i < s.length && s[i] == '\uFE0F') i++ }
+        }
+        return out.toString()
+    }
+
+    /** Ordinary letters for raised ones too, for searching: "ⱽᴵᴾ" is found by "vip". */
+    fun simple(s: String): String = plain(letters(s)).first
 
     private fun plain(s: String): Pair<String, Boolean> {
         // Almost every name is plain, and that is quick to see.
@@ -204,7 +248,7 @@ object Names {
 
     fun channel(name: String): NameParts {
         val sold = Sold()
-        val p = channel(name, sold)
+        val p = channel(letters(name), sold)
         val said = (sold.front + sold.behind).distinct()
         // A name that is nothing but signs already has them as its title.
         return if (said.isEmpty() || p.title.split(' ').containsAll(said)) p else p.copy(tags = said + p.tags)
@@ -248,8 +292,17 @@ object Names {
 
     private fun NameParts.wholeAgain() = if (note.isEmpty()) this else copy(title = "$title ($note)", note = "")
 
+    /** "V.I.P", "V I P" and "Vip" are all VIP. */
+    private val spelled = Regex("""(?<![\p{L}\p{N}])[Vv][. _-]?[Ii][. _-]?[Pp](?![\p{L}\p{N}])\.?""")
+    /** "VIP", and those that go one better: "VIP+", "VVIP". */
+    private fun vip(word: String) = word.trim('(', ')', '[', ']', '+').uppercase(Locale.ROOT).let { it == "VIP" || it == "VVIP" }
+
+    /** Whether a category is sold as VIP, however that's written. */
+    fun isVip(category: String): Boolean = Tidy.group(category).let { it.place == "VIP" || it.title.split(' ').any(::vip) }
+
     /** Categories shout less than channels do: "ENTERTAINMENT" becomes "Entertainment". */
-    fun category(name: String): NameParts {
+    fun category(original: String): NameParts {
+        val name = spelled.replace(letters(original), "VIP")
         val flagged = flagInFront(name.trim())
         val sold = Sold()
         var p = channel(withoutOrnaments(flagged?.second ?: name).ifEmpty { name }, sold)
@@ -271,7 +324,8 @@ object Names {
     private fun packaged(p: NameParts, sold: Sold, coded: String): NameParts {
         val words = p.title.split(' ')
         // In front without any sign after it, and not after a country: "VIP UK SPORT".
-        val plain = !sold.leads && coded.isEmpty() && words[0].equals("VIP", true)
+        val plain = !sold.leads && coded.isEmpty() && vip(words[0])
+        val head = if (plain) words[0].uppercase(Locale.ROOT) else "VIP"
         if (sold.leads || plain) {
             var title = if (sold.alone) p.title.removePrefix("VIP").trim() else if (plain) words.drop(1).joinToString(" ").trimStart(' ', '-', '–', ':') else p.title
             var land = p.place
@@ -279,18 +333,21 @@ object Names {
             val also = (sold.front + sold.behind).distinct().filter { it != "VIP" && it !in title.split(' ') }
             // The country's code goes in front, unless the name already says where it's from.
             val from = land.takeIf { it.isNotEmpty() && title.isNotEmpty() && writtenInFront(title)?.first?.let(::samePlace) != samePlace(it) }
-            return p.copy(title = (listOfNotNull("VIP", from) + also + title).filter { it.isNotEmpty() }.joinToString(" "), place = "VIP", land = land)
+            return p.copy(title = (listOfNotNull(head, from) + also + title).filter { it.isNotEmpty() }.joinToString(" "), place = "VIP", land = land)
         }
-        if (sold.alone || (sold.front.isEmpty() && sold.behind.isEmpty())) return p
+        if (sold.alone) return p
         val front = sold.front.filter { it !in words }
         // With nothing else in front, it's the kind of package that it is: "PPV| EVENTS".
         if (p.place.isEmpty() && front.size == 1 && sold.behind.isEmpty()) return p.copy(place = front[0])
-        return p.copy(title = (front + p.title + sold.behind.filter { it !in words && it !in front }).joinToString(" "))
+        val title = (front + p.title + sold.behind.filter { it !in words && it !in front }).joinToString(" ")
+        // "SUPER VIP" and "SPORT ⱽᴵᴾ" are VIP packages too, when no country has them.
+        return p.copy(title = title, place = p.place.ifEmpty { if (title.split(' ').any(::vip)) "VIP" else "" })
     }
 
     private val yearAtEnd = Regex("""\s*[\(\[]((19|20)\d\d)[\)\]]""")
 
-    fun film(name: String): NameParts {
+    fun film(original: String): NameParts {
+        val name = letters(original)
         var s = name.trim()
         var year = ""
         // "(2024)" goes to its own place, wherever it stands after the title.
@@ -331,7 +388,12 @@ object Names {
                 val bare = t.uppercase(Locale.ROOT).trim { it in "()[]|-" }
                 val q = quality[bare] ?: quality[bare.trim('+')]
                 if (q != null) { note(q); continue }
-                if (bare in packages) { if (bare !in sold.behind) sold.behind += bare; continue }
+                if (bare in packages) {
+                    // "ⱽᴵᴾ UK SPORT": in front of everything.
+                    if (bare == "VIP" && words.isEmpty() && place.isEmpty()) { sold.leads = true; if (bare !in sold.front) sold.front += bare }
+                    else if (bare !in sold.behind) sold.behind += bare
+                    continue
+                }
                 val l = several(bare)
                 if (l != null) { for (x in l) if (x in packages) { if (x !in sold.behind) sold.behind += x } else note(x); continue }
                 if (bare.length <= 6 && w.all { it in ordinary }) { note(bare); continue }
@@ -540,7 +602,7 @@ class CategoryTree(val groups: List<String>) {
             for ((_, same) in list.groupBy { Tidy.group(it).title }) if (same.size > 1) {
                 val longer = same.associateWith { g -> Tidy.group(g).let { p -> (listOf(p.title) + p.tags).joinToString(" ") } }
                 val clear = longer.values.toSet().size == same.size
-                for (g in same) names[g] = if (clear) longer.getValue(g) else Names.calm(g)
+                for (g in same) names[g] = if (clear) longer.getValue(g) else Names.calm(Names.letters(g))
             }
         }
     }

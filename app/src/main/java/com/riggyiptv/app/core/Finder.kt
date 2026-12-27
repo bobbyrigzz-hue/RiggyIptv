@@ -57,7 +57,7 @@ class Finder(query: String) {
         fun fold(s: String): String {
             if (s.all { it.code < 128 }) return s.lowercase(Locale.ROOT)
             val out = StringBuilder(s.length)
-            for (c in Normalizer.normalize(s.lowercase(Locale.ROOT), Normalizer.Form.NFD)) when {
+            for (c in Normalizer.normalize(Names.simple(s).lowercase(Locale.ROOT), Normalizer.Form.NFD)) when {
                 c.code < 128 -> out.append(c)
                 Character.getType(c) == Character.NON_SPACING_MARK.toInt() -> Unit
                 else -> when (c) {

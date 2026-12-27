@@ -21,6 +21,7 @@ import com.riggyiptv.app.core.M3uLibrary
 import com.riggyiptv.app.core.M3uParser
 import com.riggyiptv.app.core.MediaRef
 import com.riggyiptv.app.core.Movie
+import com.riggyiptv.app.core.Names
 import com.riggyiptv.app.core.Playlist
 import com.riggyiptv.app.core.PlaylistType
 import com.riggyiptv.app.core.Season
@@ -279,9 +280,8 @@ class Repository(private val context: Context) {
         }
         val out = ArrayList<T>()
         val kept = StringBuilder("{")
-        fun vip(name: String) = name.contains("VIP", true) || name.contains("ⱽᴵᴾ")
-        val empty = cats.entries.filter { it.value !in used }.sortedBy { if (vip(it.value)) 0 else 1 }.take(60)
-        val until = android.os.SystemClock.elapsedRealtime() + if (empty.any { vip(it.value) }) 12_000L else 5_000L
+        val empty = cats.entries.filter { it.value !in used }.sortedBy { if (Names.isVip(it.value)) 0 else 1 }.take(60)
+        val until = android.os.SystemClock.elapsedRealtime() + if (empty.firstOrNull()?.let { Names.isVip(it.value) } == true) 12_000L else 5_000L
         var failed = 0
         val ctx = currentCoroutineContext()
         for ((id, _) in empty) {
