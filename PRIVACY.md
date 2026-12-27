@@ -3,7 +3,8 @@
 RiggyIPTV is a free media player. It has no user accounts, advertising, analytics or tracking.
 
 **What's stored, and where.** The playlists you add (including any provider username and password),
-your favourites, watch history and settings are stored only on your device. They're encrypted with
+your favourites, watch history, settings and the PIN for hidden categories (saved only as a scrambled
+hash) are stored only on your device. They're encrypted with
 AES-256-GCM using a key held in the Android Keystore, and excluded from Android cloud backups and
 device-to-device transfers. "Settings → Remove all data" deletes them.
 
@@ -23,6 +24,11 @@ The app asks our own small server (hosted by Netlify) for the forecast, giving o
 position (to about 10 km). The server passes that position, and nothing else, to the Norwegian
 Meteorological Institute, and keeps no record of who asked. If our server can't help, the app asks the
 institute itself in the same way. Whoever answers sees your IP address, as any web host does.
+
+**Newer versions.** If you installed the Android or Fire TV app from a file (for example with
+Downloader), it looks on GitHub once a day whether there's a newer version. Nothing about you or your
+device is sent; GitHub sees your IP address, as any web host does. Versions from an app store don't
+do this.
 
 **VPN.** RiggyIPTV reads Android's network status to tell you whether a VPN is active. It doesn't
 create VPN connections or see VPN traffic.

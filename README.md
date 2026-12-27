@@ -4,22 +4,22 @@ A free IPTV player for Amazon Fire TV, Android TV, Google TV and Android phones/
 Users install the app and add **their own, legally authorised** playlists. There are no RiggyIPTV
 accounts, no subscriptions, no ads, no analytics, and no bundled channels or content.
 
-Version **1.0.0** (Android package `com.riggyiptv.app`, minimum Android 6.0 / API 23, target API 35).
+Version **2.3.0** (Android package `com.riggyiptv.app`, minimum Android 6.0 / API 23, target API 35).
 
 ## What's in the app
 
 | Area | What works |
 |---|---|
 | Playlists | Xtream Codes login; M3U/M3U8 link; local M3U file; several saved playlists; refresh, edit, delete; Xtream `get.php` links are added as Xtream automatically; account expiry shown; plain-HTTP playlists are flagged |
-| Add from phone | Each TV has a unique code (RIG-XXXX-XXXX) and QR code on the Add Playlist screen. Scanning it opens a web page (GitHub Pages, `docs/add/`) where anyone with the link can send a playlist; it's encrypted on the phone for that TV only (ECDH P-256 + AES-256-GCM) and passed through the public ntfy.sh relay. The TV checks on start-up, when it returns to the front and every 10 s on the Add Playlist screen. A new link can be made in Settings |
+| Add from phone | Each TV has a unique code (RIG-XXXX-XXXX) and QR code on the Add Playlist screen. Scanning it opens a web page (GitHub Pages, `docs/add/`) where anyone with the link can send a playlist, also by pasting a provider's whole message; it's encrypted on the phone for that TV only (ECDH P-256 + AES-256-GCM) and passed through the public ntfy.sh relay. The TV checks on start-up, when it returns to the front and every 10 s on the Add Playlist screen. A new link can be made in Settings |
 | Live TV | Categories; channel list with logos, numbers and now/next programme; favourite toggle (heart button or the remote's Menu key) |
-| Movies | Categories; poster grid; detail page with plot, rating, Play / Resume / Play from start |
-| Series | Categories; poster grid; series page with seasons, episode list, per-episode progress; "Continue S2 E3"; auto-play next episode |
+| Movies | Categories; poster grid with a search box; a page for each film with its wide picture, plot, cast, length and rating, Play / Resume / From the start, and more like it |
+| Series | Categories; poster grid with a search box; series page with its wide picture, seasons, episode list, per-episode progress; "Continue S2 E3"; auto-play next episode |
 | Catch-up | Xtream Codes channels with archive (⟲ button on the channel, "Catch up" and "From start" in the player); day-by-day list of recorded programmes; past programmes in the TV Guide play directly; M3U catch-up (`catchup` / `catchup-days` / `catchup-source`, shift, append, default, flussonic, xc) using guide data |
 | Home (Classic box) | The sections along the bottom and the chosen one's categories in a list above it, gathered by country; clock, date and the weather (MET Norway, through `relay/`); numbers typed on the remote go straight to a channel. "Modern", with the menu down the side, is in Settings |
 | TV Guide | XMLTV (plain or .gz) from the provider, the M3U header or a custom address; channel matching by id and by normalised name; 3-hour grid with Earlier/Now/Later; programme details |
-| Player | Media3/ExoPlayer; HLS, MPEG-TS, MP4/MKV and other progressive formats; automatic retry (3 attempts), automatic HLS↔TS fallback, live-window recovery; buffering and error screens; resume position for movies/episodes; channel up/down |
-| Library | Favourites; Recently Watched with progress; global search across channels, movies and series |
+| Player | Media3/ExoPlayer; HLS, MPEG-TS, MP4/MKV and other progressive formats; automatic retry (3 attempts), automatic HLS↔TS fallback, live-window recovery; buffering and error screens; resume position for movies/episodes; channel up/down and the last channel; picture size; sleep timer; the TV can change to the speed of the channel ("Smoother motion") |
+| Library | Favourites; Recently Watched with progress; search across channels, movies, series and what's on TV in the next two days; countries and categories can be hidden, with a PIN if wanted |
 | VPN | Honest VPN status (from Android); detects split-tunnelling; open/install WireGuard and OpenVPN Connect (and other common VPN apps if installed); setup and config-import instructions |
 | TV remote | Every screen works with D-pad, OK, Back, Menu and media keys; visible white focus ring; focus is restored after Back or closing the player; a safety net re-focuses the menu if focus is ever lost |
 | Security | Playlists, logins, favourites and history encrypted with AES-256-GCM using a key in the Android Keystore; excluded from backups; passwords redacted from every error message; no logging of URLs |
