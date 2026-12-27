@@ -119,11 +119,11 @@ class Ready<L : Any>(val count: Int, private val make: (Int) -> L) {
     private val kept = ConcurrentHashMap<Int, L>()
     /** The ones from a moment ago, until the new ones are made. */
     @Volatile var before: Ready<L>? = null
-    /** Goes up when lines have come that a drawing did without. */
+    /** Goes up when lines have come that a drawing did without, or had only the old ones of. */
     var fresh by mutableIntStateOf(0)
     var missed = false
 
-    fun get(i: Int): L? = kept[i] ?: before?.kept?.get(i) ?: run { missed = true; null }
+    fun get(i: Int): L? = kept[i] ?: run { missed = true; before?.kept?.get(i) }
     fun ready(i: Int) { if (i in 0 until count && kept[i] == null) kept[i] = make(i) }
 
     /** Makes the lines around a place: what can be seen first, and then more of what is coming. */

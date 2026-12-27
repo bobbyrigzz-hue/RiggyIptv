@@ -185,7 +185,7 @@ class PictureShelf(private val context: Context, private val scope: CoroutineSco
 @Composable
 internal fun rising(shelf: PictureShelf): androidx.compose.runtime.IntState {
     val tick = remember { mutableIntStateOf(0) }
-    LaunchedEffect(shelf) { snapshotFlow { shelf.arrived }.collectLatest { val end = SystemClock.uptimeMillis() + RISE + 30; while (SystemClock.uptimeMillis() < end) withFrameNanos { tick.intValue++ } } }
+    LaunchedEffect(shelf) { snapshotFlow { shelf.arrived }.collectLatest { val end = SystemClock.uptimeMillis() + RISE + 30; while (SystemClock.uptimeMillis() < end) withFrameNanos { tick.intValue++ }; tick.intValue++ } }
     return tick
 }
 
