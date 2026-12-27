@@ -373,7 +373,9 @@ private final class BoxRowScroller: UIView, UIScrollViewDelegate {
     }
 
     /// Only the picture in the middle plays, once the row has come to rest.
-    private func settle() { for (k, t) in tiles.enumerated() { t.picture.plays = slot(k) == place } }
+    private func settle() {
+        for (k, t) in tiles.enumerated() { t.picture.plays = slot(k) == place; if t.isHidden { t.picture.rest() } }
+    }
 
     func go(to i: Int) {
         guard step > 0 else { return }

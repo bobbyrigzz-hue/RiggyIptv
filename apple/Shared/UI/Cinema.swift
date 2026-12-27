@@ -104,9 +104,9 @@ import UIKit
 
 // MARK: pictures with depth
 
-/// One of the filmed objects on Home: a short film of the camera moving round it, played by the phone's
-/// video hardware at 60 pictures a second, or a still for the smaller subjects. Both shift a little as the
-/// phone is tilted. The film stands still at both ends of its move, which is where it starts and loops.
+/// One of the filmed objects: a short film of the camera moving round it, played by the phone's video
+/// hardware at 60 pictures a second, or a still where there's no film. Both shift a little as the phone is
+/// tilted. The film ends where it starts, so it goes round without a seam.
 struct LivingPicture: UIViewRepresentable {
     let name: String
     var plays = true
@@ -186,6 +186,13 @@ final class LivingPictureView: UIView, StageMember {
             player = p
         }
         player?.play()
+    }
+
+    /// Out of sight: lets go of the film, so its first picture stands there again. A film takes a good deal of memory.
+    func rest() {
+        guard !plays, player != nil else { return }
+        player?.pause(); looper?.disableLooping(); looper = nil
+        film.player = nil; player = nil
     }
 
     func stage(_ s: Stage) {

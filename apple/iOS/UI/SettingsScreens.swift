@@ -449,7 +449,7 @@ struct PhonePanel: View {
                 }
                 VStack(alignment: .leading, spacing: 15) {
                     HStack(spacing: 16) {
-                        QrCodeView(text: link).frame(width: 128, height: 128)
+                        QrCodeView(text: link).frame(width: 156, height: 156)
                         code
                         Spacer(minLength: 0)
                     }

@@ -84,7 +84,7 @@ jobs:
           done
           xcodebuild -workspace RiggyIPTV.xcworkspace -scheme RiggyIPTV-iOS -configuration Debug \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/dd -clonedSourcePackagesDirPath /tmp/spm \
-            ARCHS=$(uname -m) CODE_SIGNING_ALLOWED=NO SWIFT_OPTIMIZATION_LEVEL=-O GCC_OPTIMIZATION_LEVEL=2 build > /tmp/sim.log 2>&1 || true
+            ARCHS=$(uname -m) CODE_SIGNING_ALLOWED=NO SWIFT_OPTIMIZATION_LEVEL=-O SWIFT_COMPILATION_MODE=wholemodule GCC_OPTIMIZATION_LEVEL=2 build > /tmp/sim.log 2>&1 || true
           grep -E "error:|warning: (unre|will never|var)" /tmp/sim.log | sort -u | head -80 || true
           grep -q "BUILD SUCCEEDED" /tmp/sim.log || { grep -E -A4 "error:" /tmp/sim.log | head -260; exit 1; }
           sh Tests/engine/check_link.sh /tmp/dd/Build/Products/Debug-iphonesimulator/RiggyIPTV.app
