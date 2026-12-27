@@ -68,11 +68,14 @@ object Names {
             "HUN:HU CZE:CZ SRB:RS CRO:HR HRV:HR ALB:AL RUS:RU UKR:UA IRL:IE CAN:CA AUS:AU IND:IN PAK:PK BRA:BR " +
             "MEX:MX ARG:AR UAE:AE KSA:SA EGY:EG CYP:CY ISR:IL AFG:AF SOM:SO BAN:BD PHI:PH SVK:SK SLO:SI MKD:MK BIH:BA").split(' ')) put(p.substringBefore(':'), p.substringAfter(':'))
         // Regions and languages without one flag.
-        for (c in "EX-YU EXYU YU LATAM LAT LATINO AR ARB ARAB AFR ASIA SCAN NORDIC EU INT WORLD KU KURD CAR MENA EN MULTI VIP PPV 24/7".split(' ')) put(c, "")
+        for (c in "EX-YU EXYU YU LATAM LAT LATINO LA AR ARB ARAB AFR ASIA SCAN NORDIC EU INT WORLD KU KURD CAR MENA EN MULTI VIP PPV 24/7".split(' ')) put(c, "")
     }
 
     /** Every country a code can stand for, for the sheet of flags. */
     val countries: List<String> = places.values.filter { it.length == 2 }.distinct().sorted()
+
+    /** The code we use for a country: "UK" for GB, and "ARG" for Argentina, because AR is Arabic. */
+    private fun codeFor(iso: String): String = if (iso == "GB") "UK" else if (places[iso] == iso) iso else places.entries.filter { it.value == iso }.minOfOrNull { it.key } ?: iso
 
     /** The country for a code ("UK" is GB), or nothing for regions and languages. */
     fun flag(place: String): String? = places[place]?.takeIf { it.length == 2 }
@@ -80,14 +83,14 @@ object Names {
     /** Regions and languages, for codes without a flag. */
     private val regions = mapOf(
         "EN" to "English", "AR" to "Arabic", "ARB" to "Arabic", "ARAB" to "Arabic", "AFR" to "Africa", "ASIA" to "Asia", "EU" to "Europe", "INT" to "International", "WORLD" to "World",
-        "LATAM" to "Latin America", "LAT" to "Latin", "LATINO" to "Latino", "EX-YU" to "Ex-Yugoslavia", "EXYU" to "Ex-Yugoslavia", "YU" to "Ex-Yugoslavia", "SCAN" to "Scandinavia", "NORDIC" to "Nordic",
+        "LATAM" to "Latin America", "LA" to "Latin America", "LAT" to "Latin", "LATINO" to "Latino", "EX-YU" to "Ex-Yugoslavia", "EXYU" to "Ex-Yugoslavia", "YU" to "Ex-Yugoslavia", "SCAN" to "Scandinavia", "NORDIC" to "Nordic",
         "KU" to "Kurdish", "KURD" to "Kurdish", "CAR" to "Caribbean", "MENA" to "Middle East", "MULTI" to "Several languages"
     )
 
     /** What categories call a country when they write it out: "GREECE | SPORT". Only used for categories. */
     private val written: Map<String, String> by lazy {
         HashMap<String, String>().apply {
-            for (iso in countries) put(Locale("", iso).getDisplayCountry(Locale.ENGLISH).uppercase(Locale.ROOT), if (iso == "GB") "UK" else iso)
+            for (iso in countries) put(Locale("", iso).getDisplayCountry(Locale.ENGLISH).uppercase(Locale.ROOT), codeFor(iso))
             for (p in ("ENGLAND:UK BRITAIN:UK GREAT_BRITAIN:UK SCOTLAND:UK WALES:UK AMERICA:US UNITED_STATES_OF_AMERICA:US HOLLAND:NL NEDERLAND:NL TURKEY:TR TURKIYE:TR TÜRKIYE:TR TÜRKİYE:TR " +
                 "DEUTSCHLAND:DE ESPANA:ES ESPAÑA:ES ITALIA:IT POLSKA:PL SUOMI:FI SVERIGE:SE NORGE:NO DANMARK:DK BELGIE:BE BELGIQUE:BE BRASIL:BR HELLAS:GR ΕΛΛΑΔΑ:GR ΚΥΠΡΟΣ:CY РОССИЯ:RU " +
                 "CZECH:CZ CZECH_REPUBLIC:CZ BOSNIA:BA MACEDONIA:MK SAUDI:SA EMIRATES:AE KOREA:KR ARABIC:AR ENGLISH:EN LATIN_AMERICA:LATAM AFRICA:AFR ASIA:ASIA SCANDINAVIA:SCAN EUROPE:EU " +
@@ -111,8 +114,8 @@ object Names {
         if (b !in 0x1F1E6..0x1F1FF) return null
         val iso = "${'A' + (a - 0x1F1E6)}${'A' + (b - 0x1F1E6)}"
         val rest = s.substring(4).trimStart { it == ' ' || it in BARS || it == '-' || it == ':' }
-        if (rest.isEmpty() || iso !in places) return null
-        return (if (iso == "GB") "UK" else iso) to rest
+        if (rest.isEmpty() || (iso !in countries && iso !in places)) return null
+        return codeFor(iso) to rest
     }
 
     /** "GREECE | SPORT" is Sport from Greece. "GREECE SPORT" and "UK SPORT" are from there too, and keep their whole name. */
@@ -131,6 +134,20 @@ object Names {
 
     /** A category's name that says itself where it is from. */
     fun saysWhere(title: String): Boolean = writtenInFront(title) != null
+
+    /** Whose flag a category flies: Nigeria's, for "Nigeria" among the African ones. */
+    fun pin(p: NameParts): String = if (flag(p.place) != null) p.place else writtenInFront(p.title)?.first?.takeIf { flag(it) != null } ?: p.place
+
+    /** Stars, balls and other little pictures: categories get a sign of our own. */
+    private fun ornament(c: Int) = c in 0x1F000..0x1FAFF || c == 0xFE0F || c == 0x200D || c == '#'.code || c == '*'.code || c == '_'.code || c == '•'.code || Character.getType(c) == Character.OTHER_SYMBOL.toInt()
+
+    private fun withoutOrnaments(s: String): String {
+        var a = 0
+        while (a < s.length) { val c = s.codePointAt(a); if (c != ' '.code && !ornament(c)) break; a += Character.charCount(c) }
+        var b = s.length
+        while (b > a) { val c = s.codePointBefore(b); if (c != ' '.code && !ornament(c)) break; b -= Character.charCount(c) }
+        return s.substring(a, b)
+    }
 
     /** Codes that mean the same place: "US" and "USA". */
     fun samePlace(place: String): String = flag(place) ?: regions[place] ?: place
@@ -205,7 +222,7 @@ object Names {
     /** Categories shout less than channels do: "ENTERTAINMENT" becomes "Entertainment". */
     fun category(name: String): NameParts {
         val flagged = flagInFront(name.trim())
-        var p = channel(flagged?.second ?: name)
+        var p = channel(withoutOrnaments(flagged?.second ?: name).ifEmpty { name })
         // Raised letters are gone by now, so the country's name is easy to see.
         if (p.place.isEmpty() || p.place in written) {
             (if (p.place.isEmpty()) writtenInFront(p.title) else written.getValue(p.place) to p.title)?.let { (place, title) -> p = p.copy(place = place, title = title) }
@@ -363,8 +380,10 @@ object Names {
 
     // ---------- quieter capitals ----------
 
-    private val little = setOf("OF", "IN", "ON", "TO", "BY", "AT", "AND", "THE", "FOR", "OR", "WITH", "FROM")
-    private val common = setOf("NEW", "ALL", "TOP", "BOX", "FUN", "WAR", "OLD", "BIG", "ART", "SCI", "FI", "MIX", "DAY", "MAN", "GOLD")
+    private val little = setOf("OF", "IN", "ON", "TO", "BY", "AT", "AND", "THE", "FOR", "OR", "WITH", "FROM", "A", "AN", "AS", "IS", "IT",
+        "UND", "DER", "DIE", "DAS", "LES", "DES", "DU", "LOS", "LAS", "DEL", "VAN", "HET", "EEN", "VE", "OG", "OCH")
+    private val common = setOf("NEW", "ALL", "TOP", "BOX", "FUN", "WAR", "OLD", "BIG", "ART", "SCI", "FI", "MIX", "DAY", "MAN", "GOLD",
+        "BIT", "HOT", "PAY", "PER", "ONE", "TWO", "TEN", "POP", "RAP", "SEA", "SUN", "AIR", "PET", "ZOO", "SKY", "FOX", "CUP", "OUT", "OFF", "RED", "ICE", "KID", "OUR", "NOW", "CAR")
     private val shouts = setOf("ESPN", "DAZN", "UEFA", "FIFA", "NCAA", "WWE", "UFC", "NBA", "NFL", "NHL", "MLB", "HEVC", "XXX", "LGBT", "PPV", "VIP", "USA", "UAE", "VOD", "IPTV", "RAW", "CCTV", "BBC", "ITV", "HBO", "CNN", "MTV", "OSN", "MBC", "BEIN")
 
     fun calm(s: String): String {

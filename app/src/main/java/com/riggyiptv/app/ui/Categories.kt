@@ -119,13 +119,13 @@ fun CategoryColumn(
         if (favourites != null) out += HomeRow(AppViewModel.FAVOURITES, "Favourites", favourites, icon = Icons.Filled.Favorite, red = true)
         out += HomeRow(AppViewModel.ALL, all, sh?.total, icon = allIcon)
         if (sh != null && tree != null) {
-            fun row(g: String, inside: Boolean) { val p = Tidy.group(g); out += HomeRow(g, p.title, sh.counts[g], place = p.place.ifEmpty { null }, inside = inside) }
-            if (tree.flat) sh.groups.forEach { row(it, false) }
+            fun row(g: String, title: String, inside: Boolean) { val p = Tidy.group(g); val sign = signFor(p); out += HomeRow(g, title, sh.counts[g], place = Names.pin(p).takeIf { sign == null }, icon = sign, inside = inside) }
+            if (tree.flat) sh.groups.forEach { row(it, Tidy.group(it).title, false) }
             else for (b in tree.branches) {
                 val only = b.only
-                if (only != null) { out += HomeRow(only, b.title, sh.counts[only], place = b.place); continue }
+                if (only != null) { row(only, b.title, false); continue }
                 out += HomeRow("c:${b.place}", b.title, b.groups.sumOf { sh.counts[it] ?: 0 }, place = b.place, opens = b.place == open)
-                if (b.place == open) b.groups.forEach { row(it, true) }
+                if (b.place == open) b.groups.forEach { row(it, Tidy.group(it).title, true) }
             }
         }
         out
@@ -156,8 +156,9 @@ fun shownName(ref: MediaRef, title: String): String =
 @Composable
 fun GroupLine(group: String, modifier: Modifier = Modifier, colour: Color = Riggy.Dim, size: TextUnit = 13.sp) {
     val p = Tidy.group(group)
+    val pin = Names.pin(p)
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        if (Names.flag(p.place) != null) { PlacePin(p.place, 14.dp); Spacer(Modifier.width(7.dp)) }
+        if (Names.flag(pin) != null) { PlacePin(pin, 14.dp); Spacer(Modifier.width(7.dp)) }
         Text(p.title, color = colour, fontSize = size, lineHeight = size * 1.3f, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

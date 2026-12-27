@@ -38,6 +38,9 @@ class NamesTest {
     @Test fun categoriesDoNotShout() {
         assertEquals("Sport & News", Names.category("NL| SPORT & NEWS ᴴᴰ").title)
         assertEquals("a category keeps its remark", "Sport (Live Events)", Names.category("UK| SPORT (LIVE EVENTS)").title)
+        assertEquals("Everything in it and More", Names.category("EVERYTHING IN IT AND MORE").title)
+        assertEquals("Filme und Serien", Names.category("DE| FILME UND SERIEN").title)
+        assertEquals("Red Hot Music", Names.category("RED HOT MUSIC").title)
         assertEquals("Latest Releases & New Films", Names.category("EN - LATEST RELEASES & NEW FILMS").title)
         assertEquals("BBC iPlayer", Names.category("UK| BBC iPlayer").title)
     }
@@ -88,6 +91,14 @@ class NamesTest {
         assertEquals("" to "Sport - News", c("SPORT - NEWS"))
         assertEquals("" to "🇬🇧", c("🇬🇧"))
         assertEquals("Greek capitals stay as they are", "GR" to "ΑΘΛΗΤΙΚΑ", c("GR| ΑΘΛΗΤΙΚΑ ᴴᴰ"))
+        assertEquals("little pictures go: there is a sign of our own", "" to "Football", c("⚽ FOOTBALL ⚽"))
+        assertEquals("UK" to "UK Sport", c("★ UK SPORT ★"))
+        assertEquals("" to "+18", c("+18"))
+        assertEquals("" to "★★★", c("★★★"))
+        assertEquals("NG", Names.flag(Names.pin(Names.category("AFR| NIGERIA"))))
+        assertEquals("AR is Arabic", "AR", Names.flag(Names.pin(Names.category("LA - ARGENTINA"))))
+        assertEquals("AR", Names.flag(c("🇦🇷 FUTBOL").first))
+        assertEquals("AFR", Names.pin(Names.category("AFR| KIDS")))
         assertEquals("only categories: a film may be named after a country", "", Names.film("Australia - The Movie (2008)").place)
     }
 

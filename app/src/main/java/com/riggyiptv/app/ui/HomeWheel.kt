@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import com.riggyiptv.app.core.CategoryTree
 import com.riggyiptv.app.core.ContentKind
 import com.riggyiptv.app.core.Library
+import com.riggyiptv.app.core.Names
 import com.riggyiptv.app.core.Tidy
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.first
@@ -194,13 +195,13 @@ private fun failed(vm: AppViewModel, what: String, retry: () -> Unit) = listOf(
 /** The categories, or the countries they belong to when there are many. */
 private fun categories(shelves: Shelves?, wheel: Wheel, go: (String) -> Unit): List<HomeRow> {
     val sh = shelves ?: return emptyList()
-    fun row(g: String, inside: Boolean): HomeRow {
+    fun row(g: String, inside: Boolean, title: String = Tidy.group(g).title): HomeRow {
         val p = Tidy.group(g)
-        return HomeRow("g:$g", p.title, sh.counts[g], place = p.place, inside = inside) { go(g) }
+        return HomeRow("g:$g", title, sh.counts[g], place = Names.pin(p), icon = signFor(p), inside = inside) { go(g) }
     }
     if (sh.tree.flat) return sh.groups.map { row(it, false) }
     return sh.tree.branches.flatMap { b ->
-        b.only?.let { g -> return@flatMap listOf(HomeRow("g:$g", b.title, sh.counts[g], place = b.place) { go(g) }) }
+        b.only?.let { g -> return@flatMap listOf(row(g, false, b.title)) }
         val open = wheel.open == b.place
         listOf(HomeRow("c:${b.place}", b.title, b.groups.sumOf { sh.counts[it] ?: 0 }, place = b.place, opens = open) { wheel.open = if (open) null else b.place }) +
             if (open) b.groups.map { row(it, true) } else emptyList()

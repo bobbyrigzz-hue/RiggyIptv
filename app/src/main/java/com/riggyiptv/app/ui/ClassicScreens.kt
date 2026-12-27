@@ -149,8 +149,10 @@ fun CategoryButton(group: String, all: String, count: Int, open: Boolean, focusK
         Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             if (open) Text("Choose a category", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f))
             else {
-                val place = if (group == AppViewModel.ALL || group == AppViewModel.FAVOURITES) "" else Tidy.group(group).place
-                if (Names.flag(place) != null) { PlacePin(place, 19.dp); Spacer(Modifier.width(10.dp)) }
+                val p = Tidy.group(group).takeIf { group != AppViewModel.ALL && group != AppViewModel.FAVOURITES }
+                val sign = p?.let { signFor(it) }
+                if (sign != null) { Icon(sign, null, tint = Riggy.Muted, modifier = Modifier.size(19.dp)); Spacer(Modifier.width(10.dp)) }
+                else if (p != null && Names.pin(p).isNotEmpty()) { PlacePin(Names.pin(p), 19.dp); Spacer(Modifier.width(10.dp)) }
                 Text(groupTitle(group, all), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Text(NumberFormat.getIntegerInstance().format(count), color = Riggy.Dim, fontSize = 13.sp)
             }
