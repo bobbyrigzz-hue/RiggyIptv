@@ -16,7 +16,8 @@ adb logcat -d | grep -E "EventLogger|MediaCodec|OMX|AudioTrack|AudioFlinger|C2|C
 [ -n "${ONLY_TEST:-}" ] && exit 0
 # The opening, stopped at a few points: with nothing saved, then with everything saved.
 opening() { adb shell am force-stop $PKG; sleep 1; adb logcat -c; sleep 0.5; adb shell am start -n $PKG/com.riggyiptv.app.MainActivity --es demoServer $S --es demoScreen opening --ef hold $1 >/dev/null
-  for i in $(seq 1 60); do adb logcat -d -s RiggyDemo:I | grep -q "ready opening" && break; sleep 0.5; done; shot $2; }
+  # Only what this start of the app has written: the log isn't always empty after clearing it.
+  for i in $(seq 1 60); do pid=$(adb shell pidof $PKG | tr -d '\r'); [ -n "$pid" ] && adb logcat -d --pid=$pid -s RiggyDemo:I | grep -q "ready opening" && break; sleep 0.5; done; shot $2; }
 adb shell settings put global animator_duration_scale 1
 for h in 0.6 1.6; do adb shell pm clear $PKG >/dev/null; opening $h 03-opening-full-$h; done
 adb shell pm clear $PKG >/dev/null; open home; sleep 25
