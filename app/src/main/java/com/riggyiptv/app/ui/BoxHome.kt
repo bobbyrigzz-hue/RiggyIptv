@@ -449,7 +449,9 @@ private fun WheelView(vm: AppViewModel, home: HomeState, i: Int, width: Dp, top:
     val dots = rememberVectorPainter(Icons.Outlined.MoreHoriz)
     // Measured while nothing moves, so the first turn doesn't have to wait for it.
     LaunchedEffect(new, words) { delay(120); for (n in wheel.at - 5..wheel.at + 5) { wheel.row(n)?.let { words.line(it) }; yield() } }
-    Canvas(Modifier.offset(x = (width - Page.List) / 2, y = top - Page.LIST_ABOVE.dp).size(Page.List, (Page.LIST_ABOVE * 2 + Page.WHEEL_HEIGHT + Page.WHEEL_TOP).dp).graphicsLayer { }) {
+    // On a phone the page is narrower than that, and the list stands in its middle all the same.
+    val wide = minOf(Page.List, width)
+    Canvas(Modifier.offset(x = (width - wide) / 2, y = top - Page.LIST_ABOVE.dp).size(wide, (Page.LIST_ABOVE * 2 + Page.WHEEL_HEIGHT + Page.WHEEL_TOP).dp).graphicsLayer { }) {
         val d = i - home.slide.value
         val shown = 1f - abs(d) * 2.2f
         val middle = Offset(size.width / 2, (Page.LIST_ABOVE + Page.WHEEL_TOP + Page.WHEEL_HEIGHT / 2).dp.toPx())
