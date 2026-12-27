@@ -100,6 +100,13 @@ enum SelfTest {
         await moving("another channel opened from the mini player")
         check(!model.playerMini, "a new channel opens full screen")
 
+        // Every kind of picture and sound that channels come in
+        for (id, kind) in [(21, "HEVC"), (22, "HEVC with ten bits"), (23, "MPEG-2 with MP2 sound"), (24, "AC-3 sound"), (25, "E-AC-3 sound")] {
+            var c = chans[0]; c.ref.id = "\(id)"; c.name = kind
+            model.playChannel(c, context: [c]); await moving("a channel in \(kind)")
+        }
+        model.playChannel(chans[5], context: chans); await moving("an ordinary channel after that")
+
         // A channel that keeps dropping
         await set("livedrop=5")
         player?.next(); await moving("a channel with drops starts")

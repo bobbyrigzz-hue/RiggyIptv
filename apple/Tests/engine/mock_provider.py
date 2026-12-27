@@ -78,7 +78,8 @@ class H(BaseHTTPRequestHandler):
         if "/live/" in p:
             sid = int(re.search(r"/(\d+)\.\w+$", p).group(1))
             if sid == 99: self.send_response(404); self.end_headers(); return
-            data = open(os.path.join(media, "live.ts"), "rb").read(); secs = 60
+            kind = {21: "hevc", 22: "hevc10", 23: "mpeg2", 24: "ac3", 25: "eac3"}.get(sid)
+            data = open(os.path.join(media, (kind or "live") + ".ts"), "rb").read(); secs = 20 if kind else 60
             self.send_response(200); self.send_header("Content-Type", "video/mp2t"); self.send_header("Connection", "close"); self.end_headers()
             rate = len(data) / secs; began = time.time(); sent = 0; burst = rate * 3
             off = int(began % secs * rate) // TS * TS

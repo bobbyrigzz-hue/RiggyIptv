@@ -10,4 +10,11 @@ printf '1\n00:00:02,000 --> 00:00:08,000\nHello from the subtitles\n\n2\n00:05:0
 # The MP4 keeps its index at the end of the file, as many providers' films do.
 [ -f movie.mp4 ] || $FF -f lavfi -i testsrc2=s=1280x720:r=25 -f lavfi -i sine=550 -t 900 $V -c:a aac movie.mp4
 [ -f movie.mkv ] || $FF -f lavfi -i testsrc2=s=1280x720:r=25 -f lavfi -i sine=660 -i s.srt -t 900 $V -c:a aac -c:s srt movie.mkv
+# The other kinds of picture and sound that channels come in (20 seconds each).
+T="-f lavfi -i testsrc2=s=1280x720:r=25 -f lavfi -i sine=440 -t 20"; A="-c:a aac -b:a 96k"
+[ -f hevc.ts ] || $FF $T -c:v libx265 -preset ultrafast -pix_fmt yuv420p -x265-params log-level=error:keyint=50 $A -f mpegts hevc.ts
+[ -f hevc10.ts ] || $FF $T -c:v libx265 -preset ultrafast -pix_fmt yuv420p10le -x265-params log-level=error:keyint=50 $A -f mpegts hevc10.ts
+[ -f mpeg2.ts ] || $FF -f lavfi -i testsrc2=s=720x576:r=25 -f lavfi -i sine=440 -t 20 -c:v mpeg2video -g 12 -b:v 3000k -c:a mp2 -b:a 192k -f mpegts mpeg2.ts
+[ -f ac3.ts ] || $FF $T $V -c:a ac3 -b:a 192k -f mpegts ac3.ts
+[ -f eac3.ts ] || $FF $T $V -c:a eac3 -b:a 192k -f mpegts eac3.ts
 ls -la
