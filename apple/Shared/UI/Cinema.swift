@@ -439,6 +439,7 @@ struct FilmHero: View {
                     .clipped()
                     .overlay { FilmGrain(strength: 0.07) }
                     .overlay { RadialGradient(colors: [.clear, .black.opacity(0.5)], center: .center, startRadius: height * 0.4, endRadius: height * 1.15) }
+                    .overlay(alignment: .top) { LinearGradient(colors: [.black.opacity(0.55), .clear], startPoint: .top, endPoint: .bottom).frame(height: 110) }
                     .mask {
                         LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.45), .init(color: .black.opacity(0.35), location: 0.8), .init(color: .clear, location: 1)],
                                        startPoint: .top, endPoint: .bottom)
@@ -448,7 +449,6 @@ struct FilmHero: View {
                         LinearGradient(stops: [.init(color: .black.opacity(low ? 0 : 1), location: 0), .init(color: .black, location: 0.14),
                                                .init(color: .black, location: 0.86), .init(color: .black.opacity(low ? 0 : 1), location: 1)], startPoint: .leading, endPoint: .trailing)
                     }
-                    .overlay(alignment: .top) { LinearGradient(colors: [.black.opacity(0.55), .clear], startPoint: .top, endPoint: .bottom).frame(height: 110) }
                     // The picture is further away than the text, so it moves less.
                     .offset(y: pull > 0 ? -pull / 2 : up * 0.42)
             }
