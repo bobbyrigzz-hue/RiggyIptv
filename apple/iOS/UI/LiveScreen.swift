@@ -148,7 +148,7 @@ struct ChannelLine: View {
                     LogoPlate(url: channel.logo, name: channel.name, size: 44)
                         .overlay(alignment: .bottomTrailing) { if saved && !dots { HeartMark() } }
                     VStack(alignment: .leading, spacing: 4) {
-                        let under = now?.title ?? Tidy.group(channel.group).title, shade = playing && now != nil ? Theme.muted : Theme.dim
+                        let under = now?.title ?? Tidy.channel(channel.name).note.ifBlank(Tidy.group(channel.group).title), shade = playing && now != nil ? Theme.muted : Theme.dim
                         if dots {
                             HStack(spacing: 6) {
                                 ChannelName(name: channel.name, size: 15.5)

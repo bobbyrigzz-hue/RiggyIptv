@@ -552,7 +552,8 @@ struct ClassicRow: View {
                         .lineLimit(1).minimumScaleFactor(0.5).frame(width: 50, alignment: .trailing)
                     VStack(alignment: .leading, spacing: 3) {
                         ChannelName(name: channel.name, size: 16)
-                        if let now { Text(now.title).font(.system(size: 13)).foregroundColor(playing ? Theme.muted : Theme.dim).lineLimit(1) }
+                        let under = now?.title ?? Tidy.channel(channel.name).note
+                        if !under.isEmpty { Text(under).font(.system(size: 13)).foregroundColor(playing ? Theme.muted : Theme.dim).lineLimit(1) }
                     }
                     Spacer(minLength: 0)
                     if model.isFavourite(channel.ref) { Image(systemName: "heart.fill").font(.system(size: 10.5)).foregroundColor(playing ? .white : Theme.accentBright).accessibilityLabel("Favourite") }

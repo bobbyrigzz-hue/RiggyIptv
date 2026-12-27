@@ -236,8 +236,9 @@ struct ChannelName: View {
         let p = Tidy.channel(name)
         HStack(spacing: 6) {
             (Text(place && !p.place.isEmpty ? p.place + "  " : "").foregroundColor(Theme.dim).font(.system(size: size - 2, weight: .medium)) + Text(p.title).foregroundColor(.white).font(.system(size: size, weight: weight)))
-                .lineLimit(1).truncationMode(.middle).allowsTightening(true).minimumScaleFactor(0.84)
+                .lineLimit(1).truncationMode(Tidy.on ? .middle : .tail).allowsTightening(true).minimumScaleFactor(0.84).layoutPriority(1)
             ForEach(p.tags.prefix(tags), id: \.self) { Tag(text: $0) }
+            if tags > 1 && !p.note.isEmpty { Text(p.note).font(.system(size: size - 2)).foregroundColor(Theme.dim).lineLimit(1) }
         }
         .accessibilityElement(children: .ignore).accessibilityLabel(name)
     }

@@ -11,6 +11,10 @@ struct NameParts: Equatable {
     var year = ""
     /// "##### SPORT #####" is a title between channels.
     var isHeading = false
+    /// "(LIVE-EVENT)" after a channel's name says something about it: "Live Event".
+    var note = ""
+
+    fileprivate mutating func wholeAgain() { if !note.isEmpty { title += " (\(note))"; note = "" } }
 }
 
 enum Names {
@@ -100,6 +104,7 @@ enum Names {
         if heading { s = s.trimmingCharacters(in: CharacterSet(charactersIn: String(Array(rules)) + " ")) }
         var p = take(s, dashes: false)
         p.isHeading = heading
+        if heading { p.wholeAgain() }
         if p.title.isEmpty { p.title = p.tags.first == "4K" ? "4K Ultra HD" : p.tags.isEmpty ? (heading ? "Channels" : name) : p.tags.joined(separator: " "); if !heading { p.tags = [] } }
         return p
     }
@@ -108,6 +113,8 @@ enum Names {
     static func category(_ name: String) -> NameParts {
         var p = channel(name)
         p.title = calm(p.title)
+        // "Sport (Live Events)" may stand beside "Sport".
+        p.wholeAgain()
         return p
     }
 
@@ -145,23 +152,48 @@ enum Names {
             if raised {
                 let bare = t.uppercased().trimmingCharacters(in: CharacterSet(charactersIn: "()[]|-"))
                 if let q = quality[bare] ?? quality[bare.trimmingCharacters(in: CharacterSet(charactersIn: "+"))] { note(q); continue }
+                if let l = several(bare) { l.forEach(note); continue }
                 if bare.count <= 6 && w.allSatisfy({ ordinary[$0] != nil }) { note(bare); continue }
                 kept.append(Substring(t)); continue
             }
             kept.append(w)
         }
         words = kept
-        while words.count > 0, let last = words.last {
-            let bare = last.uppercased().trimmingCharacters(in: CharacterSet(charactersIn: "()[]|"))
-            guard let q = quality[bare] else { break }
-            note(q); words.removeLast()
+        func ending() {
+            while words.count > 0, let last = words.last {
+                let bare = last.uppercased().trimmingCharacters(in: CharacterSet(charactersIn: "()[]|"))
+                guard let l = quality[bare].map({ [$0] }) ?? several(bare) else { break }
+                l.forEach(note); words.removeLast()
+            }
         }
+        ending()
+        var remark = ""
+        if !dashes { remark = Self.remark(&words); if !remark.isEmpty { ending() } }
         let title = words.joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: " |-–:┃│▎"))
         tags = tags.enumerated().sorted { (rank[$0.element] ?? 20, $0.offset) < (rank[$1.element] ?? 20, $1.offset) }.map(\.element)
         // One word for the picture's size is enough.
         let sizes = tags.filter { (rank[$0] ?? 20) < 6 }
         if sizes.count > 1 { tags.removeAll { sizes.dropFirst().contains($0) } }
-        return NameParts(title: title, place: place, tags: tags)
+        return NameParts(title: title, place: place, tags: tags, note: remark)
+    }
+
+    /// "HD/RAW": more than one kind of picture in a word.
+    private static func several(_ w: String) -> [String]? {
+        guard w.contains("/") else { return nil }
+        let l = w.split(separator: "/").map { quality[String($0)] }
+        return l.count > 1 && !l.contains(where: { $0 == nil }) ? l.compactMap { $0 } : nil
+    }
+
+    private static let remarks = ["LIVE", "EVENT", "BACKUP", "BACK-UP", "MULTI", "ONLY", "PPV", "TEST", "OFFLINE", "AUDIO", "24/7"]
+    /// Takes "(LIVE-EVENT)" off the end. "(EAST)" and "(+1)" are part of a name and stay.
+    private static func remark(_ words: inout [Substring]) -> String {
+        guard let end = words.last?.last, end == ")" || end == "]" else { return "" }
+        let start: Character = end == ")" ? "(" : "["
+        guard let i = words.lastIndex(where: { $0.first == start }), i > 0 else { return "" }
+        let text = String(words[i...].joined(separator: " ").dropFirst().dropLast()), up = text.uppercased()
+        guard remarks.contains(where: { up.contains($0) }) else { return "" }
+        words.removeSubrange(i...)
+        return calm(text.replacingOccurrences(of: "-", with: " "))
     }
 
     /// The codes at the start of a name and what follows them.
