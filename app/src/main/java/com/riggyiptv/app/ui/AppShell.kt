@@ -189,7 +189,7 @@ fun RiggyApp(vm: AppViewModel) {
                 vm.opening?.let { o -> androidx.compose.runtime.key(o) { ProvideTextStyle(OpeningLetters) { OpeningView(o) } } }
                 if (!vm.inPictureInPicture && vm.opening == null) {
                     // On the Classic box's home it stays beside the list, under the clock.
-                    if (vm.classic && vm.screen == Screen.Top(Section.HOME) && (!vm.playback.isOpen || vm.mini)) MessageBanner(vm, Modifier.align(Alignment.BottomStart).padding(start = 26.dp), 292.dp)
+                    if (vm.classic && vm.screen == Screen.Top(Section.HOME) && (!vm.playback.isOpen || vm.mini)) MessageBanner(vm, Modifier.align(Alignment.BottomStart).padding(start = 26.dp), 296.dp, 10.dp)
                     else MessageBanner(vm, Modifier.align(Alignment.BottomCenter))
                 }
             }
@@ -404,7 +404,7 @@ fun RoundIconButton(icon: ImageVector, label: String, focusKey: String? = null, 
 // ---------- messages ----------
 
 @Composable
-private fun MessageBanner(vm: AppViewModel, modifier: Modifier, widest: Dp = 640.dp) {
+private fun MessageBanner(vm: AppViewModel, modifier: Modifier, widest: Dp = 640.dp, below: Dp = 22.dp) {
     val msg = vm.message
     // Kept while it fades away.
     var last by remember { mutableStateOf(msg) }
@@ -415,16 +415,16 @@ private fun MessageBanner(vm: AppViewModel, modifier: Modifier, widest: Dp = 640
             vm.dismissMessage(msg.id)
         }
     }
-    AnimatedVisibility(visible = msg != null, enter = fadeIn(), exit = fadeOut(), modifier = modifier.padding(bottom = 22.dp)) {
+    AnimatedVisibility(visible = msg != null, enter = fadeIn(), exit = fadeOut(), modifier = modifier.padding(bottom = below)) {
         val m = last ?: return@AnimatedVisibility
         Box(
             Modifier
                 .widthIn(max = widest)
                 .background(if (m.isError) Color(0xFF3A2A0A) else Riggy.Panel2, RoundedCornerShape(24.dp))
                 .border(1.dp, if (m.isError) Riggy.Amber else Riggy.AccentBright, RoundedCornerShape(24.dp))
-                .padding(horizontal = 20.dp, vertical = 11.dp)
+                .padding(horizontal = 20.dp, vertical = if (below < 22.dp) 8.dp else 11.dp)
         ) {
-            Text(m.text, color = Color.White, fontSize = 15.sp, lineHeight = 20.sp)
+            Text(m.text, color = Color.White, fontSize = if (below < 22.dp) 14.sp else 15.sp, lineHeight = if (below < 22.dp) 18.sp else 20.sp)
         }
     }
 }

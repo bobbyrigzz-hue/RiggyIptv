@@ -71,7 +71,8 @@ fun PlaylistsScreen(vm: AppViewModel) {
         if (vm.playlists.isEmpty()) {
             MessageState(
                 "No playlists yet",
-                "Add an Xtream Codes login, an M3U playlist link or an M3U file from your provider. Only add playlists you're authorised to use: RiggyIPTV doesn't supply any channels."
+                "Add an Xtream Codes login, an M3U playlist link or an M3U file from your provider. Only add playlists you're authorised to use: RiggyIPTV doesn't supply any channels.",
+                icon = sectionIcon(Section.PLAYLISTS)
             )
             return@Column
         }
@@ -176,9 +177,12 @@ fun EditPlaylistScreen(vm: AppViewModel, playlistId: String?) {
     }
 
     val busy = vm.busy
+    // What went wrong stands above the buttons, which it moves down: both stay in sight.
+    val scroll = rememberScrollState()
+    LaunchedEffect(vm.formError, busy) { if (vm.formError != null || busy != null) { delay(60); scroll.animateScrollTo(scroll.maxValue) } }
     Row(Modifier.fillMaxSize()) {
     Column(
-        Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(end = 12.dp, bottom = 40.dp)
+        Modifier.weight(1f).fillMaxHeight().verticalScroll(scroll).padding(end = 12.dp, bottom = 40.dp)
     ) {
         ScreenTitle(if (editing == null) "Add playlist" else "Edit ${editing.name}", Section.PLAYLISTS)
         Text(

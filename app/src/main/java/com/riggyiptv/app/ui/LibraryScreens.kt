@@ -55,7 +55,8 @@ fun FavouritesScreen(vm: AppViewModel) {
         if (favs.isEmpty()) {
             MessageState(
                 "No favourites yet",
-                "Add channels with the heart next to them in Live TV, or use \"Add to favourites\" on a movie or series."
+                "Press the Menu (≡) button on a channel in Live TV, or use \"Add to favourites\" on a movie or series.",
+                icon = sectionIcon(Section.FAVOURITES)
             ) { TvButton("Go to Live TV", { vm.go(Section.LIVE, focusContent = true) }, focusKey = "first:FAVOURITES", style = ButtonStyle.Primary) }
             return@Column
         }
@@ -123,7 +124,7 @@ fun RecentScreen(vm: AppViewModel) {
         }
         Spacer(Modifier.height(10.dp))
         if (entries.isEmpty()) {
-            MessageState("Nothing watched yet", "Channels, movies and episodes you play will appear here, with your place saved for movies and episodes.") {
+            MessageState("Nothing watched yet", "Channels, movies and episodes you play will appear here, with your place saved for movies and episodes.", icon = sectionIcon(Section.RECENT)) {
                 TvButton("Go to Live TV", { vm.go(Section.LIVE, focusContent = true) }, focusKey = "first:RECENT", style = ButtonStyle.Primary)
             }
             return@Column

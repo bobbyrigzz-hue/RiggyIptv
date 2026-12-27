@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.Text
@@ -51,7 +52,6 @@ import com.riggyiptv.app.core.Movie
 import com.riggyiptv.app.core.Season
 import com.riggyiptv.app.core.Series
 import com.riggyiptv.app.core.Tidy
-import java.text.NumberFormat
 
 /** Loading / error / empty handling shared by the Movies and Series sections. */
 @Composable
@@ -65,8 +65,9 @@ private fun <T> WithCatalogue(
     content: @Composable (T) -> Unit
 ) {
     val p = vm.activePlaylist
+    val section = if (noun == "movies") Section.MOVIES else Section.SERIES
     if (p == null) {
-        MessageState("No playlist yet", "Add a playlist from your provider to see $noun here.") {
+        MessageState("No playlist yet", "Add a playlist from your provider to see $noun here.", icon = sectionIcon(section)) {
             TvButton("Add playlist", { vm.push(Screen.EditPlaylist(null)) }, focusKey = firstKey, style = ButtonStyle.Primary)
         }
         return
@@ -79,7 +80,8 @@ private fun <T> WithCatalogue(
         is Load.Ready -> if (isEmpty(load.data)) {
             MessageState(
                 "No $noun",
-                "${p.name} doesn't include any $noun. Xtream Codes playlists usually include movies and series; plain M3U playlists often only have live channels."
+                "${p.name} doesn't include any $noun. Xtream Codes playlists usually include movies and series; plain M3U playlists often only have live channels.",
+                icon = sectionIcon(section)
             ) { TvButton("Refresh", retry, focusKey = firstKey) }
         } else {
             content(load.data)
@@ -118,7 +120,7 @@ private fun PageHead(vm: AppViewModel, title: String, section: Section, count: I
     Row(verticalAlignment = Alignment.CenterVertically) {
         ScreenTitle(title, section)
         Spacer(Modifier.width(12.dp))
-        Text("${NumberFormat.getIntegerInstance().format(count)} $what", color = Riggy.Dim, fontSize = 14.sp, maxLines = 1)
+        Text(counted(count, what.removeSuffix("s"), what), color = Riggy.Dim, fontSize = 14.sp, maxLines = 1)
         Spacer(Modifier.width(16.dp))
         Box(Modifier.weight(1f).padding(end = 12.dp), contentAlignment = Alignment.CenterEnd) {
             SearchBar(search.query, search::look, "Search ${title.lowercase()}", key, Modifier.widthIn(max = 330.dp).fillMaxWidth(), vm.typing == key, { vm.typing = null }) { if (search.found?.isEmpty() == false) vm.focus.request("first:${section.name}") else vm.focus.request(key) }
@@ -128,7 +130,7 @@ private fun PageHead(vm: AppViewModel, title: String, section: Section, count: I
 
 @Composable
 private fun NothingFound(query: String, what: String, modifier: Modifier) {
-    MessageState(if (query.isBlank()) "Nothing here yet" else "Nothing found", if (query.isBlank()) "This category has no $what." else "No $what with \"$query\" in the name. Fewer letters find more.", modifier)
+    MessageState(if (query.isBlank()) "Nothing here yet" else "Nothing found", if (query.isBlank()) "This category has no $what." else "No $what with \"$query\" in the name. Fewer letters find more.", modifier, icon = Icons.Outlined.Search)
 }
 
 /** "2024  ★ 7.2" */

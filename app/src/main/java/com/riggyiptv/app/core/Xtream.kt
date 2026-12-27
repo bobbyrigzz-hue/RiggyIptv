@@ -160,6 +160,19 @@ object XtreamParser {
     }
 
     /** The categories' names by their numbers, in the provider's own order. */
+    /** Everything there is, when only one category was asked for: this panel doesn't know the question. */
+    fun isEverything(got: Int, all: Int): Boolean = all > 0 && got >= if (all > 50) all * 8 / 10 else all
+
+    /** What to say about when an account runs out; nothing as long as that's more than a week away. */
+    fun ending(expiresAt: Long, now: Long): String? {
+        if (expiresAt <= 0 || expiresAt - now > 7 * 86_400_000L) return null
+        val day = java.text.SimpleDateFormat("d MMMM", java.util.Locale.getDefault()).format(java.util.Date(expiresAt))
+        if (expiresAt <= now) return "Your subscription ended on $day. Your provider can renew it."
+        fun date(ms: Long) = java.util.Calendar.getInstance().apply { timeInMillis = ms; set(java.util.Calendar.HOUR_OF_DAY, 12); set(java.util.Calendar.MINUTE, 0) }.timeInMillis
+        val days = Math.round((date(expiresAt) - date(now)) / 86_400_000.0).toInt()
+        return "Your subscription ends " + when (days) { 0 -> "today."; 1 -> "tomorrow."; else -> "in $days days, on $day." }
+    }
+
     fun parseCategories(v: JsonValue?): Map<String, String> {
         val out = LinkedHashMap<String, String>()
         v?.list()?.forEach { c ->
@@ -225,7 +238,7 @@ object XtreamParser {
         val groups = categoriesOf(item, cats, "Live TV")
         return Channel(
             ref = MediaRef(playlistId, ContentKind.LIVE, id, ext),
-            name = item["name"].str().ifBlank { "Channel $id" }.trim(),
+            name = oneLine(item["name"].str()).ifEmpty { "Channel $id" },
             group = groups[0], also = Once.of(groups.drop(1)),
             logo = item["stream_icon"].str(),
             epgId = item["epg_channel_id"].str(),
@@ -238,7 +251,7 @@ object XtreamParser {
     fun parseMovie(item: JsonValue, playlistId: String, cats: Map<String, String>): Movie? {
         val id = item["stream_id"].str()
         if (id.isBlank()) return null
-        val name = item["name"].str().ifBlank { "Movie $id" }.trim()
+        val name = oneLine(item["name"].str()).ifEmpty { "Movie $id" }
         val groups = categoriesOf(item, cats, "Movies")
         return Movie(
             ref = MediaRef(playlistId, ContentKind.MOVIE, id, Once.of(item["container_extension"].str().ifBlank { "mp4" })),
@@ -258,7 +271,7 @@ object XtreamParser {
         val groups = categoriesOf(item, cats, "Series")
         return Series(
             ref = MediaRef(playlistId, ContentKind.SERIES, id),
-            name = item["name"].str().ifBlank { "Series $id" }.trim(),
+            name = oneLine(item["name"].str()).ifEmpty { "Series $id" },
             group = groups[0], also = Once.of(groups.drop(1)),
             poster = item["cover"].str(),
             rating = Once.of(ratingOf(item["rating"])),
@@ -293,7 +306,7 @@ object XtreamParser {
             val secs = info["duration_secs"].int(0).let { if (it > 0) it else parseDuration(info["duration"].str()) }
             episodes += Episode(
                 ref = MediaRef(playlistId, ContentKind.EPISODE, id, e["container_extension"].str().ifBlank { "mp4" }),
-                title = e["title"].str().trim().ifBlank { "Episode $num" },
+                title = oneLine(e["title"].str()).ifEmpty { "Episode $num" },
                 season = season,
                 number = num,
                 plot = info["plot"].str(),
@@ -326,7 +339,7 @@ object XtreamParser {
                 channelId = channelId,
                 start = start,
                 stop = stop,
-                title = Base64Text.decodeIfEncoded(e["title"].str()).trim().ifBlank { "Programme" },
+                title = oneLine(Base64Text.decodeIfEncoded(e["title"].str())).ifEmpty { "Programme" },
                 description = Base64Text.decodeIfEncoded(e["description"].str()).trim(),
                 hasArchive = e["has_archive"].int(0) == 1,
                 serverStart = Catchup.xtreamStartFromServer(e["start"].str())

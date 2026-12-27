@@ -103,6 +103,7 @@ import com.riggyiptv.app.core.Names
 import com.riggyiptv.app.core.Sky
 import com.riggyiptv.app.core.Tidy
 import com.riggyiptv.app.core.Weather
+import com.riggyiptv.app.core.XtreamParser
 import com.riggyiptv.app.player.pictureHere
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -159,14 +160,14 @@ fun homePicture(s: Section): Int = when (s) {
 val HOME_PICTURES = boxSections.map(::homePicture) + listOf(R.drawable.home_bar, R.drawable.flags, R.drawable.stage)
 
 private fun detail(vm: AppViewModel, s: Section): String {
-    fun n(v: Int?, word: String, none: String) = if (v == null || v == 0) none else "${NumberFormat.getIntegerInstance().format(v)} $word"
+    fun n(v: Int?, word: String, none: String, many: String = word + "s") = if (v == null || v == 0) none else counted(v, word, many)
     return when (s) {
-        Section.LIVE -> n(vm.liveShelves?.total, "channels", "Watch now")
-        Section.MOVIES -> n(vm.movieShelves?.total, "films", "Films")
-        Section.SERIES -> n(vm.seriesShelves?.total, "series", "Box sets")
+        Section.LIVE -> n(vm.liveShelves?.total, "channel", "Watch now")
+        Section.MOVIES -> n(vm.movieShelves?.total, "film", "Films")
+        Section.SERIES -> n(vm.seriesShelves?.total, "series", "Box sets", "series")
         Section.GUIDE -> "What's on now and next"
         Section.CATCHUP -> "Programmes you missed"
-        Section.FAVOURITES -> n(vm.favourites.size, "saved", "Channels, films and series")
+        Section.FAVOURITES -> n(vm.favourites.size, "saved", "Channels, films and series", "saved")
         Section.SEARCH -> "Channels, films and series"
         else -> "Playlists, layout and more"
     }
@@ -179,7 +180,8 @@ fun BoxHome(vm: AppViewModel) {
     // Films and series are only fetched when you get to them.
     LaunchedEffect(home.section, vm.activePlaylist?.id, vm.live) {
         delay(300)
-        if (vm.live !is Load.Ready) return@LaunchedEffect
+        // Channels first; but when those can't be had, the films may still be.
+        if (vm.live is Load.Loading || vm.live is Load.Idle) return@LaunchedEffect
         if (home.section == Section.MOVIES) vm.ensureMovies()
         if (home.section == Section.SERIES) vm.ensureSeries()
     }
@@ -552,8 +554,10 @@ private fun BigClock(use24h: Boolean, z: Float) {
 @Composable
 private fun Trouble(vm: AppViewModel) {
     val failed = (vm.live as? Load.Failed)?.message
-    val words = if (vm.activePlaylist == null) "Add the login or M3U link from your TV provider, here or from your phone, and everything appears on this page." else failed ?: return
-    Text(words, color = if (failed == null) Riggy.Muted else Riggy.Amber, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 6, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(252.dp).padding(top = 20.dp))
+    val p = vm.activePlaylist
+    val words = if (p == null) "Add the login or M3U link from your TV provider, here or from your phone, and everything appears on this page."
+        else failed ?: remember(p.expiresAt, rememberNow() / 3_600_000) { XtreamParser.ending(p.expiresAt, System.currentTimeMillis()) } ?: return
+    Text(words, color = if (p == null) Riggy.Muted else Riggy.Amber, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 6, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(252.dp).padding(top = 20.dp))
 }
 
 /** What's playing, while something is; otherwise the weather. */

@@ -86,6 +86,8 @@ object M3uParser {
                     if (key == "http-referrer" || key == "http-referer") ref = value
                 }
                 line.startsWith("#") -> Unit
+                // The lines of a web page, which is what an address gives when a login has run out, are no channels.
+                pending == null && !isAddress(line) -> Unit
                 else -> {
                     val (url, pipeUa, pipeRef) = splitPipeHeaders(line)
                     val base = pending ?: M3uEntry(name = nameFromUrl(url), url = "")
@@ -100,6 +102,12 @@ object M3uParser {
             }
         }
         return M3uResult(out, epgUrl)
+    }
+
+    /** "http://…", "udp://@…". */
+    private fun isAddress(line: String): Boolean {
+        val i = line.indexOf("://")
+        return i in 2..12 && (0 until i).all { line[it].let { c -> c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c == '+' || c == '-' || c == '.' } }
     }
 
     /** Index of the comma that separates EXTINF attributes from the title, ignoring commas inside quotes. */

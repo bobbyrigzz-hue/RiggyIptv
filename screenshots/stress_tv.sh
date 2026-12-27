@@ -14,7 +14,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk; adb logcat -G 16M; adb
 curl -s "http://127.0.0.1:8765/_set?big=1&heavy=1"; echo
 ( adb logcat -v time > "$OUT/logcat.txt" ) & LOG=$!
 adb shell am start -n $PKG/com.riggyiptv.app.MainActivity --es demoServer $S --es demoScreen boxlive >/dev/null
-for i in $(seq 1 240); do grep -q "ready boxlive" "$OUT/logcat.txt" && break; sleep 1; [ $((i % 20)) = 0 ] && mem "loading $i"; done
+for i in $(seq 1 240); do grep -q "ready boxlive" "$OUT/logcat.txt" && break; sleep 1; mem "loading $i"; done
 shot 01-list; mem "lists are there"; sleep 45; mem "the guide too"
 echo "== plays" >> "$OUT/memory.txt"
 date +"play %H:%M:%S" | tee -a "$OUT/times.txt"; adb shell log -t RiggyStress play; key 23

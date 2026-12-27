@@ -466,6 +466,35 @@ class CatchupTest {
         assertEquals("5|2024-01-01:23-30|60", Catchup.later("5|2024-01-01:23-30|60", 0))
     }
 
+    @Test fun whenAnAccountRunsOut() {
+        val old = java.util.TimeZone.getDefault(); val tongue = java.util.Locale.getDefault()
+        try {
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Asia/Nicosia")); java.util.Locale.setDefault(java.util.Locale.UK)
+            val now = 1_798_408_800_000L // 28 December 2026, 00:00
+            val h = 3_600_000L
+            assertNull(XtreamParser.ending(0, now)); assertNull(XtreamParser.ending(now + 8 * 24 * h, now))
+            assertEquals("Your subscription ends in 7 days, on 4 January.", XtreamParser.ending(now + 7 * 24 * h, now))
+            assertEquals("Your subscription ends in 2 days, on 30 December.", XtreamParser.ending(now + 49 * h, now))
+            assertEquals("Your subscription ends tomorrow.", XtreamParser.ending(now + 25 * h, now)); assertEquals("Your subscription ends tomorrow.", XtreamParser.ending(now + 25 * h, now + 23 * h))
+            assertEquals("Your subscription ends today.", XtreamParser.ending(now + 23 * h, now))
+            assertEquals("Your subscription ended on 27 December. Your provider can renew it.", XtreamParser.ending(now - h, now))
+        } finally { java.util.TimeZone.setDefault(old); java.util.Locale.setDefault(tongue) }
+        assertTrue(XtreamParser.isEverything(1, 1)); assertFalse(XtreamParser.isEverything(1, 2)); assertTrue(XtreamParser.isEverything(80, 100)); assertFalse(XtreamParser.isEverything(30, 100)); assertFalse(XtreamParser.isEverything(5, 0))
+    }
+
+    @Test fun namesAreOneLine() {
+        for ((a, b) in listOf("" to "", "  " to "", "A" to "A", " A B " to "A B", "Line\nBreak" to "Line Break", "A\t\tB" to "A B", "A  B   C\r\n" to "A B C", "ΕΡΤ 1" to "ΕΡΤ 1", "\n" to "")) assertEquals(b, oneLine(a))
+        assertEquals("Channel 7", XtreamParser.parseLive(JsonValue.parse("""{"stream_id":7,"name":" \n "}"""), "p", emptyMap(), "ts")!!.name)
+    }
+
+    @Test fun aWebPageIsNoPlaylist() {
+        val page = "<!DOCTYPE html>\n<html><head><title>Login</title>\n<link href=\"https://example.com/a.css\">\n</head><body>\nYour account has expired.\nSee https://example.com/renew\n</body></html>"
+        assertEquals(0, M3uParser.parse(page).entries.size); assertEquals(0, M3uParser.parse("Not found").entries.size); assertEquals(0, M3uParser.parse("{\"error\":\"http://x\"}").entries.size)
+        // A list of nothing but addresses is one, and after a title anything counts.
+        assertEquals(listOf("a.ts", "b.ts"), M3uParser.parse("http://h/a.ts\nudp://@239.0.0.1:1234/b.ts\n\n").entries.map { it.name })
+        assertEquals("live/1.ts", M3uParser.parse("#EXTM3U\n#EXTINF:-1,One\nlive/1.ts\nrubbish").entries.single().url)
+    }
+
     @Test fun m3uCatchupUrls() {
         val start = at("2024-01-01 20:00"); val stop = at("2024-01-01 21:00"); val now = at("2024-01-02 09:00")
         val s = start / 1000; val e = stop / 1000; val n = now / 1000

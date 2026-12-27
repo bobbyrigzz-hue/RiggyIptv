@@ -288,10 +288,10 @@ class Repository(private val context: Context) {
             if (!ctx.isActive || android.os.SystemClock.elapsedRealtime() > until || failed > 1) break
             val got = runCatching {
                 val text = Http.text(account(p).apiUrl(action, "&category_id=$id"), most = 4_000_000)
-                text to (JsonValue.parse(text) as JsonValue.Arr).items
+                val v = JsonValue.parse(text)
+                text to if (v is JsonValue.Obj && v.fields.keys.any { it.toIntOrNull() == null }) throw java.io.IOException("no list") else v.list()
             }.onFailure { failed++ }.getOrNull() ?: continue
-            // Everything there is, whatever was asked for: this panel doesn't know the question.
-            if (got.second.size >= if (all > 50) all * 8 / 10 else maxOf(all, 2)) { out.clear(); kept.setLength(1); break }
+            if (XtreamParser.isEverything(got.second.size, all)) { out.clear(); kept.setLength(1); break }
             if (got.second.isEmpty()) continue
             out += read(id, got.second)
             if (kept.length > 1) kept.append(',')

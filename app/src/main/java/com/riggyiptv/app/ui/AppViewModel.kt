@@ -575,14 +575,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
                 ensureSeries(); snapshotFlow { series }.first { it !is Load.Loading }
                 snapshotFlow { opening }.first { it == null }
                 if (fellShort) return@launch
-                val n = java.text.NumberFormat.getIntegerInstance()
-                fun some(count: Int, what: String) = if (count > 0) "${n.format(count)} $what" else null
                 val films = (movies as? Load.Ready)?.data?.movies?.size ?: 0
                 val shows = (series as? Load.Ready)?.data?.series?.size ?: 0
-                show("Up to date: " + listOfNotNull(some(liveShelves?.total ?: lib.channels.size, "channels"), some(films, "movies"), some(shows, "series")).joinToString(", "))
+                show("Up to date: ${contents(liveShelves?.total ?: lib.channels.size, films, shows)}")
             } finally { updating = false }
         }
     }
+    /** "2,310 channels, 1 movie": what there is of each. */
+    private fun contents(channels: Int, films: Int, shows: Int): String =
+        listOfNotNull(counted(channels, "channel").takeIf { channels > 0 }, counted(films, "movie").takeIf { films > 0 }, counted(shows, "series", "series").takeIf { shows > 0 }).joinToString(", ").ifEmpty { "there's nothing in it" }
     private var updateJob: Job? = null
     /** Something is being fetched because it was asked for. */
     var updating by mutableStateOf(false); private set
@@ -715,7 +716,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
                     addedAt = editing?.addedAt ?: System.currentTimeMillis(), advertisedEpgUrl = lib.epgUrl
                 )
                 upsertPlaylist(p, activate = true)
-                finishForm(p, "Added ${p.name}: ${lib.live.channels.size} channels, ${lib.movies.movies.size} movies, ${lib.series.series.size} series")
+                finishForm(p, "Added ${p.name}: ${contents(lib.live.channels.size, lib.movies.movies.size, lib.series.series.size)}")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -740,7 +741,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
                     advertisedEpgUrl = lib.epgUrl
                 )
                 upsertPlaylist(p, activate = true)
-                finishForm(p, "Imported ${p.name}: ${lib.live.channels.size} channels")
+                finishForm(p, "Imported ${p.name}: ${contents(lib.live.channels.size, lib.movies.movies.size, lib.series.series.size)}")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {

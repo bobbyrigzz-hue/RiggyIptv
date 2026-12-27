@@ -34,6 +34,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,7 +48,7 @@ import androidx.compose.ui.unit.sp
 import com.riggyiptv.app.core.ContentKind
 import com.riggyiptv.app.core.Favourite
 import com.riggyiptv.app.core.WatchEntry
-import java.text.NumberFormat
+import com.riggyiptv.app.core.XtreamParser
 import java.util.Calendar
 
 /** Home: three big pictures into the app, what you were watching, then rows of what you watch. */
@@ -75,6 +76,9 @@ fun HomeScreen(vm: AppViewModel, compact: Boolean) {
                 Clock(vm.settings.use24h)
             }
             Spacer(Modifier.height(10.dp))
+            vm.activePlaylist?.let { p -> remember(p.expiresAt, now / 3_600_000) { XtreamParser.ending(p.expiresAt, System.currentTimeMillis()) } }?.let {
+                Text(it, color = Riggy.Amber, fontSize = 15.sp, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
+            }
             if (vm.activePlaylist == null) Welcome(vm)
             else {
                 val cards = listOf(
@@ -122,7 +126,7 @@ fun HomeScreen(vm: AppViewModel, compact: Boolean) {
 }
 
 private fun count(n: Int?, one: String, many: String, none: String) =
-    if (n == null || n == 0) none else "${NumberFormat.getIntegerInstance().format(n)} ${if (n == 1) one else many}"
+    if (n == null || n == 0) none else counted(n, one, many)
 
 private val ROW = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
 

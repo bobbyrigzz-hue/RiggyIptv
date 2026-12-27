@@ -77,9 +77,10 @@ private fun once(s: String): String {
 }
 private val written = Regex("&(amp|lt|gt|quot|apos|nbsp|#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6});")
 
-/** A title is one line, with one space at a time. */
-private fun line(s: String): String {
-    for (i in s.indices) if (s[i] < ' ' || s[i] == ' ' && s.getOrNull(i + 1) == ' ') return s.split(' ', '\n', '\r', '\t').filter { it.isNotEmpty() }.joinToString(" ")
+/** A name or a title is one line, with one space at a time and none around it. */
+internal fun oneLine(text: String): String {
+    val s = text.trim()
+    for (i in s.indices) if (s[i] < ' ' || s[i] == ' ' && s[i + 1] == ' ') return s.split(' ', '\n', '\r', '\t').filter { it.isNotEmpty() }.joinToString(" ")
     return s
 }
 
@@ -161,8 +162,8 @@ class XmltvParser(
                 if (capture != null && tag == captureTag) {
                     val text = once(capture.toString().trim())
                     when (tag) {
-                        "display-name" -> if (text.isNotEmpty()) names += line(text)
-                        "title" -> title = line(text)
+                        "display-name" -> if (text.isNotEmpty()) names += oneLine(text)
+                        "title" -> title = oneLine(text)
                         "desc" -> desc = text
                     }
                     capture = null

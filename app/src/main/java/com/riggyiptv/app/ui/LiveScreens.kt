@@ -71,7 +71,6 @@ import com.riggyiptv.app.core.Programme
 import com.riggyiptv.app.core.Tidy
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
-import java.text.NumberFormat
 
 /** Ticks every 30 seconds so now/next information stays current. */
 @Composable
@@ -92,7 +91,7 @@ fun WithLiveLibrary(vm: AppViewModel, firstKey: String, content: @Composable (Li
     val p = vm.activePlaylist
     val l = vm.live
     if (p == null) {
-        MessageState("No playlist yet", "Add a playlist from your provider to see channels here.") {
+        MessageState("No playlist yet", "Add a playlist from your provider to see channels here.", icon = sectionIcon(Section.LIVE)) {
             TvButton("Add playlist", { vm.push(Screen.EditPlaylist(null)) }, focusKey = firstKey, style = ButtonStyle.Primary)
         }
         return
@@ -104,7 +103,7 @@ fun WithLiveLibrary(vm: AppViewModel, firstKey: String, content: @Composable (Li
             TvButton("Edit playlist", { vm.push(Screen.EditPlaylist(p.id)) }, icon = Icons.Outlined.Edit)
         }
         is Load.Ready -> if (l.data.channels.isEmpty()) {
-            MessageState("No live channels", "${p.name} doesn't contain any live channels.") {
+            MessageState("No live channels", "${p.name} doesn't contain any live channels.", icon = sectionIcon(Section.LIVE)) {
                 TvButton("Update content", { vm.updateContent(p) }, focusKey = firstKey)
             }
         } else {
@@ -142,14 +141,14 @@ fun LiveScreen(vm: AppViewModel) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ScreenTitle("Live TV", Section.LIVE)
                     Spacer(Modifier.width(12.dp))
-                    Text("${NumberFormat.getIntegerInstance().format(real.size)} channels", color = Riggy.Dim, fontSize = 14.sp)
+                    Text(counted(real.size, "channel"), color = Riggy.Dim, fontSize = 14.sp)
                 }
                 Spacer(Modifier.height(10.dp))
                 Row(Modifier.fillMaxSize()) {
                     CategoryColumn(vm, "live:groups", vm.liveShelves, vm.liveGroup, "live:group", Modifier.width(if (wide) 226.dp else 130.dp).fillMaxHeight(), favourites = vm.favouriteChannels) { vm.liveGroup = it }
                     Spacer(Modifier.width(12.dp))
                     if (channels.isEmpty()) {
-                        MessageState("Nothing here yet", "Press the Menu (≡) button on a channel to keep it in Favourites.", Modifier.weight(1f))
+                        MessageState("Nothing here yet", "Press the Menu (≡) button on a channel to keep it in Favourites.", Modifier.weight(1f), icon = sectionIcon(Section.FAVOURITES))
                     } else if (remote) {
                         LogoList(
                             vm, channels, roll, "live:ch", now, vm.playback.current?.ref, mixed, Modifier.weight(1.15f).fillMaxHeight().padding(start = 4.dp, end = 8.dp, top = 4.dp),
@@ -289,7 +288,7 @@ fun CatchupChannelsScreen(vm: AppViewModel) {
     WithLiveLibrary(vm, "first:CATCHUP") { lib ->
         val all = remember(lib) { lib.channels.filter { it.hasCatchup && !Names.isHeading(it.name) } }
         if (all.isEmpty()) {
-            MessageState("No catch-up in this playlist", "Your provider doesn't keep recordings for these channels.") {
+            MessageState("No catch-up in this playlist", "Your provider doesn't keep recordings for these channels.", icon = sectionIcon(Section.CATCHUP)) {
                 TvButton("Go to Live TV", { vm.go(Section.LIVE, focusContent = true) }, focusKey = "first:CATCHUP", style = ButtonStyle.Primary)
             }
             return@WithLiveLibrary
@@ -368,7 +367,7 @@ fun GuideScreen(vm: AppViewModel) {
                 val epgState = vm.epg
                 Text(
                     when (epgState) {
-                        is Load.Ready -> "Guide for ${NumberFormat.getIntegerInstance().format(vm.epgMap.size)} channels"
+                        is Load.Ready -> "Guide for ${counted(vm.epgMap.size, "channel")}"
                         is Load.Loading -> "Loading guide…"
                         is Load.Failed -> "Guide unavailable"
                         Load.Idle -> ""

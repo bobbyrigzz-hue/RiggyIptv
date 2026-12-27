@@ -107,7 +107,7 @@ fun CatchupScreen(vm: AppViewModel, channel: Channel) {
                     "Your provider has no programme names for this day, so it goes by the hour.", color = Riggy.Dim, fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp, bottom = 4.dp)
                 )
                 if (shown.isEmpty()) {
-                    MessageState("Nothing to catch up for this day", "Your provider has no recordings of this channel for this day. Try another day.")
+                    MessageState("Nothing to catch up for this day", "Your provider has no recordings of this channel for this day. Try another day.", icon = sectionIcon(Section.CATCHUP))
                 } else if (LocalRemote.current) PastList(vm, channel, shown, now, use24, vm.roll("catchup:${channel.ref.key}:$selected"), Modifier.fillMaxSize()) { vm.focus.request(if (selected == 0) "first:$screenKey" else "cu:day:$selected") }
                 else {
                     LazyColumn(
