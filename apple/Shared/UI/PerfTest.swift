@@ -30,6 +30,7 @@ enum PerfTest {
         await sleep(settle)
         let r = watch.take()
         note(String(format: "%@  longest %4.0f ms, %5.0f ms in all in %d stops, took %.1f s", what.padding(toLength: 34, withPad: " ", startingAt: 0), r.worst * 1000, r.total * 1000, r.stops, took))
+        for l in r.doing { note("          " + l) }
     }
 
     /// The page's own scrolling view: the tallest one showing.
@@ -57,6 +58,7 @@ enum PerfTest {
         guard let server else { return }
         try? FileManager.default.removeItem(at: file)
         _ = try? await Http.data(server + "/_set?big=1")
+        peek_start()
         watch.start()
         await step("sign in and load everything", settle: 6) {
             if let e = await model.saveXtream(editing: nil, name: "Big TV", server: server, username: "u", password: "p", epgUrl: "") { note("FAIL  login \(e)") }
@@ -109,6 +111,8 @@ extension Notification.Name { static let demoTyping = Notification.Name("demoTyp
 final class MainWatch {
     private let lock = NSLock()
     private var worst = 0.0, total = 0.0, stops = 0
+    /// Where the main thread was, every now and then during a stop.
+    private var stacks: [[UnsafeMutableRawPointer]] = []
     private var running = false
 
     func start() {
@@ -118,7 +122,11 @@ final class MainWatch {
             while true {
                 let from = CACurrentMediaTime(), s = DispatchSemaphore(value: 0)
                 DispatchQueue.main.async { s.signal() }
-                s.wait()
+                while s.wait(timeout: .now() + 0.045) == .timedOut {
+                    var a = [UnsafeMutableRawPointer?](repeating: nil, count: 160)
+                    let n = Int(peek(&a, 160))
+                    if n > 3 { lock.lock(); if stacks.count < 400 { stacks.append(a.prefix(n).compactMap { $0 }) }; lock.unlock() }
+                }
                 let d = CACurrentMediaTime() - from
                 lock.lock()
                 worst = max(worst, d)
@@ -130,9 +138,27 @@ final class MainWatch {
         t.qualityOfService = .userInteractive
         t.start()
     }
-    func take() -> (worst: Double, total: Double, stops: Int) {
-        lock.lock(); defer { lock.unlock(); worst = 0; total = 0; stops = 0 }
-        return (worst, total, stops)
+    func take() -> (worst: Double, total: Double, stops: Int, doing: [String]) {
+        lock.lock()
+        let r = (worst, total, stops), seen = stacks
+        worst = 0; total = 0; stops = 0; stacks = []
+        lock.unlock()
+        // Our own functions among the callers, innermost first, and what the system was doing for them.
+        var times: [String: Int] = [:]
+        for st in seen {
+            var ours: [String] = [], theirs: [String] = []
+            for p in st {
+                var i = Dl_info()
+                guard dladdr(p, &i) != 0, let f = i.dli_fname, let n = i.dli_sname else { continue }
+                let name = String(cString: n), lib = (String(cString: f) as NSString).lastPathComponent
+                if lib.hasPrefix("RiggyIPTV") { if !name.contains("peek"), !name.contains("on_signal"), ours.count < 5 { ours.append(name) } }
+                else if ours.isEmpty, theirs.count < 60 { theirs.append(lib + ":" + name) }
+            }
+            let line = (theirs.dropFirst(2).prefix(3).joined(separator: " < ")) + " <<< " + (theirs.count > 8 ? theirs.suffix(3).joined(separator: " < ") + " <<< " : "") + ours.joined(separator: " < ")
+            times[line, default: 0] += 1
+        }
+        let top = times.sorted { $0.value > $1.value }.prefix(7).map { "\($0.value)× \($0.key)" }
+        return (r.0, r.1, r.2, top)
     }
 }
 #endif
