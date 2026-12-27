@@ -146,7 +146,7 @@ struct SettingsScreen: View {
                 }
             }
             VStack(spacing: 0) {
-                SettingRow(icon: "textformat", title: "Tidy names", detail: "A flag and a small 4K mark instead of codes like “UK|” and “ᵁᴴᴰ”") {
+                SettingRow(icon: "textformat", title: "Tidy names", detail: "Flags and a small 4K mark instead of codes") {
                     Toggle("", isOn: Binding(get: { model.settings.tidyNames }, set: { model.setTidyNames($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Tidy names")
                 }
                 RowLine()

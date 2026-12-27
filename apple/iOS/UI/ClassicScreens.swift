@@ -495,7 +495,7 @@ struct ClassicLive: View {
         let i = groups.firstIndex(of: group) ?? 1
         return HStack(spacing: 7) {
             square("chevron.left", "Previous category", i > 0) { model.lastGroup[.live] = groups[i - 1] }
-            CategoryButton(group: group, section: .live, count: shelf.items.count) { picking = true }
+            CategoryButton(group: group, section: .live, count: group == AppModel.favouritesGroup ? shelf.items.count : model.groupCounts[.live]?[group] ?? shelf.items.count) { picking = true }
             square("chevron.right", "Next category", i < groups.count - 1) { model.lastGroup[.live] = groups[i + 1] }
             square("circle.grid.3x3.fill", "Type a channel number", true) { typing = true }
         }
@@ -520,7 +520,7 @@ struct ClassicLive: View {
             if group == AppModel.favouritesGroup { MessageView(icon: "heart", title: "No favourite channels yet", text: "Hold a channel to add it.") }
             else { MessageView(icon: "tv", title: "No channels here") }
         } else {
-            BigList(count: items.count, stamp: shelf.key, pulse: model.rowPulse(minute.now), height: 54,
+            BigList(count: items.count, stamp: shelf.key, pulse: model.rowPulse(minute.now), height: 56,
                     tall: { Names.isHeading(items[$0].name) ? 42 : nil },
                     go: { model.placeOfPlaying(items) }, goKey: "\(shelf.key)|\(model.player == nil ? "" : model.nowPlayingKey)",
                     insets: UIEdgeInsets(top: 2 + SoftEdge.height, left: 0, bottom: 30, right: 0)) { i in
@@ -551,7 +551,7 @@ struct ClassicRow: View {
                     Text(verbatim: "\(number)").font(.wide(14.5, .semibold)).monospacedDigit().foregroundStyle(playing ? AnyShapeStyle(Color.white) : AnyShapeStyle(Theme.metalText))
                         .lineLimit(1).minimumScaleFactor(0.5).frame(width: 50, alignment: .trailing)
                     VStack(alignment: .leading, spacing: 3) {
-                        ChannelName(name: channel.name, size: 16)
+                        ChannelName(name: channel.name, size: 16, lines: 2)
                         let under = now?.title ?? Tidy.channel(channel.name).note
                         if !under.isEmpty { Text(under).font(.system(size: 13)).foregroundColor(playing ? Theme.muted : Theme.dim).lineLimit(1) }
                     }

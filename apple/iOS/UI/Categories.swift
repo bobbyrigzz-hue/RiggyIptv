@@ -247,8 +247,12 @@ struct CategoryButton: View {
         Button { Knock.light(); action() } label: {
             HStack(spacing: 8) {
                 if !p.place.isEmpty { PlacePin(place: p.place, size: 18) }
-                Text(model.groupTitle(group, in: section)).font(.system(size: 15, weight: .semibold)).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.8)
-                if let count { Text(count.formatted()).font(.system(size: 13)).monospacedDigit().foregroundColor(Theme.dim).fixedSize() }
+                let name = Text(model.groupTitle(group, in: section)).font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
+                // The name comes first: where there's no room for both, the number goes.
+                ViewThatFits(in: .horizontal) {
+                    if let count { HStack(spacing: 8) { name.lineLimit(1); Text(count.formatted()).font(.system(size: 13)).monospacedDigit().foregroundColor(Theme.dim) }.fixedSize() }
+                    name.lineLimit(1).minimumScaleFactor(0.8)
+                }
                 Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .semibold)).foregroundColor(Theme.dim)
             }
             .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 42)
