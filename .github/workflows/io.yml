@@ -1,7 +1,7 @@
 name: Film reading on a Mac
-on: { push: { branches: [mac-io] } }
+on: { push: { branches: [mac-io2] } }
 permissions: { contents: read, actions: read }
-concurrency: { group: mac-io, cancel-in-progress: true }
+concurrency: { group: mac-io2, cancel-in-progress: true }
 jobs:
   io:
     runs-on: macos-26-intel
@@ -18,9 +18,12 @@ jobs:
           cd $GITHUB_WORKSPACE
           FL="-I/tmp/out/include -L/tmp/out/lib -lavformat -lavcodec -lswresample -lavutil -lz -lbz2 -llzma -liconv -framework Security -framework CoreFoundation -framework VideoToolbox -framework CoreMedia -framework CoreVideo -framework AudioToolbox"
           cc -O2 -g -w -o t Tests/engine/test_io.c Engine/riggy_io.c $FL || cc -O2 -g -w -o t Tests/engine/test_io.c Engine/riggy_io.c ${FL/-llzma/}
-          python3 Tests/engine/mock_provider.py 8799 /tmp/media > /tmp/mock.log 2>&1 &
-          sleep 3; curl -s http://127.0.0.1:8799/_stats | head -c 300; echo
-          echo "=== http"; ./t http://127.0.0.1:8799 2>&1 | tail -80
-          echo "=== https"; ./t https://127.0.0.1:8800 2>&1 | tail -80
-          echo "=== loud"; LOUD=1 ./t http://127.0.0.1:8799 2>&1 | grep -A60 "channel 6" | head -150
-          curl -s http://127.0.0.1:8799/_stats | head -c 3000; echo; tail -40 /tmp/mock.log
+          T() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+          for py in python3 /usr/bin/python3; do for cut in "" 1; do
+            echo "################ $py NO_CUT=$cut"
+            $py Tests/engine/mock_provider.py 8799 /tmp/media > /tmp/mock.log 2>&1 & M=$!
+            sleep 4
+            if [ -n "$cut" ]; then export NO_CUT=1; else unset NO_CUT; fi
+            ONLY=mp4 LOUD=1 T 45 ./t http://127.0.0.1:8799 2>&1 | grep -v "^\[h264\|^\[aac" | head -150
+            curl -s -m 5 http://127.0.0.1:8799/_stats | head -c 1500; echo; kill $M; tail -12 /tmp/mock.log; sleep 2
+          done; done

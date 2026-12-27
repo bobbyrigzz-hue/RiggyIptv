@@ -4,6 +4,7 @@
 #include <string.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#include <stdio.h>
 #if __has_include(<Libavutil/time.h>)
 #include <Libavutil/time.h>
 #include <Libavutil/mem.h>
@@ -83,7 +84,7 @@ static int find_socket(int mark) {
 static void hang_up(RiggyIO *r) {
     if (!r->net) return;
     int cut = 0;
-    if (r->fd > 0 && is_marked(r->fd, r->mark)) {
+    if (!getenv("NO_CUT") && r->fd > 0 && is_marked(r->fd, r->mark)) {
         struct linger now = { 1, 0 };
         cut = !setsockopt(r->fd, SOL_SOCKET, SO_LINGER, &now, sizeof now);
     }
@@ -270,10 +271,10 @@ static int read_file(RiggyIO *r, uint8_t *dst, int n) {
         if (r->net_pos < r->pos) {
             if (!skip && !(skip = av_malloc(PIPE))) { result = AVERROR(ENOMEM); break; }
             int want = (int)FFMIN(PIPE, r->pos - r->net_pos);
-            got = avio_read_partial(r->net, skip, want);
+            got = avio_read_partial(r->net, skip, want); if (got <= 0) fprintf(stderr, "skip read at %lld of %lld: %d %s\n", (long long)r->net_pos, (long long)r->size, got, av_err2str(got));
             if (got > 0) { remember(r, r->net_pos, skip, got); r->net_pos += got; continue; }
         } else {
-            got = avio_read_partial(r->net, dst, n);
+            got = avio_read_partial(r->net, dst, n); if (got <= 0) fprintf(stderr, "read at %lld of %lld: %d %s\n", (long long)r->net_pos, (long long)r->size, got, av_err2str(got));
             if (got > 0) { remember(r, r->net_pos, dst, got); r->net_pos += got; r->pos += got; result = got; break; }
         }
         if (stopped(r)) { result = AVERROR_EXIT; break; }
