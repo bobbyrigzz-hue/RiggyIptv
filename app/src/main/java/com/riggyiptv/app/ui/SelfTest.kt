@@ -218,6 +218,20 @@ object SelfTest {
             get("/_set?move=1"); add(server, "http that sends its channels on to https"); get("/_set?move=0")
         }
         vm.closePlayer()
+
+        // A playlist is deleted while one of its channels plays and one of its categories is open
+        if (vm.playlists.size > 1) vm.activePlaylist?.let { p ->
+            until(20_000) { vm.live is Load.Ready }
+            val all = (vm.live as? Load.Ready<LiveLibrary>)?.data?.channels.orEmpty()
+            vm.playChannel(all[0], all); moving("a channel of the playlist that goes")
+            vm.liveGroup = "Nowhere"; vm.movieGroup = "Nowhere"
+            vm.deletePlaylist(p)
+            check(!pb.isOpen, "deleting a playlist stops its channel")
+            check(until(30_000) { vm.live is Load.Ready && vm.activePlaylist?.id != p.id }, "the next playlist opens")
+            check(vm.liveGroup == AppViewModel.ALL && vm.channelsIn(vm.liveGroup).isNotEmpty(), "with all its channels")
+        }
+        vm.liveGroup = "A category that has gone"; vm.refreshPlaylist(vm.activePlaylist!!)
+        check(until(30_000) { vm.live is Load.Ready && vm.liveGroup == AppViewModel.ALL }, "a category that has gone gives way to all channels")
         val busy = Regex(""""refused": (\d+)""").find(get("/_stats"))?.groupValues?.get(1)
         note("      provider said busy $busy times in all")
     }

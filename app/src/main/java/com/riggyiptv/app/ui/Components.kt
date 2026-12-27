@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -177,12 +176,15 @@ fun TvSurface(
     content: @Composable BoxScope.(focused: Boolean) -> Unit
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
+    // Asked of the focus itself: a page's first control can have it before anything listens for changes, and would then
+    // look as if it hadn't.
+    var focused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (focused) scaleOnFocus else 1f, label = "focusScale")
     val keyed = if (focusKey != null) Modifier.focusKey(focusKey) else Modifier
     Box(
         modifier
             .then(keyed)
+            .onFocusChanged { focused = it.isFocused }
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(shape)
             .then(if (brush != null) Modifier.background(brush) else Modifier.background(if (focused) focusedColor else color))

@@ -43,7 +43,7 @@ object M3uParser {
         var first = true
         var defType = ""; var defDays = 0; var defSource = ""
         for (raw in lines) {
-            val line = (if (first) raw.removePrefix("﻿") else raw).trim()
+            val line = (if (first) raw.removePrefix("\uFEFF") else raw).trim()
             first = false
             if (line.isEmpty()) continue
             when {
@@ -154,7 +154,7 @@ object M3uParser {
         val seen = HashMap<String, Int>()
         for (e in result.entries) {
             val base = stableId(e.url)
-            val n = seen.getOrDefault(base, 0)
+            val n = seen[base] ?: 0
             seen[base] = n + 1
             val id = if (n == 0) base else "$base-$n"
             val ext = e.url.substringBefore('?').substringAfterLast('/').substringAfterLast('.', "")

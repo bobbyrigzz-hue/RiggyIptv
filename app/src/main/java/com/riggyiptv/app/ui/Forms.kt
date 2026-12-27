@@ -33,12 +33,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -127,70 +129,19 @@ fun TvTextField(
     onDone: (() -> Unit)? = null
 ) {
     var editing by remember { mutableStateOf(false) }
-    var returnFocus by remember { mutableStateOf(false) }
     var hadFocus by remember { mutableStateOf(false) }
     val fieldFocus = remember { FocusRequester() }
     val buttonFocus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
 
+    // Back to the button first; the field leaves when the remote has left it (see SearchBar).
     fun finish() {
         keyboard?.hide()
-        hadFocus = false
-        editing = false
-        returnFocus = true
+        runCatching { buttonFocus.requestFocus() }
         onDone?.invoke()
     }
 
-    if (editing) {
-        BackHandler(enabled = true) { finish() }
-        LaunchedEffect(Unit) {
-            delay(50)
-            runCatching { fieldFocus.requestFocus() }
-            keyboard?.show()
-        }
-        OutlinedTextField(
-            value = value,
-            onValueChange = onValueChange,
-            label = { Text(label) },
-            placeholder = { if (placeholder.isNotEmpty()) Text(placeholder, color = Riggy.Dim) },
-            singleLine = true,
-            visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
-            keyboardOptions = KeyboardOptions(
-                keyboardType = if (password) KeyboardType.Password else keyboardType,
-                imeAction = imeAction
-            ),
-            keyboardActions = KeyboardActions(
-                onNext = { finish() }, onDone = { finish() }, onSearch = { finish() }, onGo = { finish() }
-            ),
-            textStyle = TextStyle(fontSize = 16.sp, color = Color.White),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White,
-                focusedBorderColor = Color.White,
-                unfocusedBorderColor = Riggy.Stroke,
-                focusedLabelColor = Color.White,
-                unfocusedLabelColor = Riggy.Muted,
-                cursorColor = Riggy.AccentBright,
-                focusedContainerColor = Riggy.Panel2,
-                unfocusedContainerColor = Riggy.Panel
-            ),
-            modifier = modifier
-                .fillMaxWidth()
-                .focusRequester(fieldFocus)
-                .onFocusChanged {
-                    // Leaving the field (D-pad away or touch elsewhere) also ends editing.
-                    if (it.isFocused) hadFocus = true
-                    else if (hadFocus) { hadFocus = false; editing = false; keyboard?.hide() }
-                }
-        )
-    } else {
-        LaunchedEffect(returnFocus) {
-            if (returnFocus) {
-                delay(50)
-                runCatching { buttonFocus.requestFocus() }
-                returnFocus = false
-            }
-        }
+    Box(modifier) {
         val shown = when {
             value.isEmpty() -> placeholder.ifEmpty { "Press OK to type" }
             password -> "•".repeat(value.length.coerceAtMost(16))
@@ -199,7 +150,7 @@ fun TvTextField(
         TvSurface(
             onClick = { editing = true },
             focusKey = focusKey,
-            modifier = modifier.fillMaxWidth().focusRequester(buttonFocus),
+            modifier = Modifier.fillMaxWidth().then(if (editing) Modifier.alpha(0f).clearAndSetSemantics { } else Modifier).focusRequester(buttonFocus),
             shape = RoundedCornerShape(8.dp),
             scaleOnFocus = 1.01f
         ) { focused ->
@@ -213,6 +164,49 @@ fun TvTextField(
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
+        }
+        if (editing) {
+            BackHandler(enabled = true) { finish() }
+            LaunchedEffect(Unit) {
+                withFrameNanos { }
+                runCatching { fieldFocus.requestFocus() }
+                keyboard?.show()
+            }
+            OutlinedTextField(
+                value = value,
+                onValueChange = onValueChange,
+                label = { Text(label) },
+                placeholder = { if (placeholder.isNotEmpty()) Text(placeholder, color = Riggy.Dim) },
+                singleLine = true,
+                visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = if (password) KeyboardType.Password else keyboardType,
+                    imeAction = imeAction
+                ),
+                keyboardActions = KeyboardActions(
+                    onNext = { finish() }, onDone = { finish() }, onSearch = { finish() }, onGo = { finish() }
+                ),
+                textStyle = TextStyle(fontSize = 16.sp, color = Color.White),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    focusedBorderColor = Color.White,
+                    unfocusedBorderColor = Riggy.Stroke,
+                    focusedLabelColor = Color.White,
+                    unfocusedLabelColor = Riggy.Muted,
+                    cursorColor = Riggy.AccentBright,
+                    focusedContainerColor = Riggy.Panel2,
+                    unfocusedContainerColor = Riggy.Panel
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(fieldFocus)
+                    .onFocusChanged {
+                        // Leaving the field (D-pad away or touch elsewhere) also ends editing.
+                        if (it.isFocused) hadFocus = true
+                        else if (hadFocus) { hadFocus = false; editing = false; keyboard?.hide() }
+                    }
+            )
         }
     }
 }

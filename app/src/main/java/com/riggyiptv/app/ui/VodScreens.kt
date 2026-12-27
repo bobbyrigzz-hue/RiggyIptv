@@ -321,7 +321,7 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
             is Load.Failed -> MessageState("Couldn't load episodes", load.message, isError = true) {
                 TvButton("Try again", { vm.ensureSeasons(series, force = true) }, icon = Icons.Filled.Refresh, focusKey = "series:retry")
             }
-            is Load.Ready -> EpisodeBrowser(vm, series, load.data)
+            is Load.Ready -> EpisodeBrowser(vm, series, load.data, nextUp?.season)
         }
     }
 }
@@ -337,8 +337,9 @@ private fun nextEpisode(vm: AppViewModel, series: Series, seasons: List<Season>)
 }
 
 @Composable
-private fun EpisodeBrowser(vm: AppViewModel, series: Series, seasons: List<Season>) {
-    val selectedNumber = vm.selectedSeason[series.ref.key] ?: seasons.first().number
+private fun EpisodeBrowser(vm: AppViewModel, series: Series, seasons: List<Season>, next: Int?) {
+    // It opens at the season that is being watched.
+    val selectedNumber = vm.selectedSeason[series.ref.key] ?: next ?: seasons.first().number
     val season = seasons.firstOrNull { it.number == selectedNumber } ?: seasons.first()
     Column(Modifier.fillMaxSize()) {
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(4.dp)) {

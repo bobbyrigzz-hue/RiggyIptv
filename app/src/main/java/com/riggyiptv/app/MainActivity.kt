@@ -107,6 +107,7 @@ class MainActivity : ComponentActivity() {
         vm.playback.onStart()
         vm.vpn.refresh()
         vm.checkPhonePlaylists()
+        vm.arrive()
     }
 
     /** On phones and tablets, leaving the app keeps the picture going in the system's small window. */
@@ -128,7 +129,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         // Pause playback when the user presses Home or the TV switches input, so audio never plays in the background.
         vm.playback.onStop()
-        vm.flush()
+        vm.leave()
         Trouble.rest()
         super.onStop()
     }

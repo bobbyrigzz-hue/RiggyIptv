@@ -249,18 +249,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         if (repo.storageUnlockFailed) {
             show("Saved data couldn't be unlocked on this device, so you may need to add your playlists again.", error = true)
         }
-        sortOut({ live }, { liveShelves = it }) { l ->
+        // A category that a new list, or another playlist, doesn't have gives way to everything.
+        fun gone(group: String, s: Shelves?) = s != null && group != ALL && group != FAVOURITES && group !in s.counts
+        sortOut({ live }, { liveShelves = it; if (gone(liveGroup, it)) liveGroup = ALL; if (gone(guideGroup, it)) guideGroup = ALL }) { l ->
             // Titles between the channels aren't channels.
             val real = l.channels.filterNot { Names.isHeading(it.name) }
             Shelves(l.groups, real.groupingBy { it.group }.eachCount(), real.size, l, l.channels.groupBy { it.group })
         }
-        sortOut({ live }, { catchupShelves = it }) { l ->
+        sortOut({ live }, { catchupShelves = it; if (gone(catchupGroup, it)) catchupGroup = ALL }) { l ->
             val kept = l.channels.filter { it.hasCatchup && !Names.isHeading(it.name) }
             val counts = kept.groupingBy { it.group }.eachCount()
             Shelves(l.groups.filter { it in counts }, counts, kept.size)
         }
-        sortOut({ movies }, { movieShelves = it }) { l -> l.movies.groupBy { it.group }.let { Shelves(l.groups, it.mapValues { g -> g.value.size }, l.movies.size, l, it) } }
-        sortOut({ series }, { seriesShelves = it }) { l -> l.series.groupBy { it.group }.let { Shelves(l.groups, it.mapValues { g -> g.value.size }, l.series.size, l, it) } }
+        sortOut({ movies }, { movieShelves = it; if (gone(movieGroup, it)) movieGroup = ALL }) { l -> l.movies.groupBy { it.group }.let { Shelves(l.groups, it.mapValues { g -> g.value.size }, l.movies.size, l, it) } }
+        sortOut({ series }, { seriesShelves = it; if (gone(seriesGroup, it)) seriesGroup = ALL }) { l -> l.series.groupBy { it.group }.let { Shelves(l.groups, it.mapValues { g -> g.value.size }, l.series.size, l, it) } }
         vpn.start()
         try {
             val (id, since) = repo.loadOrCreatePairing()
@@ -270,6 +272,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             phoneStatus = "Adding from a phone isn't available: this device's secure storage failed."
         }
         viewModelScope.launch { delay(3_000); checkPhonePlaylists(force = true); withContext(Quiet.context) { runCatching { repo.tidyUp() } } }
+        // For a TV that shows the app day and night.
+        viewModelScope.launch { while (true) { delay(3600_000L); if (inFront) freshen() } }
         // Saving, one thing after the other. It finishes what was asked for even when the app has just been closed.
         keeper.launch {
             for (job in saving) try { job() } catch (_: Exception) {
@@ -307,9 +311,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
      * choosing, and not while something plays. If that never comes, they are fetched in the end all the same.
      */
     private suspend fun whenCalm() {
+        val asked = android.os.SystemClock.elapsedRealtime()
         while (true) {
             val now = android.os.SystemClock.elapsedRealtime()
-            if (opening == null && !playback.isOpen && now - touched > 20_000L && now - started > 20_000L || now - started > 60 * 60_000L) return
+            if (opening == null && !playback.isOpen && now - touched > 20_000L && now - started > 20_000L || now - asked > 60 * 60_000L) return
             delay(4_000)
         }
     }
@@ -528,6 +533,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     }
 
     fun deletePlaylist(p: Playlist) {
+        if (playback.current?.ref?.playlistId == p.id) closePlayer()
         playlists = playlists.filterNot { it.id == p.id }
         repo.deletePlaylistData(p)
         favourites = favourites.filterNot { it.ref.playlistId == p.id }
@@ -541,6 +547,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             val next = playlists.firstOrNull()
             settings = settings.copy(activePlaylistId = next?.id.orEmpty())
             persist { repo.saveSettings(settings) }
+            liveGroup = ALL; movieGroup = ALL; seriesGroup = ALL; guideGroup = ALL; catchupGroup = ALL
+            home.reset()
             if (next != null) loadLive(next) else clearCatalogues()
         }
         focus.request("first:PLAYLISTS")
@@ -586,7 +594,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     fun saveXtream(editing: Playlist?, name: String, server: String, username: String, password: String, epgUrl: String, note: String? = null) {
         if (busy != null) return
         formError = null
-        val pass = password.ifEmpty { editing?.password.orEmpty() }
+        val pass = password.trim().ifEmpty { editing?.password.orEmpty() }
         if (server.isBlank() || username.isBlank() || pass.isBlank()) {
             formError = "Enter the server address, username and password from your provider."
             return
@@ -707,14 +715,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             if (old != null && old.channels.isNotEmpty()) {
                 live = Load.Ready(old)
                 loadEpg(p, old.channels)
-                if ((repo.savedAge(p, ContentKind.LIVE) ?: 0) <= NEW_ENOUGH || p.type == PlaylistType.M3U_FILE) return@launch
-                whenCalm()
-                val new = saved { withContext(Quiet.context) { repo.live(p, settings.liveFormat, Repository.Source.FRESH).takeIf { it != old } } }
-                if (new != null && new.channels.isNotEmpty()) {
-                    live = Load.Ready(new)
-                    (epg as? Load.Ready)?.data?.let { d -> epgMap = withContext(Quiet.context) { EpgMatcher.match(new.channels, d) } }
-                }
-                afterCatalogueLoaded(p)
+                if (aged(p, ContentKind.LIVE)) renew(p, old)
                 return@launch
             }
             try {
@@ -728,6 +729,53 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
                 live = Load.Failed(friendly(e, p))
             }
         }
+    }
+
+    /** Whether what was saved of a playlist is old enough to ask for it again. */
+    private fun aged(p: Playlist, kind: ContentKind) = p.type != PlaylistType.M3U_FILE && (repo.savedAge(p, kind) ?: 0) > NEW_ENOUGH
+
+    /** Newer channels, without anybody noticing. */
+    private suspend fun renew(p: Playlist, old: LiveLibrary) {
+        whenCalm()
+        val new = saved { withContext(Quiet.context) { repo.live(p, settings.liveFormat, Repository.Source.FRESH).takeIf { it != old } } }
+        if (new != null && new.channels.isNotEmpty()) {
+            live = Load.Ready(new)
+            (epg as? Load.Ready)?.data?.let { d -> epgMap = withContext(Quiet.context) { EpgMatcher.match(new.channels, d) } }
+        }
+        afterCatalogueLoaded(p)
+    }
+
+    /** Whether the app is what the TV shows. */
+    var inFront = false; private set
+
+    /**
+     * The app is in front, perhaps again after days: TVs and sticks keep it as it was left. What couldn't be loaded then
+     * is tried again, and what has grown old is fetched anew at a quiet moment.
+     */
+    fun arrive() {
+        inFront = true
+        freshen()
+    }
+    fun leave() { inFront = false; flush() }
+
+    private fun freshen() {
+        val p = activePlaylist ?: return
+        val lib = (live as? Load.Ready)?.data
+        if (lib == null) { if (live is Load.Failed) loadLive(p); return }
+        if (liveJob?.isActive != true && aged(p, ContentKind.LIVE)) liveJob = viewModelScope.launch { renew(p, lib) }
+        val films = (movies as? Load.Ready)?.data
+        if (films != null && moviesJob?.isActive != true && aged(p, ContentKind.MOVIE)) moviesJob = viewModelScope.launch { renewMovies(p, films) }
+        val shows = (series as? Load.Ready)?.data
+        if (shows != null && seriesJob?.isActive != true && aged(p, ContentKind.SERIES)) seriesJob = viewModelScope.launch { renewSeries(p, shows) }
+        if (epg is Load.Ready) ensureEpg(force = false)
+    }
+    private suspend fun renewMovies(p: Playlist, old: VodLibrary) {
+        whenCalm()
+        saved { withContext(Quiet.context) { repo.movies(p).takeIf { it != old } } }?.takeIf { it.movies.isNotEmpty() }?.let { movies = Load.Ready(it) }
+    }
+    private suspend fun renewSeries(p: Playlist, old: SeriesLibrary) {
+        whenCalm()
+        saved { withContext(Quiet.context) { repo.series(p).takeIf { it != old } } }?.takeIf { it.series.isNotEmpty() }?.let { series = Load.Ready(it) }
     }
 
     /** Null when it doesn't work out; the caller has something else to show. */
@@ -755,10 +803,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             val old = if (skipSaved) null else saved { repo.movies(p, Repository.Source.SAVED) }
             if (old != null) {
                 movies = Load.Ready(old)
-                if ((repo.savedAge(p, ContentKind.MOVIE) ?: 0) > NEW_ENOUGH && p.type != PlaylistType.M3U_FILE) {
-                    whenCalm()
-                    saved { withContext(Quiet.context) { repo.movies(p).takeIf { it != old } } }?.takeIf { it.movies.isNotEmpty() }?.let { movies = Load.Ready(it) }
-                }
+                if (aged(p, ContentKind.MOVIE)) renewMovies(p, old)
                 return@launch
             }
             movies = try { Load.Ready(repo.movies(p)) } catch (e: CancellationException) { throw e } catch (e: Throwable) { Load.Failed(friendly(e, p)) }
@@ -775,10 +820,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             val old = if (skipSaved) null else saved { repo.series(p, Repository.Source.SAVED) }
             if (old != null) {
                 series = Load.Ready(old)
-                if ((repo.savedAge(p, ContentKind.SERIES) ?: 0) > NEW_ENOUGH && p.type != PlaylistType.M3U_FILE) {
-                    whenCalm()
-                    saved { withContext(Quiet.context) { repo.series(p).takeIf { it != old } } }?.takeIf { it.series.isNotEmpty() }?.let { series = Load.Ready(it) }
-                }
+                if (aged(p, ContentKind.SERIES)) renewSeries(p, old)
                 return@launch
             }
             series = try { Load.Ready(repo.series(p)) } catch (e: CancellationException) { throw e } catch (e: Throwable) { Load.Failed(friendly(e, p)) }

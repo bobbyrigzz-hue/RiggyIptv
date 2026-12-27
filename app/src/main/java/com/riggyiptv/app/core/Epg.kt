@@ -265,7 +265,7 @@ object EpgMatcher {
         val byName = HashMap<String, String>()
         for ((id, names) in epg.channelNames) {
             if (id !in epg.programmes) continue
-            for (n in names) normalize(n).takeIf { it.isNotEmpty() }?.let { byName.putIfAbsent(it, id) }
+            for (n in names) normalize(n).takeIf { it.isNotEmpty() }?.let { if (it !in byName) byName[it] = id }
         }
         val out = HashMap<String, String>()
         for (ch in channels) {
