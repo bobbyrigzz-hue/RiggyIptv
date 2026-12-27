@@ -37,8 +37,61 @@ enum Names {
         add("ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻ", "ABCDEFGHIJKLMNOPRSTUVWXYZ")
         add("ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘʀꜱᴛᴜᴠᴡʏᴢ", "ABCDEFGHIJKLMNOPRSTUVWYZ")
         add("⁰¹²³⁴⁵⁶⁷⁸⁹₀₁₂₃₄₅₆₇₈₉⁺⁻", "01234567890123456789+-")
+        add("ᶦᶫᶰᶸ", "ILNU")
         return m
     }()
+
+    /// What a letter in fancy dress stands for: "🆅", "Ⓥ", "𝗩", "Ｖ".
+    private static func dressed(_ c: UInt32) -> UnicodeScalar? {
+        switch c {
+        case 0xFF01...0xFF5E: return UnicodeScalar(c - 0xFEE0)
+        case 0x24B6...0x24CF: return UnicodeScalar(c - 0x24B6 + 65)
+        case 0x24D0...0x24E9: return UnicodeScalar(c - 0x24D0 + 97)
+        case 0x1F130...0x1F149: return UnicodeScalar(c - 0x1F130 + 65)
+        case 0x1F150...0x1F169: return UnicodeScalar(c - 0x1F150 + 65)
+        case 0x1F170...0x1F189: return UnicodeScalar(c - 0x1F170 + 65)
+        case 0x1D400...0x1D6A3:
+            let i = (c - 0x1D400) % 52
+            return UnicodeScalar(i < 26 ? 65 + i : 71 + i)
+        case 0x1D7CE...0x1D7FF: return UnicodeScalar(48 + (c - 0x1D7CE) % 10)
+        case 0x2102...0x2134: return older[c]
+        default: return nil
+        }
+    }
+    /// Those that were there before the rest of their alphabets.
+    private static let older: [UInt32: UnicodeScalar] = {
+        var m: [UInt32: UnicodeScalar] = [:]
+        for (a, b) in zip("ℂℊℋℌℍℎℐℑℒℕℙℚℛℜℝℤℨℬℭℯℰℱℳℴ".unicodeScalars, "CgHHHhIILNPQRRRZZBCeEFMo".unicodeScalars) { m[a.value] = b }
+        return m
+    }()
+    private static let flags: ClosedRange<UInt32> = 0x1F1E6...0x1F1FF
+
+    /// A name with ordinary letters where a provider dressed them up: "🆅🅸🅿 | 𝗦𝗣𝗢𝗥𝗧" is "VIP | SPORT".
+    static func letters(_ s: String) -> String {
+        // Nearly every name is without them, and the first byte of each says so.
+        if s.utf8.allSatisfy({ $0 < 0xE2 || (0xE3..<0xEF).contains($0) }) { return s }
+        let u = Array(s.unicodeScalars)
+        var out = String.UnicodeScalarView(), i = 0
+        while i < u.count {
+            if flags.contains(u[i].value) {
+                // Two of them are a flag. One or three spell something: "🇻🇮🇵".
+                var j = i
+                while j < u.count, flags.contains(u[j].value) { j += 1 }
+                for x in u[i..<j] { out.append((j - i) % 2 == 0 ? x : UnicodeScalar(x.value - 0x1F1E6 + 65) ?? x) }
+                i = j
+                continue
+            }
+            if let d = dressed(u[i].value) {
+                out.append(d)
+                if i + 1 < u.count, u[i + 1].value == 0xFE0F { i += 1 }
+            } else { out.append(u[i]) }
+            i += 1
+        }
+        return String(out)
+    }
+
+    /// Ordinary letters for raised ones too, for searching: "ⱽᴵᴾ" is found by "vip".
+    static func simple(_ s: String) -> String { plain(Substring(letters(s))).text }
 
     private static func plain(_ s: Substring) -> (text: String, raised: Bool) {
         // Almost every name is plain, and that is quick to see.
@@ -117,7 +170,7 @@ enum Names {
 
     static func channel(_ name: String) -> NameParts {
         var sold = Sold()
-        var p = channel(name, &sold)
+        var p = channel(letters(name), &sold)
         let said = sold.all
         // A name that is nothing but signs already has them as its title.
         if !said.isEmpty, !Set(said).isSubset(of: p.title.split(separator: " ").map(String.init)) { p.tags = said + p.tags }
@@ -152,8 +205,28 @@ enum Names {
         return p
     }
 
+    /// "VIP", and those that go one better: "VIP+", "VVIP".
+    private static func vip(_ word: String) -> Bool {
+        let w = word.trimmingCharacters(in: CharacterSet(charactersIn: "()[]+")).uppercased()
+        return w == "VIP" || w == "VVIP"
+    }
+
+    /// Whether a category is sold as VIP, however that's written.
+    static func isVip(_ category: String) -> Bool { isVip(self.category(category)) }
+    static func isVip(_ p: NameParts) -> Bool { p.place == "VIP" || p.title.split(separator: " ").contains { vip(String($0)) } }
+
+    /// "UK Sport" for the UK's "Sport VIP".
+    static func withoutVip(_ p: NameParts) -> String {
+        let words = p.title.split(separator: " ").map(String.init).filter { !vip($0) }
+        let title = words.joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: " -–"))
+        if title.isEmpty { return country(p.place) }
+        return p.place.isEmpty || words.contains(p.place) ? title : p.place + " " + title
+    }
+
     /// Categories shout less than channels do: "ENTERTAINMENT" becomes "Entertainment".
-    static func category(_ name: String) -> NameParts {
+    static func category(_ original: String) -> NameParts {
+        // "V.I.P", "V I P" and "Vip" are all VIP.
+        let name = letters(original).replacingOccurrences(of: #"(?<![\p{L}\p{N}])[Vv][. _-]?[Ii][. _-]?[Pp](?![\p{L}\p{N}])\.?"#, with: "VIP", options: .regularExpression)
         var sold = Sold()
         let flagged = flagInFront(name.trimmingCharacters(in: .whitespacesAndNewlines))
         let bare = withoutOrnaments(flagged?.rest ?? name)
@@ -191,8 +264,9 @@ enum Names {
         var p = whole
         let words = p.title.split(separator: " ").map(String.init)
         // In front without any sign after it, and not after a country: "VIP UK SPORT".
-        let plain = !sold.leads && p.place.isEmpty && words.first?.uppercased() == "VIP"
+        let plain = !sold.leads && p.place.isEmpty && words.first.map(vip) == true
         if sold.leads || plain {
+            let head = plain ? words[0].uppercased() : "VIP"
             var rest = words
             if plain || (sold.alone && rest.first == "VIP") { rest.removeFirst() }
             while let f = rest.first, f == "-" || f == "–" { rest.removeFirst() }
@@ -201,22 +275,25 @@ enum Names {
             let also = sold.all.filter { $0 != "VIP" && !rest.contains($0) }
             // The country's code goes in front, unless the name already says where it's from.
             let from = !land.isEmpty && !rest.isEmpty && !rest.contains(land) ? [land] : []
-            p.title = (["VIP"] + from + also + rest).joined(separator: " ")
+            p.title = ([head] + from + also + rest).joined(separator: " ")
             p.place = "VIP"; p.land = land
             return p
         }
-        if sold.alone || sold.all.isEmpty { return p }
+        if sold.alone { return p }
         let front = sold.front.filter { !words.contains($0) }
         // With nothing else in front, it's the kind of package that it is: "PPV| EVENTS".
         if p.place.isEmpty && front.count == 1 && sold.behind.isEmpty { p.place = front[0]; return p }
         p.title = (front + [p.title] + sold.behind.filter { !words.contains($0) && !front.contains($0) }).joined(separator: " ")
+        // "SUPER VIP" and "SPORT ⱽᴵᴾ" are VIP packages too, when no country has them.
+        if p.place.isEmpty && p.title.split(separator: " ").contains(where: { vip(String($0)) }) { p.place = "VIP" }
         return p
     }
 
     /// Whose flag a category flies.
     static func pin(_ p: NameParts) -> String { p.land.isEmpty ? p.place : p.land }
 
-    static func film(_ name: String) -> NameParts {
+    static func film(_ original: String) -> NameParts {
+        let name = letters(original)
         var s = Substring(name.trimmingCharacters(in: .whitespacesAndNewlines)), year = ""
         // "(2024)" goes to its own place, wherever it stands after the title.
         if let r = s.range(of: #"\s*[\(\[]((19|20)\d\d)[\)\]]"#, options: [.regularExpression, .backwards]), r.lowerBound > s.startIndex {
@@ -256,7 +333,11 @@ enum Names {
             if raised {
                 let bare = t.uppercased().trimmingCharacters(in: CharacterSet(charactersIn: "()[]|-"))
                 if let q = quality[bare] ?? quality[bare.trimmingCharacters(in: CharacterSet(charactersIn: "+"))] { note(q); continue }
-                if packages.contains(bare) { after(bare); continue }
+                if packages.contains(bare) {
+                    // "ⱽᴵᴾ UK SPORT": in front of everything.
+                    if bare == "VIP" && kept.isEmpty && place.isEmpty { sold.leads = true; if !sold.front.contains(bare) { sold.front.append(bare) } } else { after(bare) }
+                    continue
+                }
                 if let l = several(bare) { l.forEach(after); continue }
                 if bare.count <= 6 && w.allSatisfy({ ordinary[$0] != nil }) { note(bare); continue }
                 kept.append(Substring(t)); continue

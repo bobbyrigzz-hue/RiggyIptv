@@ -202,7 +202,7 @@ final class Repository {
 
     private func list(_ p: Playlist, _ action: String, _ from: Source) async throws -> [J] {
         let data = from == .saved ? try saved(p.id, action) : try await Http.data(account(p).apiUrl(action), timeout: 120)
-        let items = (try? J.parse(data))?.array ?? []
+        let items = J.list(data, only: XtreamParser.listed) ?? (try? J.parse(data))?.array ?? []
         if from != .saved && !items.isEmpty { keep(data, p.id, action) }
         return items
     }
@@ -238,7 +238,7 @@ final class Repository {
         var used = Set<String>()
         for x in items { used.insert(x.group); for g in x.also { used.insert(g) } }
         let empty = cats.filter { !used.contains($0.name) }
-        let vip = empty.filter { $0.name.uppercased().contains("VIP") || $0.name.contains("ⱽᴵᴾ") }
+        let vip = empty.filter { Names.isVip($0.name) }
         let ask = (vip + empty.filter { c in !vip.contains { $0.id == c.id } }).prefix(60)
         var out: [T] = [], kept: [String: Any] = [:], failed = 0
         let until = Date().addingTimeInterval(vip.isEmpty ? 5 : 12)
@@ -248,7 +248,7 @@ final class Repository {
             // Everything there is, whatever was asked for: this panel doesn't know the question.
             if raw.count >= (items.count > 50 ? items.count * 8 / 10 : max(items.count, 2)) { out = []; kept = [:]; break }
             if raw.isEmpty { continue }
-            out += read(c.name, raw.map { J($0) })
+            out += read(c.name, J(raw).array)
             kept[c.id] = raw
         }
         if !Task.isCancelled, let d = try? JSONSerialization.data(withJSONObject: kept) { keep(d, p.id, action + ".left") }

@@ -4,7 +4,10 @@ import Foundation
 /// accessor converts where it sensibly can and falls back to a default instead of failing.
 struct J {
     let raw: Any?
-    init(_ raw: Any?) { self.raw = raw }
+    /// The same as Swift's own object, when that's known already: finding that out for every field takes long.
+    private let object: [String: Any]?
+    init(_ raw: Any?) { self.raw = raw; object = nil }
+    init(object: [String: Any]) { raw = object; self.object = object }
 
     static func parse(_ data: Data) throws -> J {
         do {
@@ -16,16 +19,17 @@ struct J {
 
     static func parse(_ text: String) throws -> J { try parse(Data(text.utf8)) }
 
-    subscript(_ key: String) -> J { J((raw as? [String: Any])?[key]) }
+    subscript(_ key: String) -> J { J((object ?? raw as? [String: Any])?[key]) }
 
     subscript(_ i: Int) -> J {
         guard let a = raw as? [Any], i >= 0, i < a.count else { return J(nil) }
         return J(a[i])
     }
 
-    var isObject: Bool { raw is [String: Any] }
+    var isObject: Bool { object != nil || raw is [String: Any] }
     var isArray: Bool { raw is [Any] }
-    var array: [J] { (raw as? [Any])?.map { J($0) } ?? [] }
+    /// Each object in it is made Swift's own once. Otherwise every field that's read makes it again, all of it.
+    var array: [J] { (raw as? [Any])?.map { x in (x as? [String: Any]).map { J(object: $0) } ?? J(x) } ?? [] }
     var fields: [(String, J)] {
         guard let o = raw as? [String: Any] else { return [] }
         return o.map { ($0.key, J($0.value)) }

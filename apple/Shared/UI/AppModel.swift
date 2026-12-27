@@ -993,8 +993,8 @@ enum Fmt {
         return h > 0 ? String(format: "%d:%02d:%02d", h, m, sec) : String(format: "%d:%02d", m, sec)
     }
 
-    /// Lower-case, accents removed, for search.
+    /// Lower-case and ordinary letters, accents removed, for search.
     static func fold(_ s: String) -> String {
-        s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).lowercased()
+        Names.simple(s).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).lowercased()
     }
 }

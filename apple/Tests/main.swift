@@ -145,6 +145,29 @@ eq(Catchup.lengthMs(id: "a|b|1000|61000", m3u: true), 60_000, "M3U recording len
 check(!Catchup.isWatchable(Programme(channelId: "", start: now - 100, stop: now - 50, title: "", hasArchive: false), days: 1, now: now, trustArchiveFlag: true),
       "catch-up archive flag respected")
 
+check("HtTpS://x".hasPrefixCI("https://") && "#extinf:-1".hasPrefixCI("#EXTINF") && !"http:/".hasPrefixCI("http://") && !"@TTP".hasPrefixCI("`ttp") && "".hasPrefixCI(""), "a beginning in any case")
+eq(["  a ", "a", "", " ", "\u{00A0}é\n", "é"].map(\.trimmed), ["a", "a", "", "", "é", "é"], "trimmed")
+eq(["7.4", "7", "10", "0", "6.96", "x"].map { XtreamParser.parseMovie(J(["stream_id": "1", "name": "A", "rating": $0]), playlistId: "p", cats: [:])?.rating ?? "" }, ["7.4", "7", "10", "", "7.0", ""], "ratings")
+eq(["Film (1999)", "Film", "Film (x)", "(2020) Film (2021)"].map(M3uParser.yearOf), ["1999", "", "", "2020"], "years")
+
+// Reading a line of a playlist by the byte finds what looking for the pattern found.
+do {
+    let rx = Rx("([A-Za-z0-9_-]+)=\"([^\"]*)\"")
+    func old(_ s: String) -> [String: String] { var out: [String: String] = [:]; for g in rx.all(s) { out[g[1].lowercased()] = g[2].trimmed }; return out }
+    for s in [#"#EXTINF:-1 tvg-id="a.uk" tvg-name="UK| Ä, B" tvg-logo="http://x/?a=1&b="  group-title=" UK ⱽᴵᴾ ",Name"#, #"a="1"b="2" c = "3" d="4"#, #"="x" ="y" k=""  K="z""#, #"é="1" x_y-Z9="日本" ="#, "", "\"", "=\"", #"a="b=" c="d""#, #"a=""b="c""#, #"tvg-id=x tvg-chno="5""#] { eq(M3uParser.attributes(s), old(s), "attributes of \(s)") }
+    let l = #"#EXTINF:-1 group-title="UK, Main",BBC One, HD"#
+    eq(M3uParser.separatorIndex(l).map { String(l[l.index(after: $0)...]) } ?? "", "BBC One, HD", "the comma after the quotes"); check(M3uParser.separatorIndex(#"a="b,c""#) == nil, "no comma outside them")
+    eq(M3uParser.parse("#EXTM3U\r\n#EXTINF:-1,One\r\nhttp://a/1.ts\r\n\r\n\n#EXTINF:-1,Two\rhttp://a/2.ts").entries.map(\.name), ["One", "Two"], "any end of line")
+    eq(Data([0, 9, 171, 255]).hex, "0009abff", "hex")
+    for u in ["http://h:80/live/u/p/1.ts", "http://h/Movie/u/p/5.MKV?x=/live/", "http://h/series/u/p/7.mp4", "http://h/film.mp4", "http://h/movie", "http://h/a/live", "http://h/ch.m3u8", "rtmp://x", "", "/", "movie/", "/movie/", "http://h/xmovie/1", "http://h//live//1", "http://h/a.avi/list?b.mkv", "http://é/séries/live/日.ts"] {
+        let l = u.lowercased().components(separatedBy: "?")[0]
+        let e = l.components(separatedBy: "/").last!, x = e.contains(".") ? e.components(separatedBy: ".").last! : ""
+        let was: ContentKind = l.contains("/movie/") ? .movie : l.contains("/series/") ? .episode : l.contains("/live/") ? .live : ["mp4", "mkv", "avi", "mov", "webm", "m4v", "wmv", "flv"].contains(x) ? .movie : .live
+        eq(M3uParser.kindOf(u), was, "what kind of thing \(u) is")
+    }
+    eq(["a?b?c".before("?"), "a?b?c".after("?"), "a/b/é".afterLast("/"), "é/b/c".beforeLast("/"), "abc".before("?", missing: "-"), "".after("/"), "a::b".after("::"), "/".before("/")], ["a", "b?c", "é", "é/b", "-", "", "b", ""], "what's before and after a sign")
+}
+
 // MARK: base64 / encoding
 
 eq(Base64Text.decodeIfEncoded("SGVsbG8gV29ybGQ="), "Hello World", "base64 decode")
@@ -213,6 +236,53 @@ do {
     eq(Names.channel("VIP| UK: CITY ONE"), NameParts(title: "CITY ONE", place: "UK", tags: ["VIP"]), "a VIP channel")
     eq(Names.channel("UK| CITY ONE ᵁᴴᴰ ⱽᴵᴾ").mark, "VIP 4K", "its sign"); eq(Names.channel("UK| CITY ONE ᵁᴴᴰ").mark, "4K", "a sign"); eq(Names.channel("UK| CITY ONE").mark, nil, "no sign")
     eq(Names.channel("UK| ⱽᴵᴾ").title, "VIP", "a channel called VIP")
+
+    // Providers dress letters up in every way there is.
+    for v in ["VIP", "Vip", "V.I.P", "V.I.P.", "V I P", "V-I-P", "ⱽᴵᴾ", "ᵛᶦᵖ", "ᵛⁱᵖ", "ᴠɪᴘ", "🆅🅸🅿", "🆅 🅸 🅿", "🅅🄸🄿", "🅥🅘🅟", "ⓋⒾⓅ", "ⓥⓘⓟ", "ＶＩＰ", "𝐕𝐈𝐏", "𝗩𝗜𝗣",
+              "𝗏𝗂𝗉", "𝙑𝙄𝙋", "𝚅𝙸𝙿", "𝕍𝕀ℙ", "𝒱ℐ𝒫", "𝖁𝕴𝕻", "🇻🇮🇵", "🇻 🇮 🇵", "🆅🅸🅿\u{FE0F}"] {
+        eq(c("\(v) | UK SPORT"), ["VIP", "VIP UK Sport", "UK"], "\(v) with a sign after it")
+        eq(c("\(v) UK SPORT"), ["VIP", "VIP UK Sport", "UK"], "\(v) without one")
+        eq(c("★ \(v) ★"), ["VIP", "VIP", ""], "\(v) between stars")
+        let after = c("UK | SPORT \(v)")
+        check(after[0] == "UK" && after[1].uppercased().hasSuffix("SPORT VIP"), "\(v) at the end: \(after)")
+        check(Names.isVip("UK | SPORT \(v)") && Names.isVip(v), "\(v) is VIP")
+    }
+    eq(c("VIP+ UK"), ["VIP", "VIP+ UK", "UK"], "VIP+"); eq(c("VVIP UK SPORT"), ["VIP", "VVIP UK Sport", "UK"], "VVIP")
+    eq(c("SUPER VIP"), ["VIP", "Super VIP", ""], "no country has it"); eq(c("SPORT ⱽᴵᴾ"), ["VIP", "Sport VIP", ""], "no country has it either")
+    eq(c("GOLD VIP CINEMA"), ["VIP", "Gold VIP Cinema", ""], "VIP in the middle")
+    check(!Names.isVip("Vipers") && !Names.isVip("UK| SPORT") && !Names.isVip("TV I PLAYER"), "not everything is VIP")
+    // The rest of a name comes out of its dress too, and flags stay flags.
+    eq(c("🇬🇧 𝗦𝗣𝗢𝗥𝗧"), ["UK", "Sport", ""], "a flag and bold letters")
+    eq(Names.channel("UK| 𝗖𝗜𝗧𝗬 𝟭 🆄🅷🅳"), NameParts(title: "CITY 1", place: "UK", tags: ["4K"]), "a channel in bold letters")
+    eq(Names.channel("𝗦𝗸𝘆 𝗼𝗻𝗲").title, "Sky one", "small letters stay small")
+    for s in ["🇬🇧", "№ 1 ™", "20℃", "Kış", "ΕΛΛΑΔΑ", "日本", "🎬 ⭐", "العربية", ""] { eq(Names.letters(s), s, "left alone") }
+    for s in ["𝒜ℬ𝒞𝒟ℰℱ𝒢ℋℐ𝒥𝒦ℒℳ𝒩𝒪𝒫𝒬ℛ𝒮𝒯𝒰𝒱𝒲𝒳𝒴𝒵", "𝔸𝔹ℂ𝔻𝔼𝔽𝔾ℍ𝕀𝕁𝕂𝕃𝕄ℕ𝕆ℙℚℝ𝕊𝕋𝕌𝕍𝕎𝕏𝕐ℤ", "𝔄𝔅ℭ𝔇𝔈𝔉𝔊ℌℑ𝔍𝔎𝔏𝔐𝔑𝔒𝔓𝔔ℜ𝔖𝔗𝔘𝔙𝔚𝔛𝔜ℨ"] { eq(Names.letters(s), "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "a whole alphabet") }
+    eq(Names.letters("𝒶𝒷𝒸𝒹ℯ𝒻ℊ𝒽𝒾𝒿𝓀𝓁𝓂𝓃ℴ𝓅𝓆𝓇𝓈𝓉𝓊𝓋𝓌𝓍𝓎𝓏𝟎𝟏𝟐𝟑𝟒𝟓𝟔𝟕𝟖𝟗"), "abcdefghijklmnopqrstuvwxyz0123456789", "small letters and digits")
+    eq(Names.simple("UK ⱽᴵᴾ 𝗦𝗽𝗼𝗿𝘁"), "UK VIP Sport", "ordinary letters for searching")
+}
+
+// Categories by country, the VIP packages in front.
+do {
+    let names = ["UK", "US", "NL"].flatMap { p in ["SPORT", "NEWS", "KIDS", "MOVIES"].map { "\(p)| \($0)" } } + ["VIP| UK: NEWS", "UK| SPORT ⱽᴵᴾ", "VIP| MOVIES", "UK| SPORT ᵁᴴᴰ"]
+    let t = CategoryTree(names)
+    func titles(_ t: CategoryTree, _ i: Int) -> [String] { t.branches[i].groups.map { t.title($0, in: t.branches[i]) } }
+    eq(t.branches.map(\.place), ["VIP", "UK", "US", "NL"], "VIP comes first"); check(!t.flat, "a tree")
+    eq(titles(t, 0), ["UK News", "UK Sport", "Movies"], "below VIP it needn't be said again, and a country's own says whose it is")
+    eq(titles(t, 1), ["Sport", "News", "Kids", "Movies", "Sport VIP", "Sport 4K"], "found with its country too, and two of the same name are told apart")
+    eq(Set(t.branches.flatMap(\.groups)), Set(names), "nothing is lost")
+    eq(titles(CategoryTree(names + ["VIP| UK: SPORT"]), 0), ["UK News", "UK Sport VIP", "Movies", "UK Sport"], "the country's own says VIP when there's another one")
+    eq(titles(CategoryTree(names + ["VIP| UK SPORT", "VIP| UK: SPORT"]), 0), ["UK News", "UK| Sport ⱽᴵᴾ", "Movies", "VIP| UK Sport", "VIP| UK: Sport"], "the provider's own names, when nothing else tells them apart")
+    let mine = CategoryTree(["UK", "US", "NL"].flatMap { p in ["SPORT ᴴᴰ", "NEWS", "KIDS", "SPORT ⱽᴵᴾ", "CINEMA ⱽᴵᴾ ᴴᴰ/ᴿᴬᵂ"].map { "\(p)| \($0)" } } + ["UK| ⱽᴵᴾ"])
+    eq(mine.branches.map(\.place), ["VIP", "UK", "US", "NL"], "every VIP package of a provider that puts the country first")
+    eq(titles(mine, 0), ["UK Sport", "UK Cinema", "US Sport", "US Cinema", "NL Sport", "NL Cinema", Names.country("UK")], "all of them in one place")
+    eq(titles(mine, 1), ["Sport", "News", "Kids", "Sport VIP", "Cinema VIP", "VIP"], "and with their country")
+    let all = CategoryTree(names.filter { !Names.isVip($0) }.map { "VIP| \($0)" } + ["Local"])
+    eq(all.branches.map(\.place), ["UK", "US", "NL", ""], "where everything is VIP, countries say more")
+    let few = CategoryTree(["VIP| SPORT", "SPORT", "NEWS", "NEWS ᴴᴰ"])
+    check(few.flat && ["VIP| SPORT", "SPORT", "NEWS", "NEWS ᴴᴰ"].map { few.title($0) } == ["VIP Sport", "Sport", "News", "News HD"], "a short list")
+    check(CategoryTree((1...12).map { "UK| SPORT \($0)" } + ["UK| SPORT ⱽᴵᴾ"]).flat, "one country with a few VIP packages stays one list")
+    let raw = CategoryTree(names) { NameParts(title: $0) }
+    check(raw.flat && names.allSatisfy { raw.title($0) == $0 }, "names as the provider writes them")
 }
 
 // A VIP package is often made of channels that have a category of their own too. Panels tell that in several ways.
@@ -243,6 +313,72 @@ do {
     eq(Catchup.hours(channelId: "c", from: 19_993 * day, days: 7, now: now).count, 13, "the oldest day, as far as it's kept")
     let long = XtreamParser.parseLive(try! J.parse(#"{"stream_id":12,"tv_archive":1,"tv_archive_duration":"45"}"#), playlistId: "p", cats: [:], ext: "ts")
     eq(long?.catchupDays ?? 0, 45, "as many days as the provider keeps")
+}
+
+// A provider's list read item by item says the same as when all of it is read first.
+do {
+    let keys = XtreamParser.listed
+    func told(_ j: J) -> [String] {
+        keys.map { k in let v = j[k]; return "\(k)=\(v.str)/\(v.int(-7))/\(v.double(-7))/\(v.isArray)\(v.array.map(\.str))\(v.isObject)\(v.fields.map { $0.0 + $0.1.str }.sorted())" }
+    }
+    func same(_ s: String, _ what: String) {
+        guard let a = try? J.parse(Data(s.utf8)).array, let b = J.list(Data(s.utf8), only: keys) else { return check(false, "\(what) can't be read") }
+        eq(b.count, a.count, what)
+        for (n, (x, y)) in zip(b, a).enumerated() {
+            let (x, y) = (told(x), told(y))
+            if let i = x.indices.first(where: { x[$0] != y[$0] }) { return eq(x[i], y[i], "\(what), item \(n)") }
+        }
+    }
+    same("[]", "nothing"); same(" [ ] \n", "nothing and spaces"); same("[{}]", "an empty item")
+    same(#"[{"num":1,"name":"A","stream_id":12,"category_id":"5","category_ids":[5,"9",null],"x":{"name":"no","y":[1,{"z":"}]\\\""}]},"added":null},{"stream_id":"13","name":"B"}]"#, "fields inside others aren't its own")
+    same(#"[{"name":"\u00c7a va \ud83c\udf1f \"q\" \\ \/ \b\f\n\r\t é 日本 🌟","stream_icon":"http:\/\/a.b\/c.png","plot":""}]"#, "letters written with a backslash")
+    same(#"[{"rating":7.4,"num":-3,"added":1.7e9,"tv_archive":true,"year":false,"tv_archive_duration":3.0,"plot":0,"stream_id":1000000000001}]"#, "numbers")
+    same("[ { \"name\" : \"A\" ,\r\n\t\"num\" : 5 } , { \"category_ids\" : { \"0\" : 5 , \"1\" : [ 6 ] } } ]", "spaces, and an object where a list should be")
+    same(#"[{"name":"one","name2":"x","nam":"y","NAME":"z"}]"#, "only the very same names")
+    for bad in ["", "{}", #"{"user_info":{"auth":0}}"#, "[", "[{", #"[{"name":"A"}"#, #"[{"name":"A"},"#, #"[{"name":"A"#, #"[{"name" "A"}]"#, #"[{"name":}]"#, "null", "<html>", #"[{"name":[1,2}]"#] { check(J.list(Data(bad.utf8), only: keys) == nil, "not a whole list: \(bad)") }
+    eq(J.list(Data([0xEF, 0xBB, 0xBF] + Array(#"[{"name":"A"}]<br />Notice"#.utf8)), only: keys)?.map { $0["name"].str }, ["A"], "a mark in front and a notice behind don't matter")
+    eq(J.list(Data(Array(#"[{"name":"Caf"#.utf8) + [0xE9] + Array(#"","num":4},{"name":"B"}]"#.utf8)), only: keys)?.map { $0["num"].str }, ["4", ""], "letters that aren't UTF-8")
+    // Anything at all
+    var seed: UInt64 = 42
+    func dice(_ n: Int) -> Int { seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407; return Int((seed >> 33) % UInt64(n)) }
+    let bits = ["a", "UK| ", "ⱽᴵᴾ", "\"", "\\", "/", "\n", "é", "🌟", "[", "]", "{", "}", ",", ":", " ", "\u{7f}", "0", "日"]
+    func thing(_ d: Int) -> Any {
+        switch dice(d > 2 ? 6 : 8) {
+        case 0: return dice(100_000)
+        case 1: return Double(dice(1000)) / 8
+        case 2: return dice(2) == 0
+        case 3: return NSNull()
+        case 4, 5: return (0..<dice(9)).map { _ in bits[dice(bits.count)] }.joined()
+        case 6: return (0..<dice(4)).map { _ in thing(d + 1) }
+        default: return Dictionary(uniqueKeysWithValues: (0..<dice(4)).map { ("k\($0)", thing(d + 1)) })
+        }
+    }
+    let rows: [[String: Any]] = (0..<400).map { _ in Dictionary(uniqueKeysWithValues: Set((0..<8).map { _ in dice(4) == 0 ? "other\(dice(9))" : keys[dice(keys.count)] }).map { ($0, thing(0)) }) }
+    let text = String(decoding: try! JSONSerialization.data(withJSONObject: rows), as: UTF8.self)
+    same(text, "anything at all")
+    // The way PHP writes it
+    same(text.utf16.map { $0 < 128 ? String(UnicodeScalar(UInt8($0))) : String(format: "\\u%04x", $0) }.joined(), "anything at all, as PHP writes it")
+}
+
+// How long a very large list takes, and how long it took when every field made its object again.
+do {
+    let one = #"{"num":12345,"name":"UK| CITY ONE ᵁᴴᴰ","stream_type":"live","stream_id":12345,"stream_icon":"http://logos.example/uk/city-one.png","epg_channel_id":"cityone.uk","added":"1700000000","custom_sid":"","tv_archive":1,"direct_source":"","tv_archive_duration":7,"category_id":"12","category_ids":[12],"thumbnail":"","is_adult":"0"}"#
+    let film = #"{"num":1,"name":"Orbit Run (2024)","stream_type":"movie","stream_id":1,"stream_icon":"http://logos.example/film.jpg","rating":"7.4","rating_5based":3.7,"added":"1700000000","category_id":"12","container_extension":"mkv","custom_sid":"","direct_source":""}"#
+    let n = 30_000
+    func list(_ x: String) -> Data { Data(("[" + Array(repeating: x, count: n).joined(separator: ",") + "]").utf8) }
+    func took(_ f: () -> Int) -> Int { let t = Date(); check(f() == n, "a very large list"); return Int(Date().timeIntervalSince(t) * 1000) }
+    let a = list(one), b = list(film), cats = ["12": "UK| SPORT"]
+    var channels = J(nil), films = J(nil)
+    let now = took { J.list(a, only: XtreamParser.listed)!.compactMap { XtreamParser.parseLive($0, playlistId: "p", cats: cats, ext: "ts") }.count }
+        + took { J.list(b, only: XtreamParser.listed)!.compactMap { XtreamParser.parseMovie($0, playlistId: "p", cats: cats) }.count }
+    let alone = took { J.list(a, only: XtreamParser.listed)!.count } + took { J.list(b, only: XtreamParser.listed)!.count }
+    let read = took { channels = try! J.parse(a); return n } + took { films = try! J.parse(b); return n }
+    let before = took { (channels.raw as! [Any]).compactMap { XtreamParser.parseLive(J($0), playlistId: "p", cats: cats, ext: "ts") }.count }
+        + took { (films.raw as! [Any]).compactMap { XtreamParser.parseMovie(J($0), playlistId: "p", cats: cats) }.count }
+    print("\(n) channels and \(n) films: \(now) ms (\(alone) of them to read); the old way \(read + before) ms (\(read) to read)")
+    let text = "#EXTM3U\n" + (0..<n).map { "#EXTINF:-1 tvg-id=\"cityone.uk\" tvg-name=\"UK| CITY ONE\" tvg-logo=\"http://logos.example/uk/city-one.png\" group-title=\"UK| SPORT\",UK| CITY ONE ᵁᴴᴰ\nhttp://tv.example:8080/live/user/password/\($0).ts\n" }.joined()
+    let m3u = took { M3uParser.toLibrary(playlistId: "p", result: M3uParser.parse(text)).live.channels.count }
+    print("\(n) channels from a playlist file: \(m3u) ms")
 }
 
 print("\(passes) checks passed, \(failures) failed")

@@ -26,7 +26,6 @@ struct M3uLibrary {
 }
 
 enum M3uParser {
-    private static let attrRx = Rx("([A-Za-z0-9_-]+)=\"([^\"]*)\"")
     private static let episodeRx = Rx("^(.*?)[\\s._\\-|:]*[Ss](\\d{1,2})[\\s._\\-]*[Ee](\\d{1,3})\\b(.*)$")
     private static let yearRx = Rx("\\((19|20)\\d{2}\\)")
     private static let vodExtensions: Set<String> = ["mp4", "mkv", "avi", "mov", "webm", "m4v", "wmv", "flv"]
@@ -39,8 +38,9 @@ enum M3uParser {
         var defType = "", defDays = 0, defSource = ""
         var first = true
 
-        for raw in text.split(omittingEmptySubsequences: true, whereSeparator: \.isNewline) {
-            var line = String(raw)
+        // By the byte: a playlist can have hundreds of thousands of lines.
+        for raw in text.utf8.split(whereSeparator: { $0 == 10 || $0 == 13 }) {
+            var line = String(Substring(raw))
             if first { line = line.trimStart("\u{FEFF}"); first = false }
             line = line.trimmed
             if line.isEmpty { continue }
@@ -99,18 +99,27 @@ enum M3uParser {
     /// Index of the comma separating EXTINF attributes from the title, ignoring commas inside quotes.
     static func separatorIndex(_ line: String) -> String.Index? {
         var inQuotes = false
-        var i = line.startIndex
-        while i < line.endIndex {
-            let c = line[i]
-            if c == "\"" { inQuotes.toggle() } else if c == "," && !inQuotes { return i }
-            i = line.index(after: i)
+        return line.utf8.firstIndex { c in
+            if c == UInt8(ascii: "\"") { inQuotes.toggle() }
+            return c == UInt8(ascii: ",") && !inQuotes
         }
-        return nil
     }
 
-    private static func attributes(_ text: String) -> [String: String] {
+    /// Every key="value" in a line.
+    static func attributes(_ text: String) -> [String: String] {
         var out: [String: String] = [:]
-        for g in attrRx.all(text) { out[g[1].lowercased()] = g[2].trimmed }
+        let u = Array(text.utf8), quote = UInt8(ascii: "\"")
+        func ofKey(_ c: UInt8) -> Bool { (97...122).contains(c | 0x20) || (48...57).contains(c) || c == UInt8(ascii: "-") || c == UInt8(ascii: "_") }
+        var from = 0, i = 0
+        while i + 1 < u.count {
+            guard u[i] == UInt8(ascii: "="), u[i + 1] == quote else { i += 1; continue }
+            var k = i
+            while k > from, ofKey(u[k - 1]) { k -= 1 }
+            if k == i { i += 1; continue }
+            guard let end = u[(i + 2)...].firstIndex(of: quote) else { break }
+            out[String(decoding: u[k..<i], as: UTF8.self).lowercased()] = String(decoding: u[(i + 2)..<end], as: UTF8.self).trimmed
+            from = end + 1; i = from
+        }
         return out
     }
 
@@ -133,16 +142,18 @@ enum M3uParser {
     }
 
     static func kindOf(_ url: String) -> ContentKind {
-        let lower = url.lowercased().before("?")
-        if lower.contains("/movie/") { return .movie }
-        if lower.contains("/series/") { return .episode }
-        if lower.contains("/live/") { return .live }
+        let lower = url.lowercased().before("?"), parts = lower.utf8.split(separator: UInt8(ascii: "/"), omittingEmptySubsequences: false)
+        // A folder: with a stroke on both sides of it.
+        func has(_ folder: String) -> Bool { parts.dropFirst().dropLast().contains { $0.elementsEqual(folder.utf8) } }
+        if has("movie") { return .movie }
+        if has("series") { return .episode }
+        if has("live") { return .live }
         let ext = lower.afterLast("/").afterLast(".", missing: "")
         return vodExtensions.contains(ext) ? .movie : .live
     }
 
     static func yearOf(_ name: String) -> String {
-        (yearRx.first(name)?[0] ?? "").trimBoth("()")
+        name.utf8.contains(UInt8(ascii: "(")) ? (yearRx.first(name)?[0] ?? "").trimBoth("()") : ""
     }
 
     /// Splits parsed entries into live / movies / series (episodes grouped by "Name S01E02" titles).

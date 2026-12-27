@@ -10,29 +10,47 @@ struct UserFacingError: LocalizedError {
 func nowMs() -> Int { Int(Date().timeIntervalSince1970 * 1000) }
 
 extension String {
-    var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
+    var trimmed: String {
+        // Most text has nothing around it, and its two ends say so.
+        if let a = utf8.first, let b = utf8.last, 33...126 ~= a, 33...126 ~= b { return self }
+        return trimmingCharacters(in: .whitespacesAndNewlines)
+    }
     var isBlank: Bool { trimmed.isEmpty }
     func ifBlank(_ other: @autoclosure () -> String) -> String { isBlank ? other() : self }
     func ifEmpty(_ other: @autoclosure () -> String) -> String { isEmpty ? other() : self }
 
-    func hasPrefixCI(_ p: String) -> Bool { lowercased().hasPrefix(p.lowercased()) }
+    /// Whether it begins with some plain letters, whatever their case. Only the beginning is looked at.
+    func hasPrefixCI(_ p: String) -> Bool {
+        var mine = utf8.makeIterator()
+        for x in p.utf8 {
+            guard let y = mine.next() else { return false }
+            if x != y && !((x ^ y) == 0x20 && (97...122).contains(x | 0x20)) { return false }
+        }
+        return true
+    }
 
     /// Kotlin-style substring helpers: when the delimiter is missing, `missing` (default: the whole string) is returned.
     func before(_ d: String, missing: String? = nil) -> String {
-        guard let r = range(of: d) else { return missing ?? self }
+        guard let r = spot(d) else { return missing ?? self }
         return String(self[..<r.lowerBound])
     }
     func after(_ d: String, missing: String? = nil) -> String {
-        guard let r = range(of: d) else { return missing ?? self }
+        guard let r = spot(d) else { return missing ?? self }
         return String(self[r.upperBound...])
     }
     func beforeLast(_ d: String, missing: String? = nil) -> String {
-        guard let r = range(of: d, options: .backwards) else { return missing ?? self }
+        guard let r = spot(d, last: true) else { return missing ?? self }
         return String(self[..<r.lowerBound])
     }
     func afterLast(_ d: String, missing: String? = nil) -> String {
-        guard let r = range(of: d, options: .backwards) else { return missing ?? self }
+        guard let r = spot(d, last: true) else { return missing ?? self }
         return String(self[r.upperBound...])
+    }
+    /// Where a sign is. By the byte, because a playlist's lines are asked for a great many of them.
+    private func spot(_ d: String, last: Bool = false) -> Range<String.Index>? {
+        guard d.utf8.count == 1, let c = d.utf8.first else { return range(of: d, options: last ? .backwards : []) }
+        guard let i = last ? utf8.lastIndex(of: c) : utf8.firstIndex(of: c) else { return nil }
+        return i..<utf8.index(after: i)
     }
     func trimEnd(_ chars: String) -> String {
         var s = Substring(self)
@@ -141,7 +159,13 @@ extension Array {
 }
 
 extension Data {
-    var hex: String { map { String(format: "%02x", $0) }.joined() }
+    var hex: String {
+        func digit(_ n: UInt8) -> UInt8 { n < 10 ? 48 + n : 87 + n }
+        var out: [UInt8] = []
+        out.reserveCapacity(count * 2)
+        for x in self { out.append(digit(x >> 4)); out.append(digit(x & 15)) }
+        return String(decoding: out, as: UTF8.self)
+    }
 }
 
 /// URL-safe base64 without padding, and a decoder that accepts both alphabets with or without padding.

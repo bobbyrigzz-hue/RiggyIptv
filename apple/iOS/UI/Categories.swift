@@ -1,55 +1,14 @@
 import SwiftUI
 
-/// A playlist's categories gathered by country, when it has many countries. VIP packages stand together in front of them.
-struct CategoryTree {
-    static let vip = "VIP"
-    struct Branch: Identifiable {
-        let place: String
-        let groups: [String]
-        var id: String { place }
-    }
-    let branches: [Branch]
-    /// Without countries to speak of, it stays one plain list.
-    let flat: Bool
-    /// Names that say more than usual, because another category in the same list is called the same: "Sport 4K".
-    private var names: [String: String] = [:]
-    /// Nearly everything is called VIP: then that says nothing, and the countries do.
-    private let everywhere: Bool
-
-    /// What a category is called in the list; the VIP packages needn't say so again below "VIP".
-    @MainActor func title(_ g: String, inside: Bool = false) -> String {
-        let p = Tidy.group(g), name = names[g] ?? p.title
-        return inside && p.place == Self.vip && !everywhere && name.hasPrefix("VIP ") ? String(name.dropFirst(4)) : name
-    }
-
-    @MainActor init(_ groups: [String]) {
-        var order: [String] = [], found: [String: [String]] = [:]
-        let sold = groups.filter { Tidy.group($0).place == Self.vip }.count
-        everywhere = sold > 12 && sold * 2 > groups.count
-        if sold > 0 && !everywhere { order.append(Self.vip); found[Self.vip] = [] }
-        for g in groups {
-            let n = Tidy.group(g), p = everywhere && n.place == Self.vip ? n.land : n.place
-            if found[p] == nil { order.append(p) }
-            found[p, default: []].append(g)
-        }
-        let countries = order.filter { !$0.isEmpty }
-        let placed = groups.count - (found[""]?.count ?? 0)
-        flat = groups.count < 10 || countries.count < 2 || placed * 2 < groups.count
-        let named = countries.map { Branch(place: $0, groups: found[$0] ?? []) }
-        branches = named + (found[""].map { [Branch(place: "", groups: $0)] } ?? [])
-        // Two that are called the same are told apart by their kind of picture, or else by the provider's own name.
-        for list in flat ? [groups] : branches.map(\.groups) {
-            for (_, same) in Dictionary(grouping: list, by: { Tidy.group($0).title }) where same.count > 1 {
-                let longer = same.map { g in let p = Tidy.group(g); return ([p.title] + p.tags).joined(separator: " ") }
-                let clear = Set(longer).count == same.count
-                for (i, g) in same.enumerated() { names[g] = clear ? longer[i] : Names.calm(g) }
-            }
-        }
-    }
-
-    @MainActor static func title(_ place: String, short: Bool) -> String {
-        if place.isEmpty { return "Other" }
-        return short ? place : Names.country(place)
+/// The categories of the last few lists, sorted out once.
+@MainActor enum Trees {
+    private static var kept: [(groups: [String], tidy: Bool, tree: CategoryTree)] = []
+    static func of(_ groups: [String]) -> CategoryTree {
+        if let k = kept.first(where: { $0.tidy == Tidy.on && $0.groups == groups }) { return k.tree }
+        let t = CategoryTree(groups) { Tidy.group($0) }
+        kept.append((groups, Tidy.on, t))
+        if kept.count > 4 { kept.removeFirst() }
+        return t
     }
 }
 
@@ -84,7 +43,7 @@ struct CategoryRail: View {
     private var slim: Bool { width < 130 }
 
     var body: some View {
-        let tree = CategoryTree(groups)
+        let tree = Trees.of(groups)
         ScrollViewReader { proxy in
             SoftScroll(bars: false) {
                 LazyVStack(alignment: .leading, spacing: 2) {
@@ -94,7 +53,7 @@ struct CategoryRail: View {
                     } else {
                         ForEach(tree.branches) { b in
                             branch(b)
-                            if open == b.place { ForEach(b.groups, id: \.self) { row($0, tree.title($0, inside: true), inside: true) } }
+                            if open == b.place { ForEach(b.groups, id: \.self) { row($0, tree.title($0, in: b), inside: true) } }
                         }
                     }
                     ParentalChip().padding(8)
@@ -180,7 +139,7 @@ struct CategorySheet: View {
     @State private var text = ""
 
     var body: some View {
-        let tree = CategoryTree(groups)
+        let tree = Trees.of(groups)
         let find = Fmt.fold(text.trimmed)
         ScrollViewReader { proxy in
             ScrollView {
@@ -197,7 +156,7 @@ struct CategorySheet: View {
                         } else {
                             ForEach(tree.branches) { b in
                                 branch(b)
-                                if open == b.place { ForEach(b.groups, id: \.self) { row($0, tree.title($0, inside: true), inside: true) } }
+                                if open == b.place { ForEach(b.groups, id: \.self) { row($0, tree.title($0, in: b), inside: true, place: b.place == CategoryTree.vip) } }
                             }
                         }
                         ParentalChip().padding(12)
@@ -237,7 +196,7 @@ struct CategorySheet: View {
         let p = Tidy.group(g), pin = Names.pin(p)
         return Button { Knock.chosen(); pick(g) } label: {
             HStack(spacing: 10) {
-                if place ? !pin.isEmpty : inside && !p.land.isEmpty { PlacePin(place: pin, size: 20) }
+                if place, !pin.isEmpty, !inside || pin != CategoryTree.vip { PlacePin(place: pin, size: 20) }
                 if g == AppModel.favouritesGroup { Image(systemName: "heart.fill").font(.system(size: 14)).foregroundColor(Theme.accentBright) }
                 Text(title).font(.system(size: 17, weight: on ? .semibold : .regular)).foregroundColor(on ? .white : Theme.muted)
                     .lineLimit(2).multilineTextAlignment(.leading)

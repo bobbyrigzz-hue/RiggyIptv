@@ -151,6 +151,10 @@ enum XtreamParser {
         return v.str.split(whereSeparator: { "[], \"".contains($0) }).map(String.init)
     }
 
+    /// Everything that's read of a channel, a film or a series in a provider's list.
+    static let listed = ["stream_id", "series_id", "num", "name", "category_id", "category_ids", "stream_icon", "cover", "epg_channel_id", "tv_archive", "tv_archive_duration",
+                         "container_extension", "rating", "year", "releaseDate", "release_date", "plot", "added", "last_modified"]
+
     static func parseLive(_ item: J, playlistId: String, cats: [String: String], ext: String) -> Channel? {
         let id = item["stream_id"].str
         if id.isBlank { return nil }
@@ -210,7 +214,10 @@ enum XtreamParser {
     private static func ratingOf(_ v: J) -> String {
         let d = v.double(0)
         guard d > 0 else { return "" }
-        return d.truncatingRemainder(dividingBy: 1) == 0 ? String(Int(d)) : String(format: "%.1f", d)
+        guard d < 1e6 else { return String(format: "%.1f", d) }
+        // "7.4", and "7" for a whole one.
+        let t = Int((d * 10).rounded())
+        return d == d.rounded() ? String(t / 10) : "\(t / 10).\(t % 10)"
     }
 
     /// Parses get_series_info. Panels return episodes as {"1":[...]}, as [[...],[...]] or as a flat list.

@@ -1,0 +1,19 @@
+# The rules behind the iPhone app (apple/Shared/Core) on a Linux machine: a minute or two, without waiting for a Mac.
+name: Check the iPhone app's rules
+on:
+  push:
+    branches: [riggy-2-core]
+permissions:
+  contents: read
+concurrency:
+  group: core-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          swift --version || true
+          bash apple/Tests/linux/run.sh
