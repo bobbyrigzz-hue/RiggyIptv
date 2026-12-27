@@ -2,7 +2,7 @@
 """Runs the app in the simulator: run_ios.py APP BASE_URL OUT_DIR SET [SET …] [--names home,live]
 Sets: test (the self test), perf (a very large playlist), phone (or a third of it: one, two, three), wide, ipad, box, ipadbox (pictures of every screen),
 films (Home, a film's page and the Classic box's row, filmed), opening (the opening, stopped at a few points)."""
-import json, os, subprocess, sys, time, urllib.request
+import json, os, subprocess, sys, threading, time, urllib.request
 app, base, out = sys.argv[1:4]
 args = sys.argv[4:]
 NAMES = set(args[args.index("--names") + 1].split(",")) if "--names" in args else None
@@ -83,13 +83,20 @@ def film(u, name, secs, wait, *a):
     p = subprocess.Popen(["xcrun", "simctl", "io", u, "recordVideo", "--codec", "h264", "--force", os.path.join(out, name + ".mp4")]); time.sleep(2)
     if not wait: launch(u, *a)
     time.sleep(secs); p.send_signal(2); p.wait()
-def written(u, flag, file):
+def written(u, flag, file, watch=False):
     """Starts one of the app's own tests and prints what it writes, as it goes. Returns how many parts failed."""
     sh("xcrun", "simctl", "launch", "--terminate-running-process", "--stdout=" + os.path.join(out, "app.log"), "--stderr=" + os.path.join(out, "app.err"), u, ID, flag, base)
-    f = os.path.join(container(u), file); seen = 0; quiet = began = time.time(); sampled = 0; failed = 0
+    f = os.path.join(container(u), file); seen = 0; quiet = began = time.time(); sampled = 0; failed = 0; over = []
+    def look():
+        """What the app is doing, ten seconds at a time (perf only)."""
+        k = 0
+        while not over:
+            k += 1; subprocess.run(["bash", "-c", f"sample RiggyIPTV 10 3 -mayDie -file {out}/busy-{k:02d}.txt >/dev/null 2>&1"]); time.sleep(0.2)
+            with open(os.path.join(out, "busy-times.txt"), "a") as fh: fh.write(f"{k:02d} ended {time.time() - began:.0f} s\n")
+    if watch: threading.Thread(target=look, daemon=True).start()
     while time.time() - quiet < 150:
         text = open(f).read().split("\n") if os.path.exists(f) else []
-        for l in text[seen:]: print(l, flush=True); quiet = time.time(); failed += l.startswith("FAIL")
+        for l in text[seen:]: print(f"{time.time() - began:5.0f} " + l if watch else l, flush=True); quiet = time.time(); failed += l.startswith("FAIL")
         seen = len(text)
         if text and text[-1] == "done": break
         if time.time() - began > 20 and not running(): print("FAIL  the app stopped"); failed += 1; shot(u, "stuck"); crashes(); break
@@ -99,6 +106,7 @@ def written(u, flag, file):
             subprocess.run(["bash", "-c", f"uptime; sample RiggyIPTV 2 -file {out}/stall-{int(sampled)}.txt >/dev/null 2>&1; ps -Ao pcpu,comm -r | head -6"])
         time.sleep(1)
     else: print("FAIL  the test stopped"); failed += 1; shot(u, "stuck"); crashes()
+    over.append(1)
     fresh(u)
     return failed
 def opening(u, name, screen):
@@ -129,7 +137,7 @@ if set(SETS) & {"test", "perf", "phone", "one", "two", "three", "wide", "box", "
         q = "/player_api.php?username=u&password=p&action="
         for a in ("/_set?big=1", q + "get_live_streams", q + "get_vod_streams", q + "get_series", "/xmltv.php?username=u&password=p", "/_set?big=0"):
             t = time.time(); n = len(urllib.request.urlopen(base + a, timeout=300).read()); print(a.split("=")[-1], n // 1000, "KB", round(time.time() - t, 1), "s", flush=True)
-        failed += written(u, "-perfTest", "perftest.txt")
+        failed += written(u, "-perfTest", "perftest.txt", watch=True)
     warm(u)
     if "phone" in SETS: screens(u, UPRIGHT, "phone-")
     # The same in three parts, to run side by side.
