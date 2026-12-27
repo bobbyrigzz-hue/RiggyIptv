@@ -19,7 +19,7 @@ final class Opening: ObservableObject {
     private weak var model: AppModel?
     @Published private(set) var percent = 0
     @Published private(set) var message = "Connecting to your provider"
-    @Published private(set) var parts = [Part(name: "Channels"), Part(name: "Films"), Part(name: "Series"), Part(name: "TV guide")]
+    @Published private(set) var parts = [Part(name: "Channels"), Part(name: "Movies"), Part(name: "Series"), Part(name: "TV guide")]
     @Published private(set) var failure: String?
     @Published private(set) var canLeave = false
     /// 0 while loading, then up to 1.4 as the camera flies in and the app appears.
@@ -153,7 +153,7 @@ final class Opening: ObservableObject {
 
     /// The words and counts keep step with the ring, even when a list arrives sooner than the ring can turn.
     private func describe() {
-        let words = ["Loading your channels", "Loading your films", "Loading your series", kind == .quick ? "Almost ready" : "Getting the TV guide"]
+        let words = ["Loading your channels", "Loading your movies", "Loading your series", kind == .quick ? "Almost ready" : "Getting the TV guide"]
         let band = Self.ends.firstIndex { progress < $0 } ?? 3
         let s = kind == .full && progress < 0.03 ? "Connecting to your provider" : words[band]
         if message != s { message = s }

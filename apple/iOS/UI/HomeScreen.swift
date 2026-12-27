@@ -9,7 +9,7 @@ struct HomeScreen: View {
 
     var body: some View {
         if model.activePlaylist == nil {
-            EmptyScene(art: "card", title: "Your TV, films and series in one place", text: "Add the login or link from your TV provider and everything appears here.",
+            EmptyScene(art: "card", title: "Your TV, movies and series in one place", text: "Add the login or link from your TV provider and everything appears here.",
                        actionTitle: "Add a playlist") { model.section = .playlists }
         } else {
             GeometryReader { g in page(g.size) }
@@ -114,7 +114,7 @@ struct HomeScreen: View {
         func count(_ n: Int?, _ one: String, _ many: String, _ other: String) -> String { n.map { $0 > 0 ? "\($0.formatted()) \($0 == 1 ? one : many)" : other } ?? other }
         switch s {
         case .live: return count(model.liveShown.value?.channels.count, "channel", "channels", "Watch now")
-        case .movies: return count(model.moviesShown.value?.movies.count, "movie", "movies", "Films")
+        case .movies: return count(model.moviesShown.value?.movies.count, "movie", "movies", "Movies")
         default: return count(model.seriesShown.value?.series.count, "series", "series", "Box sets")
         }
     }

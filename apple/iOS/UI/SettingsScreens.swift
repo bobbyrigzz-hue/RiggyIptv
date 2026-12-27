@@ -352,7 +352,7 @@ struct PlaylistsScreen: View {
                     VStack(spacing: 8) {
                         LivingPicture(name: "card").frame(width: 230, height: 210)
                             .mask(RadialGradient(stops: [.init(color: .black, location: 0.5), .init(color: .clear, location: 1)], center: .center, startRadius: 0, endRadius: 116)).accessibilityHidden(true)
-                        Text("Your TV, films and series in one place").font(.wide(21, .bold)).foregroundColor(.white).multilineTextAlignment(.center)
+                        Text("Your TV, movies and series in one place").font(.wide(21, .bold)).foregroundColor(.white).multilineTextAlignment(.center)
                         Text("Add the login or link from your TV provider and everything appears here.").font(.system(size: 16)).foregroundColor(Theme.muted).multilineTextAlignment(.center).lineSpacing(2)
                     }
                     .frame(maxWidth: .infinity)

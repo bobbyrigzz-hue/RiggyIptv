@@ -8,7 +8,7 @@ RiggyIPTV has been redesigned from top to bottom.
 - Classic box: a second layout with one row of big pictures, a numbered channel list and a keypad. Choose it in Settings, under Look
 - The TV guide is a timeline: swipe through the day, pinch to see more, tap a programme for details
 - Tidy names: a flag and a small 4K mark instead of codes in channel names. You can turn this off
-- One search for channels, films, series and what's on tonight
+- One search for channels, movies, series and what's on tonight
 - Room light: the picture that's playing lights the page around it
 - Lock screen and headphone buttons work while you watch
 - Channel changes and skipping are steadier: the app waits exactly as long as your provider needs, and no longer

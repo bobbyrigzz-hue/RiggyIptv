@@ -11,7 +11,7 @@ struct FavouritesScreen: View {
         let all = model.visibleFavourites
         let channels = all.filter { $0.ref.kind == .live }, films = all.filter { $0.ref.kind == .movie }, shows = all.filter { $0.ref.kind == .series }
         if all.isEmpty {
-            EmptyScene(art: "heart", title: "No favourites yet", text: "Tap the heart on a channel, a film or a series and it's kept here.")
+            EmptyScene(art: "heart", title: "No favourites yet", text: "Tap the heart on a channel, a movie or a series and it's kept here.")
         } else {
             GeometryReader { g in
                 SoftScroll {
@@ -150,8 +150,8 @@ struct DownloadsScreen: View {
 
     var body: some View {
         if dl.records.isEmpty {
-            EmptyScene(art: "download", title: "No downloads yet", text: "Open a film or a series and tap Download to watch it without Wi-Fi or mobile data.",
-                       actionTitle: model.activePlaylist == nil ? nil : "Choose a film") { model.section = .movies }
+            EmptyScene(art: "download", title: "No downloads yet", text: "Open a movie or a series and tap Download to watch it without Wi-Fi or mobile data.",
+                       actionTitle: model.activePlaylist == nil ? nil : "Choose a movie") { model.section = .movies }
         } else {
             SoftScroll {
                 VStack(alignment: .leading, spacing: 14) {

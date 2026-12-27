@@ -131,7 +131,7 @@ struct SearchScreen: View {
         SoftScroll {
             VStack(alignment: .leading, spacing: 6) {
                 if recent.isEmpty {
-                    EmptyScene(art: "search", title: "Find anything", text: "A channel, a film, a series, or what's on tonight.").frame(minHeight: 400)
+                    EmptyScene(art: "search", title: "Find anything", text: "A channel, a movie, a series, or what's on tonight.").frame(minHeight: 400)
                 } else {
                     HStack {
                         Text("Recent").font(.wide(16, .bold)).foregroundColor(.white).accessibilityAddTraits(.isHeader)
