@@ -41,15 +41,25 @@ def warm(u):
 def fresh(u):
     sh("xcrun", "simctl", "uninstall", u, ID); sh("xcrun", "simctl", "install", u, app)
 def screens(u, names, pre, *extra):
-    m = os.path.join(container(u), "demo-ready")
-    for n in names:
-        if NAMES and n.replace("-wide", "") not in NAMES: continue
+    """One start of the app shows all of them; it waits for each picture to be taken before going on."""
+    docs = container(u); ready, go = os.path.join(docs, "demo-ready"), os.path.join(docs, "demo-next")
+    left = [n for n in names if not NAMES or n.replace("-wide", "") in NAMES]; tries = 0
+    while left and tries < 4:
         sh("xcrun", "simctl", "terminate", u, ID, check=False)
-        if os.path.exists(m): os.remove(m)
-        launch(u, "-demoServer", base, "-demoScreen", n, *extra)
-        t = time.time()
-        while not os.path.exists(m) and time.time() - t < 60: time.sleep(0.5)
-        shot(u, pre + n)
+        for f in (ready, go):
+            if os.path.exists(f): os.remove(f)
+        # A list of one is taken for a single screen; the extra one is never waited for.
+        launch(u, "-demoServer", base, "-demoScreens", ",".join(left + ["home"]), *extra)
+        while left:
+            n = left[0]; t = time.time()
+            while time.time() - t < 100 and not (os.path.exists(ready) and open(ready).read() == n): time.sleep(0.2)
+            late = time.time() - t >= 100
+            shot(u, pre + n); print(pre + n, round(time.time() - t, 1), "s", "LATE" if late else "", flush=True)
+            left.pop(0)
+            if late: tries += 1; break
+            open(go, "w").close()
+            while os.path.exists(go) and time.time() - t < 130: time.sleep(0.1)
+    subprocess.run(["bash", "-c", f"cp ~/Library/Logs/DiagnosticReports/RiggyIPTV*.ips {out}/ 2>/dev/null"])
 def film(u, name, secs, wait, *a):
     sh("xcrun", "simctl", "terminate", u, ID, check=False)
     if wait: launch(u, *a); time.sleep(wait)
@@ -90,7 +100,7 @@ def opening(u, name, screen):
             if not os.path.exists(m): print("no opening for", name, run, h)
             shot(u, f"{name}{run}-{h}")
 
-UPRIGHT = ["home", "home2", "live", "guide", "card", "catchup", "movies", "movie", "movie2", "show", "schedule", "recordings", "mini", "series", "search", "searching", "favourites", "recent", "downloads", "settings", "settings2", "playlists", "addplaylist", "welcome", "vpn", "player", "filmplayer", "channels"]
+UPRIGHT = ["home", "home2", "live", "guide", "card", "catchup", "movies", "movie", "movie2", "show", "schedule", "recordings", "mini", "series", "search", "searching", "favourites", "recent", "downloads", "settings", "settings2", "playlists", "addplaylist", "vpn", "player", "filmplayer", "channels"]
 SIDEWAYS = ["home-wide", "dock-wide", "live-wide", "guide-wide", "movies-wide", "movie-wide", "show-wide", "search-wide", "settings-wide"]
 failed = 0
 if set(SETS) & {"test", "perf", "phone", "one", "two", "three", "wide", "box", "films", "opening"}:
@@ -108,6 +118,7 @@ if set(SETS) & {"test", "perf", "phone", "one", "two", "three", "wide", "box", "
     # The same in three parts, to run side by side.
     for k, part in enumerate(("one", "two", "three")):
         if part in SETS: screens(u, UPRIGHT[k::3], "phone-")
+    if set(SETS) & {"phone", "three"}: screens(u, ["welcome"], "phone-")
     if "wide" in SETS: screens(u, SIDEWAYS, "phone-")
     if "box" in SETS: screens(u, ["home", "live", "dock", "categories", "keypad", "movies", "settings", "player", "home-wide", "live-wide", "dock-wide", "keypad-wide", "movies-wide"], "box-", "-demoLayout", "classic")
     if "films" in SETS:

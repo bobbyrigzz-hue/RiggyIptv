@@ -456,7 +456,7 @@ struct ClassicLive: View {
                 .onAppear { model.fill(shelf, lib, group, key) }
                 .onChange(of: key) { k in model.fill(shelf, lib, group, k) }
                 #if DEBUG
-                .onAppear { picking = DemoMode.value("-demoScreen") == "categories"; typing = DemoMode.value("-demoScreen")?.hasPrefix("keypad") == true }
+                .onAppear { picking = DemoMode.current == "categories"; typing = DemoMode.current == "keypad" }
                 #endif
                 .sheet(isPresented: $picking) {
                     CategorySheet(groups: lib.groups, extra: [AppModel.favouritesGroup], selected: group, section: .live) { g in model.lastGroup[.live] = g; picking = false }

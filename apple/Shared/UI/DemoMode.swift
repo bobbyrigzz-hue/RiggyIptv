@@ -13,9 +13,13 @@ enum DemoMode {
         return args[i + 1]
     }
     static var screen: String? { value("-demoScreen") }
+    /// Several screens one after another; the script asks for the next one (see run_ios.py).
+    static var list: [String]? { value("-demoScreens")?.split(separator: ",").map(String.init) ?? screen.map { [$0] } }
+    /// The one being shown.
+    static var current = ""
     /// Shows the real opening too (it is skipped for the other pictures).
     static var opening: Bool { screen?.hasPrefix("opening") == true }
-    static var active: Bool { screen != nil || value("-selfTest") != nil || value("-perfTest") != nil }
+    static var active: Bool { list != nil || value("-selfTest") != nil || value("-perfTest") != nil }
 }
 
 extension Notification.Name { static let demoTap = Notification.Name("demoTap") }
@@ -87,6 +91,57 @@ struct DemoScreenRunner: ViewModifier {
     }
     #endif
 
+    private static func rest(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1e9)) }
+
+    #if os(iOS)
+    @MainActor private static func turn(sideways: Bool) {
+        (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.requestGeometryUpdate(.iOS(interfaceOrientations: sideways ? .landscapeRight : .portrait))
+    }
+    #endif
+
+    @MainActor private func watch(_ c: Channel?) { if let c, let lib = model.live.value { model.playChannel(c, context: lib.channels) } }
+
+    /// Goes to a screen the way a person would.
+    @MainActor private func present(_ screen: String) async {
+        let first = model.live.value?.channels.first
+        switch screen {
+        case "opening": break
+        case "live", "categories", "keypad": model.section = .live
+        case "dock": model.section = .live; await Self.rest(1.5); watch(first); model.playerMini = true
+        case "guide": model.section = .guide
+        case "card": model.section = .guide; await Self.rest(3); NotificationCenter.default.post(name: .demoTap, object: nil)
+        case "movies": model.section = .movies
+        case "series": model.section = .series
+        case "catchup": model.section = .catchup
+        case "search": model.section = .search
+        case "searching": model.section = .search; await Self.rest(1.5); NotificationCenter.default.post(name: .demoTyping, object: "ne")
+        case "favourites": model.section = .favourites
+        case "recent": model.section = .recent
+        case "downloads": model.section = .downloads
+        case "schedule", "recordings":
+            model.section = .live
+            await Self.rest(1)
+            if let first { model.channelPage = .init(channel: first, catchup: screen == "recordings") }
+        case "settings", "settings2": model.section = .settings
+        case "playlists": model.section = .playlists
+        case "addplaylist": model.section = .playlists; form = true
+        // How it looks to someone who has just installed it.
+        case "welcome": model.playlists = []; model.section = .playlists
+        case "vpn": model.section = .vpn
+        case "mini": watch(first); model.section = .movies; await Self.rest(1); model.playerMini = true
+        case "movie": movie = model.movies.value?.movies.first
+        case "movie2": movie = model.movies.value?.movies.dropFirst(1).first
+        case "show": if let s = model.series.value?.series.first { model.ensureSeasons(s); show = s }
+        case "player", "channels": watch(first)
+        case "filmplayer": if let m = model.movies.value?.movies.first { model.playMovie(m) }
+        default: model.section = .home
+        }
+        #if os(iOS)
+        if screen.hasSuffix("2") && screen != "movie2" { await Self.rest(2.5); Self.scrollDown() }
+        if screen == "channels" { await Self.rest(8); NotificationCenter.default.post(name: .demoTap, object: nil) }
+        #endif
+    }
+
     func body(content: Content) -> some View {
         content
             .overlay {
@@ -103,78 +158,45 @@ struct DemoScreenRunner: ViewModifier {
                 if SelfTest.server != nil { await SelfTest.run(model); return }
                 if PerfTest.server != nil { await PerfTest.run(model); return }
                 #endif
-                guard var screen = DemoMode.screen else { return }
-                #if os(iOS)
-                // "-wide" at the end of a name: the same screen with the phone held sideways.
-                if screen.hasSuffix("-wide") {
-                    screen.removeLast(5)
-                    try? await Task.sleep(nanoseconds: 300_000_000)
-                    if let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene {
-                        scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
+                guard let names = DemoMode.list else { return }
+                let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                let marker = docs.appendingPathComponent("demo-ready"), next = docs.appendingPathComponent("demo-next")
+                try? FileManager.default.removeItem(at: marker); try? FileManager.default.removeItem(at: next)
+                var loaded = false
+                for name in names {
+                    var screen = name
+                    // "-wide" at the end of a name: the same screen with the phone held sideways.
+                    let wide = screen.hasSuffix("-wide")
+                    if wide { screen.removeLast(5) }
+                    DemoMode.current = screen
+                    if names.count > 1 {
+                        // Away from the last one.
+                        if model.player != nil { model.closePlayer() }
+                        model.channelPage = nil; movie = nil; show = nil; form = false; model.toast = nil; model.section = .home
                     }
+                    #if os(iOS)
+                    // On iPhone the player is shown sideways, as people watch it.
+                    if wide || names.count > 1 || screen == "player" {
+                        if !loaded { await Self.rest(0.3) }
+                        Self.turn(sideways: wide || (screen == "player" && UIDevice.current.userInterfaceIdiom == .phone))
+                        await Self.rest(names.count > 1 ? 1.2 : 0)
+                    }
+                    #endif
+                    if screen != "welcome", !loaded {
+                        await model.runDemo()
+                        if DemoMode.value("-demoLayout") == "classic" { model.settings.layout = .classic }
+                        await Self.rest(0.5)
+                    }
+                    await present(screen)
+                    if screen == "opening" { try? Data(name.utf8).write(to: marker); return }
+                    // Give pictures and video time to appear, then tell the screenshot script it can shoot.
+                    await Self.rest(["player", "dock", "filmplayer", "mini"].contains(screen) ? 12 : loaded ? 3.5 : 6)
+                    loaded = true
+                    try? Data(name.utf8).write(to: marker)
+                    guard names.count > 1 else { return }
+                    for _ in 0..<600 where !FileManager.default.fileExists(atPath: next.path) { await Self.rest(0.1) }
+                    try? FileManager.default.removeItem(at: marker); try? FileManager.default.removeItem(at: next)
                 }
-                #endif
-                let marker = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("demo-ready")
-                try? FileManager.default.removeItem(at: marker)
-                if screen == "welcome" {
-                    // How it looks to someone who has just installed it.
-                    model.playlists = []; model.section = .playlists
-                    try? await Task.sleep(nanoseconds: 5_000_000_000)
-                    try? Data(screen.utf8).write(to: marker)
-                    return
-                }
-                await model.runDemo()
-                if DemoMode.value("-demoLayout") == "classic" { model.settings.layout = .classic }
-                try? await Task.sleep(nanoseconds: 500_000_000)
-                @MainActor func rest(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1e9)) }
-                @MainActor func watch(_ c: Channel?) { if let c, let lib = model.live.value { model.playChannel(c, context: lib.channels) } }
-                let first = model.live.value?.channels.first
-                switch screen {
-                case "opening": break
-                case "live", "categories", "keypad": model.section = .live
-                case "dock": model.section = .live; await rest(1.5); watch(first); model.playerMini = true
-                case "guide": model.section = .guide
-                case "card":
-                    model.section = .guide
-                    await rest(2)
-                    NotificationCenter.default.post(name: .demoTap, object: nil)
-                case "movies": model.section = .movies
-                case "series": model.section = .series
-                case "catchup": model.section = .catchup
-                case "search": model.section = .search
-                case "searching": model.section = .search; await rest(1.5); NotificationCenter.default.post(name: .demoTyping, object: "ne")
-                case "favourites": model.section = .favourites
-                case "recent": model.section = .recent
-                case "downloads": model.section = .downloads
-                case "schedule", "recordings":
-                    model.section = .live
-                    await rest(1)
-                    if let first { model.channelPage = .init(channel: first, catchup: screen == "recordings") }
-                case "settings", "settings2": model.section = .settings
-                case "playlists": model.section = .playlists
-                case "addplaylist": model.section = .playlists; form = true
-                case "vpn": model.section = .vpn
-                case "mini": watch(first); model.section = .movies; await rest(1); model.playerMini = true
-                case "movie": movie = model.movies.value?.movies.first
-                case "movie2": movie = model.movies.value?.movies.dropFirst(1).first
-                case "show":
-                    if let s = model.series.value?.series.first { model.ensureSeasons(s); show = s }
-                case "player", "channels": watch(first)
-                case "filmplayer": if let m = model.movies.value?.movies.first { model.playMovie(m) }
-                default: model.section = .home
-                }
-                #if os(iOS)
-                // On iPhone the player is shown sideways, as people watch it.
-                if screen == "player", UIDevice.current.userInterfaceIdiom == .phone, let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene {
-                    scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
-                }
-                if screen.hasSuffix("2") && screen != "movie2" { await rest(2.5); Self.scrollDown() }
-                if screen == "channels" { await rest(9); NotificationCenter.default.post(name: .demoTap, object: nil) }
-                #endif
-                if screen == "opening" { try? Data(screen.utf8).write(to: marker); return }
-                // Give pictures and video time to appear, then tell the screenshot script it can shoot.
-                try? await Task.sleep(nanoseconds: ["player", "dock", "filmplayer"].contains(screen) ? 14_000_000_000 : 6_000_000_000)
-                try? Data(screen.utf8).write(to: marker)
             }
     }
 }
