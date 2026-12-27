@@ -159,7 +159,9 @@ static int dial(RiggyIO *r, int64_t offset) {
         if (stopped(r)) return AVERROR_EXIT;
         atomic_store(&r->last_error, e);
         int code = riggy_io_http_status(e);
-        int busy = code == 401 || code == 403 || code == 429;
+        // Asked for "from byte N", FFmpeg reports a 401 as a broken connection: it misses the place in the answer
+        // before it looks at the number. So that means busy here as well.
+        int busy = code == 401 || code == 403 || code == 429 || (offset > 0 && e == AVERROR(EIO));
         if (code == 404 || code == 400) break;
         // Anything else (server error, no answer): a few tries only.
         if (!busy && ++faults >= 4) break;
