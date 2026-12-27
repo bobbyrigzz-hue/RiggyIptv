@@ -96,7 +96,11 @@ def written(u, flag, file):
         if time.time() - quiet > 30 and time.time() - sampled > 40:
             # Nothing for half a minute: note what the app is doing.
             sampled = time.time()
-            subprocess.run(["bash", "-c", f"uptime; sample RiggyIPTV 2 -file {out}/stall-{int(sampled)}.txt >/dev/null 2>&1; ps -Ao pcpu,comm -r | head -6"])
+            try: subprocess.run(["sample", "RiggyIPTV", "2", "-file", f"{out}/stall-{int(sampled)}.txt"], capture_output=True, timeout=40)
+            except subprocess.TimeoutExpired: pass
+            subprocess.run(["bash", "-c", "uptime; ps -Ao pcpu,comm -r | head -4 | cut -c1-120"])
+            # Looking can take a while on a busy Mac; that's not the app's fault.
+            quiet += time.time() - sampled
         time.sleep(1)
     else: print("FAIL  the test stopped"); failed += 1; shot(u, "stuck"); crashes()
     subprocess.run(["bash", "-c", f"cp '{os.path.dirname(f)}/ffmpeg.log' {out}/ffmpeg.txt 2>/dev/null; df -h /tmp | tail -1"])
