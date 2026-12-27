@@ -30,6 +30,7 @@ import com.riggyiptv.app.core.LiveLibrary
 import com.riggyiptv.app.core.MediaRef
 import com.riggyiptv.app.core.Movie
 import com.riggyiptv.app.core.Names
+import com.riggyiptv.app.core.Pin
 import com.riggyiptv.app.core.Playlist
 import com.riggyiptv.app.core.PlaylistType
 import com.riggyiptv.app.core.Programme
@@ -86,6 +87,7 @@ sealed class Screen(val section: Section) {
     data class Catchup(val channel: Channel) : Screen(Section.CATCHUP)
     data object TownChoice : Screen(Section.SETTINGS)
     data object CategoryChoice : Screen(Section.SETTINGS)
+    data object NewPin : Screen(Section.SETTINGS)
 
     val key: String
         get() = when (this) {
@@ -96,6 +98,7 @@ sealed class Screen(val section: Section) {
             is Catchup -> "catchup:${channel.ref.key}"
             TownChoice -> "town"
             CategoryChoice -> "categories"
+            NewPin -> "newpin"
         }
 }
 
@@ -272,6 +275,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     /** Hidden categories, by playlist and section. */
     private var hidden by mutableStateOf<Map<String, Set<String>>>(emptyMap())
     private var hideJob: Job? = null
+    /** The mark of the PIN that has to be typed before anything hidden can be brought back. */
+    var pin by mutableStateOf<String?>(null); private set
+    /** The PIN was typed. It's asked for again once that page has been left. */
+    var unlocked by mutableStateOf(false); private set
 
     // What's used from here on has to be above this.
     init {
@@ -280,6 +287,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         settings = repo.loadSettings()
         history = repo.loadHistory()
         recentSearches = repo.loadSearches()
+        pin = repo.loadPin()
         favourites = repo.loadFavourites()
         if (repo.storageUnlockFailed) {
             show("Saved data couldn't be unlocked on this device, so you may need to add your playlists again.", error = true)
@@ -358,6 +366,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
 
     private fun shelf(p: Playlist, s: Section) = "${p.id}|${s.name}"
     private fun hiddenOf(p: Playlist, s: Section): Set<String> = hidden[shelf(p, s)].orEmpty()
+    private var misses = 0
+    private var blockedUntil = 0L
+    fun pinWait(): Long = (blockedUntil - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0)
+    fun unlock(code: String): Boolean {
+        val p = pin ?: return true
+        if (pinWait() > 0) return false
+        if (Pin.fits(code, p)) { misses = 0; unlocked = true; return true }
+        if (++misses >= 5) { misses = 0; blockedUntil = android.os.SystemClock.elapsedRealtime() + 30_000 }
+        return false
+    }
+    fun lockAgain() { unlocked = false }
+    fun choosePin(code: String) {
+        val sealed = Pin.seal(code)
+        pin = sealed; unlocked = false
+        persist { repo.savePin(sealed) }
+        back(); focus.request("settings:categories"); show("The PIN is set")
+    }
+    fun removePin() { pin = null; unlocked = false; persist { repo.savePin(null) }; show("The PIN is gone") }
+
     fun hiddenIn(s: Section): Set<String> = activePlaylist?.let { hiddenOf(it, s) }.orEmpty()
 
     private suspend fun showLive(p: Playlist, all: LiveLibrary) {
@@ -1287,7 +1314,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         historyJob?.cancel()
         clearCatalogues()
         persist { repo.eraseEverything() }
-        playlists = emptyList(); history = emptyList(); favourites = emptyList(); recentSearches = emptyList(); hidden = emptyMap(); settings = AppSettings()
+        playlists = emptyList(); history = emptyList(); favourites = emptyList(); recentSearches = emptyList(); hidden = emptyMap(); pin = null; unlocked = false; settings = AppSettings()
         stack = listOf(Screen.Top(Section.HOME))
         focus.request("first:HOME")
         show("All RiggyIPTV data was removed from this device")

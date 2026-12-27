@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -296,12 +297,15 @@ fun SettingsScreen(vm: AppViewModel) {
                 val n = listOf(Section.LIVE, Section.MOVIES, Section.SERIES).sumOf { vm.hiddenIn(it).size }
                 Text("Categories", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    if (n == 0) "Hide the countries and categories you don't watch, so that what you do watch is quicker to find."
-                    else "${counted(n, "category is", "categories are")} hidden. They're still there when you want them back.",
+                    (if (n == 0) "Hide the countries and categories you don't watch, so that what you do watch is quicker to find."
+                    else "${counted(n, "category is", "categories are")} hidden. They're still there when you want them back.") + if (vm.pin != null) " Changing that takes the PIN." else "",
                     color = Riggy.Muted, fontSize = 14.sp
                 )
                 Spacer(Modifier.height(10.dp))
-                TvButton("Choose what you see", { vm.push(Screen.CategoryChoice) }, icon = Icons.Outlined.Visibility, focusKey = "settings:categories")
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    TvButton("Choose what you see", { vm.push(Screen.CategoryChoice) }, icon = Icons.Outlined.Visibility, focusKey = "settings:categories")
+                    if (vm.pin == null) TvButton("Set a PIN", { vm.push(Screen.NewPin) }, icon = Icons.Outlined.Lock, focusKey = "settings:pin")
+                }
             }
             Spacer(Modifier.height(12.dp))
         }

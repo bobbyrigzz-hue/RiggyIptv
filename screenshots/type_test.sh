@@ -49,7 +49,8 @@ for way in enter tick back quick enter; do
     opens "${f%%:*}" || break
     # One letter with the keyboard's own keys: the first is where it starts.
     [ $way = tick ] && [ "${f%%:*}" = Username ] && key 23
-    adb shell input text "${f#*:}"; sleep 0.8; [ $way != quick ] && shot "$way-${f%%:*}"
+    adb shell input text "${f#*:}"; sleep 0.8
+    if [ $way != quick ]; then shot "$way-${f%%:*}"; a=$(at); case "$a" in *"${f%%:*}"*) ;; *) bad "${f%%:*} isn't to be seen while it's typed: '$a'";; esac; fi
     leave $way; shot "$way-left"
     works "$way, ${f%%:*}" || { key 4; sleep 1; say "      after Back: '$(at)'"; key 20; say "      and down: '$(at)'"; break; }
   done

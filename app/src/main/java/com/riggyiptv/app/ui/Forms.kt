@@ -1,6 +1,7 @@
 package com.riggyiptv.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -96,6 +98,7 @@ fun SearchBar(value: String, onValueChange: (String) -> Unit, hint: String, focu
  * freely between fields in any order. Pressing OK opens the keyboard for that field only; the
  * keyboard's Done/Next key or Back closes it and returns focus to the same field.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TvTextField(
     value: String,
@@ -170,6 +173,7 @@ fun TvTextField(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .bringIntoViewRequester(typing.sight)
                     .focusRequester(typing.field)
                     // Leaving the field (D-pad away or touch elsewhere) also ends editing.
                     .onFocusChanged { typing.focus(it.isFocused) }

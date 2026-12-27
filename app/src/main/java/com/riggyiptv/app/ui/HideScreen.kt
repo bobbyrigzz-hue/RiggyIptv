@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Icon
@@ -101,6 +102,7 @@ fun CategoryChoiceScreen(vm: AppViewModel) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (s in listOf(Section.LIVE, Section.MOVIES, Section.SERIES)) GroupPill(s.label, kind == s, { kind = s }, focusKey = if (s == Section.LIVE) "first:${Screen.CategoryChoice.key}" else "hide:${s.name}")
             Spacer(Modifier.weight(1f))
+            if (vm.pin != null) TvButton("Remove the PIN", { vm.removePin(); vm.focus.request("first:${Screen.CategoryChoice.key}") }, icon = Icons.Outlined.LockOpen, focusKey = "hide:pin")
             if (hidden.isNotEmpty()) TvButton("Show everything", { vm.hide(kind, hidden, false); vm.focus.request("first:${Screen.CategoryChoice.key}") }, icon = Icons.Outlined.Visibility, focusKey = "hide:none")
         }
         Spacer(Modifier.height(8.dp))

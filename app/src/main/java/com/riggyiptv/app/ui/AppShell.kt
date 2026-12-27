@@ -69,6 +69,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -243,7 +244,11 @@ private fun Shell(vm: AppViewModel, compact: Boolean, behind: Boolean) {
                 is Screen.EditPlaylist -> EditPlaylistScreen(vm, s.playlistId)
                 is Screen.Catchup -> CatchupScreen(vm, s.channel)
                 Screen.TownChoice -> TownScreen(vm)
-                Screen.CategoryChoice -> CategoryChoiceScreen(vm)
+                Screen.CategoryChoice -> {
+                    DisposableEffect(Unit) { onDispose { vm.lockAgain() } }
+                    PinGate(vm, "first:${s.key}", "What you see") { CategoryChoiceScreen(vm) }
+                }
+                Screen.NewPin -> NewPinScreen(vm)
             }
         } }
         if (!vm.classic) SideRail(vm, compact, navRequesters)

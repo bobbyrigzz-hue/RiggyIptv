@@ -80,6 +80,8 @@ class Repository(private val context: Context) {
     /** Which categories are hidden, by playlist and section. */
     fun loadHidden(): Map<String, Set<String>> = readSaved(K_HIDDEN, emptyMap()) { t -> JsonValue.parse(t).entries().mapValues { (_, v) -> v.list().mapTo(HashSet()) { it.str() } } }
     fun saveHidden(all: Map<String, Set<String>>) = store.write(K_HIDDEN, JsonValue.Obj(all.mapValues { (_, s) -> JsonValue.Arr(s.map { JsonValue.Str(it) }) }).toJson())
+    fun loadPin(): String? = store.read(K_PIN)?.takeIf { it.contains(':') }
+    fun savePin(sealed: String?) = store.write(K_PIN, sealed.orEmpty())
     fun loadSearches(): List<String> = readSaved(K_SEARCHES, emptyList()) { t -> JsonValue.parse(t).list().map { it.str() }.filter { it.isNotBlank() } }
     fun saveSearches(items: List<String>) = store.write(K_SEARCHES, JsonValue.Arr(items.map { JsonValue.Str(it) }).toJson())
     /** The newest version that was heard of, when that was, and the last one that was told of. */
@@ -492,6 +494,7 @@ class Repository(private val context: Context) {
         private const val K_PAIRING = "pairing"
         private const val K_WEATHER = "weather"
         private const val K_SEARCHES = "searches"
+        private const val K_PIN = "pin"
         private const val K_NEWEST = "newest"
         private const val K_HIDDEN = "hidden"
     }

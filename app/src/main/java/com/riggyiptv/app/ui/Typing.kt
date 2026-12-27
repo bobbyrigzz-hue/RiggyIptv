@@ -11,6 +11,8 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -48,12 +50,14 @@ import kotlinx.coroutines.withTimeoutOrNull
  * and only then does the remote go on. And while nothing is being typed, the window has nothing to do with the keyboard
  * at all ([Typing.apart]): presses come straight here, and a keyboard that got stuck earlier can't hold the app up.
  */
+@OptIn(ExperimentalFoundationApi::class)
 class Typing(private val view: View, private val scope: CoroutineScope, private val around: FocusManager) {
     /** The field is there, in the place of its button. */
     var on by mutableStateOf(false)
         private set
     val field = FocusRequester()
     val button = FocusRequester()
+    val sight = BringIntoViewRequester()
 
     private val keyboard = view.context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
     private var had = false
@@ -77,9 +81,18 @@ class Typing(private val view: View, private val scope: CoroutineScope, private 
         granted()
         runCatching { field.requestFocus() }
         controller?.show()
-        // A TV that's busy can let that pass.
-        repeat(8) { delay(100); if (open || leaving != null) return }
-        keyboard.showSoftInput(view, 0)
+        var tall = view.height
+        var seen = false
+        var since = 0
+        while (true) {
+            delay(100)
+            since++
+            if (open) seen = true
+            // A TV that's busy can let that pass.
+            if (since == 8 && !seen && leaving == null) keyboard.showSoftInput(view, 0)
+            // The keyboard takes its part of the page: what's being typed has to be in the other.
+            if (view.height != tall) { tall = view.height; runCatching { sight.bringIntoView() } }
+        }
     }
 
     /**
