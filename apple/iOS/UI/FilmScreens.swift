@@ -49,6 +49,9 @@ struct PosterTile: View {
     }
 }
 
+/// The least a poster is wide on a wall this wide. Two always hang side by side, on the smallest phone too.
+func posterWidth(in wall: CGFloat) -> CGFloat { wall < 250 ? 80 : wall < 420 ? 94 : wall < 700 ? 116 : 146 }
+
 /// The wall. It's only gone through again when what hangs on it changes.
 struct PosterWall<Tile: View>: View, Equatable {
     let count: Int
@@ -59,7 +62,7 @@ struct PosterWall<Tile: View>: View, Equatable {
     nonisolated static func == (a: Self, b: Self) -> Bool { a.stamp == b.stamp && a.pulse == b.pulse && a.count == b.count && abs(a.width - b.width) < 1 }
 
     var body: some View {
-        let least: CGFloat = width < 420 ? 94 : width < 700 ? 116 : 146
+        let least = posterWidth(in: width)
         SoftScroll {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: least, maximum: least * 1.8), spacing: 13, alignment: .top)], spacing: 17) {
                 ForEach(0..<count, id: \.self) { i in tile(i).inGrid() }
@@ -172,7 +175,7 @@ struct SeriesScreen: View {
 struct PosterShimmer: View {
     var width: CGFloat = 300
     var body: some View {
-        let least: CGFloat = width < 420 ? 94 : width < 700 ? 116 : 146
+        let least = posterWidth(in: width)
         ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: least, maximum: least * 1.8), spacing: 13, alignment: .top)], spacing: 17) {
                 ForEach(0..<18, id: \.self) { _ in

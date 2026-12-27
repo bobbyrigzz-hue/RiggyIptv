@@ -19,7 +19,7 @@ struct FavouritesScreen: View {
                         if !channels.isEmpty {
                             VStack(alignment: .leading, spacing: 12) {
                                 Heading(text: "Channels", detail: "\(channels.count)")
-                                LazyVGrid(columns: [GridItem(.adaptive(minimum: g.size.width < 500 ? 140 : 190), spacing: 11)], spacing: 11) {
+                                LazyVGrid(columns: [GridItem(.adaptive(minimum: g.size.width < 500 ? 124 : 190), spacing: 11)], spacing: 11) {
                                     ForEach(channels) { f in ChannelTile(entry: WatchEntry(ref: f.ref, title: f.title, subtitle: f.group, image: f.image)) }
                                 }
                             }
@@ -42,7 +42,7 @@ struct FavouritesScreen: View {
     }
 
     private func posters<D: View>(_ title: String, _ list: [Favourite], _ width: CGFloat, @ViewBuilder _ page: @escaping (Favourite) -> D) -> some View {
-        let least: CGFloat = width < 420 ? 94 : width < 700 ? 116 : 146
+        let least = posterWidth(in: width)
         return VStack(alignment: .leading, spacing: 12) {
             Heading(text: title, detail: "\(list.count)")
             LazyVGrid(columns: [GridItem(.adaptive(minimum: least, maximum: least * 1.8), spacing: 13, alignment: .top)], spacing: 16) {

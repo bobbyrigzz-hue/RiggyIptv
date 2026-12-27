@@ -43,7 +43,7 @@ struct HomeScreen: View {
                 if !mine.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
                         Heading(text: "Your channels") { model.section = .live }
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: wide ? 190 : 138), spacing: 11)], spacing: 11) { ForEach(mine) { ChannelTile(entry: $0) } }
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: wide ? 190 : 124), spacing: 11)], spacing: 11) { ForEach(mine) { ChannelTile(entry: $0) } }
                     }
                     .padding(.horizontal, Theme.pad)
                 }
