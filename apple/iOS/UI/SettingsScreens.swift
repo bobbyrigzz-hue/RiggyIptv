@@ -505,6 +505,27 @@ struct PhonePanel: View {
     }
 }
 
+/// Everything a provider has sent, in one go.
+private struct PasteRow: View {
+    let take: (ProviderText?) -> Void
+    var body: some View {
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Sent to you in a message?").font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
+                Text("Copy all of it, then tap Paste.").font(.system(size: 13.5)).foregroundColor(Theme.dim)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            PasteButton(payloadType: String.self) { s in
+                let found = ProviderText.read(s.joined(separator: "\n"))
+                Task { @MainActor in take(found) }
+            }
+            .labelStyle(.titleAndIcon).buttonBorderShape(.capsule).tint(Theme.accent)
+        }
+        .padding(.horizontal, 17).padding(.vertical, 12).lacquer(20)
+    }
+}
+
 /// Adding or changing a playlist.
 struct PlaylistForm: View {
     private enum Kind: Hashable { case xtream, m3u, file }
@@ -522,6 +543,9 @@ struct PlaylistForm: View {
     @State private var error: String?
     @State private var pickingFile = false
     @State private var loaded = false
+    @State private var saved = false
+    /// The password can be read instead of dots.
+    @State private var seen = false
     @FocusState private var focus: Box?
 
     init(editing: Playlist?) { self.editing = editing }
@@ -532,6 +556,7 @@ struct PlaylistForm: View {
                 Text(editing == nil ? "Add a playlist" : "Edit \(editing?.name ?? "")").font(.wide(24, .bold)).foregroundColor(.white).lineLimit(2).accessibilityAddTraits(.isHeader)
                 if editing == nil {
                     Segments(options: [(Kind.xtream, "Xtream login"), (.m3u, "M3U link"), (.file, "M3U file")], chosen: kind) { kind = $0; error = nil }
+                    if kind != .file { PasteRow(take: take) }
                 }
                 VStack(spacing: 0) {
                     switch kind {
@@ -574,9 +599,13 @@ struct PlaylistForm: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .onAppear(perform: fill)
+        // What was typed is still there when the page is opened again.
+        .onDisappear { if editing == nil { model.draft = saved ? nil : PlaylistDraft(link: kind == .m3u, name: name, server: server, username: username, password: password, url: url, guide: guide) } }
+        // A link with all of it, put where only the address goes.
+        .onChange(of: server) { s in if editing == nil, let l = XtreamUrls.parseGetPhpLink(s) { server = l.server; username = l.username; password = l.password } }
         .fileImporter(isPresented: $pickingFile, allowedContentTypes: [UTType(filenameExtension: "m3u") ?? .data, UTType(filenameExtension: "m3u8") ?? .data, .plainText, .data]) { result in
             switch result {
-            case .success(let u): error = model.importM3uFile(u, name: name, epgUrl: guide); if error == nil { dismiss() }
+            case .success(let u): error = model.importM3uFile(u, name: name, epgUrl: guide); if error == nil { done() }
             case .failure: error = "The file couldn't be opened."
             }
         }
@@ -587,13 +616,23 @@ struct PlaylistForm: View {
     private func box(_ label: String, _ hint: String, _ text: Binding<String>, _ me: Box, secure: Bool = false, url: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label).font(.system(size: 12.5, weight: .medium)).foregroundColor(focus == me ? .white : Theme.dim)
-            Group {
-                if secure { SecureField("", text: text, prompt: Text(hint).foregroundColor(Theme.dim.opacity(0.6))) }
-                else { TextField("", text: text, prompt: Text(hint).foregroundColor(Theme.dim.opacity(0.6))) }
+            HStack(spacing: 10) {
+                Group {
+                    if secure && !seen { SecureField("", text: text, prompt: Text(hint).foregroundColor(Theme.dim.opacity(0.6))) }
+                    else { TextField("", text: text, prompt: Text(hint).foregroundColor(Theme.dim.opacity(0.6))) }
+                }
+                .font(.system(size: 17)).foregroundColor(.white).textFieldStyle(.plain).focused($focus, equals: me)
+                .autocorrectionDisabled().textInputAutocapitalization(.never).keyboardType(url ? .URL : .default)
+                .submitLabel(after(me) != nil ? .next : me == .pass || me == .url ? .go : .done)
+                .onSubmit { if let n = after(me) { focus = n } else if me == .pass || me == .url { save() } }
+                .accessibilityLabel(label)
+                if secure && !text.wrappedValue.isEmpty {
+                    Button { let here = focus; seen.toggle(); if here == me { DispatchQueue.main.async { focus = me } } } label: {
+                        Image(systemName: seen ? "eye.slash" : "eye").font(.system(size: 16)).foregroundColor(Theme.dim).frame(width: 34, height: 24).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).accessibilityLabel(seen ? "Hide the password" : "Show the password")
+                }
             }
-            .font(.system(size: 17)).foregroundColor(.white).textFieldStyle(.plain).focused($focus, equals: me)
-            .autocorrectionDisabled().textInputAutocapitalization(.never).keyboardType(url ? .URL : .default)
-            .accessibilityLabel(label)
         }
         .padding(.horizontal, 17).padding(.vertical, 11)
         .contentShape(Rectangle())
@@ -601,10 +640,33 @@ struct PlaylistForm: View {
         .overlay(alignment: .leading) { if focus == me { RedLight().padding(.vertical, 12) } }
     }
 
+    /// Where the keyboard's Next leads: to what's still to be filled in.
+    private func after(_ b: Box) -> Box? {
+        switch b {
+        case .server: return username.isBlank ? .user : password.isBlank ? .pass : nil
+        case .user: return password.isBlank ? .pass : nil
+        default: return nil
+        }
+    }
+
+    private func take(_ found: ProviderText?) {
+        guard let f = found else { Knock.light(); withAnimation { error = "There's no login or playlist link in what was copied. Copy all of what your provider sent, then try again." }; return }
+        Knock.chosen()
+        withAnimation {
+            error = nil
+            if f.link.isEmpty { kind = .xtream; server = f.server; username = f.username; password = f.password } else { kind = .m3u; url = f.link }
+        }
+    }
+
+    private func done() { saved = true; dismiss() }
+
     private func fill() {
         guard !loaded else { return }
         loaded = true
-        guard let p = editing else { return }
+        guard let p = editing else {
+            if let d = model.draft { kind = d.link ? .m3u : .xtream; name = d.name; server = d.server; username = d.username; password = d.password; url = d.url; guide = d.guide }
+            return
+        }
         kind = p.type == .xtream ? .xtream : p.type == .m3uUrl ? .m3u : .file
         name = p.name; guide = p.epgUrl
         switch p.type {
@@ -627,13 +689,13 @@ struct PlaylistForm: View {
             Task {
                 let e = await model.saveXtream(editing: editing, name: name, server: server, username: username, password: password, epgUrl: guide)
                 withAnimation { error = e }
-                if e == nil { dismiss() }
+                if e == nil { done() }
             }
         case .m3u:
             Task {
                 let e = await model.saveM3uUrl(editing: editing, name: name, url: url, epgUrl: guide)
                 withAnimation { error = e }
-                if e == nil { dismiss() }
+                if e == nil { done() }
             }
         }
     }

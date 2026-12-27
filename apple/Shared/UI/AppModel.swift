@@ -86,6 +86,9 @@ struct SearchResults {
     var isEmpty: Bool { channels.isEmpty && movies.isEmpty && series.isEmpty }
 }
 
+/// What has been typed for a new playlist when its page is left.
+struct PlaylistDraft { var link = false, name = "", server = "", username = "", password = "", url = "", guide = "" }
+
 @MainActor
 final class AppModel: ObservableObject {
     nonisolated static let all = "All"
@@ -167,6 +170,8 @@ final class AppModel: ObservableObject {
     /// How many items each category has, for the category lists.
     @Published var groupCounts: [AppSection: [String: Int]] = [:]
     @Published var vodSort: VodSort = .newest
+    /// What has been typed for a new playlist, as long as the app is open.
+    var draft: PlaylistDraft?
     /// A channel's catch-up or schedule page, opened from its menu in a list.
     struct ChannelPage { let channel: Channel; let catchup: Bool }
     @Published var channelPage: ChannelPage?
@@ -374,6 +379,8 @@ final class AppModel: ObservableObject {
         busy = true
         defer { busy = false }
         do {
+            // A space that came along with a password that was copied isn't part of it.
+            let password = password.trimmed
             let (base, auth) = try await repo.verifyXtream(server: server, username: username.trimmed, password: password)
             var p = Playlist(id: editing?.id ?? newId(), name: name.trimmed.ifBlank(hostName(base)), type: .xtream, source: base,
                              username: username.trimmed, password: password, epgUrl: epgUrl.trimmed,

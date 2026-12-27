@@ -567,6 +567,26 @@ do {
     print("\(n) channels from a playlist file: \(m3u) ms")
 }
 
+// What a provider's message says.
+do {
+    let maria = ProviderText(server: "http://tv.example:8080", username: "maria", password: "Pa55-word")
+    for (what, text) in [
+        ("lines", "Your line is ready!\nHost: http://tv.example:8080\nUsername: maria\nPassword: Pa55-word\nEnjoy"),
+        ("one line", "HOST http://x.example | URL: http://tv.example:8080 | USER: maria | PASS: Pa55-word"),
+        ("stars", "*Server URL* : http://tv.example:8080/\n*User* : *maria*\n*Pass* : *Pa55-word*"),
+        ("equals", "dns=http://tv.example:8080 user=maria pass=Pa55-word"),
+        ("a link", "Here you go: http://tv.example:8080/get.php?username=maria&password=Pa55-word&type=m3u_plus&output=ts Thanks"),
+        ("the guide's link", "EPG http://tv.example:8080/xmltv.php?username=maria&password=Pa55-word"),
+        ("both", "M3U: http://tv.example:8080/get.php?username=maria&password=Pa55-word&type=m3u_plus\nEPG: http://tv.example:8080/xmltv.php?username=maria&password=Pa55-word"),
+        ("no label for the address", "http://tv.example:8080\nLogin: maria\nPassword: Pa55-word"),
+        ("a page of the portal", "Portal: http://tv.example:8080/c/\nUser Name: maria\nPass Word: Pa55-word"),
+    ] { eq(ProviderText.read(text), maria, "a message: \(what)") }
+    eq(ProviderText.read("Server: tv.example.com:2095\nUser: 12345\nPass: 67890"), ProviderText(server: "tv.example.com:2095", username: "12345", password: "67890"), "an address without http")
+    eq(ProviderText.read("https://lists.example/my/list.m3u8"), ProviderText(link: "https://lists.example/my/list.m3u8"), "a playlist's link")
+    eq(ProviderText.read("https://lists.example/p/AbC123"), ProviderText(link: "https://lists.example/p/AbC123"), "a link and nothing else")
+    for t in ["", "Hello, how are you?", "Username: maria", "User: maria\nPass: x", "See https://example.com for more", "https://example.com"] { eq(ProviderText.read(t), nil, "nothing in it: \(t)") }
+}
+
 // What a provider tells about a film.
 do {
     func of(_ s: String) -> MediaExtras { MediaExtras.from(try! J.parse(s)) }
