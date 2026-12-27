@@ -23,6 +23,7 @@ import com.riggyiptv.app.ui.AppViewModel
 import com.riggyiptv.app.ui.DemoMode
 import com.riggyiptv.app.ui.PictureMemory
 import com.riggyiptv.app.ui.RiggyApp
+import com.riggyiptv.app.ui.Typing
 import kotlinx.coroutines.Dispatchers
 
 class MainActivity : ComponentActivity() {
@@ -34,6 +35,7 @@ class MainActivity : ComponentActivity() {
         limitPosters()
         // The picture shows through the window. Said now, or the whole screen blinks when the first channel starts.
         window.setFormat(PixelFormat.TRANSLUCENT)
+        Typing.apart(window)
         setContent { RiggyApp(vm) }
         // Store screenshots only (see DemoMode); release builds never include this.
         if (BuildConfig.DEBUG && savedInstanceState == null) DemoMode.run(lifecycleScope, vm, intent)

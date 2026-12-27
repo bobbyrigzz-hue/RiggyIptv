@@ -26,19 +26,14 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
@@ -57,44 +52,31 @@ import kotlinx.coroutines.delay
  */
 @Composable
 fun SearchBar(value: String, onValueChange: (String) -> Unit, hint: String, focusKey: String, modifier: Modifier = Modifier, begin: Boolean = false, onBegun: () -> Unit = {}, onDone: () -> Unit) {
-    var editing by remember { mutableStateOf(false) }
-    LaunchedEffect(begin) { if (begin) { delay(60); editing = true; onBegun() } }
-    var hadFocus by remember { mutableStateOf(false) }
-    val fieldFocus = remember { FocusRequester() }
-    val buttonFocus = remember { FocusRequester() }
+    val typing = rememberTyping()
+    LaunchedEffect(begin) { if (begin) { delay(60); typing.begin(); onBegun() } }
     val keyboard = LocalSoftwareKeyboardController.current
     val shape = RoundedCornerShape(21.dp)
     // The remote goes straight from the field to where it goes next, and the field leaves when it has. If the field left
     // first, the remote would light up something else on the page for a moment.
-    fun finish(go: Boolean) {
-        keyboard?.hide()
-        if (go && value.isNotBlank()) onDone() else runCatching { buttonFocus.requestFocus() }
-    }
+    fun finish(go: Boolean) = if (go && value.isNotBlank()) typing.finish(onDone) else typing.finish()
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
-            TvSurface({ editing = true }, Modifier.fillMaxWidth().height(42.dp).focusRequester(buttonFocus), focusKey = focusKey, shape = shape, color = Color(0xFF141112), scaleOnFocus = 1f) { focused ->
+            TvSurface({ typing.begin() }, Modifier.fillMaxWidth().height(42.dp).focusRequester(typing.button), focusKey = focusKey, shape = shape, color = Color(0xFF141112), scaleOnFocus = 1f) { focused ->
                 Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Search, null, tint = if (focused || value.isNotEmpty()) Color.White else Riggy.Muted, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(10.dp))
                     Text(value.ifEmpty { hint }, color = if (focused || value.isNotEmpty()) Color.White else Riggy.Muted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            if (editing) {
+            if (typing.on) {
                 BackHandler(enabled = true) { finish(false) }
-                LaunchedEffect(Unit) {
-                    withFrameNanos { }
-                    runCatching { fieldFocus.requestFocus() }
-                    keyboard?.show()
-                }
+                LaunchedEffect(Unit) { typing.show(keyboard) }
                 BasicTextField(
                     value = value, onValueChange = { onValueChange(it.take(60)) }, singleLine = true,
                     textStyle = TextStyle(fontFamily = Faces.Text, fontSize = 15.sp, color = Color.White), cursorBrush = SolidColor(Riggy.AccentBright),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onNext = { finish(true) }, onDone = { finish(true) }, onSearch = { finish(true) }, onGo = { finish(true) }),
-                    modifier = Modifier.fillMaxWidth().focusRequester(fieldFocus).onFocusChanged {
-                        if (it.isFocused) hadFocus = true
-                        else if (hadFocus) { hadFocus = false; editing = false; keyboard?.hide() }
-                    }
+                    modifier = Modifier.fillMaxWidth().focusRequester(typing.field).onFocusChanged { typing.focus(it.isFocused) }.onPreviewKeyEvent(typing::key)
                 ) { field ->
                     Row(Modifier.fillMaxWidth().height(42.dp).background(Riggy.Panel2, shape).border(3.dp, Riggy.Focus, shape).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Outlined.Search, null, tint = Color.White, modifier = Modifier.size(20.dp))
@@ -104,9 +86,9 @@ fun SearchBar(value: String, onValueChange: (String) -> Unit, hint: String, focu
                 }
             }
         }
-        if (value.isNotEmpty() && !editing) {
+        if (value.isNotEmpty() && !typing.on) {
             Spacer(Modifier.width(8.dp))
-            RoundIconButton(Icons.Filled.Close, "Clear the search", focusKey = "$focusKey:clear", size = 40.dp) { runCatching { buttonFocus.requestFocus() }; onValueChange("") }
+            RoundIconButton(Icons.Filled.Close, "Clear the search", focusKey = "$focusKey:clear", size = 40.dp) { runCatching { typing.button.requestFocus() }; onValueChange("") }
         }
     }
 }
@@ -129,18 +111,11 @@ fun TvTextField(
     imeAction: ImeAction = ImeAction.Done,
     onDone: (() -> Unit)? = null
 ) {
-    var editing by remember { mutableStateOf(false) }
-    var hadFocus by remember { mutableStateOf(false) }
-    val fieldFocus = remember { FocusRequester() }
-    val buttonFocus = remember { FocusRequester() }
+    val typing = rememberTyping()
     val keyboard = LocalSoftwareKeyboardController.current
 
     // Back to the button first; the field leaves when the remote has left it (see SearchBar).
-    fun finish() {
-        keyboard?.hide()
-        runCatching { buttonFocus.requestFocus() }
-        onDone?.invoke()
-    }
+    fun finish(done: Boolean = true) = typing.finish { runCatching { typing.button.requestFocus() }; if (done) onDone?.invoke() }
 
     Box(modifier) {
         val shown = when {
@@ -149,9 +124,9 @@ fun TvTextField(
             else -> value
         }
         TvSurface(
-            onClick = { editing = true },
+            onClick = { typing.begin() },
             focusKey = focusKey,
-            modifier = Modifier.fillMaxWidth().then(if (editing) Modifier.alpha(0f).clearAndSetSemantics { } else Modifier).focusRequester(buttonFocus),
+            modifier = Modifier.fillMaxWidth().then(if (typing.on) Modifier.alpha(0f).clearAndSetSemantics { } else Modifier).focusRequester(typing.button),
             shape = RoundedCornerShape(8.dp),
             scaleOnFocus = 1.01f
         ) { focused ->
@@ -166,13 +141,9 @@ fun TvTextField(
                 )
             }
         }
-        if (editing) {
-            BackHandler(enabled = true) { finish() }
-            LaunchedEffect(Unit) {
-                withFrameNanos { }
-                runCatching { fieldFocus.requestFocus() }
-                keyboard?.show()
-            }
+        if (typing.on) {
+            BackHandler(enabled = true) { finish(false) }
+            LaunchedEffect(Unit) { typing.show(keyboard) }
             OutlinedTextField(
                 value = value,
                 onValueChange = onValueChange,
@@ -201,12 +172,10 @@ fun TvTextField(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .focusRequester(fieldFocus)
-                    .onFocusChanged {
-                        // Leaving the field (D-pad away or touch elsewhere) also ends editing.
-                        if (it.isFocused) hadFocus = true
-                        else if (hadFocus) { hadFocus = false; editing = false; keyboard?.hide() }
-                    }
+                    .focusRequester(typing.field)
+                    // Leaving the field (D-pad away or touch elsewhere) also ends editing.
+                    .onFocusChanged { typing.focus(it.isFocused) }
+                    .onPreviewKeyEvent(typing::key)
             )
         }
     }

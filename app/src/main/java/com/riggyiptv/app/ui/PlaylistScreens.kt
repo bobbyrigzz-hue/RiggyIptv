@@ -176,6 +176,9 @@ fun EditPlaylistScreen(vm: AppViewModel, playlistId: String?) {
         }
     }
 
+    // After Done the remote is on what comes next, if that's still to be filled in.
+    fun next(vararg fields: Pair<String, String>) = vm.focus.request(fields.firstOrNull { it.second.isBlank() }?.first ?: "add:save")
+
     val busy = vm.busy
     // What went wrong stands above the buttons, which it moves down: both stay in sight.
     val scroll = rememberScrollState()
@@ -207,15 +210,16 @@ fun EditPlaylistScreen(vm: AppViewModel, playlistId: String?) {
             TvTextField(name, { name = it }, "Playlist name (optional)", focusKey = firstFieldKey, placeholder = "For example: Living room")
             when (kind) {
                 AddKind.XTREAM -> {
-                    TvTextField(server, { server = it }, "Server address", focusKey = "add:server", placeholder = "http://example.com:8080", keyboardType = KeyboardType.Uri)
-                    TvTextField(username, { username = it }, "Username", focusKey = "add:user")
+                    TvTextField(server, { server = it }, "Server address", focusKey = "add:server", placeholder = "http://example.com:8080", keyboardType = KeyboardType.Uri, onDone = { if (editing == null && server.isNotBlank()) next("add:user" to username, "add:pass" to password) })
+                    // As an address, so the keyboard doesn't make words of it.
+                    TvTextField(username, { username = it }, "Username", focusKey = "add:user", keyboardType = KeyboardType.Email, onDone = { if (editing == null && username.isNotBlank()) next("add:pass" to password) })
                     TvTextField(
                         password, { password = it }, if (editing != null) "Password (leave blank to keep the saved one)" else "Password",
-                        focusKey = "add:pass", password = true
+                        focusKey = "add:pass", password = true, onDone = { if (password.isNotBlank()) next() }
                     )
                 }
                 AddKind.URL -> {
-                    TvTextField(url, { url = it }, "M3U / M3U8 playlist link", focusKey = "add:url", placeholder = "https://…/playlist.m3u", keyboardType = KeyboardType.Uri)
+                    TvTextField(url, { url = it }, "M3U / M3U8 playlist link", focusKey = "add:url", placeholder = "https://…/playlist.m3u", keyboardType = KeyboardType.Uri, onDone = { if (url.isNotBlank()) next() })
                     Text("Tip: an Xtream \"get.php\" link is added as Xtream Codes automatically, so movies and series work too.", color = Riggy.Dim, fontSize = 13.sp)
                 }
                 AddKind.FILE -> {
