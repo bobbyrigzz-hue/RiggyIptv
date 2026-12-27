@@ -105,12 +105,14 @@ struct DemoScreenRunner: ViewModifier {
     /// Goes to a screen the way a person would.
     @MainActor private func present(_ screen: String) async {
         let first = model.live.value?.channels.first { !Names.isHeading($0.name) }
+        // What's playing in the pictures is a stretch of coast, so it's the nature channel that's on.
+        let scenic = model.live.value?.channels.prefix(50).first { $0.name == "Wild Earth" } ?? first
         switch screen {
         case "opening": break
         case "live", "categories", "keypad": model.section = .live
         // A category somewhere down the list, as people use it.
         case "group": model.section = .live; if let g = model.live.value?.groups, g.count > 20 { model.lastGroup[.live] = g[9] }
-        case "dock": model.section = .live; await Self.rest(1.5); watch(first); model.playerMini = true
+        case "dock": model.section = .live; await Self.rest(1.5); watch(scenic); model.playerMini = true
         case "guide": model.section = .guide
         case "card": model.section = .guide; await Self.rest(3); NotificationCenter.default.post(name: .demoTap, object: nil)
         case "movies": model.section = .movies
@@ -118,6 +120,7 @@ struct DemoScreenRunner: ViewModifier {
         case "catchup": model.section = .catchup
         case "search": model.section = .search
         case "searching": model.section = .search; await Self.rest(1.5); NotificationCenter.default.post(name: .demoTyping, object: "ne")
+        case "found": model.section = .search; await Self.rest(1.5); NotificationCenter.default.post(name: .demoTyping, object: "si")
         case "favourites": model.section = .favourites
         case "recent": model.section = .recent
         case "downloads": model.section = .downloads
@@ -125,17 +128,18 @@ struct DemoScreenRunner: ViewModifier {
             model.section = .live
             await Self.rest(1)
             if let first { model.channelPage = .init(channel: first, catchup: screen == "recordings") }
+            if screen == "recordings" { await Self.rest(2.5); NotificationCenter.default.post(name: .demoTap, object: nil) }
         case "settings", "settings2": model.section = .settings
         case "playlists": model.section = .playlists
         case "addplaylist": model.section = .playlists; form = true
         // How it looks to someone who has just installed it.
         case "welcome": model.playlists = []; model.section = .playlists
         case "vpn": model.section = .vpn
-        case "mini": watch(first); model.section = .movies; await Self.rest(1); model.playerMini = true
+        case "mini": watch(scenic); model.section = .movies; await Self.rest(1); model.playerMini = true
         case "movie": movie = model.movies.value?.movies.first
         case "movie2": movie = model.movies.value?.movies.dropFirst(1).first
         case "show": if let s = model.series.value?.series.first { model.ensureSeasons(s); show = s }
-        case "player", "channels", "playerup": watch(first)
+        case "player", "channels", "playerup": watch(scenic)
         // A channel the provider doesn't have (any more).
         case "error": if var c = first { c.ref.id = "99"; c.name = "Skyline Weather"; watch(c) }
         case "filmplayer": if let m = model.movies.value?.movies.first { model.playMovie(m) }

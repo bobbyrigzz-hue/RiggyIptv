@@ -208,6 +208,10 @@ struct RecordingsScreen: View {
         }
         .frame(maxWidth: 820).frame(maxWidth: .infinity)
         .onAppear { model.ensureCatchup(channel) }
+        #if DEBUG
+        // Pictures are often made just after midnight, when today has next to nothing yet.
+        .onReceive(NotificationCenter.default.publisher(for: .demoTap)) { _ in chosen = Fmt.format(nowMs() - 86_400_000, "yyyy-MM-dd") }
+        #endif
     }
 
     @ViewBuilder private func recordings(_ all: [Programme]) -> some View {
