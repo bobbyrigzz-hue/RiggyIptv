@@ -21,6 +21,18 @@ class WeatherTest {
         assertNull(Weather.parse(JsonValue.parse("""{"error":"no answer"}""")))
     }
 
+    @Test fun readsTheInstitutesOwnAnswer() {
+        val met = """{"type":"Feature","geometry":{"type":"Point","coordinates":[33.4,35.2,150]},"properties":{"meta":{"units":{"air_temperature":"celsius"}},"timeseries":[
+            {"time":"2026-12-27T07:00:00Z","data":{"instant":{"details":{"air_pressure_at_sea_level":1016.4,"air_temperature":14.2,"cloud_area_fraction":3.1,"relative_humidity":63.7,"wind_from_direction":215.0,"wind_speed":4.6}},"next_12_hours":{"summary":{"symbol_code":"fair_day"},"details":{}},"next_1_hours":{"summary":{"symbol_code":"clearsky_day"},"details":{"precipitation_amount":0.0}}}},
+            {"time":"2026-12-27T08:00:00Z","data":{"instant":{"details":{"air_temperature":15.0,"relative_humidity":60.0,"wind_speed":5.0}},"next_6_hours":{"summary":{"symbol_code":"rain"}}}},
+            {"time":"2027-01-05T00:00:00Z","data":{"instant":{"details":{"air_temperature":9.0}}}}]}}"""
+        val w = Weather.parseForecast(JsonValue.parse(met))!!
+        assertEquals(listOf("clearsky_day", "rain"), w.hours.map { it.symbol })
+        assertEquals(Weather.Hour(1798354800_000, 14.2, 4.6, 64, "clearsky_day"), w.hours[0])
+        assertNull(Weather.parseForecast(JsonValue.parse("{}")))
+        assertEquals("kept as our server sends it", w, Weather.parse(JsonValue.parse(w.toJson().toJson())))
+    }
+
     @Test fun everyKindHasWordsAndASky() {
         assertEquals("Clear" to Sky.CLEAR_NIGHT, hour("clearsky_night").let { it.words to it.sky })
         assertEquals("Mostly sunny" to Sky.CLEAR_DAY, hour("fair_day").let { it.words to it.sky })

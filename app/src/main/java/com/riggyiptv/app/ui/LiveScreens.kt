@@ -291,8 +291,11 @@ fun CatchupChannelsScreen(vm: AppViewModel) {
                                 Artwork(ch.logo, ch.name, Modifier.size(width = 58.dp, height = 44.dp).clip(RoundedCornerShape(9.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
                                 Spacer(Modifier.width(12.dp))
                                 Column {
-                                    ChannelTitle(ch.name, 14.5.sp, flag = vm.catchupGroup == AppViewModel.ALL, lines = 2)
-                                    Text("Last ${ch.catchupDays} day" + if (ch.catchupDays == 1) "" else "s", color = Riggy.Dim, fontSize = 13.sp)
+                                    ChannelTitle(ch.name, 14.5.sp, flag = vm.catchupGroup == AppViewModel.ALL, lines = 2, tag = false)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text("Last ${ch.catchupDays} day" + if (ch.catchupDays == 1) "" else "s", color = Riggy.Dim, fontSize = 13.sp, lineHeight = 18.sp)
+                                        Tidy.channel(ch.name).tags.firstOrNull()?.let { PictureTag(it) }
+                                    }
                                 }
                             }
                         }

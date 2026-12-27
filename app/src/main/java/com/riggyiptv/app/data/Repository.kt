@@ -29,6 +29,8 @@ import com.riggyiptv.app.core.Towns
 import com.riggyiptv.app.core.UserFacingException
 import com.riggyiptv.app.core.VodLibrary
 import com.riggyiptv.app.core.WatchEntry
+import com.riggyiptv.app.core.Weather
+import com.riggyiptv.app.core.jsonOf
 import com.riggyiptv.app.core.XmltvParser
 import com.riggyiptv.app.core.XtreamAccount
 import com.riggyiptv.app.core.XtreamAuth
@@ -70,6 +72,15 @@ class Repository(private val context: Context) {
     fun saveHistory(items: List<WatchEntry>) = store.write(K_HISTORY, Codec.historyToJson(items))
     fun saveFavourites(items: List<Favourite>) = store.write(K_FAVOURITES, Codec.favouritesToJson(items))
     fun saveSettings(s: AppSettings) = store.write(K_SETTINGS, Codec.settingsToJson(s))
+
+    /** The last forecast, so that opening the app again soon doesn't ask for another. */
+    fun loadWeather(): Triple<Town, Long, Weather>? = store.read(K_WEATHER)?.let { text ->
+        runCatching {
+            val o = JsonValue.parse(text)
+            Triple(Town.load(o["town"].str())!!, o["at"].long(), Weather.parse(o["forecast"])!!)
+        }.getOrNull()
+    }
+    fun saveWeather(t: Town, at: Long, w: Weather) = store.write(K_WEATHER, jsonOf("town" to t.saved(), "at" to at, "forecast" to w.toJson()).toJson())
 
     fun towns(): Map<String, List<Town>> = context.assets.open("places/towns.txt").bufferedReader().use { Towns.read(it) }
     fun townOfTimeZone(): Town? = context.assets.open("places/zones.txt").bufferedReader().use { Towns.forZone(java.util.TimeZone.getDefault().id, it) }
@@ -377,5 +388,6 @@ class Repository(private val context: Context) {
         private const val K_FAVOURITES = "favourites"
         private const val K_SETTINGS = "settings"
         private const val K_PAIRING = "pairing"
+const val K_WEATHER = "weather"
     }
 }

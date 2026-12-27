@@ -116,7 +116,10 @@ data class Weather(val hours: List<Hour>) {
 
     fun at(now: Long): Hour? = hours.lastOrNull { it.at <= now }?.takeIf { now - it.at < 2 * 3600_000L } ?: hours.firstOrNull()?.takeIf { it.at - now in 0..3600_000L }
 
+    fun toJson(): JsonValue = jsonOf("v" to 1, "hours" to hours.map { jsonOf("t" to it.at / 1000, "c" to it.celsius, "w" to it.wind, "h" to it.humidity, "s" to it.symbol) })
+
     companion object {
+        /** The short form our own server sends, which is also how the last forecast is kept on the device. */
         fun parse(o: JsonValue): Weather? {
             if (o["v"].int() != 1) return null
             val hours = o["hours"].list().mapNotNull { h ->
@@ -125,6 +128,20 @@ data class Weather(val hours: List<Hour>) {
                 if (t <= 0 || s.isEmpty()) null else Hour(t * 1000, h["c"].double(), h["w"].double(), h["h"].int(), s)
             }
             return if (hours.isEmpty()) null else Weather(hours.sortedBy { it.at })
+        }
+
+        /** The institute's own answer ("Locationforecast 2.0, compact"), of which only the next hours are wanted. */
+        fun parseForecast(o: JsonValue): Weather? {
+            val time = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+            val hours = o["properties"]["timeseries"].list().asSequence().mapNotNull { e ->
+                val d = e["data"]
+                val now = d["instant"]["details"]
+                val s = d["next_1_hours"]["summary"]["symbol_code"].str().ifEmpty { d["next_6_hours"]["summary"]["symbol_code"].str() }
+                val at = runCatching { time.parse(e["time"].str())?.time }.getOrNull()
+                if (at == null || s.isEmpty() || now["air_temperature"].isNull) null
+                else Hour(at, now["air_temperature"].double(), now["wind_speed"].double(), now["relative_humidity"].double(50.0).roundToInt(), s)
+            }.take(14).toList()
+            return if (hours.isEmpty()) null else Weather(hours)
         }
 
         private val fahrenheit = setOf("US", "PR", "VI", "GU", "BS", "BZ", "KY", "PW", "FM", "MH", "LR")

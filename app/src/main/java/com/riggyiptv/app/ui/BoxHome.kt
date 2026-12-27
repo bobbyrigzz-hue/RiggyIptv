@@ -105,6 +105,7 @@ import com.riggyiptv.app.core.Weather
 import com.riggyiptv.app.player.VideoSurface
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -134,6 +135,12 @@ private object Page {
     const val PICTURE = 276f
     const val PICTURE_AT = 346f        // its middle, from the column's top
     const val SHAPE = 276f / 140f
+    /** The part of the page the pictures move in. */
+    const val BAND_TOP = 268f
+    const val BAND_HEIGHT = 240f
+    /** And the part a list moves in, with the light around its red bar. */
+    val List = 470.dp
+    const val LIST_ABOVE = 16f
 }
 
 fun homePicture(s: Section): Int = when (s) {
@@ -148,7 +155,7 @@ fun homePicture(s: Section): Int = when (s) {
 }
 
 /** Everything the page needs at once, to be read ahead of time. */
-val HOME_PICTURES = boxSections.map(::homePicture) + listOf(R.drawable.home_bar, R.drawable.flags)
+val HOME_PICTURES = boxSections.map(::homePicture) + listOf(R.drawable.home_bar, R.drawable.flags, R.drawable.stage)
 
 private fun detail(vm: AppViewModel, s: Section): String {
     fun n(v: Int?, word: String, none: String) = if (v == null || v == 0) none else "${NumberFormat.getIntegerInstance().format(v)} $word"
@@ -184,30 +191,39 @@ fun BoxHome(vm: AppViewModel) {
         // Everything is placed on a page of 960 by 540, which is made to fit the screen.
         CompositionLocalProvider(LocalDensity provides remember(density) { Density(density, 1f) }) {
             val top = if (tall) (height - 474.dp) * 0.62f else (height - 540.dp) / 2 + Page.COLUMN_TOP.dp
-            Image(painterResource(R.drawable.stage), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            Panel(Modifier.align(Alignment.TopCenter).offset(y = top))
+            // Each part has a layer of its own: while one moves, the others are only shown again, not drawn again.
+            Box(Modifier.fillMaxSize().graphicsLayer { }) {
+                picture(R.drawable.stage)?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+                Panel(Modifier.align(Alignment.TopCenter).offset(y = top))
+            }
             Sections(vm, home, width, top)
-            val row = home.wheel(home.section).current
-            val words = "${home.section.label}. ${row?.title.orEmpty()} ${row?.count ?: ""}"
-            Box(
-                Modifier.fillMaxSize()
-                    .focusKey("first:HOME")
-                    .homeKeys(vm, home)
-                    .focusable()
-                    .semantics { contentDescription = words; liveRegion = LiveRegionMode.Polite; onClick("Open") { row?.go?.invoke(); true } }
-                    .homeTouch(home, width, top)
-            )
+            Control(vm, home, width, top)
             // Beside the column, or above it where the screen is tall.
             val side = if (tall) 20.dp else (width - 960.dp) / 2
             if (tall) Row(Modifier.padding(start = 22.dp, top = 26.dp), verticalAlignment = Alignment.CenterVertically) { Name() }
             else Box(Modifier.offset(x = side + 44.dp, y = top - 6.dp)) { Name() }
-            Column(Modifier.offset(x = if (tall) 22.dp else side + 46.dp, y = if (tall) 76.dp else top + 78.dp).width(270.dp)) {
+            Column(Modifier.offset(x = if (tall) 22.dp else side + 46.dp, y = if (tall) 76.dp else top + 78.dp).width(270.dp).graphicsLayer { }) {
                 BigClock(vm.settings.use24h, if (tall) 0.72f else 1f)
                 Trouble(vm)
             }
-            Box(Modifier.offset(x = if (tall) width - 190.dp else side + 702.dp, y = if (tall) 26.dp else top + 68.dp)) { SideWindow(vm, if (tall) 170.dp else 212.dp) }
+            Box(Modifier.offset(x = if (tall) width - 190.dp else side + 702.dp, y = if (tall) 26.dp else top + 68.dp).graphicsLayer { }) { SideWindow(vm, if (tall) 170.dp else 212.dp) }
         }
     }
+}
+
+/** What the remote, fingers and the screen reader hold on to: the whole page. */
+@Composable
+private fun Control(vm: AppViewModel, home: HomeState, width: Dp, top: Dp) {
+    val row = home.wheel(home.section).current
+    val words = "${home.section.label}. ${row?.title.orEmpty()} ${row?.count ?: ""}"
+    Box(
+        Modifier.fillMaxSize()
+            .focusKey("first:HOME")
+            .homeKeys(vm, home)
+            .focusable()
+            .semantics { contentDescription = words; liveRegion = LiveRegionMode.Polite; onClick("Open") { row?.go?.invoke(); true } }
+            .homeTouch(home, width, top)
+    )
 }
 
 @Composable
@@ -300,18 +316,21 @@ private fun Sections(vm: AppViewModel, home: HomeState, width: Dp, top: Dp) {
     val mirrors = pictures.map { p -> remember(p) { p?.let(::mirrored) } }
     val details = boxSections.map { detail(vm, it) }
     val bar = picture(R.drawable.home_bar)
-    Canvas(Modifier.fillMaxSize()) {
+    Canvas(Modifier.offset(y = top + Page.BAND_TOP.dp).size(width, Page.BAND_HEIGHT.dp).graphicsLayer { }) {
         val at = home.slide.value
         val reach = ceil(width.value / 2 / Page.STEP).toInt() + 1
         val places = floor(at).toInt() - reach..ceil(at).toInt() + reach
         // The furthest first, so the one in the middle is on top.
         for (i in places.sortedByDescending { abs(it - at) }) {
             val n = Math.floorMod(i, boxSections.size)
-            section(i - at, top.value, pictures[n], mirrors[n], words, boxSections[n].label, details[n])
+            section(i - at, -Page.BAND_TOP, pictures[n], mirrors[n], words, boxSections[n].label, details[n])
         }
     }
+    // The red bar never moves: the lines turn through it.
+    val barred by remember(home) { derivedStateOf { home.wheel(home.section).current?.quiet != true } }
+    if (bar != null && barred) Image(bar, null, Modifier.offset(x = (width - 364.dp) / 2, y = top + (Page.WHEEL_TOP + Page.WHEEL_HEIGHT / 2 - 62f).dp).size(364.dp, 124.dp).graphicsLayer { })
     // The lists of the sections beside this one wait in place, so changing section starts without a pause.
-    for (i in spot - 1..spot + 1) key(i) { WheelView(vm, home, i, top, words, if (i == spot) bar else null) }
+    for (i in spot - 1..spot + 1) key(i) { WheelView(vm, home, i, width, top, words) }
 }
 
 /** A picture turned over and fading, for the shine of the floor. Small, so it is soft. */
@@ -378,28 +397,44 @@ private class Words(private val measurer: TextMeasurer, private val density: Den
     fun detail(t: String) = once(t, TextStyle(fontFamily = Faces.Text, fontSize = 13.sp))
 
     /** A line of the list. A long name gets smaller, and then a second line: it's always all there. */
-    fun line(r: HomeRow, room: Float): Line = lines.getOrPut("${r.title}|${r.count}|${r.under}|${r.inside}|${r.opens != null}") {
+    fun line(r: HomeRow): Line {
+        val key = "${r.title}|${r.count}|${r.under}|${r.inside}|${r.opens != null}"
+        lines[key]?.let { return it }
         if (lines.size > 240) lines.keys.take(120).toList().forEach { lines.remove(it) }
+        return measure(r).also { lines[key] = it }
+    }
+
+    private fun measure(r: HomeRow): Line {
         val base = TextStyle(fontFamily = Faces.Text, fontWeight = FontWeight.Medium)
         val count = r.count?.let { measurer.measure(number.format(it), base.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Normal), maxLines = 1, softWrap = false, density = density) }
         // It grows a little on its way to the middle.
-        val wide = ((room - (count?.size?.width ?: 0) - with(density) { 10.dp.toPx() }) / GROWS).toInt().coerceAtLeast(10)
+        val room = with(density) { (WIDTH - r.start - r.end - 10f).dp.toPx() }
+        val wide = ((room - (count?.size?.width ?: 0)) / GROWS).toInt().coerceAtLeast(10)
         if (r.under.isNotEmpty()) {
             val t = measurer.measure(r.title, base.copy(fontSize = 15.sp), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, constraints = Constraints(maxWidth = wide), density = density)
             val u = measurer.measure(r.under, base.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Normal), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, constraints = Constraints(maxWidth = wide), density = density)
-            return@getOrPut Line(t, u, count)
+            return Line(t, u, count)
         }
         for (size in floatArrayOf(16.5f, 15.2f, 14f)) {
             val t = measurer.measure(r.title, base.copy(fontSize = size.sp), maxLines = 1, softWrap = false, density = density)
-            if (t.size.width <= wide) return@getOrPut Line(t, null, count)
+            if (t.size.width <= wide) return Line(t, null, count)
         }
-        Line(measurer.measure(r.title, base.copy(fontSize = 13.sp, lineHeight = 15.sp), maxLines = 2, overflow = TextOverflow.Ellipsis, constraints = Constraints(maxWidth = wide), density = density), null, count)
+        return Line(measurer.measure(r.title, base.copy(fontSize = 13.sp, lineHeight = 15.sp), maxLines = 2, overflow = TextOverflow.Ellipsis, constraints = Constraints(maxWidth = wide), density = density), null, count)
     }
-    companion object { const val GROWS = 1.08f }
+    companion object {
+        const val GROWS = 1.08f
+        /** What a line has for everything in it. */
+        const val WIDTH = 250f
+    }
 }
 
+/** What stands before a line's name, and after its count. */
+private val HomeRow.marked: Boolean get() = icon != null || (place != null && !(inside && place.isEmpty()))
+private val HomeRow.start: Float get() = (if (inside) 13f else 0f) + if (marked) 31f else 0f
+private val HomeRow.end: Float get() = if (opens != null) 17f else 0f
+
 @Composable
-private fun WheelView(vm: AppViewModel, home: HomeState, i: Int, top: Dp, words: Words, bar: ImageBitmap?) {
+private fun WheelView(vm: AppViewModel, home: HomeState, i: Int, width: Dp, top: Dp, words: Words) {
     val section = boxSection(i)
     val wheel = home.wheel(section)
     val rows by remember(section) { derivedStateOf { homeRows(vm, section, wheel) } }
@@ -412,20 +447,16 @@ private fun WheelView(vm: AppViewModel, home: HomeState, i: Int, top: Dp, words:
     val sheet = picture(R.drawable.flags)
     val globe = rememberVectorPainter(Icons.Outlined.Public)
     val dots = rememberVectorPainter(Icons.Outlined.MoreHoriz)
-    Canvas(Modifier.fillMaxSize()) {
+    // Measured while nothing moves, so the first turn doesn't have to wait for it.
+    LaunchedEffect(new, words) { delay(120); for (n in wheel.at - 5..wheel.at + 5) { wheel.row(n)?.let { words.line(it) }; yield() } }
+    Canvas(Modifier.offset(x = (width - Page.List) / 2, y = top - Page.LIST_ABOVE.dp).size(Page.List, (Page.LIST_ABOVE * 2 + Page.WHEEL_HEIGHT + Page.WHEEL_TOP).dp).graphicsLayer { }) {
         val d = i - home.slide.value
         val shown = 1f - abs(d) * 2.2f
-        val middle = Offset(size.width / 2, (top.value + Page.WHEEL_TOP + Page.WHEEL_HEIGHT / 2).dp.toPx())
-        if (bar != null && wheel.current?.quiet != true) {
-            // The red bar never moves: the lines turn through it.
-            val w = 364.dp.toPx()
-            val h = 124.dp.toPx()
-            drawImage(bar, dstOffset = IntOffset((middle.x - w / 2).roundToInt(), (middle.y - h / 2).roundToInt()), dstSize = IntSize(w.roundToInt(), h.roundToInt()))
-        }
+        val middle = Offset(size.width / 2, (Page.LIST_ABOVE + Page.WHEEL_TOP + Page.WHEEL_HEIGHT / 2).dp.toPx())
         if (shown <= 0.01f || wheel.rows.isEmpty()) return@Canvas
         val turn = wheel.turn.value
-        val shift = (d * 90f).dp.toPx()
-        val room = (284f - 17f * 2).dp.toPx()
+        val shift = (d * 40f).dp.toPx()
+        val room = Words.WIDTH.dp.toPx()
         val come = wheel.reveal.value
         for (n in floor(turn).toInt() - 4..ceil(turn).toInt() + 4) {
             val row = wheel.row(n) ?: continue
@@ -458,26 +489,23 @@ private fun DrawScope.line(
 ) {
     val z = 1f + (Words.GROWS - 1f) * near
     val colour = lerp(Riggy.Muted, Color.White, near)
+    val ink = words.line(row)
     if (row.quiet) {
-        val t = words.line(row, room)
-        drawText(t.title, Riggy.Muted, Offset(left + room / 2 - t.title.size.width / 2f, y - t.title.size.height / 2f), alpha = alpha)
+        drawText(ink.title, Riggy.Muted, Offset(left + room / 2 - ink.title.size.width / 2f, y - ink.title.size.height / 2f), alpha = alpha)
         return
     }
-    val side = 20.dp.toPx() * z
-    val x = left + if (row.inside) 13.dp.toPx() else 0f
-    val cell = row.place?.let { Names.flag(it) }?.let { Flags.cell(it) }
-    val painter = if (row.icon != null) painters[row.icon] else if (row.place != null && cell == null) (if (row.place.isEmpty()) dots else globe) else null
-    var text = x
-    if (cell != null) {
-        if (sheet != null) flag(sheet, cell, Offset(x, y - side / 2), side, alpha)
-        text += 31.dp.toPx()
-    } else if (painter != null && !(row.inside && row.place.isNullOrEmpty())) {
-        val tint = if (row.red) lerp(Riggy.AccentBright, Color.White, near) else colour
-        withTransform({ translate(x, y - side / 2) }) { with(painter) { draw(Size(side, side), alpha, ColorFilter.tint(tint)) } }
-        text += 31.dp.toPx()
+    val text = left + row.start.dp.toPx()
+    if (row.marked) {
+        val side = 20.dp.toPx() * z
+        val x = text - 31.dp.toPx()
+        val cell = if (row.icon == null) row.place?.let { Names.flag(it) }?.let { Flags.cell(it) } else null
+        if (cell != null) { if (sheet != null) flag(sheet, cell, Offset(x, y - side / 2), side, alpha) }
+        else (if (row.icon != null) painters[row.icon] else if (row.place.isNullOrEmpty()) dots else globe)?.let { painter ->
+            val tint = if (row.red) lerp(Riggy.AccentBright, Color.White, near) else colour
+            withTransform({ translate(x, y - side / 2) }) { with(painter) { draw(Size(side, side), alpha, ColorFilter.tint(tint)) } }
+        }
     }
-    val end = left + room - if (row.opens != null) 17.dp.toPx() else 0f
-    val ink = words.line(row, end - text)
+    val end = left + room - row.end.dp.toPx()
     withTransform({ scale(z, z, Offset(text, y)) }) {
         val both = ink.title.size.height + (ink.under?.size?.height ?: 0)
         drawText(ink.title, colour, Offset(text, y - both / 2f), alpha = alpha)

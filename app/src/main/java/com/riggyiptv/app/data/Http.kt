@@ -16,7 +16,7 @@ object Http {
      * including http <-> https, which HttpURLConnection refuses to do on its own.
      * Must be called from a background thread.
      */
-    fun <T> stream(address: String, readTimeoutMs: Int = 30_000, block: (InputStream) -> T): T {
+    fun <T> stream(address: String, readTimeoutMs: Int = 30_000, agent: String = USER_AGENT, block: (InputStream) -> T): T {
         var url = URL(address.trim())
         var redirects = 0
         while (true) {
@@ -24,7 +24,7 @@ object Http {
             c.connectTimeout = 15_000
             c.readTimeout = readTimeoutMs
             c.instanceFollowRedirects = false
-            c.setRequestProperty("User-Agent", USER_AGENT)
+            c.setRequestProperty("User-Agent", agent)
             c.setRequestProperty("Accept", "*/*")
             c.setRequestProperty("Accept-Encoding", "gzip")
             try {
@@ -46,5 +46,5 @@ object Http {
         }
     }
 
-    fun text(address: String): String = stream(address) { it.bufferedReader(Charsets.UTF_8).readText() }
+    fun text(address: String, agent: String = USER_AGENT): String = stream(address, agent = agent) { it.bufferedReader(Charsets.UTF_8).readText() }
 }

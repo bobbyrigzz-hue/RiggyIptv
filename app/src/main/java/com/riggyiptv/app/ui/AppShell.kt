@@ -62,7 +62,9 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -96,6 +98,9 @@ import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+/** The opening keeps the system's own thin numerals. */
+private val OpeningLetters = Typography().bodyLarge
 
 /** The menu down the left side. Playlists, Recently watched and VPN are inside Settings. */
 private val railSections = listOf(
@@ -158,7 +163,7 @@ fun RiggyApp(vm: AppViewModel) {
                     }
                 }
                 TypedNumber(vm, Modifier.align(Alignment.TopEnd).padding(28.dp))
-                vm.opening?.let { o -> androidx.compose.runtime.key(o) { OpeningView(o) } }
+                vm.opening?.let { o -> androidx.compose.runtime.key(o) { ProvideTextStyle(OpeningLetters) { OpeningView(o) } } }
                 if (!vm.inPictureInPicture && vm.opening == null) MessageBanner(vm, if (vm.classic && vm.screen == Screen.Top(Section.HOME) && (!vm.playback.isOpen || vm.mini)) Modifier.align(Alignment.BottomStart).padding(start = 26.dp) else Modifier.align(Alignment.BottomCenter))
             }
         }

@@ -105,7 +105,7 @@ private fun FavouriteCard(vm: AppViewModel, f: Favourite, key: String, onRemove:
             }
             // The same height for every card, with room for a long name.
             Column(Modifier.height(68.dp).padding(horizontal = 10.dp, vertical = 7.dp)) {
-                if (f.ref.kind == ContentKind.LIVE) ChannelTitle(f.title, 13.5.sp, lines = 2) else Text(shownName(f.ref, f.title), color = Color.White, fontSize = 13.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (f.ref.kind == ContentKind.LIVE) ChannelTitle(f.title, 13.5.sp, lines = 2, tag = false) else Text(shownName(f.ref, f.title), color = Color.White, fontSize = 13.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(if (vm.playlists.size > 1 && playlistName.isNotBlank()) "$kind, $playlistName" else kind, color = Riggy.Dim, fontSize = 12.5.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }

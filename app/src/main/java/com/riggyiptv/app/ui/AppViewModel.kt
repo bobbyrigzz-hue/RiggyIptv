@@ -411,6 +411,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
 
     /** Runs while the home shows the weather, and only then. */
     suspend fun followWeather() {
+        if (weatherAt == 0L && settings.weather) withContext(Dispatchers.IO) { repo.loadWeather() }?.let { (t, at, w) -> weatherFor = t; weatherAt = at; weather = w }
         while (settings.weather) {
             val t = Town.load(settings.town) ?: withContext(Dispatchers.IO) { runCatching { repo.townOfTimeZone() }.getOrNull() }
             town = t
@@ -419,7 +420,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             // A forecast is good for hours: a new one every three, or a quarter of an hour after it couldn't be had.
             if (t != null && now - weatherAt > 3 * 3600_000L && now - weatherTried > 15 * 60_000L) {
                 weatherTried = now
-                try { weather = WeatherSource.fetch(t); weatherAt = now } catch (e: CancellationException) { weatherTried = 0; throw e } catch (_: Exception) { }
+                try {
+                    val w = WeatherSource.fetch(t)
+                    weather = w; weatherAt = now
+                    withContext(Dispatchers.IO) { runCatching { repo.saveWeather(t, now, w) } }
+                } catch (e: CancellationException) { weatherTried = 0; throw e } catch (_: Exception) { }
             }
             delay(60_000L + (0..20_000L).random())
         }
