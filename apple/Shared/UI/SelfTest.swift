@@ -201,6 +201,45 @@ enum SelfTest {
         model.setLayout(.modern); model.section = .live; await sleep(1)
         model.playChannel(chans[1], context: chans); await moving("back in the modern layout")
         model.closePlayer()
+
+        // Packages made of channels that have a category of their own too, as four kinds of panels tell it
+        func update() async -> Bool { model.updateContent(); return await until(60) { !model.updating } != nil }
+        let sport = "VIP| UK: SPORTS"
+        for (mode, how) in [(1, "a list of categories"), (2, "a line for each"), (3, "only when asked for"), (4, "nowhere")] {
+            await set("vip=\(mode)")
+            _ = await update()
+            let lib = model.liveShown.value, told = mode < 4, n = lib?.channels.filter { $0.isIn(sport) }.count ?? 0
+            check(lib?.groups.contains(sport) == told && (n > 0) == told && lib?.channels.count == chans.count, "VIP packages, told by \(how): \(n) of \(lib?.channels.count ?? 0) channels")
+            check(model.movies.value?.groups.contains("VIP| NEW FILMS") == told && model.series.value?.groups.contains("VIP| BOX SETS") == told, "VIP films and series, told by \(how)")
+            check(lib?.groups.contains("VIP| NOTHING IN IT") == false, "an empty package isn't listed")
+        }
+        await set("vip=3"); _ = await update()
+        check(model.liveShown.value?.groups.first == sport, "categories come in the provider's order")
+        if let p = model.activePlaylist, let again = try? await Repository().live(p, format: .auto, from: .saved) {
+            check(again.groups == model.live.value?.groups && again.channels == model.live.value?.channels, "saved packages open the same")
+        }
+        model.setHidden(.live, sport, true); await sleep(0.5)
+        check(model.liveShown.value?.groups.contains(sport) == false && model.liveShown.value?.channels.count == chans.count, "hiding a package leaves its channels in their own category")
+        model.setHidden(.live, sport, false)
+
+        // The provider is out of reach while everything is fetched anew
+        await set("down=1")
+        check(await update() && model.live.value?.channels.count == chans.count && model.movies.value?.movies.count == films.count && model.live.value?.groups.contains(sport) == true, "an update that fails leaves everything as it was: \(model.toast?.text ?? "-")")
+        await set("down=0")
+        check(await update() && model.toast?.isError == false, "the next update works: \(model.toast?.text ?? "-")")
+        await set("vip=0"); _ = await update()
+
+        // Films and series are found by name on their own page
+        model.section = .movies; await sleep(1)
+        let finder = NameFinder<Movie>(), name = films[2].name
+        finder.look(for: String(name.prefix(5)), in: films, stamp: "a") { $0.name }
+        check(await until(5) { finder.found?.contains { $0.id == films[2].id } == true } != nil, "a film is found by its name")
+        finder.look(for: "zzzzqq", in: films, stamp: "a") { $0.name }
+        check(await until(5) { finder.found?.isEmpty == true } != nil, "nothing is found where nothing is")
+        finder.look(for: "", in: films, stamp: "a") { $0.name }
+        check(finder.found == nil, "an empty search shows everything")
+        model.looking = "a"; model.section = .series
+        check(model.looking.isEmpty, "another page starts with everything")
         note("done")
     }
 }

@@ -113,7 +113,7 @@ struct MoviesView: View {
         } else {
             LoadSwitch(load: model.moviesShown, loadingText: "Loading movies…", retry: { model.ensureMovies(force: true) }) { lib in
                 let items = memo.get("\(group)|\(model.vodSort.rawValue)|\(lib.movies.count)|\(lib.movies.first?.id ?? "")|\(lib.movies.last?.id ?? "")") {
-                    model.vodSort.apply(group == AppModel.all ? lib.movies : lib.movies.filter { $0.group == group }, added: \.added, rating: \.rating, name: \.name)
+                    model.vodSort.apply(group == AppModel.all ? lib.movies : lib.movies.filter { $0.isIn(group) }, added: \.added, rating: \.rating, name: \.name)
                 }
                 GroupedLayout(groups: lib.groups, selected: model.groupBinding(.movies), section: .movies) {
                     if items.isEmpty {
@@ -178,7 +178,7 @@ struct MovieDetailView: View {
 
     private func similar(_ m: Movie) -> [(String, String, String, AnyView)] {
         let all = model.moviesShown.value?.movies ?? []
-        return Array(all.filter { $0.group == m.group && $0.id != m.id }.prefix(14))
+        return Array(all.filter { $0.isIn(m.group) && $0.id != m.id }.prefix(14))
             .map { ($0.id, $0.name, $0.poster, AnyView(MovieDetailView(movie: $0))) }
     }
 
@@ -347,7 +347,7 @@ struct SeriesListView: View {
         } else {
             LoadSwitch(load: model.seriesShown, loadingText: "Loading series…", retry: { model.ensureSeries(force: true) }) { lib in
                 let items = memo.get("\(group)|\(model.vodSort.rawValue)|\(lib.series.count)|\(lib.series.first?.id ?? "")|\(lib.series.last?.id ?? "")") {
-                    model.vodSort.apply(group == AppModel.all ? lib.series : lib.series.filter { $0.group == group }, added: \.added, rating: \.rating, name: \.name)
+                    model.vodSort.apply(group == AppModel.all ? lib.series : lib.series.filter { $0.isIn(group) }, added: \.added, rating: \.rating, name: \.name)
                 }
                 GroupedLayout(groups: lib.groups, selected: model.groupBinding(.series), section: .series) {
                     if items.isEmpty {

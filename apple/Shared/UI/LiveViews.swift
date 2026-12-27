@@ -81,7 +81,7 @@ struct LiveView: View {
     private func filtered(_ lib: LiveLibrary) -> [Channel] {
         if group == AppModel.all { return lib.channels }
         if group == favouritesGroup { return lib.channels.filter { model.isFavourite($0.ref) } }
-        return lib.channels.filter { $0.group == group }
+        return lib.channels.filter { $0.isIn(group) }
     }
 }
 
@@ -212,7 +212,7 @@ struct GuideView: View {
             NoPlaylistView()
         } else {
             LoadSwitch(load: model.liveShown, loadingText: "Loading channels…", retry: model.retryLive) { lib in
-                let channels = group == AppModel.all ? lib.channels : lib.channels.filter { $0.group == group }
+                let channels = group == AppModel.all ? lib.channels : lib.channels.filter { $0.isIn(group) }
                 GroupedLayout(groups: lib.groups, selected: model.groupBinding(.guide), section: .guide) {
                     VStack(alignment: .leading, spacing: 8) {
                         guideStatus
@@ -373,8 +373,8 @@ struct CatchupChannelsView: View {
         } else {
             LoadSwitch(load: model.liveShown, loadingText: "Loading channels…", retry: model.retryLive) { lib in
                 let all = lib.channels.filter(\.hasCatchup)
-                let groups = lib.groups.filter { g in all.contains { $0.group == g } }
-                let channels = group == AppModel.all ? all : all.filter { $0.group == group }
+                let groups = lib.groups.filter { g in all.contains { $0.isIn(g) } }
+                let channels = group == AppModel.all ? all : all.filter { $0.isIn(group) }
                 if all.isEmpty {
                     MessageView(icon: "clock.arrow.circlepath", title: "No catch-up in this playlist",
                                 text: "Your provider doesn't keep recordings for these channels.")

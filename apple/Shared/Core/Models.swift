@@ -79,7 +79,34 @@ struct MediaRef: Codable, Hashable {
     var key: String { "\(playlistId)|\(kind.rawValue)|\(id)" }
 }
 
-struct Channel: Identifiable, Hashable {
+/// Something that stands in the provider's categories: in one, or in several. A VIP package is often made of channels
+/// that have a category of their own too.
+protocol Shelved {
+    var ref: MediaRef { get }
+    var group: String { get set }
+    /// The other categories it's in.
+    var also: [String] { get set }
+}
+
+extension Shelved {
+    func isIn(_ g: String) -> Bool { group == g || (!also.isEmpty && also.contains(g)) }
+    var groups: [String] { also.isEmpty ? [group] : [group] + also }
+
+    /// Without the categories that are hidden; nothing when there's none left. What's in a locked category isn't shown anywhere.
+    func without(_ hidden: Set<String>, _ locked: Set<String>) -> Self? {
+        if also.isEmpty { return hidden.contains(group) || locked.contains(group) ? nil : self }
+        let all = groups
+        if all.contains(where: locked.contains) { return nil }
+        let left = all.filter { !hidden.contains($0) }
+        guard let first = left.first else { return nil }
+        if left.count == all.count { return self }
+        var x = self
+        x.group = first; x.also = Array(left.dropFirst())
+        return x
+    }
+}
+
+struct Channel: Identifiable, Hashable, Shelved {
     var ref: MediaRef
     var name: String
     var group: String
@@ -92,6 +119,7 @@ struct Channel: Identifiable, Hashable {
     var catchupType: String = ""
     /// M3U catch-up URL template (catchup-source).
     var catchupSource: String = ""
+    var also: [String] = []
 
     var id: String { ref.key }
     var hasCatchup: Bool { catchupDays > 0 }
@@ -139,7 +167,7 @@ struct MediaExtras: Hashable {
     }
 }
 
-struct Movie: Identifiable, Hashable {
+struct Movie: Identifiable, Hashable, Shelved {
     var ref: MediaRef
     var name: String
     var group: String
@@ -150,10 +178,11 @@ struct Movie: Identifiable, Hashable {
     var extras = MediaExtras()
     /// When the provider added it (seconds), 0 if unknown.
     var added: Int = 0
+    var also: [String] = []
     var id: String { ref.key }
 }
 
-struct Series: Identifiable, Hashable {
+struct Series: Identifiable, Hashable, Shelved {
     var ref: MediaRef
     var name: String
     var group: String
@@ -162,6 +191,7 @@ struct Series: Identifiable, Hashable {
     var year: String = ""
     var plot: String = ""
     var added: Int = 0
+    var also: [String] = []
     var id: String { ref.key }
 }
 

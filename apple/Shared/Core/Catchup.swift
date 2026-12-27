@@ -3,6 +3,16 @@ import Foundation
 /// Catch-up (timeshift) rules and URL building for Xtream Codes and M3U playlists.
 enum Catchup {
     static let dayMs = 86_400_000
+    /// The provider says how many days it keeps. This is only there for nonsense.
+    static let mostDays = 90
+
+    /// A day the provider has recordings of but no programmes for, in hours. `from` is when the day begins; only what is
+    /// kept and has been is in it, the last first.
+    static func hours(channelId: String, from: Int, days: Int, now: Int) -> [Programme] {
+        let hour = 3_600_000, oldest = now - days * dayMs
+        return (0..<24).reversed().map { from + $0 * hour }.filter { $0 + hour <= now && $0 >= oldest }
+            .map { Programme(channelId: channelId, start: $0, stop: $0 + hour, title: "Recording") }
+    }
 
     private static let serverStartRx = Rx("^(\\d{4}-\\d{2}-\\d{2})[ T](\\d{2}):(\\d{2})")
     private static let xtreamLiveRx = Rx("^(https?://[^/]+(?:/[^/]+)*?)/(?:live/)?([^/]+)/([^/]+)/(\\d+)(?:\\.\\w+)?(\\?.*)?$")

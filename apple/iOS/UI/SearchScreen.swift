@@ -84,6 +84,36 @@ import SwiftUI
     }
 }
 
+/// Looks through the names of everything on a page, on another thread, so typing never waits.
+@MainActor final class NameFinder<T>: ObservableObject {
+    /// What was found, the nearest first; nil while nothing is looked for.
+    @Published private(set) var found: [T]?
+    /// What `found` belongs to.
+    @Published private(set) var answered = ""
+    /// Every name without accents and capitals, made once per list.
+    private var names: [String] = [], stamp = ""
+    private var task: Task<Void, Never>?
+
+    func look(for text: String, in all: [T], stamp new: String, name: @escaping (T) -> String) {
+        task?.cancel()
+        let words = Fmt.fold(text).split(separator: " ").map(String.init)
+        guard !words.isEmpty else { found = nil; answered = ""; return }
+        let kept = stamp == new ? names : []
+        task = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 110_000_000)
+            if Task.isCancelled { return }
+            let work = Task.detached(priority: .userInitiated) { () -> ([String], [T]) in
+                let n = kept.count == all.count ? kept : all.map { Fmt.fold(name($0)) }
+                return (n, SearchDesk.best(n, words, 600).map { all[$0] })
+            }
+            let r = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+            guard let self, !Task.isCancelled else { return }
+            self.names = r.0; self.stamp = new
+            self.found = r.1; self.answered = text
+        }
+    }
+}
+
 struct SearchScreen: View {
     @EnvironmentObject var model: AppModel
     @StateObject private var desk = SearchDesk()

@@ -144,10 +144,10 @@ if set(SETS) & {"test", "perf", "phone", "one", "two", "three", "wide", "box", "
     if "perf" in SETS: failed += written(u, "-perfTest", "perftest.txt")
     warm(u)
     if "big" in SETS:
-        fresh(u); urllib.request.urlopen(base + "/_set?big=1").read()
-        screens(u, ["home", "home2", "live", "group", "dock", "guide", "card", "catchup", "movies", "series", "searching", "channels", "live-wide", "dock-wide"], "big-")
-        screens(u, ["home", "live", "group", "dock", "categories", "movies", "player", "home-wide", "dock-wide"], "bigbox-", "-demoLayout", "classic")
-        fresh(u); urllib.request.urlopen(base + "/_set?big=0").read()
+        fresh(u); urllib.request.urlopen(base + "/_set?big=1&vip=1").read()
+        screens(u, ["home", "home2", "live", "vip", "group", "dock", "guide", "card", "catchup", "movies", "look", "looknone", "series", "searching", "channels", "settings", "live-wide", "dock-wide", "look-wide", "vip-wide"], "big-")
+        screens(u, ["home", "live", "vip", "group", "dock", "categories", "movies", "look", "player", "home-wide", "dock-wide"], "bigbox-", "-demoLayout", "classic")
+        fresh(u); urllib.request.urlopen(base + "/_set?big=0&vip=0").read()
     if "small" in SETS:
         fresh(u); urllib.request.urlopen(base + "/_set?big=1").read()
         screens(u, ["home", "home2", "live", "dock", "guide", "card", "catchup", "movies", "movie", "show", "search", "channels", "playerup", "error", "settings", "addplaylist", "live-wide", "dock-wide", "home-wide", "movie-wide"], "small-")

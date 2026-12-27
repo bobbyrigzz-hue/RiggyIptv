@@ -168,7 +168,11 @@ struct ChannelPanel: View {
         }
         .onAppear {
             guard !ready else { return }
-            if let ref = c.current?.ref, let ch = model.channel(for: ref), model.liveGroupsForPanel.contains(ch.group) { group = ch.group }
+            // The category it was chosen from, or else its own.
+            if let ref = c.current?.ref, let ch = model.channel(for: ref) {
+                let there = Set(model.liveGroupsForPanel)
+                if let g = model.lastGroup[.live], ch.isIn(g), there.contains(g) { group = g } else if there.contains(ch.group) { group = ch.group }
+            }
             ready = true
             fill()
         }

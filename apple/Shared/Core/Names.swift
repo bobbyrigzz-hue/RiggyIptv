@@ -13,6 +13,15 @@ struct NameParts: Equatable {
     var isHeading = false
     /// "(LIVE-EVENT)" after a channel's name says something about it: "Live Event".
     var note = ""
+    /// Where a VIP package is from; its place is "VIP".
+    var land = ""
+
+    /// The one small sign beside a name: "4K", and what a package is sold as stays with it: "VIP 4K".
+    var mark: String? {
+        guard let a = tags.first else { return nil }
+        guard Names.sold(a), let b = tags.first(where: { !Names.sold($0) }) else { return a }
+        return a + " " + b
+    }
 
     fileprivate mutating func wholeAgain() { if !note.isEmpty { title += " (\(note))"; note = "" } }
 }
@@ -69,6 +78,14 @@ enum Names {
         return m
     }()
 
+    /// What packages are sold as. These words are never left out, wherever a provider puts them.
+    private static let packages: Set<String> = ["VIP", "PPV", "24/7"]
+    static func sold(_ tag: String) -> Bool { packages.contains(tag) }
+
+    /// Codes that can stand in front of a category without any sign after them, because they aren't words: "UK SPORT".
+    private static let sure: Set<String> = ["UK", "US", "USA", "CA", "AU", "NZ", "IE", "DE", "FR", "ES", "PT", "NL", "GR", "CY", "TR", "PL", "RO", "BG", "HU", "CZ", "SK", "RS", "HR", "DK", "FI", "PK", "BD", "BR", "MX", "AE", "UAE", "KSA",
+                                            "GER", "FRA", "ITA", "ESP", "POR", "POL", "TUR", "SWE", "NOR", "DEN", "FIN", "NED", "BEL", "SUI", "AUT", "GRE", "GRC", "ROM", "BUL", "HUN", "CZE", "SRB", "CRO", "ALB", "RUS", "UKR", "IRL", "CAN", "AUS", "IND", "PAK", "BRA", "MEX", "ARG"]
+
     /// The flag for a code, or nothing for regions and languages.
     static func flag(_ place: String) -> String? {
         guard let iso = places[place], iso.count == 2 else { return nil }
@@ -99,24 +116,105 @@ enum Names {
     }
 
     static func channel(_ name: String) -> NameParts {
+        var sold = Sold()
+        var p = channel(name, &sold)
+        let said = sold.all
+        // A name that is nothing but signs already has them as its title.
+        if !said.isEmpty, !Set(said).isSubset(of: p.title.split(separator: " ").map(String.init)) { p.tags = said + p.tags }
+        return p
+    }
+
+    /// VIP and the like, as they were found around a name.
+    private struct Sold {
+        var front: [String] = [], behind: [String] = []
+        /// VIP came before any country: "VIP| UK: SPORT".
+        var leads = false
+        /// There was no name, only signs.
+        var alone = false
+        var all: [String] { front + behind.filter { !front.contains($0) } }
+    }
+
+    private static func channel(_ name: String, _ sold: inout Sold) -> NameParts {
         var s = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let heading = isHeading(s)
         if heading { s = s.trimmingCharacters(in: CharacterSet(charactersIn: String(Array(rules)) + " ")) }
-        var p = take(s, dashes: false)
+        var p = take(s, dashes: false, &sold)
         p.isHeading = heading
         if heading { p.wholeAgain() }
-        if p.title.isEmpty { p.title = p.tags.first == "4K" ? "4K Ultra HD" : p.tags.isEmpty ? (heading ? "Channels" : name) : p.tags.joined(separator: " "); if !heading { p.tags = [] } }
+        if p.title.isEmpty {
+            sold.alone = true
+            let said = sold.all.joined(separator: " ")
+            if p.tags.first == "4K" { p.title = said.isEmpty ? "4K Ultra HD" : said + " 4K Ultra HD" }
+            else if p.tags.isEmpty { p.title = !said.isEmpty ? said : heading ? "Channels" : name }
+            else { p.title = (sold.all + p.tags).joined(separator: " ") }
+            if !heading { p.tags = [] }
+        }
         return p
     }
 
     /// Categories shout less than channels do: "ENTERTAINMENT" becomes "Entertainment".
     static func category(_ name: String) -> NameParts {
-        var p = channel(name)
+        var sold = Sold()
+        let flagged = flagInFront(name.trimmingCharacters(in: .whitespacesAndNewlines))
+        let bare = withoutOrnaments(flagged?.rest ?? name)
+        var p = channel(bare.isEmpty ? name : bare, &sold)
+        if let flagged, flag(p.place) == nil { p.place = flagged.place }
         p.title = calm(p.title)
         // "Sport (Live Events)" may stand beside "Sport".
         p.wholeAgain()
+        return packaged(p, sold)
+    }
+
+    /// "🇬🇧 SPORT": the flag's country and what follows it.
+    private static func flagInFront(_ s: String) -> (place: String, rest: String)? {
+        guard let u = s.first?.unicodeScalars, u.count == 2, u.allSatisfy({ (0x1F1E6...0x1F1FF).contains($0.value) }) else { return nil }
+        let iso = String(String.UnicodeScalarView(u.compactMap { UnicodeScalar($0.value - 0x1F1E6 + 65) }))
+        // AR is Arabic.
+        let code = iso == "GB" ? "UK" : iso == "AR" ? "ARG" : iso
+        let rest = s.dropFirst().drop { $0 == " " || $0 == "-" || $0 == ":" || bars.contains($0) }
+        return flag(code) == nil || rest.isEmpty ? nil : (code, String(rest))
+    }
+
+    /// Stars, crowns and other little pictures around a category's name.
+    private static func withoutOrnaments(_ s: String) -> String {
+        func ornament(_ c: Character) -> Bool {
+            c == " " || c == "#" || c == "*" || c == "_" || c == "•"
+                || c.unicodeScalars.allSatisfy { ($0.properties.generalCategory == .otherSymbol && !(0x1F1E6...0x1F1FF).contains($0.value)) || $0.value == 0xFE0F || $0.value == 0x200D }
+        }
+        let t = s.drop(while: ornament)
+        return String(t.prefix(t.count - t.reversed().prefix(while: ornament).count))
+    }
+
+    /// Keeps what a package is sold as in its name. "VIP| UK: SPORT" and "VIP UK SPORT" are VIP packages, with a flag;
+    /// "UK| SPORT ⱽᴵᴾ" is one of the UK's, called Sport VIP.
+    private static func packaged(_ whole: NameParts, _ sold: Sold) -> NameParts {
+        var p = whole
+        let words = p.title.split(separator: " ").map(String.init)
+        // In front without any sign after it, and not after a country: "VIP UK SPORT".
+        let plain = !sold.leads && p.place.isEmpty && words.first?.uppercased() == "VIP"
+        if sold.leads || plain {
+            var rest = words
+            if plain || (sold.alone && rest.first == "VIP") { rest.removeFirst() }
+            while let f = rest.first, f == "-" || f == "–" { rest.removeFirst() }
+            var land = p.place
+            if land.isEmpty, let f = rest.first, sure.contains(f) { land = f }
+            let also = sold.all.filter { $0 != "VIP" && !rest.contains($0) }
+            // The country's code goes in front, unless the name already says where it's from.
+            let from = !land.isEmpty && !rest.isEmpty && !rest.contains(land) ? [land] : []
+            p.title = (["VIP"] + from + also + rest).joined(separator: " ")
+            p.place = "VIP"; p.land = land
+            return p
+        }
+        if sold.alone || sold.all.isEmpty { return p }
+        let front = sold.front.filter { !words.contains($0) }
+        // With nothing else in front, it's the kind of package that it is: "PPV| EVENTS".
+        if p.place.isEmpty && front.count == 1 && sold.behind.isEmpty { p.place = front[0]; return p }
+        p.title = (front + [p.title] + sold.behind.filter { !words.contains($0) && !front.contains($0) }).joined(separator: " ")
         return p
     }
+
+    /// Whose flag a category flies.
+    static func pin(_ p: NameParts) -> String { p.land.isEmpty ? p.place : p.land }
 
     static func film(_ name: String) -> NameParts {
         var s = Substring(name.trimmingCharacters(in: .whitespacesAndNewlines)), year = ""
@@ -125,23 +223,29 @@ enum Names {
             year = String(s[r].filter(\.isNumber))
             s = Substring(String(s[..<r.lowerBound]) + String(s[r.upperBound...]))
         }
-        var p = take(String(s), dashes: true)
+        var sold = Sold()
+        var p = take(String(s), dashes: true, &sold)
         p.year = year
-        if p.title.isEmpty { p.title = name; p.tags = []; p.place = "" }
+        if p.title.isEmpty { p.title = name; p.tags = []; p.place = "" } else { p.tags = sold.all + p.tags }
         return p
     }
 
-    private static func take(_ text: String, dashes: Bool) -> NameParts {
+    private static func take(_ text: String, dashes: Bool, _ sold: inout Sold) -> NameParts {
         var rest = Substring(text), place = "", tags: [String] = []
         func note(_ q: String) { if !q.isEmpty && !tags.contains(q) { tags.append(q) } }
+        var behind: [String] = []
+        /// A kind of picture, or a word like VIP after the name.
+        func after(_ q: String) { if !packages.contains(q) { note(q) } else if !behind.contains(q) { behind.append(q) } }
 
         // Up to two codes in front: "4K-UK| …", "VIP| NL: …".
         for _ in 0..<2 {
-            guard let (codes, after) = front(rest, dashes: dashes), !after.isEmpty else { break }
+            guard let (codes, name) = front(rest, dashes: dashes), !name.isEmpty else { break }
             for c in codes {
-                if let q = quality[c] { note(q) } else if place.isEmpty || (places[place] == "" && places[c]?.isEmpty == false) { place = c == "EXYU" ? "EX-YU" : c }
+                if let q = quality[c] { note(q) }
+                else if packages.contains(c) { if c == "VIP" && place.isEmpty { sold.leads = true }; if !sold.front.contains(c) { sold.front.append(c) } }
+                else if place.isEmpty || (places[place] == "" && places[c]?.isEmpty == false) { place = c == "EXYU" ? "EX-YU" : c }
             }
-            rest = after
+            rest = name
         }
 
         var words = rest.split(whereSeparator: { $0 == " " || $0 == "\u{00A0}" || $0 == "\t" })
@@ -152,7 +256,8 @@ enum Names {
             if raised {
                 let bare = t.uppercased().trimmingCharacters(in: CharacterSet(charactersIn: "()[]|-"))
                 if let q = quality[bare] ?? quality[bare.trimmingCharacters(in: CharacterSet(charactersIn: "+"))] { note(q); continue }
-                if let l = several(bare) { l.forEach(note); continue }
+                if packages.contains(bare) { after(bare); continue }
+                if let l = several(bare) { l.forEach(after); continue }
                 if bare.count <= 6 && w.allSatisfy({ ordinary[$0] != nil }) { note(bare); continue }
                 kept.append(Substring(t)); continue
             }
@@ -163,12 +268,13 @@ enum Names {
             while words.count > 0, let last = words.last {
                 let bare = last.uppercased().trimmingCharacters(in: CharacterSet(charactersIn: "()[]|"))
                 guard let l = quality[bare].map({ [$0] }) ?? several(bare) else { break }
-                l.forEach(note); words.removeLast()
+                l.forEach(after); words.removeLast()
             }
         }
         ending()
         var remark = ""
         if !dashes { remark = Self.remark(&words); if !remark.isEmpty { ending() } }
+        sold.behind = behind
         let title = words.joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: " |-–:┃│▎"))
         tags = tags.enumerated().sorted { (rank[$0.element] ?? 20, $0.offset) < (rank[$1.element] ?? 20, $1.offset) }.map(\.element)
         // One word for the picture's size is enough.
@@ -180,7 +286,7 @@ enum Names {
     /// "HD/RAW": more than one kind of picture in a word.
     private static func several(_ w: String) -> [String]? {
         guard w.contains("/") else { return nil }
-        let l = w.split(separator: "/").map { quality[String($0)] }
+        let l = w.split(separator: "/").map { quality[String($0)] ?? ($0 == "VIP" || $0 == "PPV" ? String($0) : nil) }
         return l.count > 1 && !l.contains(where: { $0 == nil }) ? l.compactMap { $0 } : nil
     }
 

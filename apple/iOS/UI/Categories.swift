@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// A playlist's categories gathered by country, when it has many countries.
+/// A playlist's categories gathered by country, when it has many countries. VIP packages stand together in front of them.
 struct CategoryTree {
+    static let vip = "VIP"
     struct Branch: Identifiable {
         let place: String
         let groups: [String]
@@ -10,11 +11,24 @@ struct CategoryTree {
     let branches: [Branch]
     /// Without countries to speak of, it stays one plain list.
     let flat: Bool
+    /// Names that say more than usual, because another category in the same list is called the same: "Sport 4K".
+    private var names: [String: String] = [:]
+    /// Nearly everything is called VIP: then that says nothing, and the countries do.
+    private let everywhere: Bool
+
+    /// What a category is called in the list; the VIP packages needn't say so again below "VIP".
+    @MainActor func title(_ g: String, inside: Bool = false) -> String {
+        let p = Tidy.group(g), name = names[g] ?? p.title
+        return inside && p.place == Self.vip && !everywhere && name.hasPrefix("VIP ") ? String(name.dropFirst(4)) : name
+    }
 
     @MainActor init(_ groups: [String]) {
         var order: [String] = [], found: [String: [String]] = [:]
+        let sold = groups.filter { Tidy.group($0).place == Self.vip }.count
+        everywhere = sold > 12 && sold * 2 > groups.count
+        if sold > 0 && !everywhere { order.append(Self.vip); found[Self.vip] = [] }
         for g in groups {
-            let p = Tidy.group(g).place
+            let n = Tidy.group(g), p = everywhere && n.place == Self.vip ? n.land : n.place
             if found[p] == nil { order.append(p) }
             found[p, default: []].append(g)
         }
@@ -23,6 +37,14 @@ struct CategoryTree {
         flat = groups.count < 10 || countries.count < 2 || placed * 2 < groups.count
         let named = countries.map { Branch(place: $0, groups: found[$0] ?? []) }
         branches = named + (found[""].map { [Branch(place: "", groups: $0)] } ?? [])
+        // Two that are called the same are told apart by their kind of picture, or else by the provider's own name.
+        for list in flat ? [groups] : branches.map(\.groups) {
+            for (_, same) in Dictionary(grouping: list, by: { Tidy.group($0).title }) where same.count > 1 {
+                let longer = same.map { g in let p = Tidy.group(g); return ([p.title] + p.tags).joined(separator: " ") }
+                let clear = Set(longer).count == same.count
+                for (i, g) in same.enumerated() { names[g] = clear ? longer[i] : Names.calm(g) }
+            }
+        }
     }
 
     @MainActor static func title(_ place: String, short: Bool) -> String {
@@ -66,13 +88,13 @@ struct CategoryRail: View {
         ScrollViewReader { proxy in
             SoftScroll(bars: false) {
                 LazyVStack(alignment: .leading, spacing: 2) {
-                    ForEach(extra + [AppModel.all], id: \.self) { row($0) }
+                    ForEach(extra + [AppModel.all], id: \.self) { row($0, model.groupTitle($0, in: section)) }
                     if tree.flat {
-                        ForEach(groups, id: \.self) { row($0) }
+                        ForEach(groups, id: \.self) { row($0, tree.title($0)) }
                     } else {
                         ForEach(tree.branches) { b in
                             branch(b)
-                            if open == b.place { ForEach(b.groups, id: \.self) { row($0, inside: true) } }
+                            if open == b.place { ForEach(b.groups, id: \.self) { row($0, tree.title($0, inside: true), inside: true) } }
                         }
                     }
                     ParentalChip().padding(8)
@@ -116,9 +138,8 @@ struct CategoryRail: View {
         .accessibilityValue(isOpen ? "Open" : "\(b.groups.count) categories")
     }
 
-    private func row(_ g: String, inside: Bool = false) -> some View {
+    private func row(_ g: String, _ title: String, inside: Bool = false) -> some View {
         let on = g == selected
-        let title = model.groupTitle(g, in: section)
         return Button {
             guard !on else { return }
             Knock.chosen()
@@ -167,16 +188,16 @@ struct CategorySheet: View {
                     if groups.count > 8 { SearchField(text: $text, prompt: "Find a category").padding(.bottom, 8) }
                     if !find.isEmpty {
                         let hits = groups.filter { Fmt.fold($0).contains(find) || Fmt.fold(Names.country(Tidy.group($0).place)).contains(find) }
-                        ForEach(hits, id: \.self) { row($0, place: true) }
+                        ForEach(hits, id: \.self) { row($0, model.groupTitle($0, in: section), place: true) }
                         if hits.isEmpty { Text("No category with this name.").font(.system(size: 15)).foregroundColor(Theme.dim).padding(16) }
                     } else {
-                        ForEach(extra + [AppModel.all], id: \.self) { row($0) }
+                        ForEach(extra + [AppModel.all], id: \.self) { row($0, model.groupTitle($0, in: section)) }
                         if tree.flat {
-                            ForEach(groups, id: \.self) { row($0) }
+                            ForEach(groups, id: \.self) { row($0, tree.title($0)) }
                         } else {
                             ForEach(tree.branches) { b in
                                 branch(b)
-                                if open == b.place { ForEach(b.groups, id: \.self) { row($0, inside: true) } }
+                                if open == b.place { ForEach(b.groups, id: \.self) { row($0, tree.title($0, inside: true), inside: true) } }
                             }
                         }
                         ParentalChip().padding(12)
@@ -211,16 +232,17 @@ struct CategorySheet: View {
         .buttonStyle(.plain)
     }
 
-    private func row(_ g: String, inside: Bool = false, place: Bool = false) -> some View {
+    private func row(_ g: String, _ title: String, inside: Bool = false, place: Bool = false) -> some View {
         let on = g == selected
-        let p = Tidy.group(g)
+        let p = Tidy.group(g), pin = Names.pin(p)
         return Button { Knock.chosen(); pick(g) } label: {
             HStack(spacing: 10) {
-                if place, !p.place.isEmpty { PlacePin(place: p.place, size: 20) }
+                if place ? !pin.isEmpty : inside && !p.land.isEmpty { PlacePin(place: pin, size: 20) }
                 if g == AppModel.favouritesGroup { Image(systemName: "heart.fill").font(.system(size: 14)).foregroundColor(Theme.accentBright) }
-                Text(model.groupTitle(g, in: section)).font(.system(size: 17, weight: on ? .semibold : .regular)).foregroundColor(on ? .white : Theme.muted)
+                Text(title).font(.system(size: 17, weight: on ? .semibold : .regular)).foregroundColor(on ? .white : Theme.muted)
                     .lineLimit(2).multilineTextAlignment(.leading)
-                ForEach(p.tags.prefix(1), id: \.self) { Tag(text: $0) }
+                // Not when the name already says it, to tell it from another one.
+                ForEach(p.tags.prefix(1).filter { !title.hasSuffix($0) }, id: \.self) { Tag(text: $0) }
                 Spacer(minLength: 8)
                 if let n = model.groupCounts[section]?[g] { Text(n.formatted()).font(.system(size: 14)).monospacedDigit().foregroundColor(on ? .white.opacity(0.8) : Theme.dim) }
             }
@@ -246,7 +268,7 @@ struct CategoryButton: View {
         let p = Tidy.group(group)
         Button { Knock.light(); action() } label: {
             HStack(spacing: 8) {
-                if !p.place.isEmpty { PlacePin(place: p.place, size: 18) }
+                if !p.place.isEmpty { PlacePin(place: Names.pin(p), size: 18) }
                 let name = Text(model.groupTitle(group, in: section)).font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
                 // The name comes first: where there's no room for both, the number goes.
                 ViewThatFits(in: .horizontal) {
@@ -264,11 +286,31 @@ struct CategoryButton: View {
     }
 }
 
+/// Looks for a film or series by name, on the page that lists them. It stands below the page's name, or beside it
+/// where there's room.
+struct LookField: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.horizontalSizeClass) private var size
+    @Environment(\.verticalSizeClass) private var height
+    let section: AppSection
+    /// Whether this one is the one beside the name.
+    let beside: Bool
+    @FocusState private var typing: Bool
+
+    var body: some View {
+        if (size == .regular || height == .compact) == beside {
+            SearchField(text: $model.looking, prompt: section == .movies ? "Search movies" : "Search series", focus: $typing, height: beside ? 40 : 44)
+                .frame(maxWidth: beside ? 320 : .infinity)
+        }
+    }
+}
+
 /// A field to type in, on dark glass.
 struct SearchField: View {
     @Binding var text: String
     let prompt: String
     var focus: FocusState<Bool>.Binding?
+    var height: CGFloat = 48
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .semibold)).foregroundColor(Theme.dim)
@@ -279,7 +321,7 @@ struct SearchField: View {
                     .buttonStyle(.plain).accessibilityLabel("Clear")
             }
         }
-        .padding(.leading, 14).padding(.trailing, 8).frame(height: 48)
+        .padding(.leading, 14).padding(.trailing, 8).frame(height: height)
         .background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(Theme.hex(0x0B090A)))
         .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(Theme.metal, lineWidth: 0.8))
     }

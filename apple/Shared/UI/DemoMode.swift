@@ -117,6 +117,9 @@ struct DemoScreenRunner: ViewModifier {
         case "card": model.section = .guide; await Self.rest(3); NotificationCenter.default.post(name: .demoTap, object: nil)
         case "movies": model.section = .movies
         case "series": model.section = .series
+        case "look": model.section = .movies; await Self.rest(1.5); model.looking = "ne"
+        case "looknone": model.section = .series; await Self.rest(1.5); model.looking = "zzz"
+        case "vip": model.section = .live; if let g = model.live.value?.groups.first(where: { $0.hasPrefix("VIP") }) { model.lastGroup[.live] = g }
         case "catchup": model.section = .catchup
         case "search": model.section = .search
         case "searching": model.section = .search; await Self.rest(1.5); NotificationCenter.default.post(name: .demoTyping, object: "ne")

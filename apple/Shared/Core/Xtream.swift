@@ -97,6 +97,8 @@ enum XtreamUrls {
     }
 }
 
+struct XtreamCategory { let id: String, name: String }
+
 enum XtreamParser {
     static let notXtream = "The server didn't answer like an Xtream Codes server. Check the server address, including the port (for example http://example.com:8080)."
 
@@ -124,18 +126,29 @@ enum XtreamParser {
         )
     }
 
-    static func parseCategories(_ v: J) -> [String: String] {
-        var out: [String: String] = [:]
-        for c in v.array {
+    /// The categories, in the provider's own order.
+    static func parseCategories(_ v: J) -> [XtreamCategory] {
+        v.array.compactMap { c in
             let id = c["category_id"].str
-            if !id.isEmpty { out[id] = c["category_name"].str.ifBlank("Other") }
+            return id.isEmpty ? nil : XtreamCategory(id: id, name: c["category_name"].str.ifBlank("Other"))
         }
-        return out
     }
 
-    private static func categoryOf(_ item: J, _ cats: [String: String], _ fallback: String) -> String {
-        let id = item["category_id"].str.ifBlank(item["category_ids"][0].str)
-        return cats[id] ?? fallback
+    /// The categories something is in, its first one first. Panels give one number, a list of them beside it, or a list
+    /// where the number should be.
+    private static func categoriesOf(_ item: J, _ cats: [String: String], _ fallback: String) -> (String, [String]) {
+        let first = cats[item["category_id"].str], more = numbers(item["category_ids"])
+        if let first, more.count < 2 { return (first, []) }
+        var out: [String] = first.map { [$0] } ?? []
+        for id in (first == nil ? numbers(item["category_id"]) : []) + more { if let g = cats[id], !out.contains(g) { out.append(g) } }
+        return (out.first ?? fallback, Array(out.dropFirst()))
+    }
+
+    /// [12, 340], "[12,340]" or 12.
+    private static func numbers(_ v: J) -> [String] {
+        if v.isArray { return v.array.map(\.str) }
+        if v.isObject { return v.fields.map(\.1.str) }
+        return v.str.split(whereSeparator: { "[], \"".contains($0) }).map(String.init)
     }
 
     static func parseLive(_ item: J, playlistId: String, cats: [String: String], ext: String) -> Channel? {
@@ -143,15 +156,17 @@ enum XtreamParser {
         if id.isBlank { return nil }
         let archive = item["tv_archive"].int(0) == 1
         let dur = item["tv_archive_duration"].int(0)
+        let (group, also) = categoriesOf(item, cats, "Live TV")
         return Channel(
             ref: MediaRef(playlistId: playlistId, kind: .live, id: id, ext: ext),
             name: item["name"].str.ifBlank("Channel \(id)").trimmed,
-            group: categoryOf(item, cats, "Live TV"),
+            group: group,
             logo: item["stream_icon"].str,
             epgId: item["epg_channel_id"].str,
             number: item["num"].int(0),
-            catchupDays: archive ? (dur <= 0 ? 3 : min(dur, 30)) : 0,
-            catchupType: archive ? "xc" : ""
+            catchupDays: archive ? (dur <= 0 ? 3 : min(dur, Catchup.mostDays)) : 0,
+            catchupType: archive ? "xc" : "",
+            also: also
         )
     }
 
@@ -159,15 +174,17 @@ enum XtreamParser {
         let id = item["stream_id"].str
         if id.isBlank { return nil }
         let name = item["name"].str.ifBlank("Movie \(id)").trimmed
+        let (group, also) = categoriesOf(item, cats, "Movies")
         return Movie(
             ref: MediaRef(playlistId: playlistId, kind: .movie, id: id, ext: item["container_extension"].str.ifBlank("mp4")),
             name: name,
-            group: categoryOf(item, cats, "Movies"),
+            group: group,
             poster: item["stream_icon"].str,
             rating: ratingOf(item["rating"]),
             year: item["year"].str.ifBlank(M3uParser.yearOf(name)),
             plot: item["plot"].str,
-            added: item["added"].int(0)
+            added: item["added"].int(0),
+            also: also
         )
     }
 
@@ -176,15 +193,17 @@ enum XtreamParser {
         if id.isBlank { return nil }
         let release = item["releaseDate"].str.ifBlank(item["release_date"].str)
         let y = release.take(4)
+        let (group, also) = categoriesOf(item, cats, "Series")
         return Series(
             ref: MediaRef(playlistId: playlistId, kind: .series, id: id),
             name: item["name"].str.ifBlank("Series \(id)").trimmed,
-            group: categoryOf(item, cats, "Series"),
+            group: group,
             poster: item["cover"].str,
             rating: ratingOf(item["rating"]),
             year: (y.count == 4 && y.allSatisfy(\.isNumber)) ? y : "",
             plot: item["plot"].str,
-            added: item["last_modified"].int(0)
+            added: item["last_modified"].int(0),
+            also: also
         )
     }
 

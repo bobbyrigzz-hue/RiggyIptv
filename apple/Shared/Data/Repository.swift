@@ -207,15 +207,52 @@ final class Repository {
         return items
     }
 
-    private func categories(_ p: Playlist, _ action: String, _ from: Source) async -> [String: String] {
-        if from == .saved {
-            guard let d = try? saved(p.id, action), let j = try? J.parse(d) else { return [:] }
-            return XtreamParser.parseCategories(j)
+    /// The categories; the ones it had before, when the provider doesn't give any this time.
+    private func categories(_ p: Playlist, _ action: String, _ from: Source) async -> [XtreamCategory] {
+        if from != .saved, let d = try? await Http.data(account(p).apiUrl(action)), let j = try? J.parse(d) {
+            let cats = XtreamParser.parseCategories(j)
+            if !cats.isEmpty { keep(d, p.id, action); return cats }
         }
-        guard let d = try? await Http.data(account(p).apiUrl(action)), let j = try? J.parse(d) else { return [:] }
-        let cats = XtreamParser.parseCategories(j)
-        if !cats.isEmpty { keep(d, p.id, action) }
-        return cats
+        guard let d = try? saved(p.id, action), let j = try? J.parse(d) else { return [] }
+        return XtreamParser.parseCategories(j)
+    }
+
+    /// Everything of a kind, each thing in all of its categories, and the categories in the provider's order.
+    private func shelves<T: Shelved>(_ p: Playlist, _ cats: [XtreamCategory], _ action: String, _ from: Source, _ parse: (J, [String: String]) -> T?) async throws -> ([T], [String]) {
+        let names = Dictionary(cats.map { ($0.id, $0.name) }, uniquingKeysWith: { $1 })
+        var items = once(try await list(p, action, from).compactMap { parse($0, names) })
+        let more = await left(p, cats, items, action, from, parse)
+        if !more.isEmpty { items = once(items + more) }
+        return (items, filled(cats, items))
+    }
+
+    /// What's in the categories that came back empty. Some panels name one category for a channel and no more, so a package
+    /// made of channels from elsewhere seems to have nothing in it until it's asked for by itself. A handful are asked
+    /// for, the VIP ones first, and only for a few seconds.
+    private func left<T: Shelved>(_ p: Playlist, _ cats: [XtreamCategory], _ items: [T], _ action: String, _ from: Source, _ parse: (J, [String: String]) -> T?) async -> [T] {
+        func read(_ name: String, _ list: [J]) -> [T] { list.compactMap { parse($0, [:]) }.map { var x = $0; x.group = name; x.also = []; return x } }
+        if from == .saved {
+            guard let d = try? saved(p.id, action + ".left"), let j = try? J.parse(d) else { return [] }
+            return cats.flatMap { read($0.name, j[$0.id].array) }
+        }
+        var used = Set<String>()
+        for x in items { used.insert(x.group); for g in x.also { used.insert(g) } }
+        let empty = cats.filter { !used.contains($0.name) }
+        let vip = empty.filter { $0.name.uppercased().contains("VIP") || $0.name.contains("ⱽᴵᴾ") }
+        let ask = (vip + empty.filter { c in !vip.contains { $0.id == c.id } }).prefix(60)
+        var out: [T] = [], kept: [String: Any] = [:], failed = 0
+        let until = Date().addingTimeInterval(vip.isEmpty ? 5 : 12)
+        for c in ask {
+            if Task.isCancelled || Date() > until || failed > 1 { break }
+            guard let d = try? await Http.data(account(p).apiUrl(action, extra: "&category_id=\(c.id)"), timeout: 8), let raw = (try? J.parse(d))?.raw as? [Any] else { failed += 1; continue }
+            // Everything there is, whatever was asked for: this panel doesn't know the question.
+            if raw.count >= (items.count > 50 ? items.count * 8 / 10 : max(items.count, 2)) { out = []; kept = [:]; break }
+            if raw.isEmpty { continue }
+            out += read(c.name, raw.map { J($0) })
+            kept[c.id] = raw
+        }
+        if !Task.isCancelled, let d = try? JSONSerialization.data(withJSONObject: kept) { keep(d, p.id, action + ".left") }
+        return out
     }
 
     func live(_ p: Playlist, format: LiveFormat, from: Source = .provider) async throws -> LiveLibrary {
@@ -223,27 +260,24 @@ final class Repository {
         let a = try await auth(p, from)
         let ext = XtreamUrls.chooseLiveExt(format, allowed: a.allowedFormats)
         let cats = await categories(p, "get_live_categories", from)
-        let channels = try await list(p, "get_live_streams", from)
-            .compactMap { XtreamParser.parseLive($0, playlistId: p.id, cats: cats, ext: ext) }.distinctBy { $0.id }
-        return LiveLibrary(channels: channels, groups: orderedGroups(channels.map(\.group)))
+        let (channels, groups) = try await shelves(p, cats, "get_live_streams", from) { XtreamParser.parseLive($0, playlistId: p.id, cats: $1, ext: ext) }
+        return LiveLibrary(channels: channels, groups: groups)
     }
 
     func movies(_ p: Playlist, from: Source = .provider) async throws -> VodLibrary {
         guard p.type == .xtream else { return try await m3u(p, from).movies }
         _ = try await auth(p, from)
         let cats = await categories(p, "get_vod_categories", from)
-        let items = try await list(p, "get_vod_streams", from)
-            .compactMap { XtreamParser.parseMovie($0, playlistId: p.id, cats: cats) }.distinctBy { $0.id }
-        return VodLibrary(movies: items, groups: orderedGroups(items.map(\.group)))
+        let (items, groups) = try await shelves(p, cats, "get_vod_streams", from) { XtreamParser.parseMovie($0, playlistId: p.id, cats: $1) }
+        return VodLibrary(movies: items, groups: groups)
     }
 
     func series(_ p: Playlist, from: Source = .provider) async throws -> SeriesLibrary {
         guard p.type == .xtream else { return try await m3u(p, from).series }
         _ = try await auth(p, from)
         let cats = await categories(p, "get_series_categories", from)
-        let items = try await list(p, "get_series", from)
-            .compactMap { XtreamParser.parseSeries($0, playlistId: p.id, cats: cats) }.distinctBy { $0.id }
-        return SeriesLibrary(series: items, groups: orderedGroups(items.map(\.group)))
+        let (items, groups) = try await shelves(p, cats, "get_series", from) { XtreamParser.parseSeries($0, playlistId: p.id, cats: $1) }
+        return SeriesLibrary(series: items, groups: groups)
     }
 
     func seasons(_ p: Playlist, _ s: Series) async throws -> [Season] { try await seriesInfo(p, s).0 }
@@ -292,7 +326,7 @@ final class Repository {
         }
         defer { if let u = unzipped { try? FileManager.default.removeItem(at: u) } }
         // M3U catch-up programmes come from the guide, so keep past days for those playlists.
-        let catchupDays = p.type == .xtream ? 0 : min(7, channels.map(\.catchupDays).max() ?? 0)
+        let catchupDays = p.type == .xtream ? 0 : min(14, channels.map(\.catchupDays).max() ?? 0)
         let keepBefore = catchupDays > 0 ? catchupDays * Catchup.dayMs : 3 * 3_600_000
         let parser = XmltvParser(now: nowMs(), keepBeforeMs: keepBefore, wanted: EpgMatcher.wantedPredicate(channels), isActive: isActive)
         return try parser.parse(fileAt: xml)

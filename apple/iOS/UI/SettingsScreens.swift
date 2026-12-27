@@ -92,6 +92,7 @@ struct SettingsScreen: View {
                 SettingGroup {
                     go(.playlists, model.activePlaylist?.name ?? "Add your first playlist")
                     RowLine()
+                    if let p = model.activePlaylist { update(p); RowLine() }
                     go(.recent, "Everything you've watched")
                     RowLine()
                     go(.vpn, model.vpn == .active ? "On" : model.vpn == .none ? "Off" : "Not known")
@@ -126,6 +127,20 @@ struct SettingsScreen: View {
         .confirmationDialog(clearing == "history" ? "Clear your watch history?" : "Clear your favourites?", isPresented: Binding(get: { clearing != nil }, set: { if !$0 { clearing = nil } }), titleVisibility: .visible) {
             Button("Clear", role: .destructive) { if clearing == "history" { model.clearHistory() } else { model.clearFavourites() }; clearing = nil }
         }
+    }
+
+    /// Everything the provider has, fetched anew.
+    private func update(_ p: Playlist) -> some View {
+        let file = p.type == .m3uFile
+        let since = model.updatedAt.map { "Last updated \(Fmt.when($0, use24h: model.settings.use24h))" } ?? "Channels, movies, series and the TV guide"
+        return Button { Knock.done(); model.updateContent() } label: {
+            SettingRow(icon: "arrow.clockwise", title: "Update content",
+                       detail: file ? "\(p.name) was added from a file. To change what's in it, add the newer file." : model.updating ? "Getting everything from \(p.name)…" : since) {
+                if model.updating { ProgressView().tint(.white) }
+            }
+        }
+        .buttonStyle(RowPress()).disabled(file || model.updating)
+        .accessibilityHint("Gets the newest channels, movies, series and TV guide")
     }
 
     private func go(_ s: AppSection, _ detail: String) -> some View {
@@ -392,7 +407,7 @@ private struct PlaylistCard: View {
                 .accessibilityLabel("\(p.name)\(active ? ", in use" : ", tap to use")")
             HStack(spacing: 10) {
                 if !active { Button("Use this one") { Knock.done(); model.selectPlaylist(p) }.buttonStyle(PillButtonStyle(primary: true)) }
-                Button { Knock.light(); model.refreshPlaylist(p) } label: { Label("Refresh", systemImage: "arrow.clockwise") }.buttonStyle(PillButtonStyle())
+                Button { Knock.light(); model.refreshPlaylist(p) } label: { Label("Update", systemImage: "arrow.clockwise") }.buttonStyle(PillButtonStyle())
                 NavigationLink { PlaylistForm(editing: p).screenBackground() } label: { Label("Edit", systemImage: "pencil") }.buttonStyle(PillButtonStyle())
                 Spacer(minLength: 0)
                 Button(action: delete) { Image(systemName: "trash").font(.system(size: 16)).foregroundColor(Theme.dim).frame(width: 44, height: 42).contentShape(Rectangle()) }

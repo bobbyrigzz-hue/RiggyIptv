@@ -214,27 +214,39 @@ struct RecordingsScreen: View {
         let now = nowMs()
         let trust = all.contains { $0.hasArchive }
         let list = all.filter { Catchup.isWatchable($0, days: channel.catchupDays, now: now, trustArchiveFlag: trust) }.sorted { $0.start > $1.start }
-        if list.isEmpty {
+        let byDay = Dictionary(grouping: list) { Fmt.format($0.start, "yyyy-MM-dd") }
+        // The provider keeps a day even when it has no names for it: that one goes by the hour.
+        let of = { (d: DayStrip.Day) -> [Programme] in
+            byDay[d.id] ?? Catchup.hours(channelId: channel.epgId, from: Int(d.date.timeIntervalSince1970) * 1000, days: channel.catchupDays, now: now)
+        }
+        let days = lastDays(channel.catchupDays).filter { !of($0).isEmpty }.map { d in DayStrip.Day(id: d.id, date: d.date, count: of(d).count) }
+        if days.isEmpty {
             EmptyScene(art: "clock", title: "No recordings yet", text: "Your provider hasn't listed any past programmes for this channel.")
         } else {
-            let byDay = Dictionary(grouping: list) { Fmt.format($0.start, "yyyy-MM-dd") }
-            let days = byDay.keys.sorted(by: >).map { k in DayStrip.Day(id: k, date: Date(timeIntervalSince1970: Double(byDay[k]?.first?.start ?? 0) / 1000), count: byDay[k]?.count ?? 0) }
-            let day = byDay[chosen] == nil ? days.first?.id ?? "" : chosen
+            let i = days.firstIndex { $0.id == chosen } ?? 0, day = days[i].id, here = of(days[i])
             DayStrip(days: days, chosen: Binding(get: { day }, set: { chosen = $0 }))
             SoftScroll {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(byDay[day] ?? []) { p in recording(p, now) }
+                    ForEach(here) { p in recording(p, now) }
                     // Just after midnight today has next to nothing yet, and what people missed was yesterday.
-                    if (byDay[day]?.count ?? 0) < 5, let i = days.firstIndex(where: { $0.id == day }), i + 1 < days.count {
+                    if here.count < 5, i + 1 < days.count {
                         Text(Calendar.current.isDateInYesterday(days[i + 1].date) ? "Yesterday" : days[i + 1].date.formatted(.dateTime.weekday(.wide).day().month(.wide)))
                             .font(.wide(17, .bold)).foregroundStyle(Theme.metalText).padding(.horizontal, 12).padding(.top, 22).padding(.bottom, 8)
                             .accessibilityAddTraits(.isHeader)
-                        ForEach(byDay[days[i + 1].id] ?? []) { p in recording(p, now) }
+                        ForEach(of(days[i + 1])) { p in recording(p, now) }
                     }
                 }
                 .padding(.horizontal, 8).padding(.bottom, 40)
             }
             .id(day)
+        }
+    }
+
+    /// Today and the days before it that the provider keeps.
+    private func lastDays(_ n: Int) -> [DayStrip.Day] {
+        let cal = Calendar.current, today = cal.startOfDay(for: Date())
+        return (0...max(1, n)).compactMap { back in
+            cal.date(byAdding: .day, value: -back, to: today).map { DayStrip.Day(id: Fmt.format(Int($0.timeIntervalSince1970) * 1000, "yyyy-MM-dd"), date: $0, count: 0) }
         }
     }
 
@@ -276,10 +288,10 @@ struct CatchupScreen: View {
 
     private func fill(_ lib: LiveLibrary, _ key: String) {
         let g = group, all = lib.channels
-        shelf.want(key) { all.filter { $0.hasCatchup && (g == AppModel.all || $0.group == g) && !Names.isHeading($0.name) } }
+        shelf.want(key) { all.filter { $0.hasCatchup && (g == AppModel.all || $0.isIn(g)) && !Names.isHeading($0.name) } }
         let names = lib.groups
         Task {
-            let have = await Task.detached(priority: .userInitiated) { let s = Set(all.lazy.filter(\.hasCatchup).map(\.group)); return names.filter(s.contains) }.value
+            let have = await Task.detached(priority: .userInitiated) { let s = Set(all.lazy.filter(\.hasCatchup).flatMap(\.groups)); return names.filter(s.contains) }.value
             if have != groups { groups = have }
         }
     }

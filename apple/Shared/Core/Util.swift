@@ -113,6 +113,26 @@ func orderedGroups<S: Sequence>(_ groups: S) -> [String] where S.Element == Stri
     return out
 }
 
+/// Some panels list a thing once for every category that it's in: that's one thing, in all of them. The first of them
+/// keeps its place in the list.
+func once<T: Shelved>(_ items: [T]) -> [T] {
+    var at: [String: Int] = [:], out: [T] = []
+    at.reserveCapacity(items.count); out.reserveCapacity(items.count)
+    for x in items {
+        guard let i = at[x.ref.id] else { at[x.ref.id] = out.count; out.append(x); continue }
+        let more = x.groups.filter { !out[i].isIn($0) }
+        if !more.isEmpty { out[i].also += more }
+    }
+    return out
+}
+
+/// The categories that have something in them, in the provider's order; then any that it didn't list itself.
+func filled<T: Shelved>(_ cats: [XtreamCategory], _ items: [T]) -> [String] {
+    var used = Set<String>()
+    for x in items { used.insert(x.group); for g in x.also { used.insert(g) } }
+    return orderedGroups(cats.map(\.name).filter(used.contains) + items.map(\.group))
+}
+
 extension Array {
     func distinctBy<K: Hashable>(_ key: (Element) -> K) -> [Element] {
         var seen = Set<K>()

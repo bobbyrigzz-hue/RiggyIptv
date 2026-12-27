@@ -75,7 +75,7 @@ struct GuideScreen: View {
             shelf.want(key, quick: model.visibleFavourites.filter { $0.ref.kind == .live }.compactMap { model.channel(for: $0.ref) }.filter { match[$0.id] != nil }) { [] }
             return
         }
-        shelf.want(key) { all.filter { (g == AppModel.all || $0.group == g) && match[$0.id] != nil && !Names.isHeading($0.name) } }
+        shelf.want(key) { all.filter { (g == AppModel.all || $0.isIn(g)) && match[$0.id] != nil && !Names.isHeading($0.name) } }
     }
 
     @ViewBuilder private func chart(_ data: EpgData, wide: Bool) -> some View {

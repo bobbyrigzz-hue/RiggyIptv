@@ -10,7 +10,7 @@ struct PhoneShell: View {
         HStack(spacing: 0) {
             SideMenu { s in
                 model.channelPage = nil
-                if model.section == s { again += 1 } else { model.section = s }
+                if model.section == s { again += 1; model.looking = "" } else { model.section = s }
             }
             NavigationStack {
                 VStack(spacing: 0) {
@@ -144,7 +144,7 @@ struct SectionHeader: View {
                 if section == .home, model.activePlaylist != nil { PlaylistSwitcher(plain: true) }
             }
             Spacer(minLength: 4)
-            if section == .movies || section == .series { SortPicker() }
+            if section == .movies || section == .series { LookField(section: section, beside: true); SortPicker() }
             if section == .live, model.playlists.count > 1 { PlaylistSwitcher() }
             if section == .home { VpnShield() }
         }

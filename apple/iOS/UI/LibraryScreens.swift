@@ -66,7 +66,7 @@ struct ChannelTile: View {
                     LogoPlate(url: ch?.logo ?? entry.image, name: entry.title, size: 44)
                     Spacer(minLength: 0)
                     if playing { PlayingBars().frame(width: 15, height: 14).padding(.top, 4) }
-                    else if let t = Tidy.channel(entry.title).tags.first { Tag(text: t).padding(.top, 2) }
+                    else if let t = Tidy.channel(entry.title).mark { Tag(text: t).padding(.top, 2) }
                 }
                 VStack(alignment: .leading, spacing: 3) {
                     // Room for a long name's second line, so tiles side by side are the same height.

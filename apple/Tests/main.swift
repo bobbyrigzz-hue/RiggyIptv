@@ -197,5 +197,53 @@ do {
     eq(Names.film("2012 (2009)").title, "2012", "a film named after a year")
 }
 
+// What a package is sold as is never left out, wherever the provider puts it. The same examples as the Android app's tests.
+do {
+    func c(_ n: String) -> [String] { let p = Names.category(n); return [p.place, p.title, p.land] }
+    for n in ["VIP| UK: SPORT", "VIP | UK | SPORT", "VIP| UK SPORT ᴴᴰ/ᴿᴬᵂ", "VIP UK SPORT", "VIP - UK SPORT", "⭐ VIP UK SPORT ⭐"] { eq(c(n), ["VIP", "VIP UK Sport", "UK"], "a VIP package from the UK: \(n)") }
+    for n in ["VIP| SPORT", "[VIP] SPORT", "ⱽᴵᴾ| SPORT", "VIP SPORT"] { eq(c(n), ["VIP", "VIP Sport", ""], "a VIP package: \(n)") }
+    eq(c("VIP"), ["VIP", "VIP", ""], "just VIP"); eq(c("##### VIP #####"), ["VIP", "VIP", ""], "VIP between signs")
+    eq(c("VIP UK"), ["VIP", "VIP UK", "UK"], "VIP and a country")
+    eq(c("VIP| ᵁᴴᴰ ³⁸⁴⁰ᴾ"), ["VIP", "VIP 4K Ultra HD", ""], "VIP in 4K"); eq(c("VIP| PPV EVENTS"), ["VIP", "VIP PPV Events", ""], "VIP events")
+    for n in ["UK| SPORT ⱽᴵᴾ", "UK| SPORT ⱽᴵᴾ ᴴᴰ/ᴿᴬᵂ", "UK| SPORT ᴿᴬᵂ/ⱽᴵᴾ"] { eq(c(n), ["UK", "Sport VIP", ""], "after a country it stays with the country: \(n)") }
+    for n in ["UK| VIP SPORT", "UK| VIP| SPORT", "UK-VIP| SPORT"] { eq(c(n), ["UK", "VIP Sport", ""], "one of the UK's: \(n)") }
+    eq(c("UK| ⱽᴵᴾ ᴴᴰ/ᴿᴬᵂ"), ["UK", "VIP HD RAW", ""], "only signs"); eq(c("PPV| UK: BOXING"), ["UK", "PPV Boxing", ""], "events from a country")
+    eq(c("PPV| EVENTS"), ["PPV", "Events", ""], "events"); eq(c("24/7| SHOWS"), ["24/7", "Shows", ""], "day and night")
+    eq(c("Vipers"), ["", "Vipers", ""], "a word like any other"); eq(c("🇬🇧 SPORT"), ["UK", "Sport", ""], "a flag in front"); eq(c("★ SPORT ★"), ["", "Sport", ""], "little pictures go")
+    eq(Names.channel("VIP| UK: CITY ONE"), NameParts(title: "CITY ONE", place: "UK", tags: ["VIP"]), "a VIP channel")
+    eq(Names.channel("UK| CITY ONE ᵁᴴᴰ ⱽᴵᴾ").mark, "VIP 4K", "its sign"); eq(Names.channel("UK| CITY ONE ᵁᴴᴰ").mark, "4K", "a sign"); eq(Names.channel("UK| CITY ONE").mark, nil, "no sign")
+    eq(Names.channel("UK| ⱽᴵᴾ").title, "VIP", "a channel called VIP")
+}
+
+// A VIP package is often made of channels that have a category of their own too. Panels tell that in several ways.
+do {
+    let cats = XtreamParser.parseCategories(try! J.parse(#"[{"category_id":"9","category_name":"VIP| UK"},{"category_id":"5","category_name":"Sport"},{"category_id":6,"category_name":"News"},{"category_id":"7","category_name":"VIP| EMPTY"}]"#))
+    let names = Dictionary(uniqueKeysWithValues: cats.map { ($0.id, $0.name) })
+    func live(_ s: String) -> Channel { XtreamParser.parseLive(try! J.parse(s), playlistId: "p", cats: names, ext: "ts")! }
+    eq(live(#"{"stream_id":1,"category_id":"5","category_ids":[5,9]}"#).groups, ["Sport", "VIP| UK"], "a list of categories")
+    eq(live(#"{"stream_id":1,"category_id":"[5,9]"}"#).groups, ["Sport", "VIP| UK"], "a list where the number should be")
+    eq(live(#"{"stream_id":1,"category_id":5,"category_ids":"[\"5\",\"9\"]"}"#).groups, ["Sport", "VIP| UK"], "a list written as text")
+    eq(live(#"{"stream_id":1,"category_id":null,"category_ids":["6","9"]}"#).groups, ["News", "VIP| UK"], "only the list")
+    eq(live(#"{"stream_id":1,"category_id":"77","category_ids":[77,9]}"#).groups, ["VIP| UK"], "an unknown number is passed over")
+    eq(live(#"{"stream_id":1,"category_id":"12"}"#).groups, ["Live TV"], "an unknown number alone")
+    let lines = [#"{"stream_id":1,"name":"A","category_id":"5"}"#, #"{"stream_id":2,"name":"B","category_id":"6"}"#, #"{"stream_id":1,"name":"A","category_id":"9"}"#, #"{"stream_id":1,"name":"A","category_id":"9"}"#].map(live)
+    let one = once(lines)
+    eq(one.map(\.groups), [["Sport", "VIP| UK"], ["News"]], "a line for every category is one channel")
+    eq(filled(cats, one), ["VIP| UK", "Sport", "News"], "categories in the provider's order, without the empty ones")
+    check(one[0].isIn("VIP| UK") && one[0].isIn("Sport") && !one[0].isIn("News"), "in both")
+    eq(one[0].without(["Sport"], [])?.groups, ["VIP| UK"], "one of its categories is hidden")
+    check(one[0].without(["Sport", "VIP| UK"], []) == nil && one[0].without([], ["Sport"]) == nil && one[1].without(["Sport"], ["VIP| UK"]) == one[1], "all of them hidden, or one locked")
+}
+
+// Days that the provider keeps but has no names for
+do {
+    let day = Catchup.dayMs, now = 20_000 * day + 10 * 3_600_000 + 5
+    eq(Catchup.hours(channelId: "c", from: 20_000 * day, days: 7, now: now).count, 10, "today by the hour, up to now")
+    eq(Catchup.hours(channelId: "c", from: 19_998 * day, days: 7, now: now).count, 24, "a whole day by the hour")
+    eq(Catchup.hours(channelId: "c", from: 19_993 * day, days: 7, now: now).count, 13, "the oldest day, as far as it's kept")
+    let long = XtreamParser.parseLive(try! J.parse(#"{"stream_id":12,"tv_archive":1,"tv_archive_duration":"45"}"#), playlistId: "p", cats: [:], ext: "ts")
+    eq(long?.catchupDays ?? 0, 45, "as many days as the provider keeps")
+}
+
 print("\(passes) checks passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

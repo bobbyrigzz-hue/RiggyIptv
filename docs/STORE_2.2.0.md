@@ -9,6 +9,10 @@ RiggyIPTV has been redesigned from top to bottom.
 - The TV guide is a timeline: swipe through the day, pinch to see more, tap a programme for details
 - Tidy names: a flag and a small 4K mark instead of codes in channel names. You can turn this off
 - One search for channels, movies, series and what's on tonight
+- Movies and Series have a search bar of their own
+- Every package your provider gives you is listed, with VIP packages together at the top
+- Update content, in Settings, gets the newest channels, movies, series and TV guide
+- Catch-up goes back as far as your provider keeps it, up to 90 days
 - Room light: the picture that's playing lights the page around it
 - Lock screen and headphone buttons work while you watch
 - Channel changes and skipping are steadier: the app waits exactly as long as your provider needs, and no longer

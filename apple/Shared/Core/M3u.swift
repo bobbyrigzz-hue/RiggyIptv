@@ -68,7 +68,7 @@ enum M3uParser {
                     tvgId: a["tvg-id"] ?? "",
                     tvgName: tvgName,
                     catchupType: cDays > 0 ? cType.ifBlank("shift") : "",
-                    catchupDays: max(0, min(cDays, 30)),
+                    catchupDays: max(0, min(cDays, Catchup.mostDays)),
                     catchupSource: (a["catchup-source"] ?? "").ifBlank(defSource)
                 )
                 extGroup = ""; ua = ""; ref = ""

@@ -122,8 +122,8 @@ final class AppModel: ObservableObject {
     @Published var pinPrompt: PinPrompt?
     /// Ids of programme reminders waiting to go off.
     @Published var reminders: Set<String> = []
-    /// Item key -> category, for checking history and favourites against locked categories.
-    var groupIndex: [String: String] = [:]
+    /// Item key -> its categories, for checking history and favourites against locked ones.
+    var groupIndex: [String: [String]] = [:]
     var pendingChannelKey: String?
     @Published var epg: Load<EpgData> = .idle
     @Published var epgMatch: [String: String] = [:]
@@ -156,7 +156,11 @@ final class AppModel: ObservableObject {
     /// The channel or film in the player, to mark it in lists.
     @Published var nowPlayingKey = ""
     @Published var toast: Toast?
-    @Published var section: AppSection = .home
+    @Published var section: AppSection = .home { didSet { if oldValue != section { looking = "" } } }
+    /// What's being looked for on the Movies or Series page. Another page starts with everything again.
+    @Published var looking = ""
+    /// Everything is being fetched because it was asked for.
+    @Published private(set) var updating = false
     /// How many items each category has, for the category lists.
     @Published var groupCounts: [AppSection: [String: Int]] = [:]
     @Published var vodSort: VodSort = .newest
@@ -257,10 +261,58 @@ final class AppModel: ObservableObject {
             #if os(iOS)
             showOpening(.full)
             #endif
+            tellWhenUpdated()
         } else {
             repo.invalidate(p.id)
             show("\(p.name) will load again next time you use it")
         }
+    }
+
+    /// Everything the provider has, fetched anew: channels, films, series and the guide. What there was stays if that
+    /// doesn't work out.
+    func updateContent() {
+        guard !updating, let p = activePlaylist else { return }
+        refreshPlaylist(p)
+    }
+
+    /// When the channels last came from the provider, or nil when they never did.
+    var updatedAt: Int? {
+        guard let p = activePlaylist, p.type != .m3uFile, let age = repo.savedAge(p, .live) else { return nil }
+        return nowMs() - Int(age * 1000)
+    }
+
+    private func tellWhenUpdated() {
+        updating = true
+        fellShort = nil
+        updateTask?.cancel()
+        updateTask = Task { [weak self] in
+            @MainActor func wait(_ done: @MainActor (AppModel) -> Bool) async {
+                while !Task.isCancelled, let m = self, !done(m) { try? await Task.sleep(nanoseconds: 250_000_000) }
+            }
+            await wait { !$0.live.isLoading }
+            guard let m = self, !Task.isCancelled else { return }
+            defer { m.updating = false }
+            // The page itself says what went wrong.
+            guard let channels = m.live.value?.channels else { return }
+            m.ensureMovies(); await wait { !$0.movies.isLoading }
+            m.ensureSeries(); await wait { !$0.series.isLoading }
+            #if os(iOS)
+            await wait { $0.opening == nil }
+            #endif
+            if Task.isCancelled { return }
+            if let text = m.fellShort { m.show(text, error: true); return }
+            let n = [(m.groupCounts[.live]?[Self.all] ?? channels.count, "channels"), (m.movies.value?.movies.count ?? 0, "movies"), (m.series.value?.series.count ?? 0, "series")]
+            m.show("Up to date: " + n.filter { $0.0 > 0 }.map { "\($0.0.formatted()) \($0.1)" }.joined(separator: ", "))
+        }
+    }
+    private var updateTask: Task<Void, Never>?
+    /// What to say when the opening is over: the provider couldn't be reached.
+    private var fellShort: String?
+
+    /// What was saved before is shown again, because the provider couldn't be reached just now.
+    private func kept(_ p: Playlist, _ error: Error) {
+        let text = "Couldn't update, so what you had is still here. \(message(error, secrets: secrets(p)))"
+        if updating { if fellShort == nil { fellShort = text } } else { show(text, error: true) }
     }
 
     func deletePlaylist(_ p: Playlist) {
@@ -414,7 +466,16 @@ final class AppModel: ObservableObject {
                 self.ensureEpg(force: refresh)
             } catch {
                 if Task.isCancelled || error is CancellationError { return }
-                self.live = .failed(self.message(error, secrets: self.secrets(p)))
+                guard refresh, let lib = try? await self.repo.live(p, format: format, from: .saved), !lib.channels.isEmpty else {
+                    self.live = .failed(self.message(error, secrets: self.secrets(p)))
+                    return
+                }
+                if Task.isCancelled { return }
+                // The films and series are no newer either.
+                self.fromProvider = []
+                self.live = .ready(lib)
+                self.ensureEpg()
+                self.kept(p, error)
             }
         }
     }
@@ -445,7 +506,10 @@ final class AppModel: ObservableObject {
                 let lib = try await self.repo.movies(p)
                 if !Task.isCancelled { self.movies = .ready(lib) }
             } catch {
-                if !Task.isCancelled && !(error is CancellationError) { self.movies = .failed(self.message(error, secrets: self.secrets(p))) }
+                if Task.isCancelled || error is CancellationError { return }
+                if skipSaved, let lib = try? await self.repo.movies(p, from: .saved) {
+                    if !Task.isCancelled { self.movies = .ready(lib); self.kept(p, error) }
+                } else { self.movies = .failed(self.message(error, secrets: self.secrets(p))) }
             }
         }
     }
@@ -468,7 +532,10 @@ final class AppModel: ObservableObject {
                 let lib = try await self.repo.series(p)
                 if !Task.isCancelled { self.series = .ready(lib) }
             } catch {
-                if !Task.isCancelled && !(error is CancellationError) { self.series = .failed(self.message(error, secrets: self.secrets(p))) }
+                if Task.isCancelled || error is CancellationError { return }
+                if skipSaved, let lib = try? await self.repo.series(p, from: .saved) {
+                    if !Task.isCancelled { self.series = .ready(lib); self.kept(p, error) }
+                } else { self.series = .failed(self.message(error, secrets: self.secrets(p))) }
             }
         }
     }
@@ -783,7 +850,7 @@ final class AppModel: ObservableObject {
     var liveGroupsForPanel: [String] { liveShown.value?.groups ?? [] }
     func liveChannelsForPanel(_ group: String?) -> [Channel] {
         let all = liveShown.value?.channels ?? []
-        let list = group.map { g in all.filter { $0.group == g } } ?? all
+        let list = group.map { g in all.filter { $0.isIn(g) } } ?? all
         return list.filter { !isRestricted($0.ref) }
     }
     func panelItems(_ channels: [Channel]) -> [PlayItem] { channels.map(item) }
@@ -830,7 +897,7 @@ final class AppModel: ObservableObject {
 
     func playEntry(_ e: WatchEntry) {
         if e.ref.kind == .live, let lib = live.value, let c = channel(for: e.ref) {
-            playChannel(c, context: lib.channels.filter { $0.group == c.group })
+            playChannel(c, context: lib.channels.filter { $0.isIn(c.group) })
             return
         }
         let it = PlayItem(ref: e.ref, title: e.title, subtitle: e.subtitle, image: e.image, parentId: e.parentId)
@@ -900,6 +967,13 @@ enum Fmt {
     static func clock(_ ms: Int, use24h: Bool) -> String { format(ms, use24h ? "HH:mm" : "h:mm a") }
     static func dayTime(_ ms: Int, use24h: Bool) -> String { format(ms, use24h ? "EEE d MMM, HH:mm" : "EEE d MMM, h:mm a") }
     static func day(_ ms: Int) -> String { format(ms, "EEE d MMM") }
+    /// "today at 18:40", "yesterday at 9:12", "on Friday 25 December".
+    static func when(_ ms: Int, use24h: Bool) -> String {
+        let d = Date(timeIntervalSince1970: Double(ms) / 1000)
+        if Calendar.current.isDateInToday(d) { return "today at \(clock(ms, use24h: use24h))" }
+        if Calendar.current.isDateInYesterday(d) { return "yesterday at \(clock(ms, use24h: use24h))" }
+        return "on " + format(ms, "EEEE d MMMM")
+    }
 
     /// Making a date formatter takes longer than using it a hundred times.
     private static let lock = NSLock()

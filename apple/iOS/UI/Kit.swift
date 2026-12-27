@@ -249,7 +249,7 @@ struct ChannelName: View {
                 }
             }
             .truncationMode(Tidy.on ? .middle : .tail).allowsTightening(true).layoutPriority(1)
-            ForEach(p.tags.prefix(tags), id: \.self) { Tag(text: $0) }
+            ForEach(tags == 1 ? [p.mark].compactMap { $0 } : Array(p.tags.prefix(tags)), id: \.self) { Tag(text: $0) }
             if tags > 1 && !p.note.isEmpty { Text(p.note).font(.system(size: size - 2)).foregroundColor(Theme.dim).lineLimit(1) }
         }
         .accessibilityElement(children: .ignore).accessibilityLabel(name)
@@ -268,7 +268,7 @@ struct UnderName: View {
     var color = Theme.dim
     var body: some View {
         HStack(spacing: 6) {
-            if let t = Tidy.channel(name).tags.first { Tag(text: t) }
+            if let t = Tidy.channel(name).mark { Tag(text: t) }
             Text(text).font(.system(size: 12.5)).foregroundColor(color).lineLimit(1)
         }
     }

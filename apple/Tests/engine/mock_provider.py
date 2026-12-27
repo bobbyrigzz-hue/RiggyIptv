@@ -9,6 +9,9 @@
   - catch-up is plain MPEG-TS without a length (no ranges), starting at the minute asked for.
 
 Usage: mock_provider.py PORT MEDIA_DIR      (MEDIA_DIR has live.ts, movie.mp4, movie.mkv, catchup.ts, epg table made here)
+"vip" adds packages made of channels and films that have a category of their own too, and tells it as panels do: 1 with a
+list of categories, 2 with a line for each, 3 only when asked for the package, 4 not at all (everything gets the whole list).
+"down=1": the provider answers nothing but errors.
 GET /_stats  -> {"connections":…, "refused":…, "overlaps":…}     GET /_set?linger=1.5&drop=0
 """
 import base64, datetime, json, os, re, secrets, sys, threading, time
@@ -16,7 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 port, media = int(sys.argv[1]), sys.argv[2]
-cfg = {"linger": 1.0, "drop": 0, "livedrop": 0, "limit": 1, "big": 0}
+cfg = {"linger": 1.0, "drop": 0, "livedrop": 0, "limit": 1, "big": 0, "vip": 0, "down": 0}
 lock = threading.Lock()
 active, released, tokens = 0, 0.0, {}
 stats = {"connections": 0, "refused": 0, "log": []}
@@ -121,24 +124,26 @@ class H(BaseHTTPRequestHandler):
 
     # ---- catalogue ----
     CH = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../Screenshots/catalogue.json")))
+    def rows(self, a, l, q): return self.js(with_vip(a, l, q.get("category_id")) if cfg["vip"] else l)
     def api(self, q):
         a = q.get("action", ""); base = f"http://{self.headers['Host']}"
-        if cfg["big"] and a in BIG: return self.raw(made(a, base))
+        if cfg["down"]: return self.no(503)
+        if cfg["big"] and a in BIG: return self.rows(a, json.loads(made(a, base)), q) if cfg["vip"] else self.raw(made(a, base))
         cats = []
         for c in self.CH["channels"]:
             if c[3] not in cats: cats.append(c[3])
         if not a:
             return self.js({"user_info": {"auth": 1, "status": "Active", "exp_date": str(int(time.time()) + 90 * 86400), "max_connections": str(int(cfg["limit"]) or 5), "active_cons": "0", "allowed_output_formats": ["m3u8", "ts"]}, "server_info": {"timezone": "UTC"}})
-        if a == "get_live_categories": return self.js([{"category_id": str(i + 1), "category_name": c} for i, c in enumerate(cats)])
+        if a == "get_live_categories": return self.rows(a, [{"category_id": str(i + 1), "category_name": c} for i, c in enumerate(cats)], q)
         if a == "get_live_streams":
-            return self.js([{"num": i + 1, "stream_id": i + 1, "name": c[0], "category_id": str(cats.index(c[3]) + 1), "stream_icon": f"{base}/art/channel-{i+1}.png", "epg_channel_id": f"ch{i+1}", "tv_archive": 1 if i % 3 != 2 else 0, "tv_archive_duration": "7"} for i, c in enumerate(self.CH["channels"])])
-        if a == "get_vod_categories": return self.js([{"category_id": "1", "category_name": "New films"}, {"category_id": "2", "category_name": "Thrillers"}])
-        if a == "get_vod_streams": return self.js([{"stream_id": 100 + i, "name": f"{m[0]} ({m[1]})", "category_id": str(i % 2 + 1), "stream_icon": f"{base}/art/movie-{i+1}.png", "rating": str(6.4 + i * .3), "container_extension": "mkv" if i % 2 else "mp4"} for i, m in enumerate(self.CH["movies"])])
+            return self.rows(a, [{"num": i + 1, "stream_id": i + 1, "name": c[0], "category_id": str(cats.index(c[3]) + 1), "stream_icon": f"{base}/art/channel-{i+1}.png", "epg_channel_id": f"ch{i+1}", "tv_archive": 1 if i % 3 != 2 else 0, "tv_archive_duration": "7"} for i, c in enumerate(self.CH["channels"])], q)
+        if a == "get_vod_categories": return self.rows(a, [{"category_id": "1", "category_name": "New films"}, {"category_id": "2", "category_name": "Thrillers"}], q)
+        if a == "get_vod_streams": return self.rows(a, [{"stream_id": 100 + i, "name": f"{m[0]} ({m[1]})", "category_id": str(i % 2 + 1), "stream_icon": f"{base}/art/movie-{i+1}.png", "rating": str(6.4 + i * .3), "container_extension": "mkv" if i % 2 else "mp4"} for i, m in enumerate(self.CH["movies"])], q)
         if a == "get_vod_info" and q.get("vod_id") == "101":
             return self.js({"info": {"plot": "A harbour master who hasn't slept since the ferry went down sees its lights come in, a year late.", "genre": "Mystery, Drama", "cast": "Noah Lindqvist, Ines Carvalho, Omar Haddad", "director": "Ruth Amsel", "duration_secs": 6660, "releasedate": "2024-10-04", "backdrop_path": [f"{base}/art/backdrop-2.png"]}, "movie_data": {}})
         if a == "get_vod_info": return self.js({"info": {"plot": "When a deep-space relay station picks up a message that shouldn't exist, its last engineer has one night to decide whether to answer.", "genre": "Sci-Fi, Thriller", "cast": "Ava Morgan, Daniel Reyes, Priya Shah", "director": "Lena Hart", "duration_secs": 7440, "releasedate": "2025-03-14", "backdrop_path": [f"{base}/art/backdrop-1.png"]}, "movie_data": {}})
-        if a == "get_series_categories": return self.js([{"category_id": "1", "category_name": "Drama"}])
-        if a == "get_series": return self.js([{"series_id": 200 + i, "name": s[0], "category_id": "1", "cover": f"{base}/art/series-{i+1}.png", "rating": "8.1", "plot": "A coastal town, a missing ship, and a radio that only answers at night."} for i, s in enumerate(self.CH["series"])])
+        if a == "get_series_categories": return self.rows(a, [{"category_id": "1", "category_name": "Drama"}], q)
+        if a == "get_series": return self.rows(a, [{"series_id": 200 + i, "name": s[0], "category_id": "1", "cover": f"{base}/art/series-{i+1}.png", "rating": "8.1", "plot": "A coastal town, a missing ship, and a radio that only answers at night."} for i, s in enumerate(self.CH["series"])], q)
         if a == "get_series_info":
             return self.js({"info": {"plot": "A coastal town, a missing ship, and a radio that only answers at night.", "genre": "Mystery, Drama"}, "seasons": [{"season_number": 1, "name": "Season 1"}], "episodes": {"1": [{"id": str(300 + i), "episode_num": i + 1, "title": t, "season": 1, "container_extension": "mp4", "info": {"duration_secs": 3000, "plot": "New evidence washes ashore."}} for i, t in enumerate(["Pilot", "The Relay", "Dead Air", "Static"])]}})
         if a == "get_simple_data_table":
@@ -200,6 +205,16 @@ def big_guide():
         for k in range(36):
             d = [1800, 3600, 2700, 3600, 5400][(k + i) % 5]; n = names[(k * 7 + i) % len(names)]; x.append(f'<programme start="{f(t)}" stop="{f(t + d)}" channel="big{i}"><title>{n}</title><desc>A new episode of {n}.</desc></programme>'); t += d
     return "".join(x + ["</tv>"]).encode()
+VIPS = {"live": [("901", "VIP| UK: SPORTS"), ("902", "VIP| CINEMA ᵁᴴᴰ"), ("903", "UK| SPORTS ⱽᴵᴾ"), ("904", "VIP| NOTHING IN IT")], "vod": [("901", "VIP| NEW FILMS")], "series": [("901", "VIP| BOX SETS")]}
+def with_vip(a, rows, asked):
+    """Packages of things that have a category of their own too, told in one of four ways (cfg vip)."""
+    mode = int(cfg["vip"]); kind = "live" if "live" in a else "vod" if "vod" in a else "series"
+    if a.endswith("categories"): return [{"category_id": i, "category_name": n} for i, n in VIPS[kind]] + rows
+    def packs(k): return [i for i, every in (("901", 4), ("902", 5), ("903", 7)) if k % every == 1 and (kind == "live" or i == "901")]
+    if mode == 3 and asked: return [r for k, r in enumerate(rows) if asked in packs(k) or asked == r["category_id"]]
+    if mode == 1: return [r | {"category_ids": [int(r["category_id"])] + [int(i) for i in packs(k)]} for k, r in enumerate(rows)]
+    if mode == 2: return [x for k, r in enumerate(rows) for x in [r] + [r | {"category_id": i} for i in packs(k)]]
+    return rows
 FILMS = "ACTION,COMEDY,DRAMA,THRILLER,HORROR,SCI-FI,ROMANCE,FAMILY,WESTERN,DOCUMENTARY".split(",")
 MADE = {}
 MAKING = threading.Lock()

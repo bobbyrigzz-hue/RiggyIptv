@@ -84,7 +84,7 @@ extension AppModel {
             return
         }
         let all = lib.channels
-        shelf.want(key) { all.filter { $0.group == g } }
+        shelf.want(key) { all.filter { $0.isIn(g) } }
     }
 
     /// Changes when something in the rows on the screen may look different.

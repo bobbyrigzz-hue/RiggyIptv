@@ -81,6 +81,7 @@ extension AppModel {
 struct FilmsScreen: View {
     @EnvironmentObject var model: AppModel
     @StateObject private var shelf = Shelf<Movie>()
+    @StateObject private var finder = NameFinder<Movie>()
     private var group: String { model.lastGroup[.movies] ?? AppModel.all }
 
     var body: some View {
@@ -89,15 +90,22 @@ struct FilmsScreen: View {
         } else {
             LoadSwitch(load: model.moviesShown, loadingText: "Loading movies…", retry: { model.ensureMovies(force: true) }) { lib in
                 let key = "\(group)|\(model.vodSort.rawValue)|\(lib.movies.count)|\(lib.movies.first?.ref.id ?? "")|\(lib.movies.last?.ref.id ?? "")"
-                GeometryReader { g in
-                    let rail: CGFloat = g.size.width > 900 ? 232 : g.size.width > 600 ? 178 : 104
-                    HStack(spacing: 0) {
-                        CategoryRail(groups: lib.groups, selected: model.groupBinding(.movies), section: .movies, width: rail)
-                        wall(g.size.width - rail).frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack(spacing: 0) {
+                    LookField(section: .movies, beside: false).padding(.horizontal, 12).padding(.bottom, 8)
+                    GeometryReader { g in
+                        // What's found has the whole page to itself.
+                        let rail: CGFloat = finder.found != nil ? 0 : g.size.width > 900 ? 232 : g.size.width > 600 ? 178 : 104
+                        HStack(spacing: 0) {
+                            if rail > 0 { CategoryRail(groups: lib.groups, selected: model.groupBinding(.movies), section: .movies, width: rail) }
+                            wall(g.size.width - rail).frame(maxWidth: .infinity, maxHeight: .infinity)
+                        }
                     }
                 }
-                .onAppear { fill(lib, key) }
+                .onAppear { fill(lib, key); look(lib, model.looking) }
                 .onChange(of: key) { k in fill(lib, k) }
+                .onChange(of: model.looking) { look(lib, $0) }
+                .onChange(of: lib.movies.count) { _ in look(lib, model.looking) }
+                .scrollDismissesKeyboard(.immediately)
             }
             .onAppear { model.ensureMovies() }
         }
@@ -105,18 +113,24 @@ struct FilmsScreen: View {
 
     private func fill(_ lib: VodLibrary, _ key: String) {
         let g = group, whole = g == AppModel.all, order = model.vodSort, all = lib.movies
-        shelf.want(key) { order.apply(whole ? all : all.filter { $0.group == g }, added: { $0.added }, rating: { $0.rating }, name: { $0.name }) }
+        shelf.want(key) { order.apply(whole ? all : all.filter { $0.isIn(g) }, added: { $0.added }, rating: { $0.rating }, name: { $0.name }) }
+    }
+
+    private func look(_ lib: VodLibrary, _ text: String) {
+        finder.look(for: text, in: lib.movies, stamp: "\(lib.movies.count)|\(lib.movies.first?.ref.key ?? "")|\(lib.movies.last?.ref.id ?? "")") { $0.name }
     }
 
     @ViewBuilder private func wall(_ width: CGFloat) -> some View {
-        let items = shelf.items
-        if shelf.key.isEmpty {
+        let items = finder.found ?? shelf.items
+        if let found = finder.found, found.isEmpty {
+            MessageView(icon: "magnifyingglass", title: "Nothing found", text: "No movie has “\(finder.answered.trimmed)” in its name. Fewer letters find more.", art: "search")
+        } else if shelf.key.isEmpty && finder.found == nil {
             PosterShimmer(width: width)
         } else if items.isEmpty {
             MessageView(icon: "film", title: "No movies here", text: "Your provider doesn't list any movies in this category.", art: "reel")
         } else {
             let seen = model.seen
-            PosterWall(count: items.count, stamp: shelf.key, pulse: "\(model.history.count)|\(model.history.first?.ref.id ?? "")|\(model.settings.tidyNames)", width: width) { i in
+            PosterWall(count: items.count, stamp: finder.found == nil ? shelf.key : "found \(finder.answered)", pulse: "\(model.history.count)|\(model.history.first?.ref.id ?? "")|\(model.settings.tidyNames)", width: width) { i in
                 let m = items[i]
                 DetailLink { FilmScreen(movie: m) } label: { PosterTile(name: m.name, image: m.poster, year: m.year, rating: m.rating, seen: seen[m.ref.key] ?? 0) }
             }
@@ -128,6 +142,7 @@ struct FilmsScreen: View {
 struct SeriesScreen: View {
     @EnvironmentObject var model: AppModel
     @StateObject private var shelf = Shelf<Series>()
+    @StateObject private var finder = NameFinder<Series>()
     private var group: String { model.lastGroup[.series] ?? AppModel.all }
 
     var body: some View {
@@ -136,15 +151,21 @@ struct SeriesScreen: View {
         } else {
             LoadSwitch(load: model.seriesShown, loadingText: "Loading series…", retry: { model.ensureSeries(force: true) }) { lib in
                 let key = "\(group)|\(model.vodSort.rawValue)|\(lib.series.count)|\(lib.series.first?.ref.id ?? "")|\(lib.series.last?.ref.id ?? "")"
-                GeometryReader { g in
-                    let rail: CGFloat = g.size.width > 900 ? 232 : g.size.width > 600 ? 178 : 104
-                    HStack(spacing: 0) {
-                        CategoryRail(groups: lib.groups, selected: model.groupBinding(.series), section: .series, width: rail)
-                        wall(g.size.width - rail).frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack(spacing: 0) {
+                    LookField(section: .series, beside: false).padding(.horizontal, 12).padding(.bottom, 8)
+                    GeometryReader { g in
+                        let rail: CGFloat = finder.found != nil ? 0 : g.size.width > 900 ? 232 : g.size.width > 600 ? 178 : 104
+                        HStack(spacing: 0) {
+                            if rail > 0 { CategoryRail(groups: lib.groups, selected: model.groupBinding(.series), section: .series, width: rail) }
+                            wall(g.size.width - rail).frame(maxWidth: .infinity, maxHeight: .infinity)
+                        }
                     }
                 }
-                .onAppear { fill(lib, key) }
+                .onAppear { fill(lib, key); look(lib, model.looking) }
                 .onChange(of: key) { k in fill(lib, k) }
+                .onChange(of: model.looking) { look(lib, $0) }
+                .onChange(of: lib.series.count) { _ in look(lib, model.looking) }
+                .scrollDismissesKeyboard(.immediately)
             }
             .onAppear { model.ensureSeries() }
         }
@@ -152,17 +173,23 @@ struct SeriesScreen: View {
 
     private func fill(_ lib: SeriesLibrary, _ key: String) {
         let g = group, whole = g == AppModel.all, order = model.vodSort, all = lib.series
-        shelf.want(key) { order.apply(whole ? all : all.filter { $0.group == g }, added: { $0.added }, rating: { $0.rating }, name: { $0.name }) }
+        shelf.want(key) { order.apply(whole ? all : all.filter { $0.isIn(g) }, added: { $0.added }, rating: { $0.rating }, name: { $0.name }) }
+    }
+
+    private func look(_ lib: SeriesLibrary, _ text: String) {
+        finder.look(for: text, in: lib.series, stamp: "\(lib.series.count)|\(lib.series.first?.ref.key ?? "")|\(lib.series.last?.ref.id ?? "")") { $0.name }
     }
 
     @ViewBuilder private func wall(_ width: CGFloat) -> some View {
-        let items = shelf.items
-        if shelf.key.isEmpty {
+        let items = finder.found ?? shelf.items
+        if let found = finder.found, found.isEmpty {
+            MessageView(icon: "magnifyingglass", title: "Nothing found", text: "No series has “\(finder.answered.trimmed)” in its name. Fewer letters find more.", art: "search")
+        } else if shelf.key.isEmpty && finder.found == nil {
             PosterShimmer(width: width)
         } else if items.isEmpty {
             MessageView(icon: "play.rectangle.on.rectangle", title: "No series here", text: "Your provider doesn't list any series in this category.", art: "tv")
         } else {
-            PosterWall(count: items.count, stamp: shelf.key, pulse: "\(model.settings.tidyNames)", width: width) { i in
+            PosterWall(count: items.count, stamp: finder.found == nil ? shelf.key : "found \(finder.answered)", pulse: "\(model.settings.tidyNames)", width: width) { i in
                 let s = items[i]
                 DetailLink { SeriesPage(series: s) } label: { PosterTile(name: s.name, image: s.poster, year: s.year, rating: s.rating) }
             }
@@ -354,7 +381,7 @@ private struct MoreFilms: View {
         }
         .task(id: like.id) {
             let all = model.moviesShown.value?.movies ?? [], g = like.group, me = like.ref.id
-            list = await Task.detached(priority: .userInitiated) { Array(all.lazy.filter { $0.group == g && $0.ref.id != me }.prefix(16)) }.value
+            list = await Task.detached(priority: .userInitiated) { Array(all.lazy.filter { $0.isIn(g) && $0.ref.id != me }.prefix(16)) }.value
         }
     }
 }
