@@ -160,7 +160,7 @@ class H(BaseHTTPRequestHandler):
 SH = {"News": ["Morning Briefing", "World Today", "Business Hour", "The Debate", "Evening News"], "Sports": ["Matchday Live", "Goals of the Week", "Training Ground", "Race Weekend"], "Entertainment": ["The Big Quiz", "Feature Film", "Stand-Up Stage"], "Kids": ["Robo Pals", "Ocean Explorers", "Story Time"], "Documentaries": ["Planet Deep", "Wild Coasts", "Ancient Skies"], "Music": ["Retro Countdown", "Live Sessions", "80s Anthems"], "Lifestyle": ["Kitchen Masters", "Weekend Bakes", "Street Food Tour"]}
 def shows(i, days):
     names = SH[H.CH["channels"][(i - 1) % 12][3]]; now = int(time.time()); t = (now - days * 86400) // 3600 * 3600; k = i; out = []
-    while t < now + 12 * 3600:
+    while t < now + 4 * 86400:
         d = [1800, 3600, 2700, 3600, 5400][k % 5]; out.append((t, t + d, names[k % len(names)])); t += d; k += 1
     return out
 

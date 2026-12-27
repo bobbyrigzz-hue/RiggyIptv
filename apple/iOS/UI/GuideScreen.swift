@@ -40,7 +40,10 @@ struct GuideScreen: View {
                     CategoryRail(groups: lib.groups, extra: [AppModel.favouritesGroup], selected: model.groupBinding(.guide), section: .guide, width: rail)
                 }
                 VStack(spacing: 0) {
-                    if rail > 0 { dayRow } else {
+                    if rail > 0 {
+                        // One day needs no choosing.
+                        if board.days.count > 1 { dayRow }
+                    } else {
                         HStack(spacing: 10) {
                             CategoryButton(group: group, section: .guide) { picking = true }
                             dayMenu(data)
