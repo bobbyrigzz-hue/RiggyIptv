@@ -30,6 +30,12 @@ struct J {
     var isArray: Bool { raw is [Any] }
     /// Each object in it is made Swift's own once. Otherwise every field that's read makes it again, all of it.
     var array: [J] { (raw as? [Any])?.map { x in (x as? [String: Any]).map { J(object: $0) } ?? J(x) } ?? [] }
+    /// What's in a list, also when its items are numbered, {"0": {…}, "2": {…}}, as some panels do.
+    var items: [J] {
+        guard let o = raw as? [String: Any] else { return array }
+        let all = o.compactMap { k, v in Int(k).map { (at: $0, it: v) } }
+        return all.count == o.count ? all.sorted { $0.at < $1.at }.map { J($0.it) } : []
+    }
     var fields: [(String, J)] {
         guard let o = raw as? [String: Any] else { return [] }
         return o.map { ($0.key, J($0.value)) }

@@ -138,16 +138,17 @@ do {
     file = gz
     // Two of them one after the other are one
     let half = xml.index(xml.startIndex, offsetBy: xml.count / 2)
-    var both = Data()
-    for part in [String(xml[..<half]), String(xml[half...])] {
-        try! part.write(to: tmp.appendingPathComponent("part.xml"), atomically: true, encoding: .utf8); zip(tmp.appendingPathComponent("part.xml"))
-        both += try! Data(contentsOf: tmp.appendingPathComponent("part.xml.gz"))
+    func joined(_ parts: [String], _ name: String) -> URL {
+        var all = Data(); let one = tmp.appendingPathComponent("part.xml")
+        for part in parts { try! part.write(to: one, atomically: true, encoding: .utf8); zip(one); all += try! Data(contentsOf: one.appendingPathExtension("gz")) }
+        let u = tmp.appendingPathComponent(name); try! all.write(to: u); return u
     }
-    try! both.write(to: tmp.appendingPathComponent("both.gz"))
-    for (name, u) in [("a .gz", gz), ("two .gz in one", tmp.appendingPathComponent("both.gz"))] {
-        let source = try! Unpacked(u); var got: [UInt8] = []; let room = UnsafeMutableBufferPointer<UInt8>.allocate(capacity: 100)
+    let long = (0..<60_000).map { "Line \($0) is \(($0 &* 7919) % 10007).\n" }.joined()
+    for (name, u, whole, step) in [("a .gz", gz, xml, 100), ("two .gz in one", joined([String(xml[..<half]), String(xml[half...])], "two.gz"), xml, 100),
+                                   ("long ones", joined([long, "", xml, long, "end"], "long.gz"), long + xml + long + "end", 65_536), ("a short one last", joined([long, "x"], "short.gz"), long + "x", 1000)] {
+        let source = try! Unpacked(u); var got: [UInt8] = []; let room = UnsafeMutableBufferPointer<UInt8>.allocate(capacity: step)
         while case let n = try! source.next(room), n > 0 { got += room[0..<n] }
-        eq(String(decoding: got, as: UTF8.self), xml, "\(name) unpacked"); room.deallocate()
+        eq(String(decoding: got, as: UTF8.self) == whole, true, "\(name) unpacked, \(got.count) of \(whole.utf8.count)"); room.deallocate()
     }
     let cut = try! Data(contentsOf: gz); try! cut.prefix(cut.count - 60).write(to: tmp.appendingPathComponent("cut.gz"))
     let source = try! Unpacked(tmp.appendingPathComponent("cut.gz")); let r = try! readGuide(source.next)
@@ -445,6 +446,7 @@ do {
 do {
     let cats = XtreamParser.parseCategories(try! J.parse(#"[{"category_id":"9","category_name":"VIP| UK"},{"category_id":"5","category_name":"Sport"},{"category_id":6,"category_name":"News"},{"category_id":"7","category_name":"VIP| EMPTY"}]"#))
     let names = Dictionary(uniqueKeysWithValues: cats.map { ($0.id, $0.name) })
+    eq(XtreamParser.parseCategories(try! J.parse(#"{"1":{"category_id":"5","category_name":"Sport"},"0":{"category_id":"9","category_name":""}}"#)).map(\.name), ["Other", "Sport"], "numbered categories")
     func live(_ s: String) -> Channel { XtreamParser.parseLive(try! J.parse(s), playlistId: "p", cats: names, ext: "ts")! }
     eq(live(#"{"stream_id":1,"category_id":"5","category_ids":[5,9]}"#).groups, ["Sport", "VIP| UK"], "a list of categories")
     eq(live(#"{"stream_id":1,"category_id":"[5,9]"}"#).groups, ["Sport", "VIP| UK"], "a list where the number should be")
@@ -491,7 +493,10 @@ do {
     same(#"[{"rating":7.4,"num":-3,"added":1.7e9,"tv_archive":true,"year":false,"tv_archive_duration":3.0,"plot":0,"stream_id":1000000000001}]"#, "numbers")
     same("[ { \"name\" : \"A\" ,\r\n\t\"num\" : 5 } , { \"category_ids\" : { \"0\" : 5 , \"1\" : [ 6 ] } } ]", "spaces, and an object where a list should be")
     same(#"[{"name":"one","name2":"x","nam":"y","NAME":"z"}]"#, "only the very same names")
-    for bad in ["", "{}", #"{"user_info":{"auth":0}}"#, "[", "[{", #"[{"name":"A"}"#, #"[{"name":"A"},"#, #"[{"name":"A"#, #"[{"name" "A"}]"#, #"[{"name":}]"#, "null", "<html>", #"[{"name":[1,2}]"#] { check(J.list(Data(bad.utf8), only: keys) == nil, "not a whole list: \(bad)") }
+    eq(J.list(Data(#"{"0":{"name":"A"}, "2" : {"name":"B","num":7},"10":null}"#.utf8), only: keys)?.map { $0["name"].str + $0["num"].str }, ["A", "B7"], "a list with numbers in front")
+    eq(J.list(Data("{}".utf8), only: keys)?.count, 0, "nothing in it")
+    eq(try! J.parse(#"{"10":"c","2":"b","0":"a"}"#).items.map(\.str), ["a", "b", "c"], "numbered items"); eq(try! J.parse(#"{"user_info":{"auth":0}}"#).items.count, 0, "no list")
+    for bad in ["", #"{"user_info":{"auth":0}}"#, #"{"error":"x"}"#, #"{"0":{"name":"A"}"#, #"{"0":{"name":"A"},}"#, "[", "[{", #"[{"name":"A"}"#, #"[{"name":"A"},"#, #"[{"name":"A"#, #"[{"name" "A"}]"#, #"[{"name":}]"#, "null", "<html>", #"[{"name":[1,2}]"#] { check(J.list(Data(bad.utf8), only: keys) == nil, "not a whole list: \(bad)") }
     eq(J.list(Data([0xEF, 0xBB, 0xBF] + Array(#"[{"name":"A"}]<br />Notice"#.utf8)), only: keys)?.map { $0["name"].str }, ["A"], "a mark in front and a notice behind don't matter")
     eq(J.list(Data(Array(#"[{"name":"Caf"#.utf8) + [0xE9] + Array(#"","num":4},{"name":"B"}]"#.utf8)), only: keys)?.map { $0["num"].str }, ["4", ""], "letters that aren't UTF-8")
     // Anything at all

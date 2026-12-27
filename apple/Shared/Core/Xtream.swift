@@ -128,7 +128,7 @@ enum XtreamParser {
 
     /// The categories, in the provider's own order.
     static func parseCategories(_ v: J) -> [XtreamCategory] {
-        v.array.compactMap { c in
+        v.items.compactMap { c in
             let id = c["category_id"].str
             return id.isEmpty ? nil : XtreamCategory(id: id, name: c["category_name"].str.ifBlank("Other"))
         }

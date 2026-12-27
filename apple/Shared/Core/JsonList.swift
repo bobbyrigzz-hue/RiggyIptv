@@ -30,19 +30,26 @@ private struct ListReader {
     mutating func all() -> [J]? {
         // A mark some panels leave in front.
         if b.count > 2, b[0] == 0xEF, b[1] == 0xBB, b[2] == 0xBF { i = 3 }
-        guard next() == Self.opens else { return nil }
+        // Some panels number a list's items: {"0": {…}, "2": {…}}.
+        let numbered = next() == Self.begins
+        guard numbered || next() == Self.opens else { return nil }
+        let end = numbered ? Self.ends : Self.closes
         i += 1
         var out: [J] = []
         out.reserveCapacity(b.count / 250)
-        if next() == Self.closes { return out }
+        if next() == end { return out }
         while true {
+            if numbered {
+                guard next() == Self.quote, let k = token(), k.to > k.from, b[k.from..<k.to].allSatisfy({ (48...57).contains($0) }), next() == Self.colon else { return nil }
+                i += 1
+            }
             if next() == Self.begins {
                 guard let o = object(everything: false, depth: 0) else { return nil }
                 out.append(J(object: o))
             } else { guard skip() else { return nil } }
             switch next() {
             case Self.comma: i += 1
-            case Self.closes: return out
+            case end: return out
             default: return nil
             }
         }

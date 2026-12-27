@@ -9,6 +9,9 @@ final class Unpacked {
     private let zipped: Bool
     private var stream: UnsafeMutablePointer<compression_stream>?
     private var broken = false
+    /// Where the one that's being unpacked begins, and how much came out of it so far.
+    private var began = 0
+    private var made: UInt32 = 0
 
     init(_ url: URL) throws {
         guard let d = try? NSData(contentsOf: url, options: .alwaysMapped) else { throw UserFacingError("The guide file couldn't be opened.") }
@@ -44,6 +47,21 @@ final class Unpacked {
         s.pointee.src_ptr = p + at
         s.pointee.src_size = d.length - at
         stream = s
+        began = at; made = 0
+    }
+
+    /// Files that were put one after the other are one. Each ends with how long it was, and then the next begins. The system
+    /// reads ahead, so where it says that it stopped can be further on than where this one ended.
+    private func after(_ stopped: Int) -> Int? {
+        var q = max(began + 8, stopped - 4_000_000)
+        let last = min(d.length - 18, stopped + 64)
+        while q <= last {
+            guard let hit = memchr(p + q, 0x1f, last - q + 1) else { return nil }
+            q = UnsafeRawPointer(p).distance(to: UnsafeRawPointer(hit))
+            if p[q + 1] == 0x8b, p[q + 2] == 8, (0..<4).allSatisfy({ p[q - 4 + $0] == UInt8(truncatingIfNeeded: made >> (8 * UInt32($0))) }) { return q }
+            q += 1
+        }
+        return nil
     }
 
     /// Fills the room it's given as far as it can, and says how far that was; 0 at the end.
@@ -58,18 +76,18 @@ final class Unpacked {
             s.pointee.dst_ptr = to
             s.pointee.dst_size = room.count
             let status = compression_stream_process(s, Int32(COMPRESSION_STREAM_FINALIZE.rawValue))
-            let made = room.count - s.pointee.dst_size
+            let n = room.count - s.pointee.dst_size
+            made &+= UInt32(truncatingIfNeeded: n)
             if status == COMPRESSION_STATUS_END {
-                // Eight bytes to check it by, and then there may be another one: files that were put one after the other.
-                at = d.length - s.pointee.src_size + 8
+                let stopped = d.length - s.pointee.src_size
                 close()
-                if at + 18 < d.length, p[at] == 0x1f, p[at + 1] == 0x8b { try part() }
-                if made > 0 { return made }
+                if let q = after(stopped) { at = q; try part() }
+                if n > 0 { return n }
                 continue
             }
             // It was cut off, or something is wrong from here on: what came before is still good.
-            if status == COMPRESSION_STATUS_ERROR || made == 0 { broken = true }
-            return made
+            if status == COMPRESSION_STATUS_ERROR || n == 0 { broken = true }
+            return n
         }
         return 0
     }
