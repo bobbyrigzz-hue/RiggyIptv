@@ -343,7 +343,7 @@ fun SettingsScreen(vm: AppViewModel) {
             Text(
                 "RiggyIPTV has no accounts, no ads and no analytics. It connects to the playlist, TV guide, artwork and stream addresses from your playlists, " +
                     "and to the ntfy.sh relay to collect playlists sent from a phone. Those are encrypted on the phone so only this TV can read them. " +
-                    "For the weather it asks our own server, which is told the rough position of the town that's set and nothing about you. Passwords are never written to logs.",
+                    "For the weather it asks our own server, or the Norwegian Meteorological Institute itself, giving only the rough position of the town that's set. Passwords are never written to logs.",
                 color = Riggy.Muted, fontSize = 14.sp
             )
         }

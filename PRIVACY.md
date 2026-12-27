@@ -21,8 +21,8 @@ send playlists to that TV; you can replace it in Settings at any time.
 device's time zone is named after; you can choose another town, or turn the weather off, in Settings.
 The app asks our own small server (hosted by Netlify) for the forecast, giving only the town's rough
 position (to about 10 km). The server passes that position, and nothing else, to the Norwegian
-Meteorological Institute, and keeps no record of who asked. Netlify handles your IP address, as any
-web host does, to answer the request.
+Meteorological Institute, and keeps no record of who asked. If our server can't help, the app asks the
+institute itself in the same way. Whoever answers sees your IP address, as any web host does.
 
 **VPN.** RiggyIPTV reads Android's network status to tell you whether a VPN is active. It doesn't
 create VPN connections or see VPN traffic.
