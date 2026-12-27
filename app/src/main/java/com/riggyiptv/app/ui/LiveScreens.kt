@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
@@ -33,6 +32,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -61,8 +61,11 @@ import com.riggyiptv.app.core.Catchup
 import com.riggyiptv.app.core.Channel
 import com.riggyiptv.app.core.EpgMatcher
 import com.riggyiptv.app.core.LiveLibrary
+import com.riggyiptv.app.core.Names
 import com.riggyiptv.app.core.Programme
+import com.riggyiptv.app.core.Tidy
 import kotlinx.coroutines.delay
+import java.text.NumberFormat
 
 /** Ticks every 30 seconds so now/next information stays current. */
 @Composable
@@ -108,38 +111,23 @@ fun WithLiveLibrary(vm: AppViewModel, firstKey: String, content: @Composable (Li
 fun LiveScreen(vm: AppViewModel) {
     WithLiveLibrary(vm, "first:LIVE") { lib ->
         val now = rememberNow()
-        val groups = remember(lib) { listOf(AppViewModel.FAVOURITES, AppViewModel.ALL) + lib.groups }
-        val counts = remember(lib) { lib.channels.groupingBy { it.group }.eachCount() + (AppViewModel.ALL to lib.channels.size) }
-        val channels = remember(lib, vm.liveGroup, vm.favouriteKeys) {
-            when (vm.liveGroup) {
-                AppViewModel.ALL -> lib.channels
-                AppViewModel.FAVOURITES -> lib.channels.filter { it.ref.key in vm.favouriteKeys }
-                else -> lib.channels.filter { it.group == vm.liveGroup }
-            }
-        }
+        val channels = remember(lib, vm.liveGroup, vm.favouriteKeys) { vm.channelsIn(vm.liveGroup) }
+        val real = remember(channels) { channels.filterNot { Names.isHeading(it.name) } }
+        val mixed = vm.liveGroup == AppViewModel.ALL || vm.liveGroup == AppViewModel.FAVOURITES
         // The channel the remote is on: its details fill the right-hand side.
         var shown by remember { mutableStateOf<Channel?>(null) }
-        val detail = shown?.takeIf { c -> channels.any { it.ref.key == c.ref.key } } ?: channels.firstOrNull()
+        val detail = remember(shown, real) { shown?.takeIf { c -> real.any { it.ref.key == c.ref.key } } ?: real.firstOrNull() }
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth > 700.dp
             Column(Modifier.fillMaxSize()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ScreenTitle("Live TV", Section.LIVE)
                     Spacer(Modifier.width(12.dp))
-                    Text("${channels.size} channels", color = Riggy.Dim, fontSize = 14.sp)
+                    Text("${NumberFormat.getIntegerInstance().format(real.size)} channels", color = Riggy.Dim, fontSize = 14.sp)
                 }
                 Spacer(Modifier.height(10.dp))
                 Row(Modifier.fillMaxSize()) {
-                    LazyColumn(
-                        state = vm.listState("live:groups"),
-                        modifier = Modifier.width(if (wide) 214.dp else 110.dp).fillMaxHeight(),
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
-                        contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 24.dp)
-                    ) {
-                        items(groups, key = { "g:$it" }) { g ->
-                            GroupPill(g, g == vm.liveGroup, { vm.liveGroup = g }, focusKey = "live:group:$g", modifier = Modifier.fillMaxWidth(), count = if (wide) counts[g] else null)
-                        }
-                    }
+                    CategoryColumn(vm, "live:groups", vm.liveShelves, vm.liveGroup, "live:group", Modifier.width(if (wide) 226.dp else 130.dp).fillMaxHeight(), favourites = vm.favouriteChannels) { vm.liveGroup = it }
                     Spacer(Modifier.width(12.dp))
                     if (channels.isEmpty()) {
                         MessageState("Nothing here yet", "Press the Menu (≡) button on a channel to keep it in Favourites.", Modifier.weight(1f))
@@ -150,14 +138,14 @@ fun LiveScreen(vm: AppViewModel) {
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                             contentPadding = PaddingValues(start = 4.dp, end = 8.dp, top = 4.dp, bottom = 24.dp)
                         ) {
-                            items(channels, key = { it.ref.key }) { ch ->
-                                val first = ch === channels.first()
-                                ChannelRow(vm, ch, now, if (first) "first:LIVE" else "live:ch:${ch.ref.key}", buttons = !wide, onFocus = { shown = ch }) { vm.playChannel(ch, channels) }
+                            items(channels, key = { it.ref.key }, contentType = { Names.isHeading(it.name) }) { ch ->
+                                if (Names.isHeading(ch.name)) ListHeading(ch.name)
+                                else ChannelRow(vm, ch, now, if (ch === real.first()) "first:LIVE" else "live:ch:${ch.ref.key}", buttons = !wide, onFocus = { shown = ch }, flag = mixed) { vm.playChannel(ch, real) }
                             }
                         }
                         if (wide && detail != null) {
                             Spacer(Modifier.width(12.dp))
-                            ChannelDetail(vm, detail, now, Modifier.weight(1f).fillMaxHeight().padding(bottom = 20.dp)) { vm.playChannel(detail, channels) }
+                            ChannelDetail(vm, detail, now, Modifier.weight(1f).fillMaxHeight().padding(bottom = 20.dp)) { vm.playChannel(detail, real) }
                         }
                     }
                 }
@@ -178,8 +166,8 @@ private fun ChannelDetail(vm: AppViewModel, ch: Channel, now: Long, modifier: Mo
             Artwork(ch.logo, ch.name, Modifier.size(width = 72.dp, height = 50.dp).clip(RoundedCornerShape(10.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(ch.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(ch.group, color = Riggy.Dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                ChannelTitle(ch.name, 17.sp, weight = FontWeight.Bold)
+                GroupLine(ch.group, Modifier.padding(top = 2.dp))
             }
         }
         Spacer(Modifier.height(14.dp))
@@ -216,7 +204,7 @@ private fun ChannelDetail(vm: AppViewModel, ch: Channel, now: Long, modifier: Mo
 }
 
 @Composable
-fun ChannelRow(vm: AppViewModel, ch: Channel, now: Long, focusKey: String, buttons: Boolean = true, onFocus: () -> Unit = {}, number: Int = 0, onPlay: () -> Unit) {
+fun ChannelRow(vm: AppViewModel, ch: Channel, now: Long, focusKey: String, buttons: Boolean = true, onFocus: () -> Unit = {}, number: Int = 0, flag: Boolean = false, onPlay: () -> Unit) {
     val cur = vm.nowNext(ch, now).first
     val fav = vm.isFavourite(ch.ref)
     val playing = vm.playback.current?.ref?.key == ch.ref.key
@@ -240,10 +228,10 @@ fun ChannelRow(vm: AppViewModel, ch: Channel, now: Long, focusKey: String, butto
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(ch.name, color = Color.White, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        ChannelTitle(ch.name, 15.sp, Modifier.weight(1f, fill = false), flag = flag)
                         if (fav) { Spacer(Modifier.width(6.dp)); Icon(Icons.Filled.Favorite, "Favourite", tint = Riggy.AccentBright, modifier = Modifier.size(12.dp)) }
                     }
-                    Text(cur?.title ?: ch.group, color = Riggy.Dim, fontSize = 12.5.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(cur?.title ?: Tidy.group(ch.group).title, color = Riggy.Dim, fontSize = 12.5.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (cur != null) {
                         Spacer(Modifier.height(3.dp))
                         ProgressLine(cur.progressAt(now), Modifier.fillMaxWidth(), height = 2.5.dp)
@@ -274,14 +262,13 @@ private fun RowButton(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
 @Composable
 fun CatchupChannelsScreen(vm: AppViewModel) {
     WithLiveLibrary(vm, "first:CATCHUP") { lib ->
-        val all = remember(lib) { lib.channels.filter { it.hasCatchup } }
+        val all = remember(lib) { lib.channels.filter { it.hasCatchup && !Names.isHeading(it.name) } }
         if (all.isEmpty()) {
             MessageState("No catch-up in this playlist", "Your provider doesn't keep recordings for these channels.") {
                 TvButton("Go to Live TV", { vm.go(Section.LIVE, focusContent = true) }, focusKey = "first:CATCHUP", style = ButtonStyle.Primary)
             }
             return@WithLiveLibrary
         }
-        val groups = remember(all) { listOf(AppViewModel.ALL) + all.map { it.group }.distinct() }
         val channels = remember(all, vm.catchupGroup) { if (vm.catchupGroup == AppViewModel.ALL) all else all.filter { it.group == vm.catchupGroup } }
         Column(Modifier.fillMaxSize()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -291,7 +278,7 @@ fun CatchupChannelsScreen(vm: AppViewModel) {
             }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxSize()) {
-                GroupColumn(vm, "catchup:groups", groups, vm.catchupGroup, "catchup:group") { vm.catchupGroup = it }
+                CategoryColumn(vm, "catchup:groups", vm.catchupShelves, vm.catchupGroup, "catchup:group", Modifier.width(categoryWidth()).fillMaxHeight(), allIcon = Icons.Outlined.Replay) { vm.catchupGroup = it }
                 Spacer(Modifier.width(12.dp))
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(210.dp), state = vm.gridState("catchup:${vm.catchupGroup}"), modifier = Modifier.weight(1f),
@@ -304,7 +291,7 @@ fun CatchupChannelsScreen(vm: AppViewModel) {
                                 Artwork(ch.logo, ch.name, Modifier.size(width = 58.dp, height = 44.dp).clip(RoundedCornerShape(9.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
                                 Spacer(Modifier.width(12.dp))
                                 Column {
-                                    Text(ch.name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    ChannelTitle(ch.name, 14.5.sp, flag = vm.catchupGroup == AppViewModel.ALL, lines = 2)
                                     Text("Last ${ch.catchupDays} day" + if (ch.catchupDays == 1) "" else "s", color = Riggy.Dim, fontSize = 13.sp)
                                 }
                             }
@@ -329,9 +316,16 @@ fun GuideScreen(vm: AppViewModel) {
         val windowStart = (now / SLOT_MS) * SLOT_MS + offsetSlots * SLOT_MS
         val windowEnd = windowStart + WINDOW_MS
         var focusedProgramme by remember { mutableStateOf<Pair<Channel, Programme?>?>(null) }
-        val groups = remember(lib) { listOf(AppViewModel.ALL) + lib.groups }
-        val channels = remember(lib, vm.guideGroup) {
-            if (vm.guideGroup == AppViewModel.ALL) lib.channels else lib.channels.filter { it.group == vm.guideGroup }
+        val channels = remember(lib, vm.guideGroup) { vm.channelsIn(vm.guideGroup).filterNot { Names.isHeading(it.name) } }
+        var picking by remember { mutableStateOf(false) }
+        val ready = vm.epg !is Load.Loading && vm.epg !is Load.Failed
+        // Arriving goes straight to what's on now on the first channel.
+        LaunchedEffect(vm.focus.pending, channels, ready, picking) {
+            if (vm.focus.pending != "first:GUIDE" || picking) return@LaunchedEffect
+            val ch = channels.firstOrNull()
+            if (ch == null || !ready) { vm.focus.request("guide:groups"); return@LaunchedEffect }
+            val p = EpgMatcher.inWindow(vm.programmesFor(ch), windowStart, windowEnd).firstOrNull { it.isOnAt(now) || it.start > now }
+            vm.focus.request("guide:${ch.ref.key}:${p?.start ?: "none"}")
         }
 
         Column(Modifier.fillMaxSize()) {
@@ -341,7 +335,7 @@ fun GuideScreen(vm: AppViewModel) {
                 val epgState = vm.epg
                 Text(
                     when (epgState) {
-                        is Load.Ready -> "${epgState.data.programmeCount} programmes · ${vm.epgMap.size} channels matched"
+                        is Load.Ready -> "Guide for ${NumberFormat.getIntegerInstance().format(vm.epgMap.size)} channels"
                         is Load.Loading -> "Loading guide…"
                         is Load.Failed -> "Guide unavailable"
                         Load.Idle -> ""
@@ -349,7 +343,7 @@ fun GuideScreen(vm: AppViewModel) {
                     color = Riggy.Dim, fontSize = 13.sp
                 )
                 Spacer(Modifier.weight(1f))
-                TvButton("Earlier", { offsetSlots = (offsetSlots - 4).coerceAtLeast(-6) }, focusKey = "first:GUIDE")
+                TvButton("Earlier", { offsetSlots = (offsetSlots - 4).coerceAtLeast(-6) }, focusKey = "guide:earlier")
                 Spacer(Modifier.width(6.dp))
                 TvButton("Now", { offsetSlots = 0 }, focusKey = "guide:now")
                 Spacer(Modifier.width(6.dp))
@@ -358,15 +352,23 @@ fun GuideScreen(vm: AppViewModel) {
                 TvButton("Refresh", { vm.ensureEpg(force = true) }, icon = Icons.Filled.Refresh, focusKey = "guide:refresh")
             }
             Spacer(Modifier.height(8.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)) {
-                items(groups, key = { "gg:$it" }) { g ->
-                    GroupPill(g, g == vm.guideGroup, { vm.guideGroup = g }, focusKey = "guide:group:$g")
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                CategoryButton(vm.guideGroup, "All channels", channels.size, picking, "guide:groups", Modifier.width(300.dp)) {
+                    picking = !picking
+                    vm.focus.request(if (picking) "guide:g:${vm.guideGroup}" else "first:GUIDE")
                 }
+                ProgrammeDetail(focusedProgramme, vm.settings.use24h, Modifier.weight(1f).height(66.dp))
             }
             Spacer(Modifier.height(6.dp))
-            ProgrammeDetail(focusedProgramme, vm.settings.use24h, Modifier.fillMaxWidth().height(72.dp))
-            Spacer(Modifier.height(6.dp))
 
+            if (picking) {
+                CategoryColumn(vm, "guide:groups", vm.liveShelves, vm.guideGroup, "guide:g", Modifier.width(300.dp).fillMaxHeight(), favourites = vm.favouriteChannels) { g ->
+                    if (g != vm.guideGroup) vm.forgetPlace("guide:$g")
+                    vm.guideGroup = g; picking = false
+                    vm.focus.request("first:GUIDE")
+                }
+                return@Column
+            }
             when (val e = vm.epg) {
                 is Load.Failed -> MessageState("TV guide unavailable", e.message, isError = true) {
                     TvButton("Try again", { vm.ensureEpg(force = true) }, icon = Icons.Filled.Refresh, focusKey = "guide:retry", style = ButtonStyle.Primary)
@@ -389,11 +391,11 @@ private fun ProgrammeDetail(sel: Pair<Channel, Programme?>?, use24h: Boolean, mo
             val (ch, p) = sel
             Column {
                 Text(
-                    if (p != null) "${p.title}   ${formatClock(p.start, use24h)} – ${formatClock(p.stop, use24h)}" else ch.name,
+                    if (p != null) "${p.title}   ${formatClock(p.start, use24h)} – ${formatClock(p.stop, use24h)}" else Tidy.channel(ch.name).title,
                     color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    if (p != null) "${ch.name}  ·  ${p.description.ifBlank { "No description" }}" else "No guide information for this channel",
+                    if (p != null) "${Tidy.channel(ch.name).title}. ${p.description}" else "No guide information for this channel",
                     color = Riggy.Muted, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis
                 )
             }
@@ -436,7 +438,7 @@ private fun GuideGrid(
                         Row(Modifier.width(channelColumn).fillMaxHeight().background(Riggy.Panel, RoundedCornerShape(8.dp)).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Artwork(ch.logo, ch.name, Modifier.size(width = 40.dp, height = 28.dp).clip(RoundedCornerShape(4.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
                             Spacer(Modifier.width(6.dp))
-                            Text(ch.name, color = Color.White, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(Tidy.channel(ch.name).title, color = Color.White, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                         Spacer(Modifier.width(10.dp))
                         Box(Modifier.width(stripWidth).fillMaxHeight()) {

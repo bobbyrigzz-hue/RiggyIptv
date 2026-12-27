@@ -139,14 +139,17 @@ data class Favourite(
     val addedAt: Long = 0L
 )
 
-/** How the app is laid out: the side menu, or one row of pictures and numbered channels. */
-enum class AppLayout(val label: String) { MODERN("Modern"), CLASSIC("Classic box") }
+/** How the app is laid out: the sections along the bottom with their lists above, or a menu down the side. */
+enum class AppLayout(val label: String) { CLASSIC("Classic box"), MODERN("Modern") }
 
 data class AppSettings(
     val activePlaylistId: String = "",
     val liveFormat: LiveFormat = LiveFormat.AUTO,
     val use24h: Boolean = true,
-    val layout: AppLayout = AppLayout.MODERN
+    val layout: AppLayout = AppLayout.CLASSIC,
+    /** The weather on the home, and for which town ([Town.saved]); empty is the town of the device's time zone. */
+    val weather: Boolean = true,
+    val town: String = ""
 )
 
 data class LiveLibrary(val channels: List<Channel>, val groups: List<String>)

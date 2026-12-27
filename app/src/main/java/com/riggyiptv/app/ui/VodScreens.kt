@@ -27,6 +27,8 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,6 +48,8 @@ import com.riggyiptv.app.core.Library
 import com.riggyiptv.app.core.Movie
 import com.riggyiptv.app.core.Season
 import com.riggyiptv.app.core.Series
+import com.riggyiptv.app.core.Tidy
+import java.text.NumberFormat
 
 /** Loading / error / empty handling shared by the Movies and Series sections. */
 @Composable
@@ -82,18 +86,7 @@ private fun <T> WithCatalogue(
 }
 
 @Composable
-fun GroupColumn(vm: AppViewModel, stateKey: String, groups: List<String>, selected: String, keyPrefix: String, counts: Map<String, Int> = emptyMap(), onSelect: (String) -> Unit) {
-    LazyColumn(
-        state = vm.listState(stateKey),
-        modifier = Modifier.width(if (LocalConfiguration.current.screenWidthDp > 700) 240.dp else 168.dp).fillMaxHeight(),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
-        contentPadding = PaddingValues(4.dp)
-    ) {
-        items(groups, key = { "g:$it" }) { g ->
-            GroupPill(g, g == selected, { onSelect(g) }, focusKey = "$keyPrefix:$g", modifier = Modifier.fillMaxWidth(), count = counts[g])
-        }
-    }
-}
+fun categoryWidth() = if (LocalConfiguration.current.screenWidthDp > 700) 246.dp else 168.dp
 
 @Composable
 fun PosterCard(title: String, subtitle: String, image: String, focusKey: String, favourite: Boolean, modifier: Modifier = Modifier.fillMaxWidth(), onClick: () -> Unit) {
@@ -109,7 +102,7 @@ fun PosterCard(title: String, subtitle: String, image: String, focusKey: String,
                 }
             }
             Column(Modifier.background(if (focused) Riggy.Panel2 else Riggy.Panel).padding(horizontal = 8.dp, vertical = 6.dp)) {
-                Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, lineHeight = 17.sp, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(Tidy.film(title).title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, lineHeight = 17.sp, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (subtitle.isNotBlank()) Text(subtitle, color = Riggy.Dim, fontSize = 13.sp, maxLines = 1)
             }
         }
@@ -119,8 +112,6 @@ fun PosterCard(title: String, subtitle: String, image: String, focusKey: String,
 @Composable
 fun MoviesScreen(vm: AppViewModel) {
     WithCatalogue(vm, vm.movies, "movies", "first:MOVIES", { it.movies.isEmpty() }, { vm.ensureMovies(force = true) }) { lib ->
-        val groups = remember(lib) { listOf(AppViewModel.ALL) + lib.groups }
-        val counts = remember(lib) { lib.movies.groupingBy { it.group }.eachCount() + (AppViewModel.ALL to lib.movies.size) }
         val visible = remember(lib, vm.movieGroup) {
             if (vm.movieGroup == AppViewModel.ALL) lib.movies else lib.movies.filter { it.group == vm.movieGroup }
         }
@@ -128,11 +119,11 @@ fun MoviesScreen(vm: AppViewModel) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ScreenTitle("Movies", Section.MOVIES)
                 Spacer(Modifier.width(12.dp))
-                Text("${visible.size} titles", color = Riggy.Dim, fontSize = 14.sp)
+                Text("${NumberFormat.getIntegerInstance().format(visible.size)} titles", color = Riggy.Dim, fontSize = 14.sp)
             }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxSize()) {
-                GroupColumn(vm, "movies:groups", groups, vm.movieGroup, "movies:group", counts) { vm.movieGroup = it }
+                CategoryColumn(vm, "movies:groups", vm.movieShelves, vm.movieGroup, "movies:group", Modifier.width(categoryWidth()).fillMaxHeight(), "All movies", Icons.Outlined.Movie) { vm.movieGroup = it }
                 Spacer(Modifier.width(12.dp))
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(108.dp),
@@ -144,7 +135,7 @@ fun MoviesScreen(vm: AppViewModel) {
                 ) {
                     items(visible, key = { it.ref.key }) { m ->
                         PosterCard(
-                            m.name, listOf(m.year, m.rating.let { if (it.isNotBlank()) "★ $it" else "" }).filter { it.isNotBlank() }.joinToString("  "),
+                            m.name, listOf(m.year.ifBlank { Tidy.film(m.name).year }, m.rating.let { if (it.isNotBlank()) "★ $it" else "" }).filter { it.isNotBlank() }.joinToString("  "),
                             m.poster, if (m === visible.first()) "first:MOVIES" else "movie:${m.ref.key}", vm.isFavourite(m.ref)
                         ) { vm.push(Screen.MovieDetail(m)) }
                     }
@@ -157,8 +148,6 @@ fun MoviesScreen(vm: AppViewModel) {
 @Composable
 fun SeriesScreen(vm: AppViewModel) {
     WithCatalogue(vm, vm.series, "series", "first:SERIES", { it.series.isEmpty() }, { vm.ensureSeries(force = true) }) { lib ->
-        val groups = remember(lib) { listOf(AppViewModel.ALL) + lib.groups }
-        val counts = remember(lib) { lib.series.groupingBy { it.group }.eachCount() + (AppViewModel.ALL to lib.series.size) }
         val visible = remember(lib, vm.seriesGroup) {
             if (vm.seriesGroup == AppViewModel.ALL) lib.series else lib.series.filter { it.group == vm.seriesGroup }
         }
@@ -166,11 +155,11 @@ fun SeriesScreen(vm: AppViewModel) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ScreenTitle("Series", Section.SERIES)
                 Spacer(Modifier.width(12.dp))
-                Text("${visible.size} shows", color = Riggy.Dim, fontSize = 14.sp)
+                Text("${NumberFormat.getIntegerInstance().format(visible.size)} shows", color = Riggy.Dim, fontSize = 14.sp)
             }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxSize()) {
-                GroupColumn(vm, "series:groups", groups, vm.seriesGroup, "series:group", counts) { vm.seriesGroup = it }
+                CategoryColumn(vm, "series:groups", vm.seriesShelves, vm.seriesGroup, "series:group", Modifier.width(categoryWidth()).fillMaxHeight(), "All series", Icons.Outlined.VideoLibrary) { vm.seriesGroup = it }
                 Spacer(Modifier.width(12.dp))
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(108.dp),
@@ -182,7 +171,7 @@ fun SeriesScreen(vm: AppViewModel) {
                 ) {
                     items(visible, key = { it.ref.key }) { s ->
                         PosterCard(
-                            s.name, listOf(s.year, s.rating.let { if (it.isNotBlank()) "★ $it" else "" }).filter { it.isNotBlank() }.joinToString("  "),
+                            s.name, listOf(s.year.ifBlank { Tidy.film(s.name).year }, s.rating.let { if (it.isNotBlank()) "★ $it" else "" }).filter { it.isNotBlank() }.joinToString("  "),
                             s.poster, if (s === visible.first()) "first:SERIES" else "series:${s.ref.key}", vm.isFavourite(s.ref)
                         ) { vm.push(Screen.SeriesDetail(s)) }
                     }
@@ -211,7 +200,7 @@ private fun DetailHeader(title: String, meta: String, plot: String, image: Strin
         Artwork(image, title, Modifier.width(168.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(16.dp)))
         Spacer(Modifier.width(22.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, color = Color.White, fontSize = 34.sp, lineHeight = 38.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(Tidy.film(title).title, color = Color.White, fontSize = 31.sp, lineHeight = 36.sp, fontFamily = Faces.Wide, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (meta.isNotBlank()) {
                 Spacer(Modifier.height(4.dp))
                 Text(meta, color = Riggy.Muted, fontSize = 14.sp)
@@ -236,7 +225,7 @@ fun MovieDetailScreen(vm: AppViewModel, movie: Movie) {
     Column(Modifier.fillMaxSize().padding(top = 26.dp)) {
         DetailHeader(
             m.name,
-            listOf(m.year, if (m.rating.isNotBlank()) "★ ${m.rating}" else "", m.group).filter { it.isNotBlank() }.joinToString("   ·   "),
+            listOf(m.year.ifBlank { Tidy.film(m.name).year }, if (m.rating.isNotBlank()) "★ ${m.rating}" else "", Tidy.group(m.group).title).filter { it.isNotBlank() }.joinToString("     "),
             m.plot, m.poster
         ) {
             TvButton(
@@ -274,9 +263,9 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
     Column(Modifier.fillMaxSize().padding(top = 6.dp)) {
         DetailHeader(
             series.name,
-            listOf(series.year, if (series.rating.isNotBlank()) "★ ${series.rating}" else "", series.group,
+            listOf(series.year.ifBlank { Tidy.film(series.name).year }, if (series.rating.isNotBlank()) "★ ${series.rating}" else "", Tidy.group(series.group).title,
                 if (seasons.isNotEmpty()) "${seasons.size} season" + (if (seasons.size == 1) "" else "s") else "")
-                .filter { it.isNotBlank() }.joinToString("   ·   "),
+                .filter { it.isNotBlank() }.joinToString("     "),
             series.plot, series.poster
         ) {
             TvButton(

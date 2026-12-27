@@ -30,8 +30,12 @@ film 06-first 16 "adb shell am start -n $PKG/com.riggyiptv.app.MainActivity --es
 shot 06-first-end
 adb logcat -d -s AndroidRuntime:E | grep -v '^-----' | head -40 | sed "s/^/opening: /" >> "$OUT/crashes.txt"
 adb shell settings put global animator_duration_scale 0
+# How long the app's own part of each picture takes while the home turns and slides.
+frames() { adb shell dumpsys gfxinfo $PKG framestats | python3 screenshots/frames.py $1 | tee -a "$OUT/frames.txt"; adb shell dumpsys gfxinfo $PKG reset >/dev/null; }
 n=10
-for s in home live guide catchup catchupday movies movie series show favourites search settings playlists addplaylist vpn player film mini boxhome boxlive boxmovies boxguide boxsettings boxplayer; do
+for s in home live guide catchup catchupday movies movie series show favourites search settings playlists addplaylist vpn player film mini boxhome boxlive boxmovies boxguide boxcatchup boxfavourites boxsearch boxsettings boxtown boxplayer; do
+  # The Classic box is looked at with a playlist of many countries.
+  [ $s = boxhome ] && { adb shell pm clear $PKG >/dev/null; curl -s "http://127.0.0.1:8765/_set?big=0.05"; echo; }
   open $s
   for i in $(seq 1 90); do adb logcat -d -s RiggyDemo:I | grep -qw "ready $s" && break; sleep 1; done
   sleep 1; shot $n-$s
@@ -39,7 +43,10 @@ for s in home live guide catchup catchupday movies movie series show favourites 
     home) key 21; shot $n-home-menu; key 20 20; shot $n-home-menu-live; key 23; sleep 2; shot $n-from-menu-live; key 22 20 20; shot $n-live-list; key 22 22; shot $n-live-detail; key 4; shot $n-live-back;;
     live) key 23; sleep 7; key 21; sleep 1.5; shot $n-player-channels; key 20 20 23; sleep 6; key 23; shot $n-player-controls;;
     film) key 22; sleep 0.3; shot $n-film-skip; sleep 5; key 23; shot $n-film-controls;;
-    boxhome) key 22; shot $n-box-moved; key 22 22 22; shot $n-box-later; key 20; shot $n-box-last;;
+    boxhome) key 20 20; shot $n-a-country; key 23; shot $n-b-open; key 20 20; shot $n-c-category; key 22; sleep 1; shot $n-d-movies; key 22 22; sleep 0.5; shot $n-e-guide; key 21 21 21; sleep 0.5; shot $n-f-back
+      adb shell settings put global animator_duration_scale 1; frames start; key 20 20 20 20 19 19; frames turning; key 22 22 22 21 21 21; frames sliding
+      film home-moves 9 "adb shell input keyevent 20 20 20 19 22 22 21 21; sleep 1"; adb shell settings put global animator_duration_scale 0
+      key 23; sleep 1.5; shot $n-g-list; key 23; sleep 8; shot $n-h-beside; key 4; sleep 1.5; shot $n-i-home-playing; key 82; sleep 1; shot $n-j-stopped; key 19 19 19 19 19 19 19; shot $n-k-last; key 4; shot $n-l-again;;
     boxlive) key 23; sleep 7; shot $n-box-picture; key 20 20; shot $n-box-list; key 21; sleep 1; shot $n-box-groups; key 22; key 22; shot $n-box-buttons; key 22 23; shot $n-box-keys; key 20; shot $n-box-keys2; key 19 21 21; shot $n-box-returned; key 23; sleep 1.5; shot $n-box-full; key 23; sleep 1; shot $n-box-panel; key 4; key 22; shot $n-box-controls; key 4 4; sleep 2; shot $n-box-back; key 10; shot $n-box-typed; sleep 7; shot $n-box-tuned;;
     mini) key 21; shot $n-mini-menu;;
   esac

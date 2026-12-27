@@ -233,8 +233,8 @@ fun VpnScreen(vm: AppViewModel) {
 private fun SettingsLink(vm: AppViewModel, s: Section, detail: String, modifier: Modifier, key: String) {
     TvSurface(onClick = { vm.go(s, focusContent = true) }, focusKey = key, modifier = modifier.height(70.dp), shape = RoundedCornerShape(16.dp), scaleOnFocus = 1.03f) { _ ->
         Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(38.dp).background(Riggy.sectionBrush(s), RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
-                Icon(sectionIcon(s), null, tint = Color.White, modifier = Modifier.size(21.dp))
+            Box(Modifier.size(38.dp).background(Color(0xFF1F191A), RoundedCornerShape(11.dp)).border(1.dp, Riggy.Metal, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
+                Icon(sectionIcon(s), null, tint = Riggy.Muted, modifier = Modifier.size(20.dp))
             }
             Spacer(Modifier.width(12.dp))
             Column {
@@ -278,10 +278,21 @@ fun SettingsScreen(vm: AppViewModel) {
         Spacer(Modifier.height(12.dp))
         Panel {
             Text("Layout", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            Text("Classic box has one row of big pictures, a numbered channel list beside the picture, and channel numbers. Modern has the menu down the side.", color = Riggy.Muted, fontSize = 14.sp)
+            Text("Classic box has the sections along the bottom with their lists above, numbered channels beside the picture, and channel numbers. Modern has the menu down the side.", color = Riggy.Muted, fontSize = 14.sp)
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 com.riggyiptv.app.core.AppLayout.entries.forEach { l -> GroupPill(l.label, vm.settings.layout == l, { vm.setLayout(l) }, focusKey = "settings:layout:${l.name}") }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Panel {
+            Text("Weather", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text("Shown on the Classic box's home. The forecast is from the Norwegian Meteorological Institute (MET Norway) and the towns are from GeoNames, both under CC BY 4.0.", color = Riggy.Muted, fontSize = 14.sp)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                GroupPill("On", vm.settings.weather, { vm.setWeather(true) }, focusKey = "settings:weather")
+                GroupPill("Off", !vm.settings.weather, { vm.setWeather(false) }, focusKey = "settings:weather:off")
+                TvButton(vm.town?.let { "Town: ${it.name}" } ?: "Choose your town", { vm.push(Screen.TownChoice) }, focusKey = "settings:town")
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -331,7 +342,8 @@ fun SettingsScreen(vm: AppViewModel) {
             Spacer(Modifier.height(4.dp))
             Text(
                 "RiggyIPTV has no accounts, no ads and no analytics. It connects to the playlist, TV guide, artwork and stream addresses from your playlists, " +
-                    "and to the ntfy.sh relay to collect playlists sent from a phone. Those are encrypted on the phone so only this TV can read them. Passwords are never written to logs.",
+                    "and to the ntfy.sh relay to collect playlists sent from a phone. Those are encrypted on the phone so only this TV can read them. " +
+                    "For the weather it asks our own server, which is told the rough position of the town that's set and nothing about you. Passwords are never written to logs.",
                 color = Riggy.Muted, fontSize = 14.sp
             )
         }
@@ -344,6 +356,7 @@ fun SettingsScreen(vm: AppViewModel) {
                 "A free player for IPTV playlists you're authorised to use. RiggyIPTV doesn't provide, sell or host any channels or content.",
                 color = Riggy.Muted, fontSize = 14.sp
             )
+            Text("Lettering: Archivo (SIL Open Font License). Flags: circle-flags (MIT). Weather: MET Norway. Towns: GeoNames.", color = Riggy.Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
         }
     }
 }

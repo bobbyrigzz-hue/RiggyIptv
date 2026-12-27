@@ -2,15 +2,9 @@
 
 package com.riggyiptv.app.ui
 
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -27,8 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -40,166 +32,46 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
 import com.riggyiptv.app.R
 import com.riggyiptv.app.core.Channel
+import com.riggyiptv.app.core.Names
+import com.riggyiptv.app.core.Tidy
 import com.riggyiptv.app.player.VideoSurface
 import java.text.NumberFormat
-import kotlin.math.abs
-import kotlin.math.min
 
-// The "Classic box" layout: one row of big pictures to move along with the remote, a numbered channel
-// list beside the picture, and channel numbers. Chosen in Settings; "Modern" is the other one.
+// The "Classic box" layout: the home (BoxHome.kt), a numbered channel list beside the picture, and channel
+// numbers. Chosen in Settings; "Modern" is the other one.
 
 val boxSections = listOf(Section.LIVE, Section.MOVIES, Section.SERIES, Section.GUIDE, Section.CATCHUP, Section.FAVOURITES, Section.SEARCH, Section.SETTINGS)
 
-/** The row goes round and round: place 8 is the first picture again. */
+/** The sections go round and round: place 8 is the first again. */
 fun boxSection(place: Int): Section = boxSections[Math.floorMod(place, boxSections.size)]
-
-private fun boxPicture(s: Section): Int = when (s) {
-    Section.LIVE -> R.drawable.box_live
-    Section.MOVIES -> R.drawable.box_movies
-    Section.SERIES -> R.drawable.box_series
-    Section.GUIDE -> R.drawable.box_guide
-    Section.CATCHUP -> R.drawable.box_catchup
-    Section.FAVOURITES -> R.drawable.box_favourites
-    Section.SEARCH -> R.drawable.box_search
-    else -> R.drawable.box_settings
-}
 
 /** Big metal lettering, for channel numbers. */
 @Composable
 fun MetalNumber(text: String, size: TextUnit, modifier: Modifier = Modifier) {
-    Text(text, style = TextStyle(brush = Riggy.MetalText, fontSize = size, fontWeight = FontWeight.Bold), maxLines = 1, modifier = modifier)
-}
-
-@Composable
-fun ClassicHome(vm: AppViewModel) {
-    val now = rememberNow()
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val side = min(maxHeight.value * 0.46f, maxWidth.value * 0.5f).dp
-        val width = maxWidth
-        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(Modifier.fillMaxWidth().height(50.dp), verticalAlignment = Alignment.CenterVertically) {
-                Image(painterResource(R.drawable.logo), null, Modifier.size(38.dp))
-                Spacer(Modifier.width(11.dp))
-                Wordmark(21.sp)
-                Spacer(Modifier.weight(1f))
-                Clock(vm.settings.use24h)
-            }
-            Spacer(Modifier.weight(1f))
-            BoxRow(vm, side, width)
-            Spacer(Modifier.height(10.dp))
-            val s = boxSection(vm.boxSpot)
-            Text(s.label, color = Color.White, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold)
-            Text(boxDetail(vm, s), color = Riggy.Muted, fontSize = 15.sp)
-            Spacer(Modifier.weight(1f))
-            if (vm.activePlaylist == null) {
-                TvButton("Add a playlist", { vm.push(Screen.EditPlaylist(null)) }, focusKey = "box:add", style = ButtonStyle.Primary)
-            } else if (vm.history.isNotEmpty()) {
-                Text("Last watched", color = Riggy.Dim, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.Start).padding(start = 6.dp))
-                LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)) {
-                    items(vm.history.take(8), key = { it.ref.key }) { ChannelCard(vm, it, now) }
-                }
-            }
-            Spacer(Modifier.height(14.dp))
-        }
-    }
-}
-
-private fun boxDetail(vm: AppViewModel, s: Section): String {
-    fun n(v: Int?, word: String, none: String) = if (v == null || v == 0) none else "${NumberFormat.getIntegerInstance().format(v)} $word"
-    return when (s) {
-        Section.LIVE -> n((vm.live as? Load.Ready)?.data?.channels?.size, "channels", "Watch now")
-        Section.MOVIES -> n((vm.movies as? Load.Ready)?.data?.movies?.size, "films", "Films")
-        Section.SERIES -> n((vm.series as? Load.Ready)?.data?.series?.size, "series", "Box sets")
-        Section.GUIDE -> "What's on now and next"
-        Section.CATCHUP -> "Programmes you missed"
-        Section.FAVOURITES -> n(vm.favourites.size, "saved", "Nothing saved yet")
-        Section.SEARCH -> "Channels, films and series"
-        else -> "Playlists, layout and more"
-    }
-}
-
-/** The row itself is one control: left and right move the pictures along, OK opens the one in the middle. */
-@Composable
-private fun BoxRow(vm: AppViewModel, side: Dp, width: Dp) {
-    var focused by remember { mutableStateOf(false) }
-    // Read only while drawing: the pictures slide without anything being composed or laid out again.
-    val place = animateFloatAsState(vm.boxSpot.toFloat(), spring(dampingRatio = 1f, stiffness = Spring.StiffnessLow), label = "box")
-    val step = with(LocalDensity.current) { (side * 0.84f).toPx() }
-    val reach = width / side / 2 + 1.4f
-    fun open(i: Int) { vm.boxSpot = i; vm.go(boxSection(i), focusContent = true) }
-    Box(
-        Modifier.fillMaxWidth().height(side)
-            .focusKey("first:HOME")
-            .onFocusChanged { focused = it.isFocused }
-            .onPreviewKeyEvent {
-                val by = when (it.key) { Key.DirectionLeft -> -1; Key.DirectionRight -> 1; else -> return@onPreviewKeyEvent false }
-                if (it.type == KeyEventType.KeyDown) vm.boxSpot += by
-                true
-            }
-            .clickable(remember { MutableInteractionSource() }, indication = null) { open(vm.boxSpot) },
-        contentAlignment = Alignment.Center
-    ) {
-        // The shelf the pictures stand on.
-        val edge = Brush.horizontalGradient(listOf(Color.Transparent, Color(0x73ECE6E2), Color.Transparent))
-        Column(Modifier.fillMaxWidth().height(side * 0.62f).background(Brush.horizontalGradient(listOf(Color.Transparent, Color(0xE61D1113), Color.Transparent)))) {
-            Box(Modifier.fillMaxWidth().height(1.dp).background(edge)); Spacer(Modifier.weight(1f)); Box(Modifier.fillMaxWidth().height(1.dp).background(edge))
-        }
-        // The places near the middle, and those just left, so nothing vanishes while it's still sliding out.
-        val spot = vm.boxSpot
-        for (i in spot - 5..spot + 5) key(i) {
-            val shape = RoundedCornerShape(side * 0.13f)
-            val lit = i == spot && focused
-            Box(
-                Modifier.size(side).zIndex(10f - abs(i - spot))
-                    .graphicsLayer {
-                        val d = i - place.value
-                        val far = min(1f, abs(d))
-                        translationX = d * step
-                        val z = 1f - 0.36f * far
-                        scaleX = z; scaleY = z
-                        alpha = if (abs(d) < reach) 1f - 0.42f * far else 0f
-                        this.shape = shape; clip = true
-                    }
-                    .background(Color.Black)
-                    .pointerInput(i) { detectTapGestures { open(i) } }
-            ) {
-                Image(painterResource(boxPicture(boxSection(i))), boxSection(i).label, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                Box(Modifier.fillMaxSize().border(if (lit) 3.dp else 1.dp, if (lit) SolidColor(Color.White) else Riggy.Metal, shape))
-            }
-        }
-    }
+    Text(text, style = TextStyle(brush = Riggy.MetalText, fontSize = size, fontFamily = Faces.Wide, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp), maxLines = 1, modifier = modifier)
 }
 
 // ---------- Live TV ----------
@@ -212,55 +84,49 @@ private fun BoxRow(vm: AppViewModel, side: Dp, width: Dp) {
 fun ClassicLive(vm: AppViewModel) {
     WithLiveLibrary(vm, "first:LIVE") { lib ->
         val now = rememberNow()
-        val groups = remember(lib) { listOf(AppViewModel.FAVOURITES, AppViewModel.ALL) + lib.groups }
-        val counts = remember(lib) { lib.channels.groupingBy { it.group }.eachCount() + (AppViewModel.ALL to lib.channels.size) }
         val channels = remember(lib, vm.liveGroup, vm.favouriteKeys) { vm.channelsIn(vm.liveGroup) }
+        // What can be played: titles between channels are only for reading.
+        val real = remember(channels) { channels.filterNot { Names.isHeading(it.name) } }
+        val mixed = vm.liveGroup == AppViewModel.ALL || vm.liveGroup == AppViewModel.FAVOURITES
         var picking by remember { mutableStateOf(false) }
         var shown by remember { mutableStateOf<Channel?>(null) }
         val playing = vm.playback.current?.ref?.key
-        val detail = shown?.takeIf { c -> channels.any { it.ref.key == c.ref.key } } ?: channels.firstOrNull { it.ref.key == playing } ?: channels.firstOrNull()
+        val detail = remember(shown, real, playing) {
+            shown?.takeIf { c -> real.any { it.ref.key == c.ref.key } } ?: real.firstOrNull { it.ref.key == playing } ?: real.firstOrNull()
+        }
         val list = vm.listState("box:${vm.liveGroup}")
         // Arriving here, or coming back from the full screen: to the channel that's playing, or the first.
         LaunchedEffect(vm.focus.pending, channels) {
             if (vm.focus.pending != "first:LIVE") return@LaunchedEffect
-            if (channels.isEmpty()) { vm.focus.request("box:groups"); return@LaunchedEffect }
-            val i = channels.indexOfFirst { it.ref.key == playing }
-            if (i >= 0) list.scrollToItem((i - 3).coerceAtLeast(0))
-            vm.focus.request("box:ch:${channels[i.coerceAtLeast(0)].ref.key}")
+            if (real.isEmpty()) { vm.focus.request("box:groups"); return@LaunchedEffect }
+            val c = real.firstOrNull { it.ref.key == playing } ?: real.first()
+            list.scrollToItem((channels.indexOf(c) - 3).coerceAtLeast(0))
+            vm.focus.request("box:ch:${c.ref.key}")
         }
+        fun pick(open: Boolean) { picking = open; vm.focus.request(if (open) "box:g:${vm.liveGroup}" else "first:LIVE") }
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth > 700.dp
-            val right: @Composable (Modifier) -> Unit = { m -> ClassicPicture(vm, detail, channels, now, wide, m) }
+            val right: @Composable (Modifier) -> Unit = { m -> ClassicPicture(vm, detail, real, now, wide, m) }
             val left: @Composable (Modifier) -> Unit = { m ->
                 Column(m) {
-                    TvSurface(
-                        onClick = { picking = !picking; vm.focus.request(if (picking) "box:g:${vm.liveGroup}" else "first:LIVE") }, focusKey = "box:groups",
-                        modifier = Modifier.fillMaxWidth().height(42.dp), shape = RoundedCornerShape(9.dp), scaleOnFocus = 1f
-                    ) { _ ->
-                        Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (picking) "Choose a category" else "◀  " + vm.liveGroup, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                            if (!picking) Text("${channels.size}", color = Riggy.Dim, fontSize = 13.sp)
-                        }
-                    }
+                    CategoryButton(vm.liveGroup, "All channels", real.size, picking, "box:groups") { pick(!picking) }
                     Spacer(Modifier.height(6.dp))
                     if (picking) {
-                        val gs = vm.listState("box:groups")
-                        LaunchedEffect(Unit) { gs.scrollToItem((groups.indexOf(vm.liveGroup) - 3).coerceAtLeast(0)) }
-                        LazyColumn(Modifier.fillMaxSize(), state = gs, verticalArrangement = Arrangement.spacedBy(2.dp), contentPadding = PaddingValues(start = 3.dp, end = 3.dp, top = 3.dp, bottom = 24.dp)) {
-                            items(groups, key = { it }) { g ->
-                                GroupPill(g, g == vm.liveGroup, { vm.liveGroup = g; picking = false; vm.focus.request("first:LIVE") }, focusKey = "box:g:$g",
-                                    modifier = Modifier.fillMaxWidth().onPreviewKeyEvent {
-                                        if (it.key == Key.DirectionRight) { if (it.type == KeyEventType.KeyDown) { picking = false; vm.focus.request("first:LIVE") }; true } else false
-                                    }, count = counts[g] ?: vm.channelsIn(g).size)
-                            }
-                        }
+                        CategoryColumn(
+                            vm, "box:groups", vm.liveShelves, vm.liveGroup, "box:g",
+                            Modifier.fillMaxSize().onPreviewKeyEvent {
+                                if (it.key == Key.DirectionRight) { if (it.type == KeyEventType.KeyDown) pick(false); true } else false
+                            },
+                            favourites = vm.favouriteChannels
+                        ) { g -> if (g != vm.liveGroup) { vm.liveGroup = g; vm.forgetPlace("box:$g") }; pick(false) }
                     } else if (channels.isEmpty()) {
                         MessageState("Nothing here yet", "Press the Menu (≡) button on a channel to keep it in Favourites.")
                     } else {
                         LazyColumn(Modifier.fillMaxSize(), state = list, verticalArrangement = Arrangement.spacedBy(2.dp), contentPadding = PaddingValues(start = 3.dp, end = 3.dp, top = 3.dp, bottom = 24.dp)) {
-                            itemsIndexed(channels, key = { _, c -> c.ref.key }) { i, c ->
-                                ClassicRow(vm, c, if (c.number > 0) c.number else i + 1, now, c.ref.key == playing, { shown = c }, { picking = true; vm.focus.request("box:g:${vm.liveGroup}") }) {
-                                    vm.playChannel(c, channels, small = true)
+                            itemsIndexed(channels, key = { _, c -> c.ref.key }, contentType = { _, c -> Names.isHeading(c.name) }) { i, c ->
+                                if (Names.isHeading(c.name)) ListHeading(c.name)
+                                else ClassicRow(vm, c, if (c.number > 0) c.number else i + 1, now, c.ref.key == playing, mixed, { shown = c }, { pick(true) }) {
+                                    vm.playChannel(c, real, small = true)
                                 }
                             }
                         }
@@ -269,19 +135,37 @@ fun ClassicLive(vm: AppViewModel) {
             }
             if (wide) Row(Modifier.fillMaxSize()) {
                 left(Modifier.weight(1f).fillMaxHeight())
-                Spacer(Modifier.width(20.dp))
+                Spacer(Modifier.width(22.dp))
                 right(Modifier.weight(1f).fillMaxHeight())
             } else Column(Modifier.fillMaxSize()) { right(Modifier.fillMaxWidth()); Spacer(Modifier.height(8.dp)); left(Modifier.weight(1f).fillMaxWidth()) }
         }
     }
 }
 
+/** The name of the category that's showing; OK lists all of them. */
 @Composable
-private fun ClassicRow(vm: AppViewModel, c: Channel, number: Int, now: Long, playing: Boolean, onFocus: () -> Unit, onLeft: () -> Unit, onPlay: () -> Unit) {
+fun CategoryButton(group: String, all: String, count: Int, open: Boolean, focusKey: String, modifier: Modifier = Modifier.fillMaxWidth(), onClick: () -> Unit) {
+    TvSurface(onClick, modifier.height(42.dp), focusKey = focusKey, shape = RoundedCornerShape(11.dp), color = Color(0xFF141112), scaleOnFocus = 1f) { _ ->
+        Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (open) Text("Choose a category", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f))
+            else {
+                val place = if (group == AppViewModel.ALL || group == AppViewModel.FAVOURITES) "" else Tidy.group(group).place
+                if (Names.flag(place) != null) { PlacePin(place, 19.dp); Spacer(Modifier.width(10.dp)) }
+                Text(groupTitle(group, all), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(NumberFormat.getIntegerInstance().format(count), color = Riggy.Dim, fontSize = 13.sp)
+            }
+            Spacer(Modifier.width(12.dp))
+            OpenMark(open, Riggy.Muted)
+        }
+    }
+}
+
+@Composable
+private fun ClassicRow(vm: AppViewModel, c: Channel, number: Int, now: Long, playing: Boolean, flag: Boolean, onFocus: () -> Unit, onLeft: () -> Unit, onPlay: () -> Unit) {
     val cur = vm.nowNext(c, now).first
     TvSurface(
-        onClick = onPlay, focusKey = "box:ch:${c.ref.key}", shape = RoundedCornerShape(9.dp), scaleOnFocus = 1f, idleBorder = Color.Transparent,
-        color = Color(0x0BFFFFFF), brush = if (playing) Riggy.Selected else null,
+        onClick = onPlay, focusKey = "box:ch:${c.ref.key}", shape = RoundedCornerShape(11.dp), scaleOnFocus = 1f, idleBorder = Color.Transparent,
+        color = Color(0x0BFFFFFF), brush = if (playing) Riggy.Lacquer else null,
         modifier = Modifier.fillMaxWidth().height(46.dp).onFocusChanged { if (it.isFocused) onFocus() }.onPreviewKeyEvent {
             when {
                 it.key == Key.Menu -> { if (it.type == KeyEventType.KeyDown) vm.toggleFavourite(c); true }
@@ -291,13 +175,16 @@ private fun ClassicRow(vm: AppViewModel, c: Channel, number: Int, now: Long, pla
         }
     ) { focused ->
         Row(Modifier.fillMaxSize().padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("$number", color = if (playing || focused) Color.White else Riggy.AccentBright, fontSize = if (number > 99_999) 13.sp else 17.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, maxLines = 1, modifier = Modifier.width(58.dp))
-            Spacer(Modifier.width(13.dp))
+            Text(
+                "$number", color = if (playing || focused) Color.White else Riggy.AccentBright, fontSize = if (number > 99_999) 12.sp else if (number > 9_999) 14.sp else 16.sp,
+                fontFamily = Faces.Wide, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End, maxLines = 1, softWrap = false, modifier = Modifier.width(60.dp)
+            )
+            Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(c.name, color = Color.White, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (cur != null) Text(cur.title, color = if (playing) Color.White.copy(alpha = 0.85f) else Riggy.Dim, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                ChannelTitle(c.name, 15.sp, flag = flag, bright = playing)
+                if (cur != null) Text(cur.title, color = if (playing) Color(0xE6FFFFFF) else Riggy.Dim, fontSize = 12.5.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (vm.isFavourite(c.ref)) Icon(Icons.Filled.Favorite, "Favourite", tint = if (playing) Color.White else Riggy.AccentBright, modifier = Modifier.size(13.dp))
+            if (vm.isFavourite(c.ref)) { Spacer(Modifier.width(8.dp)); Icon(Icons.Filled.Favorite, "Favourite", tint = if (playing) Color.White else Riggy.AccentBright, modifier = Modifier.size(13.dp)) }
         }
     }
 }
@@ -315,19 +202,22 @@ private fun ClassicPicture(vm: AppViewModel, detail: Channel?, channels: List<Ch
                 if (ui.buffering && ui.error == null) CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, modifier = Modifier.size(40.dp))
                 ui.error?.let { Text(it, color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.background(Color(0xCC000000)).padding(14.dp)) }
             } else {
-                Image(painterResource(R.drawable.card_live_wide), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = 0.5f)
+                Image(painterResource(R.drawable.card_live_wide), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = 0.55f)
                 Text("Press OK on a channel to watch it here", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
         }
         if (detail == null) return@Column
         val (cur, next) = vm.nowNext(detail, now)
         val use24 = vm.settings.use24h
-        Spacer(Modifier.height(10.dp))
-        Text(cur?.title ?: detail.name, color = Color.White, fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(if (cur == null) detail.group else detail.name, color = Riggy.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(11.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ChannelTitle(detail.name, 18.sp, Modifier.weight(1f, fill = false), FontWeight.Bold, wide = true)
+            Spacer(Modifier.width(12.dp))
+            GroupLine(detail.group)
+        }
         if (cur != null) {
-            Spacer(Modifier.height(5.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(cur.title, color = Color.White, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp))
+            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(formatClock(cur.start, use24), color = Riggy.Muted, fontSize = 13.sp)
                 ProgressLine(cur.progressAt(now), Modifier.weight(1f).padding(horizontal = 10.dp))
                 Text(formatClock(cur.stop, use24), color = Riggy.Muted, fontSize = 13.sp)
@@ -335,10 +225,11 @@ private fun ClassicPicture(vm: AppViewModel, detail: Channel?, channels: List<Ch
         }
         if (next != null && !keys) Text("Next at ${formatClock(next.start, use24)}: ${next.title}", color = Riggy.Dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
         if (!wide) return@Column
-        Spacer(Modifier.height(9.dp))
+        Spacer(Modifier.height(11.dp))
         val fav = vm.isFavourite(detail.ref)
+        val here = on && vm.playback.current?.ref?.key == detail.ref.key
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            TvButton(if (on) "Full screen" else "Watch", { if (on) vm.expandPlayer() else vm.playChannel(detail, channels, small = true) }, focusKey = "box:watch", style = ButtonStyle.Primary,
+            TvButton(if (here) "Full screen" else "Watch", { if (here) vm.expandPlayer() else vm.playChannel(detail, channels, small = true) }, focusKey = "box:watch", style = ButtonStyle.Primary,
                 // Back to the channel you came from, not whichever row is level with the button.
                 modifier = Modifier.onPreviewKeyEvent { if (it.key == Key.DirectionLeft) { if (it.type == KeyEventType.KeyDown) vm.focus.request("box:ch:${detail.ref.key}"); true } else false })
             TvButton("Number", { keys = !keys }, focusKey = "box:number")
@@ -368,8 +259,8 @@ fun TypedNumber(vm: AppViewModel, modifier: Modifier) {
     }
     if (typed.isEmpty()) return
     val c = remember(typed) { vm.channelNumbered(typed.toInt()) }
-    Column(modifier.background(Color(0xE60A0808), RoundedCornerShape(12.dp)).border(1.dp, Riggy.Metal, RoundedCornerShape(12.dp)).padding(horizontal = 22.dp, vertical = 10.dp), horizontalAlignment = Alignment.End) {
-        MetalNumber(typed, 44.sp)
-        Text(c?.name ?: "No channel with this number", color = if (c == null) Riggy.Dim else Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    Column(modifier.background(Color(0xF20A0808), RoundedCornerShape(16.dp)).border(1.dp, Riggy.Metal, RoundedCornerShape(16.dp)).padding(horizontal = 22.dp, vertical = 10.dp), horizontalAlignment = Alignment.End) {
+        MetalNumber(typed, 42.sp)
+        if (c == null) Text("No channel with this number", color = Riggy.Dim, fontSize = 15.sp, maxLines = 1) else ChannelTitle(c.name, 15.sp)
     }
 }

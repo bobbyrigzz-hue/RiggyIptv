@@ -24,6 +24,8 @@ import com.riggyiptv.app.core.PlaylistType
 import com.riggyiptv.app.core.Season
 import com.riggyiptv.app.core.Series
 import com.riggyiptv.app.core.SeriesLibrary
+import com.riggyiptv.app.core.Town
+import com.riggyiptv.app.core.Towns
 import com.riggyiptv.app.core.UserFacingException
 import com.riggyiptv.app.core.VodLibrary
 import com.riggyiptv.app.core.WatchEntry
@@ -68,6 +70,9 @@ class Repository(private val context: Context) {
     fun saveHistory(items: List<WatchEntry>) = store.write(K_HISTORY, Codec.historyToJson(items))
     fun saveFavourites(items: List<Favourite>) = store.write(K_FAVOURITES, Codec.favouritesToJson(items))
     fun saveSettings(s: AppSettings) = store.write(K_SETTINGS, Codec.settingsToJson(s))
+
+    fun towns(): Map<String, List<Town>> = context.assets.open("places/towns.txt").bufferedReader().use { Towns.read(it) }
+    fun townOfTimeZone(): Town? = context.assets.open("places/zones.txt").bufferedReader().use { Towns.forZone(java.util.TimeZone.getDefault().id, it) }
 
     /** This TV's phone-pairing identity and the relay position already read. Created on first use. */
     fun loadOrCreatePairing(): Pair<com.riggyiptv.app.core.PairingIdentity, String> {

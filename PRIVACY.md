@@ -17,6 +17,13 @@ public relay ntfy.sh, which keeps the encrypted message for about 12 hours. The 
 Pages) and the relay never see the login in readable form. The link itself is the permission to
 send playlists to that TV; you can replace it in Settings at any time.
 
+**Weather.** The Android and Fire TV home page can show the weather. It starts with the town your
+device's time zone is named after; you can choose another town, or turn the weather off, in Settings.
+The app asks our own small server (hosted by Netlify) for the forecast, giving only the town's rough
+position (to about 10 km). The server passes that position, and nothing else, to the Norwegian
+Meteorological Institute, and keeps no record of who asked. Netlify handles your IP address, as any
+web host does, to answer the request.
+
 **VPN.** RiggyIPTV reads Android's network status to tell you whether a VPN is active. It doesn't
 create VPN connections or see VPN traffic.
 

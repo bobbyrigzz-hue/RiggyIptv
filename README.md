@@ -16,6 +16,7 @@ Version **1.0.0** (Android package `com.riggyiptv.app`, minimum Android 6.0 / AP
 | Movies | Categories; poster grid; detail page with plot, rating, Play / Resume / Play from start |
 | Series | Categories; poster grid; series page with seasons, episode list, per-episode progress; "Continue S2 E3"; auto-play next episode |
 | Catch-up | Xtream Codes channels with archive (⟲ button on the channel, "Catch up" and "From start" in the player); day-by-day list of recorded programmes; past programmes in the TV Guide play directly; M3U catch-up (`catchup` / `catchup-days` / `catchup-source`, shift, append, default, flussonic, xc) using guide data |
+| Home (Classic box) | The sections along the bottom and the chosen one's categories in a list above it, gathered by country; clock, date and the weather (MET Norway, through `relay/`); numbers typed on the remote go straight to a channel. "Modern", with the menu down the side, is in Settings |
 | TV Guide | XMLTV (plain or .gz) from the provider, the M3U header or a custom address; channel matching by id and by normalised name; 3-hour grid with Earlier/Now/Later; programme details |
 | Player | Media3/ExoPlayer; HLS, MPEG-TS, MP4/MKV and other progressive formats; automatic retry (3 attempts), automatic HLS↔TS fallback, live-window recovery; buffering and error screens; resume position for movies/episodes; channel up/down |
 | Library | Favourites; Recently Watched with progress; global search across channels, movies and series |

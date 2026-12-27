@@ -60,7 +60,7 @@ fun CatchupScreen(vm: AppViewModel, channel: Channel) {
             Artwork(channel.logo, channel.name, Modifier.size(width = 64.dp, height = 42.dp).clip(RoundedCornerShape(6.dp)), contentScale = ContentScale.Fit)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(channel.name, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                ChannelTitle(channel.name, 22.sp, weight = FontWeight.Bold, wide = true)
                 Text("Your provider keeps up to $days days for this channel. Press OK on a programme to watch it.", color = Riggy.Muted, fontSize = 13.sp)
             }
             TvButton("Refresh", { vm.ensureCatchup(channel, force = true) }, icon = Icons.Filled.Refresh, focusKey = "cu:refresh")
@@ -136,7 +136,7 @@ private fun CatchupRow(vm: AppViewModel, channel: Channel, p: Programme, now: Lo
             }
             if (onNow) {
                 Spacer(Modifier.width(10.dp))
-                Text("On now · watch from start", color = Riggy.Green, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("On now, from the start", color = Riggy.Green, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }

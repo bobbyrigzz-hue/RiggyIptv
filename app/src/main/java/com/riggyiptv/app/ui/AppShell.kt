@@ -152,13 +152,14 @@ fun RiggyApp(vm: AppViewModel) {
                     BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { alpha = if (opening == null || opening.isLeaving) 1f else 0f }) {
                         val compact = maxWidth < 720.dp
                         Shell(vm, compact)
-                        // The Classic box's Live TV page shows the picture itself.
-                        if (vm.playback.isOpen && !(vm.classic && vm.screen == Screen.Top(Section.LIVE) && vm.playback.current?.isLive == true)) MiniPlayer(vm, compact, Modifier.align(Alignment.BottomEnd).padding(18.dp))
+                        // The Classic box's home and its Live TV page show the picture themselves.
+                        val shown = vm.classic && (vm.screen == Screen.Top(Section.HOME) || (vm.screen == Screen.Top(Section.LIVE) && vm.playback.current?.isLive == true))
+                        if (vm.playback.isOpen && !shown) MiniPlayer(vm, compact, Modifier.align(Alignment.BottomEnd).padding(18.dp))
                     }
                 }
                 TypedNumber(vm, Modifier.align(Alignment.TopEnd).padding(28.dp))
                 vm.opening?.let { o -> androidx.compose.runtime.key(o) { OpeningView(o) } }
-                if (!vm.inPictureInPicture && vm.opening == null) MessageBanner(vm, Modifier.align(Alignment.BottomCenter))
+                if (!vm.inPictureInPicture && vm.opening == null) MessageBanner(vm, if (vm.classic && vm.screen == Screen.Top(Section.HOME) && (!vm.playback.isOpen || vm.mini)) Modifier.align(Alignment.BottomStart).padding(start = 26.dp) else Modifier.align(Alignment.BottomCenter))
             }
         }
     }
@@ -183,14 +184,16 @@ private fun Shell(vm: AppViewModel, compact: Boolean) {
     }
 
     Box(Modifier.fillMaxSize().onFocusChanged { anyFocus = it.hasFocus }) {
+        // The home of the Classic box has the whole screen to itself.
+        val whole = vm.classic && screen == Screen.Top(Section.HOME)
         Box(
-            Modifier.fillMaxSize().padding(
+            if (whole) Modifier.fillMaxSize() else Modifier.fillMaxSize().padding(
                 start = if (vm.classic) (if (compact) 10.dp else 28.dp) else RAIL + if (compact) 10.dp else 22.dp, end = if (compact) 10.dp else 24.dp, top = if (compact) 10.dp else 20.dp
             )
         ) {
             when (val s = screen) {
                 is Screen.Top -> when (s.s) {
-                    Section.HOME -> if (vm.classic) ClassicHome(vm) else HomeScreen(vm, compact)
+                    Section.HOME -> if (vm.classic) BoxHome(vm) else HomeScreen(vm, compact)
                     Section.LIVE -> if (vm.classic) ClassicLive(vm) else LiveScreen(vm)
                     Section.CATCHUP -> CatchupChannelsScreen(vm)
                     Section.MOVIES -> MoviesScreen(vm)
@@ -207,6 +210,7 @@ private fun Shell(vm: AppViewModel, compact: Boolean) {
                 is Screen.SeriesDetail -> SeriesDetailScreen(vm, s.series)
                 is Screen.EditPlaylist -> EditPlaylistScreen(vm, s.playlistId)
                 is Screen.Catchup -> CatchupScreen(vm, s.channel)
+                Screen.TownChoice -> TownScreen(vm)
             }
         }
         if (!vm.classic) SideRail(vm, compact, navRequesters)
@@ -284,7 +288,7 @@ fun Wordmark(size: TextUnit) {
             withStyle(SpanStyle(color = Color.White)) { append("Riggy") }
             withStyle(SpanStyle(color = Riggy.AccentBright)) { append("IPTV") }
         },
-        fontSize = size, fontWeight = FontWeight.Black, fontStyle = FontStyle.Italic, maxLines = 1
+        fontSize = size, fontFamily = Faces.Mark, fontWeight = FontWeight.Black, fontStyle = FontStyle.Italic, maxLines = 1
     )
 }
 
@@ -308,7 +312,8 @@ private fun MiniPlayer(vm: AppViewModel, compact: Boolean, modifier: Modifier) {
             Modifier.align(Alignment.BottomStart).fillMaxWidth()
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE0050405)))).padding(horizontal = 10.dp, vertical = 7.dp)
         ) {
-            Text(ui.error?.let { "Stopped: ${item.title}" } ?: item.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val name = shownName(item.ref, item.title)
+            Text(if (ui.error != null) "Stopped: $name" else name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (focused) Text("OK  open     ≡  close", color = Riggy.Muted, fontSize = 11.sp)
         }
         if (compact) {

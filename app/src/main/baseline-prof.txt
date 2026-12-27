@@ -1,0 +1,2 @@
+HSPLcom/riggyiptv/app/**->**(**)**
+Lcom/riggyiptv/app/**;

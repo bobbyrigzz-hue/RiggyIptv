@@ -78,9 +78,9 @@ fun HomeScreen(vm: AppViewModel, compact: Boolean) {
             if (vm.activePlaylist == null) Welcome(vm)
             else {
                 val cards = listOf(
-                    Triple(Section.LIVE, if (compact) R.drawable.card_live_wide else R.drawable.card_live_tall, count(live.size, "channel", "channels", "Watch now")),
-                    Triple(Section.MOVIES, if (compact) R.drawable.card_movies_wide else R.drawable.card_movies_tall, count((vm.movies as? Load.Ready)?.data?.movies?.size, "film", "films", "Films")),
-                    Triple(Section.SERIES, if (compact) R.drawable.card_series_wide else R.drawable.card_series_tall, count((vm.series as? Load.Ready)?.data?.series?.size, "series", "series", "Box sets"))
+                    Triple(Section.LIVE, if (compact) R.drawable.card_live_wide else R.drawable.card_live_tall, count(vm.liveShelves?.total, "channel", "channels", "Watch now")),
+                    Triple(Section.MOVIES, if (compact) R.drawable.card_movies_wide else R.drawable.card_movies_tall, count(vm.movieShelves?.total, "film", "films", "Films")),
+                    Triple(Section.SERIES, if (compact) R.drawable.card_series_wide else R.drawable.card_series_tall, count(vm.seriesShelves?.total, "series", "series", "Box sets"))
                 )
                 if (compact) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     for ((s, picture, detail) in cards) PictureCard(vm, s, picture, detail, Modifier.fillMaxWidth().height(150.dp))
@@ -166,7 +166,7 @@ private fun PictureCard(vm: AppViewModel, section: Section, picture: Int, detail
         Image(painterResource(picture), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = if (focused) 1f else 0.86f)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color(0xD9000000))))
         Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 20.dp, vertical = 16.dp)) {
-            Text(section.label, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(section.label, color = Color.White, fontSize = 22.sp, lineHeight = 28.sp, fontFamily = Faces.Wide, fontWeight = FontWeight.Bold, maxLines = 1)
             Text(detail, color = Riggy.Muted, fontSize = 14.sp, maxLines = 1)
         }
     }
@@ -204,7 +204,7 @@ private fun ResumeBar(vm: AppViewModel, entry: WatchEntry?, now: Long) {
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(entry.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text(shownName(entry.ref, entry.title), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     Spacer(Modifier.width(12.dp))
                     val left = ((entry.durationMs - entry.positionMs) / 60_000).toInt()
                     Text(
@@ -227,8 +227,8 @@ internal fun ChannelCard(vm: AppViewModel, e: WatchEntry, now: Long) {
             Artwork(e.image, e.title, Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Fit)
             Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f)) {
-                Text(e.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(on?.title ?: e.subtitle.ifBlank { "Live" }, color = Riggy.Dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(shownName(e.ref, e.title), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(on?.title ?: com.riggyiptv.app.core.Tidy.group(e.subtitle).title.ifBlank { "Live" }, color = Riggy.Dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (on != null) { Spacer(Modifier.height(5.dp)); ProgressLine(on.progressAt(now), Modifier.fillMaxWidth(), height = 3.dp) }
             }
         }
@@ -244,7 +244,7 @@ private fun HomeFavourite(vm: AppViewModel, f: Favourite) {
             Box(Modifier.fillMaxWidth().height(148.dp).background(Riggy.Panel2), contentAlignment = Alignment.Center) {
                 Artwork(f.image, f.title, if (live) Modifier.size(78.dp).clip(RoundedCornerShape(16.dp)) else Modifier.fillMaxSize(), contentScale = if (live) ContentScale.Fit else ContentScale.Crop)
             }
-            Text(f.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp))
+            Text(shownName(f.ref, f.title), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp))
         }
     }
 }
@@ -269,7 +269,7 @@ fun RecentCard(vm: AppViewModel, entry: WatchEntry, focusKey: String = "home:rec
                 placeholder = Brush.linearGradient(if (live) listOf(Color.Transparent, Color.Transparent) else listOf(Riggy.Panel2, Color(0xFF231C1E))))
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6050405)))))
             Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 11.dp, vertical = 9.dp)) {
-                Text(entry.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(shownName(entry.ref, entry.title), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (entry.subtitle.isNotBlank()) Text(entry.subtitle, color = Riggy.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (entry.durationMs > 0) {
                     Spacer(Modifier.height(5.dp))

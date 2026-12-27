@@ -18,8 +18,13 @@ import androidx.compose.material.icons.outlined.Audiotrack
 import androidx.compose.material.icons.outlined.List
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.Subtitles
+import com.riggyiptv.app.core.Names
+import com.riggyiptv.app.ui.CategoryColumn
 import com.riggyiptv.app.ui.ChannelRow
-import com.riggyiptv.app.ui.GroupPill
+import com.riggyiptv.app.ui.ChannelTitle
+import com.riggyiptv.app.ui.Faces
+import com.riggyiptv.app.ui.GroupLine
+import com.riggyiptv.app.ui.ListHeading
 import com.riggyiptv.app.ui.Load
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -84,6 +89,7 @@ import com.riggyiptv.app.ui.ProgressLine
 import com.riggyiptv.app.ui.Riggy
 import com.riggyiptv.app.ui.TvButton
 import com.riggyiptv.app.ui.formatClock
+import com.riggyiptv.app.ui.shownName
 import com.riggyiptv.app.ui.formatDuration
 import kotlinx.coroutines.delay
 
@@ -211,7 +217,7 @@ fun PlayerScreen(vm: AppViewModel) {
                     .background(Color(0xEE1B0C0F), RoundedCornerShape(16.dp)).padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("Can't play ${item.title}", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                Text("Can't play ${shownName(item.ref, item.title)}", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(8.dp))
                 Text(error, color = Riggy.Muted, fontSize = 15.sp, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(16.dp))
@@ -263,8 +269,13 @@ private fun ControlsOverlay(
                 if (item.isLive && !box) {
                     Text("LIVE   ${pb.index + 1} / ${pb.queue.size}", color = Riggy.AccentBright, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
-                Text(item.title, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (item.subtitle.isNotBlank()) Text(item.subtitle, color = Riggy.Muted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (item.isLive) {
+                    ChannelTitle(item.title, 25.sp, weight = FontWeight.Bold, wide = true)
+                    if (item.subtitle.isNotBlank()) GroupLine(item.subtitle, colour = Riggy.Muted, size = 15.sp)
+                } else {
+                    Text(shownName(item.ref, item.title), color = Color.White, fontSize = 25.sp, lineHeight = 32.sp, fontFamily = Faces.Wide, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (item.subtitle.isNotBlank()) Text(item.subtitle.replace("  ·  ", ", "), color = Riggy.Muted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
             if (item.isLive) {
                 Text(
@@ -358,6 +369,7 @@ private fun ChannelPanel(vm: AppViewModel, item: PlayItem, onClose: () -> Unit) 
             else -> lib?.channels.orEmpty().filter { it.group == group }
         }
     }
+    // The country of the channel that's on is open when the list appears.
     val now = System.currentTimeMillis()
     val state = rememberLazyListState()
     LaunchedEffect(Unit) {
@@ -366,14 +378,11 @@ private fun ChannelPanel(vm: AppViewModel, item: PlayItem, onClose: () -> Unit) 
         list.getOrNull(i)?.let { vm.focus.request("panel:${it.ref.key}") }
     }
     Row(Modifier.fillMaxHeight().background(Color(0xF012080A)).padding(start = 14.dp, top = 18.dp, end = 10.dp)) {
-        LazyColumn(Modifier.width(160.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(3.dp), contentPadding = PaddingValues(4.dp)) {
-            items(listOf(AppViewModel.FAVOURITES, AppViewModel.ALL) + lib?.groups.orEmpty(), key = { "g:$it" }) { g ->
-                GroupPill(g, g == group, { group = g }, focusKey = "panel:g:$g", modifier = Modifier.fillMaxWidth())
-            }
-        }
-        LazyColumn(Modifier.width(300.dp).fillMaxHeight(), state = state, verticalArrangement = Arrangement.spacedBy(3.dp), contentPadding = PaddingValues(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 24.dp)) {
-            items(list, key = { it.ref.key }) { ch ->
-                ChannelRow(vm, ch, now, "panel:${ch.ref.key}", buttons = false, number = if (vm.classic) ch.number else 0) { if (ch.ref.key != item.ref.key) vm.playChannel(ch, list); onClose() }
+        CategoryColumn(vm, "panel:groups", vm.liveShelves, group, "panel:g", Modifier.width(220.dp).fillMaxHeight(), favourites = vm.favouriteChannels) { group = it }
+        LazyColumn(Modifier.width(330.dp).fillMaxHeight(), state = state, verticalArrangement = Arrangement.spacedBy(3.dp), contentPadding = PaddingValues(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 24.dp)) {
+            items(list, key = { it.ref.key }, contentType = { Names.isHeading(it.name) }) { ch ->
+                if (Names.isHeading(ch.name)) ListHeading(ch.name)
+                else ChannelRow(vm, ch, now, "panel:${ch.ref.key}", buttons = false, number = if (vm.classic) ch.number else 0) { if (ch.ref.key != item.ref.key) vm.playChannel(ch, list.filterNot { Names.isHeading(it.name) }); onClose() }
             }
         }
     }

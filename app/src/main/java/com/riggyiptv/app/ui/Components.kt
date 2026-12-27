@@ -24,6 +24,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -77,7 +78,9 @@ object Riggy {
     val Dim = Color(0xFFA8A19E)
     val Ink = Color(0xFF1A0508)
     val Focus = Color(0xFFFFFFFF)
-    val Selected = Brush.horizontalGradient(listOf(Color(0xFFD3142D), Color(0xFFDD2138)))
+    /** Red lacquer, lit from above. */
+    val Lacquer = Brush.verticalGradient(0f to Color(0xFFE42A41), 0.45f to Color(0xFFD0142D), 1f to Color(0xFFB01028))
+    val Selected = Lacquer
     val CardStroke = Color(0xFF2B2625)
 
     /** Black, with a breath of red from the top right corner. */
@@ -109,13 +112,16 @@ object Riggy {
 @Composable
 fun ScreenTitle(title: String, @Suppress("UNUSED_PARAMETER") section: Section) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(title, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title, color = Color.White, fontSize = 23.sp, lineHeight = 29.sp, fontFamily = Faces.Wide, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
+
+private val Letters = Typography().run { copy(bodyLarge = bodyLarge.copy(fontFamily = Faces.Text, letterSpacing = 0.sp)) }
 
 @Composable
 fun RiggyTheme(content: @Composable () -> Unit) {
     MaterialTheme(
+        typography = Letters,
         colorScheme = darkColorScheme(
             primary = Riggy.Accent, onPrimary = Color.White, secondary = Riggy.Ember, tertiary = Riggy.Green,
             background = Riggy.Bg, onBackground = Riggy.Text, surface = Riggy.Panel, onSurface = Riggy.Text,
@@ -232,13 +238,13 @@ fun TvButton(
     }
 }
 
-/** A group/category pill. The selected one is tinted red. */
+/** One of a few choices side by side. The chosen one is red lacquer. */
 @Composable
 fun GroupPill(text: String, selected: Boolean, onClick: () -> Unit, focusKey: String? = null, modifier: Modifier = Modifier, count: Int? = null) {
     TvSurface(
         onClick = onClick, modifier = modifier, focusKey = focusKey, shape = RoundedCornerShape(12.dp),
         color = Color.Transparent, focusedColor = Riggy.Panel2,
-        brush = if (selected) Brush.horizontalGradient(listOf(Color(0xFF6E0D1B), Color(0xFF26080D))) else null,
+        brush = if (selected) Riggy.Lacquer else null,
         scaleOnFocus = 1.02f, idleBorder = Color.Transparent
     ) { _ ->
         Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {

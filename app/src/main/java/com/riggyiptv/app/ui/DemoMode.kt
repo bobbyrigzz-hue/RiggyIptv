@@ -6,6 +6,7 @@ import androidx.lifecycle.LifecycleCoroutineScope
 import com.riggyiptv.app.core.LiveLibrary
 import com.riggyiptv.app.core.SeriesLibrary
 import com.riggyiptv.app.core.VodLibrary
+import com.riggyiptv.app.data.WeatherSource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -32,6 +33,7 @@ object DemoMode {
             return
         }
         vm.skipOpening = true; vm.opening = null
+        if (server != null && intent.getStringExtra("demoWeather") != "real") WeatherSource.address = "$server/weather"
         scope.launch {
             if (vm.playlists.isEmpty()) {
                 // saveM3uUrl ignores calls while busy, so retry until it starts.
@@ -56,8 +58,9 @@ object DemoMode {
                 films.takeLast(2).forEach { vm.toggleFavourite(it) }
             }
             vm.dismissMessage(vm.message?.id ?: -1)
-            if (screen.startsWith("box")) vm.setLayout(com.riggyiptv.app.core.AppLayout.CLASSIC)
+            vm.setLayout(if (screen.startsWith("box")) com.riggyiptv.app.core.AppLayout.CLASSIC else com.riggyiptv.app.core.AppLayout.MODERN)
             when (screen.removePrefix("box")) {
+                "town" -> vm.push(Screen.TownChoice)
                 "live" -> vm.go(Section.LIVE, focusContent = true)
                 "guide" -> vm.go(Section.GUIDE, focusContent = true)
                 "movies" -> vm.go(Section.MOVIES, focusContent = true)

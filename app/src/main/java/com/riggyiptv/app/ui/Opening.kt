@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.riggyiptv.app.BuildConfig
+import com.riggyiptv.app.core.Names
 import java.text.NumberFormat
 import kotlin.math.ceil
 import kotlin.math.exp
@@ -151,7 +152,7 @@ class Opening(val kind: Kind, private val vm: AppViewModel) {
     private fun goal(): Float {
         while (stage < 4) {
             val done = when (stage) {
-                0 -> (vm.live as? Load.Ready)?.let { settle(0, it.data.channels.size); true } ?: false
+                0 -> (vm.live as? Load.Ready)?.let { l -> if (parts[0].total == null) settle(0, l.data.channels.count { !Names.isHeading(it.name) }); true } ?: false
                 1 -> {
                     if (vm.movies is Load.Idle) vm.ensureMovies()
                     when (val m = vm.movies) { is Load.Ready -> { settle(1, m.data.movies.size); true }; is Load.Failed -> true; else -> false }

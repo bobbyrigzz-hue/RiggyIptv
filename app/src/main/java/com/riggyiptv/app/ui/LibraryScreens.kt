@@ -103,9 +103,10 @@ private fun FavouriteCard(vm: AppViewModel, f: Favourite, key: String, onRemove:
             Box(Modifier.fillMaxWidth().aspectRatio(16f / 10f)) {
                 Artwork(f.image, f.title, Modifier.fillMaxSize(), contentScale = if (f.ref.kind == ContentKind.LIVE) androidx.compose.ui.layout.ContentScale.Fit else androidx.compose.ui.layout.ContentScale.Crop)
             }
-            Column(Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
-                Text(f.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(listOf(kind, playlistName).filter { it.isNotBlank() }.joinToString("  ·  "), color = Riggy.Dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // The same height for every card, with room for a long name.
+            Column(Modifier.height(68.dp).padding(horizontal = 10.dp, vertical = 7.dp)) {
+                if (f.ref.kind == ContentKind.LIVE) ChannelTitle(f.title, 13.5.sp, lines = 2) else Text(shownName(f.ref, f.title), color = Color.White, fontSize = 13.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(if (vm.playlists.size > 1 && playlistName.isNotBlank()) "$kind, $playlistName" else kind, color = Riggy.Dim, fontSize = 12.5.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -170,7 +171,7 @@ fun SearchScreen(vm: AppViewModel) {
             if (results.channels.isNotEmpty()) {
                 item(key = "h:ch") { SectionTitle("Channels", trailing = "${results.channels.size}") }
                 items(results.channels, key = { "c:" + it.ref.key }) { ch ->
-                    ChannelRow(vm, ch, System.currentTimeMillis(), "search:ch:${ch.ref.key}") { vm.playChannel(ch, results.channels) }
+                    ChannelRow(vm, ch, System.currentTimeMillis(), "search:ch:${ch.ref.key}", flag = true) { vm.playChannel(ch, results.channels) }
                 }
             }
             if (results.movies.isNotEmpty()) {
@@ -205,8 +206,8 @@ private fun SmallPoster(title: String, image: String, key: String, onClick: () -
                 Artwork(image, title, Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))))
                 Text(
-                    title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.align(Alignment.BottomStart).padding(6.dp)
+                    com.riggyiptv.app.core.Tidy.film(title).title, color = Color.White, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(7.dp)
                 )
             }
         }

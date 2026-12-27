@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.riggyiptv.app.core.AppSettings
@@ -25,15 +26,19 @@ import com.riggyiptv.app.core.LiveFormat
 import com.riggyiptv.app.core.LiveLibrary
 import com.riggyiptv.app.core.MediaRef
 import com.riggyiptv.app.core.Movie
+import com.riggyiptv.app.core.Names
 import com.riggyiptv.app.core.Playlist
 import com.riggyiptv.app.core.PlaylistType
 import com.riggyiptv.app.core.Programme
 import com.riggyiptv.app.core.Season
 import com.riggyiptv.app.core.Series
 import com.riggyiptv.app.core.SeriesLibrary
+import com.riggyiptv.app.core.Tidy
+import com.riggyiptv.app.core.Town
 import com.riggyiptv.app.core.UserFacingException
 import com.riggyiptv.app.core.VodLibrary
 import com.riggyiptv.app.core.WatchEntry
+import com.riggyiptv.app.core.Weather
 import com.riggyiptv.app.core.XtreamUrls
 import com.riggyiptv.app.BuildConfig
 import com.riggyiptv.app.core.Pairing
@@ -42,12 +47,14 @@ import com.riggyiptv.app.core.RemotePlaylist
 import com.riggyiptv.app.data.PairingRelay
 import com.riggyiptv.app.data.Repository
 import com.riggyiptv.app.data.VpnMonitor
+import com.riggyiptv.app.data.WeatherSource
 import com.riggyiptv.app.player.PlayItem
 import com.riggyiptv.app.player.Playback
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -63,6 +70,7 @@ sealed class Screen(val section: Section) {
     data class SeriesDetail(val series: Series) : Screen(Section.SERIES)
     data class EditPlaylist(val playlistId: String?) : Screen(Section.PLAYLISTS)
     data class Catchup(val channel: Channel) : Screen(Section.CATCHUP)
+    data object TownChoice : Screen(Section.SETTINGS)
 
     val key: String
         get() = when (this) {
@@ -71,6 +79,7 @@ sealed class Screen(val section: Section) {
             is SeriesDetail -> "series:${series.ref.key}"
             is EditPlaylist -> "edit:${playlistId ?: "new"}"
             is Catchup -> "catchup:${channel.ref.key}"
+            TownChoice -> "town"
         }
 }
 
@@ -123,6 +132,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     /** Xtream catch-up programme lists per channel, and the day chosen on each catch-up page. */
     val catchupLists = mutableStateMapOf<String, Load<List<Programme>>>()
     val selectedCatchupDay = mutableStateMapOf<String, Int>()
+    /** The country that is open in each column of categories; null where it was closed by hand. */
+    val openCountry = mutableStateMapOf<String, String?>()
 
     /** The opening shown while a playlist loads, over everything else. */
     var opening by mutableStateOf<Opening?>(null)
@@ -163,13 +174,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     var searchQuery by mutableStateOf(""); private set
     var searchResults by mutableStateOf(SearchResults()); private set
 
+    /** Categories with how many things they hold, sorted out in the background when a list arrives. */
+    var liveShelves by mutableStateOf<Shelves?>(null); private set
+    var catchupShelves by mutableStateOf<Shelves?>(null); private set
+    var movieShelves by mutableStateOf<Shelves?>(null); private set
+    var seriesShelves by mutableStateOf<Shelves?>(null); private set
+
+    /** What was looked for since the app opened, the last one first. */
+    var recentSearches by mutableStateOf<List<String>>(emptyList()); private set
+
+    private fun <T> sortOut(what: () -> Load<T>, put: (Shelves?) -> Unit, make: (T) -> Shelves) {
+        viewModelScope.launch {
+            snapshotFlow(what).collectLatest { l -> put(if (l is Load.Ready) withContext(Dispatchers.Default) { make(l.data) } else null) }
+        }
+    }
+
     val favouriteKeys: Set<String> by derivedStateOf { favourites.mapTo(HashSet()) { it.ref.key } }
+    /** How many of the favourites are channels of the playlist in use. */
+    val favouriteChannels: Int by derivedStateOf { val id = activePlaylist?.id; favourites.count { it.ref.kind == ContentKind.LIVE && it.ref.playlistId == id } }
     val activePlaylist: Playlist? get() = playlists.firstOrNull { it.id == settings.activePlaylistId } ?: playlists.firstOrNull()
 
     private val listStates = HashMap<String, LazyListState>()
     private val gridStates = HashMap<String, LazyGridState>()
     fun listState(key: String): LazyListState = listStates.getOrPut(key) { LazyListState() }
     fun gridState(key: String): LazyGridState = gridStates.getOrPut(key) { LazyGridState() }
+    /** A list opened anew starts at its top. */
+    fun forgetPlace(key: String) { listStates.remove(key); gridStates.remove(key) }
 
     private var liveJob: Job? = null
     private var moviesJob: Job? = null
@@ -187,6 +217,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         if (repo.storageUnlockFailed) {
             show("Saved data couldn't be unlocked on this device, so you may need to add your playlists again.", error = true)
         }
+        sortOut({ live }, { liveShelves = it }) { l ->
+            // Titles between the channels aren't channels.
+            val real = l.channels.filterNot { Names.isHeading(it.name) }
+            Shelves(l.groups, real.groupingBy { it.group }.eachCount(), real.size)
+        }
+        sortOut({ live }, { catchupShelves = it }) { l ->
+            val kept = l.channels.filter { it.hasCatchup && !Names.isHeading(it.name) }
+            val counts = kept.groupingBy { it.group }.eachCount()
+            Shelves(l.groups.filter { it in counts }, counts, kept.size)
+        }
+        sortOut({ movies }, { movieShelves = it }) { l -> Shelves(l.groups, l.movies.groupingBy { it.group }.eachCount(), l.movies.size) }
+        sortOut({ series }, { seriesShelves = it }) { l -> Shelves(l.groups, l.series.groupingBy { it.group }.eachCount(), l.series.size) }
         vpn.start()
         try {
             val (id, since) = repo.loadOrCreatePairing()
@@ -202,6 +244,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             loadLive(active)
         } else showOpening(Opening.Kind.INTRO)
         focus.request("first:HOME")
+        // The home's pictures are read while the opening plays.
+        if (classic) viewModelScope.launch { delay(500); for (id in HOME_PICTURES) Pictures.get(getApplication(), id) }
     }
 
     override fun onCleared() {
@@ -250,8 +294,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     // ---------- the Classic box layout ----------
 
     val classic: Boolean get() = settings.layout == com.riggyiptv.app.core.AppLayout.CLASSIC
-    /** Which picture is in the middle of the row. */
-    var boxSpot by mutableStateOf(0)
+    /** The home: which section is in the middle, and which line of its list. */
+    val home = HomeState()
     /** A channel number being typed. */
     var typed by mutableStateOf(""); private set
 
@@ -259,8 +303,35 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         if (settings.layout == l) return
         settings = settings.copy(layout = l)
         persist { repo.saveSettings(settings) }
-        boxSpot = 0
+        home.reset()
         go(Section.HOME, focusContent = true)
+    }
+
+    /** Opens a category from the home, at its top. */
+    fun openShelf(s: Section, group: String) {
+        when (s) {
+            Section.LIVE -> { liveGroup = group; forgetPlace("box:$group") }
+            Section.MOVIES -> { movieGroup = group; forgetPlace("movies:$group") }
+            Section.SERIES -> { seriesGroup = group; forgetPlace("series:$group") }
+            Section.GUIDE -> { guideGroup = group; forgetPlace("guide:$group") }
+            Section.CATCHUP -> { catchupGroup = group; forgetPlace("catchup:$group") }
+            else -> Unit
+        }
+        go(s, focusContent = true)
+    }
+
+    /** A page that Back leaves for the home, not for Settings. */
+    fun openFromHome(s: Section) {
+        push(Screen.Top(s), "first:${s.name}")
+        if (s == Section.VPN) vpn.refresh()
+    }
+
+    /** The Menu key on the home: stops what's playing in the corner, or takes a favourite off the list. */
+    fun homeMenu() {
+        if (playback.isOpen) { closePlayer(); return }
+        if (home.section != Section.FAVOURITES) return
+        val key = home.wheel(Section.FAVOURITES).current?.key ?: return
+        favourites.firstOrNull { "f:${it.ref.key}" == key }?.let { toggleFavourite(it.ref, it.title, it.image, it.group) }
     }
 
     fun channelsIn(group: String): List<Channel> {
@@ -279,7 +350,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     }
 
     /** Numbers count on the channel list and while a channel fills the screen, not in search boxes. */
-    val takesNumbers: Boolean get() = classic && (if (playback.isOpen && !mini) playback.current?.isLive == true else screen == Screen.Top(Section.LIVE))
+    val takesNumbers: Boolean get() = classic && (if (playback.isOpen && !mini) playback.current?.isLive == true else screen == Screen.Top(Section.LIVE) || screen == Screen.Top(Section.HOME))
 
     fun typeDigit(d: Int) { if (typed.length < 6 && !(typed.isEmpty() && d == 0)) typed += d }
 
@@ -287,9 +358,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         val c = typed.toIntOrNull()?.let { channelNumbered(it) }
         typed = ""
         if (c == null) return
-        val small = !(playback.isOpen && !mini)
+        // On the home a number goes straight to the channel; beside the list it shows in the picture there.
+        val small = !(playback.isOpen && !mini) && screen != Screen.Top(Section.HOME)
         if (channelsIn(liveGroup).none { it.ref.key == c.ref.key }) liveGroup = c.group
-        if (playback.current?.ref?.key != c.ref.key) playChannel(c, channelsIn(liveGroup), small = small)
+        if (playback.current?.ref?.key != c.ref.key) playChannel(c, channelsIn(liveGroup).filterNot { Names.isHeading(it.name) }, small = small) else if (!small) expandPlayer()
         if (small) focus.request("first:LIVE")
     }
 
@@ -318,7 +390,51 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             focus.request("first:HOME")
             return true
         }
+        if (classic) {
+            if (home.wheel(home.section).fold()) return true
+            // So that one press too many doesn't close the app.
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (now - leaveAsked > 3_000) { leaveAsked = now; show("Press Back again to close RiggyIPTV"); return true }
+        }
         return false
+    }
+    private var leaveAsked = -10_000L
+
+    // ---------- the weather ----------
+
+    var weather by mutableStateOf<Weather?>(null); private set
+    /** Where the weather is for. */
+    var town by mutableStateOf<Town?>(null); private set
+    private var weatherAt = 0L
+    private var weatherFor: Town? = null
+    private var weatherTried = 0L
+
+    /** Runs while the home shows the weather, and only then. */
+    suspend fun followWeather() {
+        while (settings.weather) {
+            val t = Town.load(settings.town) ?: withContext(Dispatchers.IO) { runCatching { repo.townOfTimeZone() }.getOrNull() }
+            town = t
+            val now = System.currentTimeMillis()
+            if (t != weatherFor) { weather = null; weatherAt = 0; weatherTried = 0; weatherFor = t }
+            // A forecast is good for hours: a new one every three, or a quarter of an hour after it couldn't be had.
+            if (t != null && now - weatherAt > 3 * 3600_000L && now - weatherTried > 15 * 60_000L) {
+                weatherTried = now
+                try { weather = WeatherSource.fetch(t); weatherAt = now } catch (e: CancellationException) { weatherTried = 0; throw e } catch (_: Exception) { }
+            }
+            delay(60_000L + (0..20_000L).random())
+        }
+    }
+
+    fun setWeather(on: Boolean) {
+        settings = settings.copy(weather = on)
+        persist { repo.saveSettings(settings) }
+        if (!on) { weather = null; weatherFor = null }
+    }
+
+    fun chooseTown(t: Town) {
+        settings = settings.copy(weather = true, town = t.saved())
+        persist { repo.saveSettings(settings) }
+        back()
     }
 
     // ---------- playlists ----------
@@ -368,7 +484,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         liveJob?.cancel(); moviesJob?.cancel(); seriesJob?.cancel(); epgJob?.cancel()
         live = Load.Idle; movies = Load.Idle; series = Load.Idle; epg = Load.Idle
         epgMap = emptyMap(); seasons.clear(); movieInfo.clear(); selectedSeason.clear()
-        catchupLists.clear(); selectedCatchupDay.clear()
+        catchupLists.clear(); selectedCatchupDay.clear(); openCountry.clear()
         listStates.clear(); gridStates.clear()
     }
 
@@ -794,7 +910,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         }
         val pattern = if (settings.use24h) "EEE d MMM, HH:mm" else "EEE d MMM, h:mm a"
         val whenText = java.text.SimpleDateFormat(pattern, java.util.Locale.getDefault()).format(java.util.Date(prog.start))
-        val item = PlayItem(ref, prog.title, "${ch.name}  ·  $whenText", ch.logo, airedFrom = prog.start)
+        val item = PlayItem(ref, prog.title, "${Tidy.channel(ch.name).title}, $whenText", ch.logo, airedFrom = prog.start)
         openPlayer(listOf(item), 0, resumePositionFor(item))
     }
 
@@ -868,6 +984,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
                     series = seriesLib?.series.orEmpty().asSequence().filter { Library.matches(it.name, q) }.take(60).toList()
                 )
             }
+            delay(1_500)
+            val r = searchResults
+            if (q.trim().length >= 3 && (r.channels.isNotEmpty() || r.movies.isNotEmpty() || r.series.isNotEmpty())) {
+                val t = q.trim()
+                // "arena" typed on from "are" takes its place.
+                recentSearches = (listOf(t) + recentSearches.filterNot { t.startsWith(it, ignoreCase = true) }).take(8)
+            }
         }
     }
 
@@ -909,14 +1032,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     }
 
     fun playMovie(m: Movie) {
-        val item = PlayItem(m.ref, m.name, listOf(m.year, m.group).filter { it.isNotBlank() }.joinToString("  ·  "), m.poster)
+        val item = PlayItem(m.ref, m.name, listOf(m.year.ifBlank { Tidy.film(m.name).year }, Tidy.group(m.group).title).filter { it.isNotBlank() }.joinToString(", "), m.poster)
         openPlayer(listOf(item), 0, resumePositionFor(item))
     }
 
     fun playEpisode(s: Series, all: List<Season>, ep: Episode) {
         val items = all.flatMap { season ->
             season.episodes.map { e ->
-                PlayItem(e.ref, e.title, "${s.name}  ·  S${season.number} E${e.number}", e.image.ifBlank { s.poster }, parentId = s.ref.key)
+                PlayItem(e.ref, e.title, "${Tidy.film(s.name).title}, S${season.number} E${e.number}", e.image.ifBlank { s.poster }, parentId = s.ref.key)
             }
         }
         val idx = items.indexOfFirst { it.ref.key == ep.ref.key }.coerceAtLeast(0)
@@ -928,7 +1051,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         if (entry.ref.kind == ContentKind.LIVE && lib != null) {
             val ch = lib.channels.firstOrNull { it.ref.key == entry.ref.key }
             if (ch != null) {
-                playChannel(ch, lib.channels.filter { it.group == ch.group })
+                playChannel(ch, lib.channels.filter { it.group == ch.group && !Names.isHeading(it.name) })
                 return
             }
         }
