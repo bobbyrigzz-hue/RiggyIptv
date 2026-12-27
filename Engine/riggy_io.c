@@ -1,20 +1,23 @@
 #include "riggy_io.h"
+#include <stdarg.h>
 #include <stdatomic.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <unistd.h>
-#include <stdio.h>
 #if __has_include(<Libavutil/time.h>)
 #include <Libavutil/time.h>
 #include <Libavutil/mem.h>
 #include <Libavutil/dict.h>
+#include <Libavutil/log.h>
 #include <Libavutil/error.h>
 #include <Libavutil/macros.h>
 #else
 #include <libavutil/time.h>
 #include <libavutil/mem.h>
 #include <libavutil/dict.h>
+#include <libavutil/log.h>
 #include <libavutil/error.h>
 #include <libavutil/macros.h>
 #endif
@@ -36,7 +39,6 @@ struct RiggyIO {
     int64_t net_pos;        // where the connection is
     int64_t size;
     int ranges;             // the server answers "from byte N"
-    int fd, mark;           // the connection's socket, and the mark it was found by
     int64_t hanging;        // while hanging up: when to stop, whatever happens
     int64_t last_read;
     Block *blocks; int nblocks; uint64_t clock;
@@ -59,19 +61,15 @@ static int nap(RiggyIO *r, double seconds) {
     return stopped(r) ? AVERROR_EXIT : 0;
 }
 
-/// FFmpeg doesn't say which socket it uses, so each connection gets its own odd send-buffer size
-/// (it hardly sends anything) and is recognised by that.
-static int is_marked(int fd, int mark) {
-    int v = 0, type = 0; socklen_t n = sizeof v;
-    if (getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &n) || type != SOCK_STREAM) return 0;
-    n = sizeof v;
-    // Linux reports twice what was asked for.
-    return !getsockopt(fd, SOL_SOCKET, SO_SNDBUF, &v, &n) && (v == mark || v == 2 * mark);
-}
-static int find_socket(int mark) {
-    int top = getdtablesize(); if (top > 4096) top = 4096;
-    for (int fd = top - 1; fd > 2; fd--) if (is_marked(fd, mark)) return fd;
-    return -1;
+// FFmpeg has these two but leaves them out of its public headers: together they give a connection's socket.
+struct URLContext;
+extern struct URLContext *ffio_geturlcontext(AVIOContext *s);
+extern int ffurl_get_file_handle(struct URLContext *h);
+
+static int socket_of(AVIOContext *c) {
+    struct URLContext *u = c ? ffio_geturlcontext(c) : NULL;
+    int fd = u ? ffurl_get_file_handle(u) : -1, type = 0; socklen_t n = sizeof type;
+    return fd > 2 && !getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &n) && type == SOCK_STREAM ? fd : -1;
 }
 
 /// Closes the connection so that the provider notices straight away.
@@ -79,16 +77,15 @@ static int find_socket(int mark) {
 /// When we've been reading slower than the provider sends, its side is paused by TCP, and on Apple's
 /// systems a plain close isn't noticed there until its next probe, 5 to 60 seconds later. Until then
 /// the account counts as in use and everything else is refused. So the socket is told to cut the line
-/// (a TCP reset) instead. If the socket can't be found, take in what has already arrived: that wakes
+/// (a TCP reset) instead. If that can't be done, take in what has already arrived: that wakes
 /// the sender, and its next packet usually meets a closed door.
 static void hang_up(RiggyIO *r) {
     if (!r->net) return;
-    int cut = 0;
-    if (!getenv("NO_CUT") && r->fd > 0 && is_marked(r->fd, r->mark)) {
+    int cut = 0, fd = socket_of(r->net);
+    if (fd > 0) {
         struct linger now = { 1, 0 };
-        cut = !setsockopt(r->fd, SOL_SOCKET, SO_LINGER, &now, sizeof now);
+        cut = !setsockopt(fd, SOL_SOCKET, SO_LINGER, &now, sizeof now);
     }
-    r->fd = 0;
     if (!cut && (!r->live || av_gettime_relative() - r->last_read > 250000)) {
         uint8_t *bin = av_malloc(PIPE);
         int64_t t = av_gettime_relative();
@@ -122,14 +119,10 @@ static int dial_once(RiggyIO *r, int64_t offset) {
     // Live streams get a plain request; files ask for "from byte N", which also shows whether skipping works.
     av_dict_set(&o, "seekable", r->live ? "0" : "-1", 0);
     if (offset > 0) av_dict_set_int(&o, "offset", offset, 0);
-    static atomic_int marks;
-    r->mark = 70001 + 2 * (atomic_fetch_add(&marks, 1) % 4000);
-    av_dict_set_int(&o, "send_buffer_size", r->mark, 0);
     atomic_fetch_add(&r->connections, 1);
     int e = avio_open2(&r->net, r->url, AVIO_FLAG_READ, &cb, &o);
     av_dict_free(&o);
     if (e < 0) { r->net = NULL; return e; }
-    r->fd = find_socket(r->mark);
     r->net_pos = offset;
     r->last_read = av_gettime_relative();
     if (!r->live) {
@@ -161,11 +154,14 @@ static int dial(RiggyIO *r, int64_t offset) {
     for (int i = 0;; i++) {
         if (stopped(r)) return AVERROR_EXIT;
         e = dial_once(r, offset);
+        av_log(NULL, AV_LOG_VERBOSE, "riggy_io %p: from %lld: %s\n", r, (long long)offset, e < 0 ? av_err2str(e) : "open");
         if (e >= 0) { atomic_store(&r->waiting, 0); atomic_store(&r->last_error, 0); return 0; }
         if (stopped(r)) return AVERROR_EXIT;
         atomic_store(&r->last_error, e);
         int code = riggy_io_http_status(e);
-        int busy = code == 401 || code == 403 || code == 429;
+        // Asked for "from byte N", FFmpeg reports a 401 as a broken connection: it misses the place in the answer
+        // before it looks at the number. So that means busy here as well.
+        int busy = code == 401 || code == 403 || code == 429 || (offset > 0 && e == AVERROR(EIO));
         if (code == 404 || code == 400) break;
         // Anything else (server error, no answer): a few tries only.
         if (!busy && ++faults >= 4) break;
@@ -271,14 +267,15 @@ static int read_file(RiggyIO *r, uint8_t *dst, int n) {
         if (r->net_pos < r->pos) {
             if (!skip && !(skip = av_malloc(PIPE))) { result = AVERROR(ENOMEM); break; }
             int want = (int)FFMIN(PIPE, r->pos - r->net_pos);
-            got = avio_read_partial(r->net, skip, want); if (got <= 0) fprintf(stderr, "skip read at %lld of %lld: %d %s\n", (long long)r->net_pos, (long long)r->size, got, av_err2str(got));
+            got = avio_read_partial(r->net, skip, want);
             if (got > 0) { remember(r, r->net_pos, skip, got); r->net_pos += got; continue; }
         } else {
-            got = avio_read_partial(r->net, dst, n); if (got <= 0) fprintf(stderr, "read at %lld of %lld: %d %s\n", (long long)r->net_pos, (long long)r->size, got, av_err2str(got));
+            got = avio_read_partial(r->net, dst, n);
             if (got > 0) { remember(r, r->net_pos, dst, got); r->net_pos += got; r->pos += got; result = got; break; }
         }
         if (stopped(r)) { result = AVERROR_EXIT; break; }
         // Nothing more came. The real end, or did the connection drop part-way?
+        av_log(NULL, AV_LOG_WARNING, "riggy_io %p: nothing at %lld (wanted %lld of %lld): %s\n", r, (long long)r->net_pos, (long long)r->pos, (long long)r->size, got < 0 ? av_err2str(got) : "end");
         hang_up(r);
         if (r->size <= 0) {
             if (got < 0 && got != AVERROR_EOF) atomic_store(&r->last_error, got);
@@ -367,11 +364,26 @@ void riggy_io_free(RiggyIO **pr) {
 int64_t riggy_io_size(RiggyIO *r) { return r->size; }
 int riggy_io_seekable(RiggyIO *r) { return r->out && r->out->seekable; }
 void riggy_io_hang_up(RiggyIO *r) { hang_up(r); }
-int riggy_io_can_cut(RiggyIO *r) { return r->fd > 0; }
+int riggy_io_can_cut(RiggyIO *r) { return socket_of(r->net) > 0; }
 int riggy_io_connections(RiggyIO *r) { return atomic_load(&r->connections); }
 int riggy_io_reopened(RiggyIO *r) { return atomic_load(&r->reopened); }
 int riggy_io_waiting(RiggyIO *r) { return atomic_load(&r->waiting); }
 int riggy_io_last_error(RiggyIO *r) { return atomic_load(&r->last_error); }
+
+// MARK: what FFmpeg says (for the self test)
+
+static FILE *diary;
+static void write_diary(void *from, int level, const char *f, va_list v) {
+    if (level > AV_LOG_VERBOSE || !diary) return;
+    char line[600]; int start = 1;
+    av_log_format_line(from, level, f, v, line, sizeof line, &start);
+    // One line at a time, whichever thread it comes from.
+    fprintf(diary, "%.2f %s", av_gettime_relative() / 1e6, line); fflush(diary);
+}
+void riggy_log_to(const char *path) {
+    if (!(diary = fopen(path, "w"))) return;
+    av_log_set_level(AV_LOG_VERBOSE); av_log_set_callback(write_diary);
+}
 
 // MARK: text subtitles
 

@@ -41,12 +41,11 @@ static void film(const char *base, const char *ext) {
 }
 static void *stopper(void *a) { av_usleep(400000); stop_now = 1; return NULL; }
 int main(int c, char **v) {
-    const char *b = v[1]; char u[256]; avformat_network_init(); av_log_set_level(getenv("LOUD") ? AV_LOG_VERBOSE : AV_LOG_ERROR);
+    const char *b = v[1]; char u[256]; avformat_network_init(); av_log_set_level(getenv("LOUD") ? AV_LOG_VERBOSE : AV_LOG_FATAL);
     if (c > 2) { // live that drops: must carry on
         S s = {0}; snprintf(u, 256, "%s/live/u/p/1.ts", b); CHECK(open_s(&s, u, 1) == 0, "live opens"); double t0 = now(); int n = 0;
         while (now() - t0 < 12) { if (vid(&s) < 0) break; n++; }
         CHECK(now() - t0 >= 12 && n > 200, "live survives drops (%d pictures, reopened %d times)", n, riggy_io_reopened(s.io)); close_s(&s); return fails; }
-    if (getenv("ONLY")) { film(b, getenv("ONLY")); printf("%d failed\n", fails); return fails; }
     for (int i = 1; i <= 6; i++) { S s = {0}; double t0 = now(); snprintf(u, 256, "%s/live/u/p/%d.ts", b, i); int e = open_s(&s, u, 1); double t = e ? -1 : vid(&s); CHECK(t >= 0, "channel %d plays after %.1fs", i, now() - t0); close_s(&s); }
     film(b, "mp4"); film(b, "mkv");
     { S s = {0}; snprintf(u, 256, "%s/timeshift/u/p/60/2026-01-01:10-03/1.ts", b); CHECK(open_s(&s, u, 0) == 0 && vid(&s) >= 0, "catch-up opens"); CHECK(!riggy_io_seekable(s.io), "catch-up has no byte ranges"); close_s(&s); }
