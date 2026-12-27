@@ -178,7 +178,7 @@ enum SelfTest {
 
         // The Classic box layout
         model.setLayout(.classic); model.section = .home; await sleep(1)
-        check(["lens", "reel", "tv"].allSatisfy { Bundle.main.url(forResource: $0, withExtension: "mp4") != nil }, "the films are in the app")
+        check(["lens", "reel", "tv", "guide", "clock", "heart", "search", "download", "gear"].allSatisfy { Bundle.main.url(forResource: $0, withExtension: "mp4") != nil }, "the films are in the app")
         model.section = .live; await sleep(1.5)
         check((model.liveDock?.width ?? 0) > 100, "classic box: the page has a place for the picture")
         model.playChannel(chans[2], context: chans); model.playerMini = true
