@@ -297,6 +297,12 @@ object Names {
     /** "VIP", and those that go one better: "VIP+", "VVIP". */
     private fun vip(word: String) = word.trim('(', ')', '[', ']', '+').uppercase(Locale.ROOT).let { it == "VIP" || it == "VVIP" }
 
+    /** "UK Sport" for the UK's "Sport VIP". */
+    fun withoutVip(p: NameParts): String {
+        val title = p.title.split(' ').filterNot(::vip).joinToString(" ").trim(' ', '-', '–')
+        return if (title.isEmpty()) country(p.place) else if (p.place.isEmpty() || saysWhere(title)) title else "${p.place} $title"
+    }
+
     /** Whether a category is sold as VIP, however that's written. */
     fun isVip(category: String): Boolean = Tidy.group(category).let { it.place == "VIP" || it.title.split(' ').any(::vip) }
 
@@ -548,11 +554,14 @@ object Tidy {
     fun forget() { channels.clear(); groups.clear(); films.clear() }
 }
 
-/** A playlist's categories gathered by country, when it has many countries. VIP packages stand together in front of them. */
+/**
+ * A playlist's categories gathered by country, when it has many countries. VIP packages stand together in front of them.
+ * One that a country has ("UK| SPORT ⱽᴵᴾ") is found with its country too: people look for it in either place.
+ */
 class CategoryTree(val groups: List<String>) {
-    class Branch(val place: String, val groups: List<String>) {
+    class Branch(val place: String, val groups: List<String>, private val again: Boolean = false) {
         /** The only category there is of its kind: it opens at once, without a list of one. */
-        val only: String? get() = groups.singleOrNull()
+        val only: String? get() = if (again) null else groups.singleOrNull()
         val title: String get() {
             val name = only?.let { Tidy.group(it).title }
             return when {
@@ -568,25 +577,24 @@ class CategoryTree(val groups: List<String>) {
     val flat: Boolean
     val branches: List<Branch>
     /** Names that say more than usual, because another category in the same list is called the same: "Sport 4K". */
-    private val names = HashMap<String, String>()
+    private val names = HashMap<Pair<String, String>, String>()
 
-    /** What a category is called in the list; the VIP packages needn't say so again below "VIP". */
-    fun title(group: String, inside: Boolean = false): String {
+    /** What a category is called in the list, or below [branch] when that is open. */
+    fun title(group: String, branch: Branch? = null): String = names[Pair(branch?.place ?: ALONE, group)] ?: below(group, branch?.place)
+
+    /** The VIP packages needn't say so again below "VIP", and there one of a country's own says whose it is. */
+    private fun below(group: String, place: String?): String {
         val p = Tidy.group(group)
-        val name = names[group] ?: p.title
-        return if (inside && p.place == VIP && !everywhere) name.removePrefix("$VIP ") else name
+        return if (place != VIP) p.title else if (p.place == VIP) p.title.removePrefix("$VIP ") else Names.withoutVip(p)
     }
-
-    /** Nearly everything is called VIP: then that says nothing, and the countries do. */
-    private val everywhere: Boolean
 
     init {
         class Found(val place: String) { val groups = ArrayList<String>() }
         val found = LinkedHashMap<String, Found>()
         var loose = 0
-        val vip = groups.count { Tidy.group(it).place == VIP }
-        everywhere = vip > 12 && vip * 2 > groups.size
-        if (!everywhere && vip > 0) found[VIP] = Found(VIP)
+        val vip = groups.filter(Names::isVip)
+        // When nearly everything is called VIP, that says nothing, and the countries do.
+        val everywhere = vip.size > 12 && vip.size * 2 > groups.size
         for (g in groups) {
             val p = Tidy.group(g).let { if (everywhere && it.place == VIP) it.land else it.place }
             // The ones without a country keep their own place in the list for now.
@@ -595,14 +603,20 @@ class CategoryTree(val groups: List<String>) {
         }
         flat = groups.size < 10 || found.values.count { it.place.isNotEmpty() } < 2 || (groups.size - loose) * 2 < groups.size
         // A few of those are lines like the others; many go together at the end.
-        branches = if (loose <= FEW) found.values.map { Branch(it.place, it.groups) }
+        val rest = if (loose <= FEW) found.values.map { Branch(it.place, it.groups) }
         else found.values.filter { it.place.isNotEmpty() }.map { Branch(it.place, it.groups) } + Branch("", found.values.filter { it.place.isEmpty() }.flatMap { it.groups })
+        branches = if (everywhere || vip.isEmpty()) rest
+        else listOf(Branch(VIP, vip, again = vip.any { Tidy.group(it).place != VIP })) + rest.filter { it.place != VIP }
         // Two that are called the same are told apart by their kind of picture, or else by the provider's own name.
-        for (list in if (flat) listOf(groups) else branches.map { it.groups }) {
-            for ((_, same) in list.groupBy { Tidy.group(it).title }) if (same.size > 1) {
-                val longer = same.associateWith { g -> Tidy.group(g).let { p -> (listOf(p.title) + p.tags).joinToString(" ") } }
-                val clear = longer.values.toSet().size == same.size
-                for (g in same) names[g] = if (clear) longer.getValue(g) else Names.calm(Names.letters(g))
+        for ((place, list) in if (flat) listOf(ALONE to groups) else branches.map { it.place to it.groups }) {
+            for ((name, same) in list.groupBy { below(it, place) }) if (same.size > 1) {
+                val ways = listOf<(NameParts) -> String>(
+                    { p -> (listOf(name) + p.tags).joinToString(" ") },
+                    // "UK Sport" is a VIP package and "UK Sport VIP" one of the UK's.
+                    { p -> if (place != VIP || p.place == VIP) name else if (Names.saysWhere(p.title)) p.title else "${p.place} ${p.title}" }
+                )
+                val clear = ways.firstOrNull { way -> same.map { way(Tidy.group(it)) }.toSet().size == same.size }
+                for (g in same) names[Pair(place, g)] = clear?.invoke(Tidy.group(g)) ?: Names.calm(Names.letters(g))
             }
         }
     }
@@ -611,6 +625,7 @@ class CategoryTree(val groups: List<String>) {
 
     companion object {
         private const val FEW = 6
+        private const val ALONE = "\u0000"
         const val VIP = "VIP"
     }
 }

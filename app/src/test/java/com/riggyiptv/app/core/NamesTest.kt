@@ -177,21 +177,36 @@ class NamesTest {
 
     @Test fun vipPackagesStandTogetherInFront() {
         Locale.setDefault(Locale.UK)
-        val names = listOf("UK", "US", "NL").flatMap { p -> listOf("SPORT", "NEWS", "KIDS", "MOVIES").map { "$p| $it" } } + listOf("VIP| UK: SPORT", "UK| SPORT ⱽᴵᴾ", "VIP| MOVIES", "UK| SPORT ᵁᴴᴰ")
+        val names = listOf("UK", "US", "NL").flatMap { p -> listOf("SPORT", "NEWS", "KIDS", "MOVIES").map { "$p| $it" } } + listOf("VIP| UK: NEWS", "UK| SPORT ⱽᴵᴾ", "VIP| MOVIES", "UK| SPORT ᵁᴴᴰ")
         val t = CategoryTree(names)
+        fun titles(t: CategoryTree, i: Int) = t.branches[i].groups.map { t.title(it, t.branches[i]) }
         assertEquals(listOf("VIP", "UK", "US", "NL"), t.branches.map { it.place })
         assertEquals("VIP", t.branches[0].title)
-        assertEquals("below VIP it needn't be said again", listOf("UK Sport", "Movies"), t.branches[0].groups.map { t.title(it, true) })
-        assertEquals("anywhere else it is", listOf("VIP UK Sport", "VIP Movies"), t.branches[0].groups.map { Tidy.group(it).title })
-        assertEquals("two of the same name are told apart", listOf("Sport", "News", "Kids", "Movies", "Sport VIP", "Sport 4K"), t.branches[1].groups.map { t.title(it, true) })
+        assertEquals("below VIP it needn't be said again, and a country's own says whose it is", listOf("UK News", "UK Sport", "Movies"), titles(t, 0))
+        assertEquals("anywhere else it is", listOf("VIP UK News", "Sport VIP", "VIP Movies"), t.branches[0].groups.map { Tidy.group(it).title })
+        assertEquals("found with its country too, and two of the same name are told apart", listOf("Sport", "News", "Kids", "Movies", "Sport VIP", "Sport 4K"), titles(t, 1))
         assertEquals("nothing is lost", names.toSet(), t.branches.flatMap { it.groups }.toSet())
-        assertEquals("one VIP package opens at once", "VIP Movies", CategoryTree(names - "VIP| UK: SPORT").branches[0].title)
+        assertEquals("VIP", t.branchOf("UK| SPORT ⱽᴵᴾ")?.place)
+        assertEquals("one VIP package opens at once", "VIP Movies", CategoryTree(names - "VIP| UK: NEWS" - "UK| SPORT ⱽᴵᴾ").branches[0].title)
+        val one = CategoryTree(names - "VIP| UK: NEWS" - "VIP| MOVIES")
+        assertEquals("but not when it's a country's as well: the same line can't be there twice", "VIP" to null, one.branches[0].let { it.title to it.only })
+        assertEquals(listOf("UK Sport"), titles(one, 0))
+        val same = CategoryTree(names + "VIP| UK: SPORT")
+        assertEquals("the country's own says VIP when there's another one", listOf("UK News", "UK Sport VIP", "Movies", "UK Sport"), titles(same, 0))
+        val twice = CategoryTree(names + "VIP| UK SPORT" + "VIP| UK: SPORT")
+        assertEquals("the provider's own names, when nothing else tells them apart", listOf("UK News", "UK| Sport ⱽᴵᴾ", "Movies", "VIP| UK Sport", "VIP| UK: Sport"), titles(twice, 0))
+        // Every VIP package of a provider that puts the country first
+        val mine = CategoryTree(listOf("UK", "US", "NL").flatMap { p -> listOf("SPORT ᴴᴰ", "NEWS", "KIDS", "SPORT ⱽᴵᴾ", "CINEMA ⱽᴵᴾ ᴴᴰ/ᴿᴬᵂ").map { "$p| $it" } } + "UK| ⱽᴵᴾ")
+        assertEquals(listOf("VIP", "UK", "US", "NL"), mine.branches.map { it.place })
+        assertEquals(listOf("UK Sport", "UK Cinema", "US Sport", "US Cinema", "NL Sport", "NL Cinema", "United Kingdom"), titles(mine, 0))
+        assertEquals(listOf("Sport", "News", "Kids", "Sport VIP", "Cinema VIP", "VIP"), titles(mine, 1))
         val all = CategoryTree(names.filter { "VIP" !in it && "ⱽᴵᴾ" !in it }.map { "VIP| $it" } + "Local")
         assertEquals("where everything is VIP, countries say more", listOf("UK", "US", "NL", ""), all.branches.map { it.place })
-        assertEquals("VIP UK Sport", all.title("VIP| UK| SPORT", true))
+        assertEquals("VIP UK Sport", all.title("VIP| UK| SPORT", all.branches[0]).removeSuffix(" 4K"))
         val few = CategoryTree(listOf("VIP| SPORT", "SPORT", "NEWS", "NEWS ᴴᴰ"))
         assertTrue(few.flat)
         assertEquals(listOf("VIP Sport", "Sport", "News", "News HD"), few.groups.map { few.title(it) })
+        assertTrue("one country with a few VIP packages stays one list", CategoryTree((1..12).map { "UK| SPORT $it" } + "UK| SPORT ⱽᴵᴾ").flat)
     }
 
     @Test fun oneCategoryOpensAtOnce() {

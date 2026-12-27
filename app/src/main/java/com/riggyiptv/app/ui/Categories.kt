@@ -125,7 +125,7 @@ fun CategoryColumn(
                 val only = b.only
                 if (only != null) { row(only, b.title, false); continue }
                 out += HomeRow("c:${b.place}", b.title, b.groups.sumOf { sh.counts[it] ?: 0 }, place = b.place, icon = premium(b.place), opens = b.place == open)
-                if (b.place == open) b.groups.forEach { row(it, tree.title(it, true), true) }
+                if (b.place == open) b.groups.forEach { row(it, tree.title(it, b), true) }
             }
         }
         out

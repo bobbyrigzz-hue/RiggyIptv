@@ -217,16 +217,16 @@ private fun failed(vm: AppViewModel, what: String, retry: () -> Unit) = listOf(
 /** The categories, or the countries they belong to when there are many. */
 private fun categories(shelves: Shelves?, wheel: Wheel, go: (String) -> Unit): List<HomeRow> {
     val sh = shelves ?: return emptyList()
-    fun row(g: String, inside: Boolean, title: String = sh.tree.title(g, inside)): HomeRow {
+    fun row(g: String, inside: Boolean, title: String): HomeRow {
         val p = Tidy.group(g)
         return HomeRow("g:$g", title, sh.counts[g], place = Names.pin(p), icon = signFor(p), inside = inside) { go(g) }
     }
-    if (sh.tree.flat) return sh.groups.map { row(it, false) }
+    if (sh.tree.flat) return sh.groups.map { row(it, false, sh.tree.title(it)) }
     return sh.tree.branches.flatMap { b ->
         b.only?.let { g -> return@flatMap listOf(row(g, false, b.title)) }
         val open = wheel.open == b.place
         listOf(HomeRow("c:${b.place}", b.title, b.groups.sumOf { sh.counts[it] ?: 0 }, place = b.place, icon = premium(b.place), opens = open) { wheel.open = if (open) null else b.place }) +
-            if (open) b.groups.map { row(it, true) } else emptyList()
+            if (open) b.groups.map { row(it, true, sh.tree.title(it, b)) } else emptyList()
     }
 }
 
