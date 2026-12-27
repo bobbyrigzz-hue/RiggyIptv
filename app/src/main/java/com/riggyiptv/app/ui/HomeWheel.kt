@@ -79,7 +79,8 @@ class HomeState {
     fun wheel(s: Section): Wheel = wheels.getOrPut(s) { Wheel() }
 
     fun move(by: Int) { spot += by; slide.to(spot.toFloat()) }
-    fun reset() { spot = 0; slide.jump(0f); wheels.clear() }
+    /** Another playlist or layout: back to the beginning. The page may be showing, so it keeps the same wheels. */
+    fun reset() { spot = 0; slide.jump(0f); wheels.values.forEach { it.reset() } }
 }
 
 /** One section's list. The line in the middle is the chosen one. */
@@ -101,13 +102,20 @@ class Wheel {
     /** A new list; the chosen line stays in the middle, wherever it is now. */
     fun show(new: List<HomeRow>) {
         if (new === rows) return
-        val i = new.indexOfFirst { it.key == chosen }.takeIf { it >= 0 } ?: new.indexOfFirst { it.key == "all" }.coerceAtLeast(0)
+        val i = new.indexOfFirst { it.key == chosen }.takeIf { it >= 0 } ?: new.indexOfFirst { it.key == HOME_ALL }.coerceAtLeast(0)
         val by = i - at
         if (rows.isNotEmpty() && rows.size != new.size) { reveal.jump(0f); reveal.to(1f) }
         rows = new
         at = i
         turn.shift(by.toFloat())
         if (chosen != null && new.none { it.key == chosen }) chosen = null
+    }
+
+    fun reset() {
+        open = null
+        chosen = null
+        at = rows.indexOfFirst { it.key == HOME_ALL }.coerceAtLeast(0)
+        turn.jump(at.toFloat())
     }
 
     /** Puts a line in the middle without turning there. */

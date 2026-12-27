@@ -437,7 +437,7 @@ private val HomeRow.end: Float get() = if (opens != null) 17f else 0f
 private fun WheelView(vm: AppViewModel, home: HomeState, i: Int, width: Dp, top: Dp, words: Words) {
     val section = boxSection(i)
     val wheel = home.wheel(section)
-    val rows by remember(section) { derivedStateOf { homeRows(vm, section, wheel) } }
+    val rows by remember(section, wheel) { derivedStateOf { homeRows(vm, section, wheel) } }
     val new = rows
     SideEffect { wheel.show(new) }
     LaunchedEffect(wheel) { launch { wheel.reveal.run() }; wheel.turn.run() }
