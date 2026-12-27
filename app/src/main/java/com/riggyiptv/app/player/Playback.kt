@@ -622,7 +622,10 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
     }
 
     fun onStart() {
-        if (isOpen && resumeOnStart && ui.error == null) goOn()
+        if (!isOpen || ui.error != null) return
+        if (resumeOnStart) goOn()
+        // A film that was held still shows its picture again.
+        else if (current?.isLive != true && !isCatchup) exo?.prepare()
     }
 
     /** From where it was, after the connection was let go. A channel goes on with what's on now. */

@@ -16,6 +16,8 @@ class FinderTest {
         assertTrue(Finder("istanbul").matches("İSTANBUL"))
         assertTrue(Finder("lodz").matches("Łódź"))
         assertTrue(Finder("  HOME   way ").matches("Spider-Man: No Way Home"))
+        assertTrue(Finder("tv5monde").matches("FR - TV5.Monde"))
+        assertFalse(Finder("enlong").matches("EN - Long Film"))
         assertFalse(Finder("batman").matches("Spider-Man"))
         assertFalse(Finder("spider woman").matches("Spider-Man"))
     }
@@ -30,8 +32,10 @@ class FinderTest {
 
     @Test fun `a hundred thousand names take no time`() {
         val all = List(100_000) { "EN - The Long Film Name Number $it (20${it % 90 + 10})" }
+        repeat(3) { Finder.find(all, "number 7") { it } }
         val began = System.nanoTime()
         assertEquals(1, Finder.find(all, "number 77777 ") { it }.size)
+        println("a hundred thousand names: ${(System.nanoTime() - began) / 1_000_000} ms")
         assertTrue("${(System.nanoTime() - began) / 1_000_000} ms", System.nanoTime() - began < 1_500_000_000L)
     }
 

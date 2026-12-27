@@ -23,7 +23,7 @@ class Finder(query: String) {
         // Only names with signs in them are looked at a second time without those.
         var short: String? = null
         for (i in words.indices) if (words[i] !in t) {
-            if (short == null) short = if (t.any { it in SIGNS }) strip(t) else ""
+            if (short == null) short = if (joined(t)) strip(t) else ""
             if (bare[i].isEmpty() || bare[i] !in short) return 0
         }
         val at = t.indexOf(phrase).let { if (it < 0) t.indexOf(words[0]) else it }
@@ -42,6 +42,16 @@ class Finder(query: String) {
         private val spaces = Regex("\\s+")
 
         private fun strip(s: String): String = s.filterNot { it in SIGNS }
+
+        /** Whether a sign stands inside a word, as in "spider-man". Between words, as in "EN - Film", it's in nobody's way. */
+        private fun joined(s: String): Boolean {
+            for (i in 1 until s.length - 1) {
+                val c = s[i]
+                if (c in 'a'..'z' || c == ' ' || c in '0'..'9') continue
+                if (c in SIGNS && s[i - 1] != ' ' && s[i + 1] != ' ') return true
+            }
+            return false
+        }
 
         /** Small letters without accents. */
         fun fold(s: String): String {

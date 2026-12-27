@@ -1112,15 +1112,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             if (q.trim() != query.trim()) forgetPlace(place)
             query = q
             job?.cancel()
-            if (q.isBlank()) { found = null; return }
+            if (q.isBlank()) { found = null; done = ""; return }
             job = viewModelScope.launch {
-                delay(150)
-                val list = all()
+                delay(120)
+                // Typing on only leaves fewer of those that were found.
+                val list = found?.takeIf { done.length > 1 && q.startsWith(done, ignoreCase = true) } ?: all()
                 found = withContext(Dispatchers.Default) { Finder.find(list, q, going = { isActive }, name = name) }
+                done = q
             }
         }
+        /** What [found] was found for. */
+        private var done = ""
         /** The list has changed. */
-        fun again() { if (query.isNotBlank()) look(query) }
+        fun again() { if (query.isNotBlank()) { done = ""; look(query) } }
     }
     val movieSearch = PageSearch<Movie>("movies:found", { it.name }) { (movies as? Load.Ready)?.data?.movies.orEmpty() }
     val seriesSearch = PageSearch<Series>("series:found", { it.name }) { (series as? Load.Ready)?.data?.series.orEmpty() }
