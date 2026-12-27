@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.riggyiptv.app.core.PictureSize
 
 /**
  * Where the picture goes while it doesn't fill the screen. The page that has a place for it says where that is;
@@ -57,7 +58,7 @@ fun Modifier.pictureHere(place: PicturePlace, round: Dp = 0.dp): Modifier = onGl
  * which stopped everything for up to two seconds and could end the stream.
  */
 @Composable
-fun Picture(pb: Playback, place: PicturePlace, full: Boolean, onTap: () -> Unit) {
+fun Picture(pb: Playback, place: PicturePlace, full: Boolean, size: PictureSize, onTap: () -> Unit) {
     val open = pb.isOpen
     val small = Modifier.layout { m, c ->
         val r = if (!open) IntRect(c.maxWidth - 4, c.maxHeight - 4, c.maxWidth, c.maxHeight)
@@ -80,7 +81,15 @@ fun Picture(pb: Playback, place: PicturePlace, full: Boolean, onTap: () -> Unit)
                     setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
                 }
             },
-            update = { it.player = pb.onScreen; it.keepScreenOn = open },
+            update = {
+                it.player = pb.onScreen; it.keepScreenOn = open
+                val fit = when (if (full) size else PictureSize.WHOLE) {
+                    PictureSize.WHOLE -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    PictureSize.FILLED -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                    PictureSize.STRETCHED -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+                }
+                if (it.resizeMode != fit) it.resizeMode = fit
+            },
             onRelease = { it.player = null },
             modifier = small.graphicsLayer { clip = open && !full && place.round > 0.dp; shape = RoundedCornerShape(place.round) }
         )

@@ -197,6 +197,15 @@ object SelfTest {
             pb.togglePlay(); delay(1_500); pb.togglePlay(); moving("catch-up pause and play")
         }
         for (i in 1..10) { vm.closePlayer(); vm.playChannel(chans[i % 3], chans); moving("live from closed $i") }
+
+        // The size of the picture, and falling asleep in front of it
+        repeat(3) { vm.nextPictureSize(); delay(300) }; moving("the picture in every size")
+        check(vm.settings.picture == com.riggyiptv.app.core.PictureSize.WHOLE, "back to the whole picture")
+        pb.nextSleep(); val half = pb.sleepAt - android.os.SystemClock.elapsedRealtime(); pb.nextSleep(); val hour = pb.sleepAt - android.os.SystemClock.elapsedRealtime()
+        check(half in 1_790_000L..1_800_000L && hour in 3_590_000L..3_600_000L, "half an hour, then an hour"); repeat(3) { pb.nextSleep() }; check(pb.sleepAt == 0L, "and off again")
+        pb.sleepIn(61_500L); check(until(5_000) { pb.ui.notice?.startsWith("Turning off") == true }, "it warns a minute before")
+        delay(300); vm.touched = android.os.SystemClock.elapsedRealtime(); check(until(2_000) { pb.sleepAt == 0L } && pb.isOpen, "a button keeps it on")
+        pb.sleepIn(2_500L); check(until(6_000) { !pb.isOpen }, "it turns itself off")
         vm.closePlayer()
 
         // The Classic box layout

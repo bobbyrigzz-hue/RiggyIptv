@@ -152,6 +152,9 @@ data class Favourite(
 /** How the app is laid out: the sections along the bottom with their lists above, or a menu down the side. */
 enum class AppLayout(val label: String) { CLASSIC("Classic box"), MODERN("Modern") }
 
+/** How a picture is shown that isn't as wide as the TV, or wider. */
+enum class PictureSize(val label: String) { WHOLE("whole picture"), FILLED("fills the screen, edges cut off"), STRETCHED("stretched to fill the screen") }
+
 data class AppSettings(
     val activePlaylistId: String = "",
     val liveFormat: LiveFormat = LiveFormat.AUTO,
@@ -161,7 +164,8 @@ data class AppSettings(
     val weather: Boolean = true,
     val town: String = "",
     /** The TV changes to the speed of what's playing (see Pace.kt). */
-    val matchPace: Boolean = false
+    val matchPace: Boolean = false,
+    val picture: PictureSize = PictureSize.WHOLE
 )
 
 data class LiveLibrary(val channels: List<Channel>, val groups: List<String>)

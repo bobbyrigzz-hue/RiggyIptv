@@ -177,7 +177,7 @@ fun RiggyApp(vm: AppViewModel) {
                             .focusGroup()
                     ) { Shell(vm, compact, full) }
                     if (LocalRemote.current) MatchedMotion(vm.playback, vm.settings.matchPace, full)
-                    if (vm.playback.onScreen != null) Picture(vm.playback, vm.picturePlace, full) { vm.expandPlayer() }
+                    if (vm.playback.onScreen != null) Picture(vm.playback, vm.picturePlace, full, vm.settings.picture) { vm.expandPlayer() }
                     if (full) PlayerScreen(vm)
                     // The Classic box's home and its Live TV page have a place for the picture themselves.
                     val shown = vm.classic && (vm.screen == Screen.Top(Section.HOME) || (vm.screen == Screen.Top(Section.LIVE) && vm.playback.current?.isLive == true))

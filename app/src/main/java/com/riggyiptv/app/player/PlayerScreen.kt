@@ -13,7 +13,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
+import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.Audiotrack
+import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.List
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.Subtitles
@@ -324,7 +326,6 @@ private fun ControlsOverlay(
                 }
                 if (item.isLive) TvButton("Channels", onChannels, icon = Icons.Outlined.List)
                 if (item.isLive && vm.before != null) TvButton("Last channel", { onAction(); vm.lastChannel() }, icon = Icons.Filled.Replay)
-                TvButton("Mini player", { vm.shrinkPlayer() }, icon = Icons.Outlined.PictureInPictureAlt)
                 if (pb.subtitleTracks.isNotEmpty()) TvButton("Subtitles", { onAction(); pb.nextSubtitle() }, icon = Icons.Outlined.Subtitles)
                 if (pb.audioTracks.size > 1) TvButton("Sound", { onAction(); pb.nextAudio() }, icon = Icons.Outlined.Audiotrack)
                 if (channel != null && channel.hasCatchup) {
@@ -336,6 +337,9 @@ private fun ControlsOverlay(
                     { onAction(); vm.toggleFavourite(item.ref, item.title, item.image, item.subtitle) },
                     icon = if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder
                 )
+                TvButton("Picture size", { onAction(); vm.nextPictureSize() }, icon = Icons.Outlined.AspectRatio)
+                TvButton(if (pb.sleepAt == 0L) "Sleep timer" else "Sleep in ${(pb.sleepAt - android.os.SystemClock.elapsedRealtime() + 59_000L) / 60_000L} min", { onAction(); pb.nextSleep() }, icon = Icons.Outlined.Bedtime)
+                TvButton("Mini player", { vm.shrinkPlayer() }, icon = Icons.Outlined.PictureInPictureAlt)
                 TvButton("Close", { vm.closePlayer() }, icon = Icons.Outlined.Close)
             }
         }

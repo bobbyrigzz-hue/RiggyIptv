@@ -1154,6 +1154,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         persist { repo.saveSettings(settings) }
     }
 
+    /** The whole picture, cut off at its edges, stretched, and round again. */
+    fun nextPictureSize() {
+        val all = com.riggyiptv.app.core.PictureSize.entries
+        val next = all[(settings.picture.ordinal + 1) % all.size]
+        settings = settings.copy(picture = next)
+        playback.say("Picture: ${next.label}")
+        persist { repo.saveSettings(settings) }
+    }
+
+    override fun lastTouch(): Long = touched
+    override fun onSleep() { closePlayer(); show("The sleep timer turned the picture off.") }
+
     fun setMatchPace(v: Boolean) {
         settings = settings.copy(matchPace = v)
         persist { repo.saveSettings(settings) }

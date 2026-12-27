@@ -87,6 +87,10 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         fun resumePositionFor(item: PlayItem): Long
         fun onStarted(item: PlayItem)
         fun onProgress(item: PlayItem, positionMs: Long, durationMs: Long, final: Boolean)
+        /** When a button was last pressed ([SystemClock.elapsedRealtime]). */
+        fun lastTouch(): Long
+        /** The sleep timer has run out. */
+        fun onSleep()
     }
 
     /** Compared by being the same list or not: it can hold every channel there is. */
@@ -669,15 +673,43 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         flash(if (n == null) "Subtitles off" else "Subtitles: ${n.label}")
     }
 
-    private fun flash(text: String) {
+    /** When the picture turns itself off, for falling asleep in front of it ([SystemClock.elapsedRealtime]); 0 for never. */
+    var sleepAt by mutableStateOf(0L)
+        private set
+    private var sleepWarned = 0L
+
+    /** Half an hour, an hour, an hour and a half, two hours, and off again. */
+    fun nextSleep() {
+        val left = if (sleepAt == 0L) 0L else sleepAt - SystemClock.elapsedRealtime()
+        // Within the first seconds of the last choice it's the next one that's wanted; later on the count starts over.
+        val next = SLEEPS.firstOrNull { it > left + 20_000L } ?: 0L
+        sleepIn(next)
+        flash(if (next == 0L) "Sleep timer off" else "The picture turns itself off in ${next / 60_000} minutes")
+    }
+
+    fun sleepIn(ms: Long) { sleepAt = if (ms <= 0L) 0L else SystemClock.elapsedRealtime() + ms; sleepWarned = 0L }
+
+    /** A minute before the end it says so, and any button keeps it on. */
+    private fun watchSleep() {
+        if (sleepAt == 0L) return
+        val now = SystemClock.elapsedRealtime()
+        if (now >= sleepAt) { sleepIn(0L); host.onSleep(); return }
+        if (sleepWarned == 0L) { if (sleepAt - now < 60_000L) { sleepWarned = now; flash("Turning off in a minute. Press any button to keep watching.", 20_000L) } }
+        else if (host.lastTouch() > sleepWarned) { sleepIn(0L); flash("Sleep timer off") }
+    }
+
+    fun say(text: String) = flash(text)
+
+    private fun flash(text: String, forMs: Long = 2_500L) {
         ui = ui.copy(notice = text)
-        scope.launch { delay(2_500L); if (ui.notice == text) ui = ui.copy(notice = null) }
+        scope.launch { delay(forMs); if (ui.notice == text) ui = ui.copy(notice = null) }
     }
 
     private fun kind() = when (current?.ref?.kind) { ContentKind.LIVE -> "a channel"; ContentKind.CATCHUP -> "catch-up"; else -> "a film" }
 
     fun close() {
         Trouble.doing = "in the menus"
+        sleepIn(0L)
         saveProgress(final = true)
         pendingJob?.cancel()
         tickJob?.cancel()
@@ -734,6 +766,7 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         tickJob = scope.launch {
             var ticks = 0
             while (isActive && isOpen) {
+                watchSleep()
                 exo?.let { p ->
                     unstick(p)
                     // Nothing shows how long a channel has been on, so nothing needs to be told.
@@ -768,6 +801,7 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
 
     companion object {
         private const val MAX_RETRIES = 1
+        private val SLEEPS = longArrayOf(30, 60, 90, 120).map { it * 60_000L }
 
         private val NETWORK_ERRORS = setOf(
             PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
