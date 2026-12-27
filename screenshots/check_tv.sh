@@ -48,10 +48,11 @@ for s in home live guide catchup catchupday movies movie series show favourites 
       adb shell settings put global animator_duration_scale 1; frames start; key 20 20 20 20 19 19; frames turning; key 22 22 22 21 21 21; frames sliding
       film home-moves 9 "adb shell input keyevent 20 20 20 19 22 22 21 21; sleep 1"; adb shell settings put global animator_duration_scale 0
       key 23; sleep 1.5; shot $n-g-list; key 23; sleep 8; shot $n-h-beside; key 4; sleep 1.5; shot $n-i-home-playing; key 82; sleep 1; shot $n-j-stopped; key 19 19 19 19 19 19 19; shot $n-k-last; key 4; shot $n-l-again;;
-    boxlive) key 23; sleep 7; shot $n-box-picture; key 20 20; shot $n-box-list; key 21; sleep 1; shot $n-box-groups; key 22; key 22; shot $n-box-buttons; key 22 23; shot $n-box-keys; key 20; shot $n-box-keys2; key 19 21 21; shot $n-box-returned; key 23; sleep 1.5; shot $n-box-full; key 23; sleep 1; shot $n-box-panel; key 4; key 22; shot $n-box-controls; key 4 4; sleep 2; shot $n-box-back; key 10; shot $n-box-typed; sleep 7; shot $n-box-tuned;;
+    boxlive) key 23; sleep 7; shot $n-box-picture; key 20 20; shot $n-box-list; key 21; sleep 1; shot $n-box-groups; key 22; key 22; shot $n-box-buttons; key 22 23; shot $n-box-keys; key 20; shot $n-box-keys2; key 19 21 21; shot $n-box-returned; key 23; sleep 1.5; shot $n-box-full; key 23; sleep 1; shot $n-box-panel; adb shell log -t RiggyWatch back; key 4; shot $n-box-panel-closed; key 22; shot $n-box-controls; key 4 4; sleep 2; shot $n-box-back; key 10; shot $n-box-typed; sleep 7; shot $n-box-tuned;;
     mini) key 21; shot $n-mini-menu;;
   esac
   adb logcat -d -s AndroidRuntime:E | grep -v '^-----' | head -40 | sed "s/^/$s: /" >> "$OUT/crashes.txt"
+  adb logcat -d -v time | grep -E "RiggyWatch|Choreographer|EventLogger.*(state|playerFailed|surfaceSize|droppedFrames)|ANR in" | sed "s/^/$s: /" >> "$OUT/stops.txt"
   n=$((n+1))
 done
 # The app as it is released, without any of the test's own ways in: a first start, the home, the towns and Settings.
