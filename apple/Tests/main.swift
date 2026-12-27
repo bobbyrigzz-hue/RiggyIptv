@@ -567,5 +567,27 @@ do {
     print("\(n) channels from a playlist file: \(m3u) ms")
 }
 
+// What a provider tells about a film.
+do {
+    func of(_ s: String) -> MediaExtras { MediaExtras.from(try! J.parse(s)) }
+    let a = of(#"{"genre":"Sci-Fi, Thriller","cast":" Ava Morgan ","director":"Lena Hart","duration_secs":7440,"releasedate":"2025-03-14","mpaa_rating":"PG-13","backdrop_path":["","https://image.tmdb.org/t/p/original/a.jpg"]}"#)
+    eq([a.genre, a.cast, a.director, a.runtime, a.released, a.ageRating, a.backdrop], ["Sci-Fi, Thriller", "Ava Morgan", "Lena Hart", "2h 4m", "2025-03-14", "PG-13", "https://image.tmdb.org/t/p/original/a.jpg"], "a film")
+    eq(of(#"{"genre":"N/A","cast":"null","backdrop_path":[""],"duration":"00:00:00","duration_secs":0,"mpaa_rating":"NR","age":"0","country":"Unknown"}"#), MediaExtras(), "a film nothing is known of")
+    eq(of("[]"), MediaExtras(), "no film")
+    for (said, shown) in [("02:04:11", "2h 4m"), ("01:00:00", "1h"), ("00:48:00", "48 min"), ("1:45", "1h 45m"), ("48:30", "48 min"), ("124", "2h 4m"), ("124 min", "2h 4m"), ("90 mins.", "1h 30m"), ("5400", "1h 30m"), ("abc", ""), ("1h 20m", "1h 20m")] {
+        eq(of("{\"duration\":\"\(said)\"}").runtime, shown, "how long \(said) is")
+    }
+    eq(of(#"{"backdrop_path":["/abc.jpg"]}"#).backdrop, "https://image.tmdb.org/t/p/w1280/abc.jpg", "only a picture's name")
+    eq(of(#"{"backdrop_path":"/images/a/b.jpg"}"#).backdrop, "", "a picture that can't be found")
+    let o = "https://image.tmdb.org/t/p/original/abc.jpg"
+    eq(PosterSize.fit(o, width: 336), "https://image.tmdb.org/t/p/w342/abc.jpg", "a small one of an original")
+    eq(PosterSize.fit("https://image.tmdb.org/t/p/w600_and_h900_bestv2/abc.jpg", width: 336), "https://image.tmdb.org/t/p/w342/abc.jpg", "a small one of a large one")
+    eq(PosterSize.fit("https://image.tmdb.org/t/p/w185/abc.jpg", width: 440), "https://image.tmdb.org/t/p/w500/abc.jpg", "a sharp one of a small one")
+    eq(PosterSize.fit("https://image.tmdb.org/t/p/w342/abc.jpg", width: 336), nil, "the right one already")
+    eq(PosterSize.fit(o, width: 2700), nil, "an original for a very large place")
+    eq(PosterSize.fit("https://image.tmdb.org/t/p/w500/abc.jpg", width: 2700), "https://image.tmdb.org/t/p/w1280/abc.jpg", "the largest there is")
+    for u in ["http://p/original/abc.jpg", "", "https://image.tmdb.org/t/p/", "https://image.tmdb.org/t/p/weird/abc.jpg"] { eq(PosterSize.fit(u, width: 300), nil, "no choice: \(u)") }
+}
+
 print("\(passes) checks passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

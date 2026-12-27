@@ -148,22 +148,59 @@ struct MediaExtras: Hashable {
     /// Reads the usual Xtream fields from a get_vod_info / get_series_info "info" block.
     static func from(_ info: J) -> MediaExtras {
         var e = MediaExtras()
-        e.genre = info["genre"].str.trimmed
-        e.cast = info["cast"].str.ifBlank(info["actors"].str).trimmed
-        e.director = info["director"].str.trimmed
+        e.genre = said(info["genre"].str)
+        e.cast = said(info["cast"].str).ifBlank(said(info["actors"].str))
+        e.director = said(info["director"].str)
         let secs = info["duration_secs"].int(0)
-        if secs > 0 {
-            e.runtime = secs >= 3600 ? "\(secs / 3600)h \((secs % 3600) / 60)m" : "\(secs / 60) min"
-        } else {
-            e.runtime = info["duration"].str.trimmed.ifBlank(info["episode_run_time"].str.trimmed.isEmpty ? "" : "\(info["episode_run_time"].str.trimmed) min")
-        }
-        e.country = info["country"].str.trimmed
-        e.ageRating = info["mpaa_rating"].str.ifBlank(info["age"].str).trimmed
-        e.released = info["releasedate"].str.ifBlank(info["releaseDate"].str).ifBlank(info["release_date"].str).trimmed
+        e.runtime = secs >= 60 ? length(secs / 60) : length(said: info["duration"].str).ifBlank(length(said: info["episode_run_time"].str))
+        e.country = said(info["country"].str)
+        e.ageRating = said(info["mpaa_rating"].str).ifBlank(said(info["age"].str))
+        if e.ageRating.count > 8 || e.ageRating.uppercased() == "NR" { e.ageRating = "" }
+        e.released = said(info["releasedate"].str).ifBlank(said(info["releaseDate"].str)).ifBlank(said(info["release_date"].str))
         let bd = info["backdrop_path"]
-        e.backdrop = (bd.isArray ? (bd.array.first?.str ?? "") : bd.str).trimmed
-        e.trailer = info["youtube_trailer"].str.ifBlank(info["trailer"].str).trimmed
+        let wide = (bd.isArray ? bd.array.map(\.str) : [bd.str]).map(\.trimmed).first { $0.count > 5 } ?? ""
+        // Some give only what comes after the film database's address.
+        e.backdrop = wide.hasPrefix("/") && !wide.dropFirst().contains("/") ? "https://image.tmdb.org/t/p/w1280\(wide)" : wide.contains("://") ? wide : ""
+        e.trailer = said(info["youtube_trailer"].str).ifBlank(said(info["trailer"].str))
         return e
+    }
+
+    /// What's only there for want of something better is left out.
+    private static func said(_ s: String) -> String {
+        let t = s.trimmed
+        return ["", "n/a", "null", "none", "unknown", "-", "0"].contains(t.lowercased()) ? "" : t
+    }
+
+    private static func length(_ minutes: Int) -> String { minutes >= 60 ? "\(minutes / 60)h" + (minutes % 60 > 0 ? " \(minutes % 60)m" : "") : "\(minutes) min" }
+
+    /// "02:04:11", "1:45", "48:00", "124", "124 min", "7440" (seconds)
+    private static func length(said s: String) -> String {
+        let t = s.trimmed, parts = t.split(separator: ":").map(String.init)
+        if parts.count == 2 || parts.count == 3, let a = Int(parts[0]), let b = Int(parts[1]) {
+            let m = parts.count == 2 && a > 4 ? a : a * 60 + b
+            return m > 0 ? length(m) : ""
+        }
+        let digits = t.prefix { $0.isNumber }
+        let unit = t.dropFirst(digits.count).trimmingCharacters(in: CharacterSet(charactersIn: " .")).lowercased()
+        if let n = Int(digits), digits.count < 6, ["", "m", "min", "mins", "minutes"].contains(unit) {
+            let m = n >= 1000 ? n / 60 : n
+            return m > 0 ? length(m) : ""
+        }
+        return t.count <= 9 && t.contains(where: \.isNumber) ? t : ""
+    }
+}
+
+/// Most posters come from one film database, which has every picture in several sizes. Providers often link to a large one or to
+/// the original, which can be several megabytes; one that's as large as it's shown is there much sooner, and just as sharp.
+enum PosterSize {
+    /// The address of the right size, or nothing if that's the one that's linked to, or there's no choice.
+    static func fit(_ url: String, width: Double) -> String? {
+        guard width > 0, let at = url.range(of: "image.tmdb.org/t/p/"), let end = url[at.upperBound...].firstIndex(of: "/") else { return nil }
+        let have = url[at.upperBound..<end]
+        guard have == "original" || (have.first == "w" && have.dropFirst().first?.isNumber == true) else { return nil }
+        // Larger than the largest: the original stays, if that's what it is.
+        guard let want = [92, 154, 185, 342, 500, 780, 1280].first(where: { Double($0) >= width * 0.9 }) ?? (have == "original" ? nil : 1280), have != "w\(want)" else { return nil }
+        return String(url[..<at.upperBound]) + "w\(want)" + String(url[end...])
     }
 }
 

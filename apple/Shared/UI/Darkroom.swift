@@ -26,7 +26,7 @@ final class Darkroom {
         guard px.width > 1, px.height > 1 else { return nil }
         var data: Data?
         // The film database that most providers link to has every picture in several sizes.
-        if !fit, let better = Self.larger(url, width: px.width) { data = await Self.fetch(better) }
+        if !fit, let better = PosterSize.fit(url, width: Double(px.width)) { data = await Self.fetch(better) }
         if data == nil, !Task.isCancelled { data = await Self.fetch(url) }
         guard let data, !Task.isCancelled else { return nil }
         let img: UIImage? = await withCheckedContinuation { c in
@@ -41,14 +41,6 @@ final class Darkroom {
         guard let (d, r) = try? await URLSession.shared.data(for: URLRequest(url: u, timeoutInterval: 30)) else { return nil }
         if let h = r as? HTTPURLResponse, !(200..<300).contains(h.statusCode) { return nil }
         return d.isEmpty ? nil : d
-    }
-
-    /// The address of a sharper version, when the linked one is smaller than it's shown.
-    static func larger(_ url: String, width: CGFloat) -> String? {
-        guard url.contains("image.tmdb.org/t/p/w"), let r = url.range(of: #"/t/p/w\d+[a-z0-9_]*/"#, options: .regularExpression) else { return nil }
-        let have = Int(url[r].dropFirst(6).prefix { $0.isNumber }) ?? 0
-        guard Double(have) < width * 0.9, let want = [500, 780, 1280].first(where: { Double($0) >= width * 0.9 }) ?? Optional(1280), want > have else { return nil }
-        return url.replacingCharacters(in: r, with: "/t/p/w\(want)/")
     }
 
     private static func develop(_ data: Data, _ px: CGSize, _ fit: Bool) -> UIImage? {
