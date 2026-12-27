@@ -1,0 +1,138 @@
+{
+ "channels": [
+  [
+   "Riggy News 24",
+   "N24",
+   "#E5484D",
+   "News"
+  ],
+  [
+   "Coastline Sports",
+   "CS",
+   "#22C55E",
+   "Sports"
+  ],
+  [
+   "Arena Sports 2",
+   "A2",
+   "#16A34A",
+   "Sports"
+  ],
+  [
+   "Nova Movies",
+   "NOVA",
+   "#8B5CF6",
+   "Entertainment"
+  ],
+  [
+   "Metro Comedy",
+   "MC",
+   "#F5B83D",
+   "Entertainment"
+  ],
+  [
+   "Kids Planet",
+   "KP",
+   "#FF6B8B",
+   "Kids"
+  ],
+  [
+   "Wild Earth",
+   "WE",
+   "#0EA5A4",
+   "Documentaries"
+  ],
+  [
+   "Retro Hits",
+   "RH",
+   "#F97316",
+   "Music"
+  ],
+  [
+   "Velocity Motors",
+   "VM",
+   "#2F7BFF",
+   "Sports"
+  ],
+  [
+   "Kitchen Live",
+   "KL",
+   "#D97706",
+   "Lifestyle"
+  ],
+  [
+   "Skyline Weather",
+   "SW",
+   "#38BDF8",
+   "News"
+  ],
+  [
+   "Cosmos Docs",
+   "CD",
+   "#6366F1",
+   "Documentaries"
+  ]
+ ],
+ "movies": [
+  [
+   "The Last Signal",
+   "2025",
+   "#1E3A8A",
+   "#60A5FA"
+  ],
+  [
+   "Midnight Harbour",
+   "2024",
+   "#3B0764",
+   "#C084FC"
+  ],
+  [
+   "Orbit Run",
+   "2026",
+   "#7C2D12",
+   "#FB923C"
+  ],
+  [
+   "Paper Lanterns",
+   "2023",
+   "#831843",
+   "#F472B6"
+  ],
+  [
+   "Northbound",
+   "2025",
+   "#064E3B",
+   "#34D399"
+  ],
+  [
+   "Glass City",
+   "2026",
+   "#0F172A",
+   "#38BDF8"
+  ],
+  [
+   "Echo Valley",
+   "2024",
+   "#713F12",
+   "#FACC15"
+  ],
+  [
+   "Silent Tide",
+   "2025",
+   "#172554",
+   "#93C5FD"
+  ]
+ ],
+ "series": [
+  [
+   "Signal Lost",
+   "#111827",
+   "#F87171"
+  ],
+  [
+   "Harbour Lights",
+   "#0C4A6E",
+   "#7DD3FC"
+  ]
+ ]
+}

@@ -1,0 +1,420 @@
+#include "riggy_io.h"
+#include <stdatomic.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#if __has_include(<Libavutil/time.h>)
+#include <Libavutil/time.h>
+#include <Libavutil/mem.h>
+#include <Libavutil/dict.h>
+#include <Libavutil/error.h>
+#include <Libavutil/macros.h>
+#else
+#include <libavutil/time.h>
+#include <libavutil/mem.h>
+#include <libavutil/dict.h>
+#include <libavutil/error.h>
+#include <libavutil/macros.h>
+#endif
+
+#define BLOCK (256 * 1024)
+#define PIPE (64 * 1024)
+/// A jump forward shorter than this reads on instead of opening a new connection.
+#define READ_ON (4 * 1024 * 1024)
+
+typedef struct { int64_t index; int len; uint64_t used; uint8_t *data; } Block;
+
+struct RiggyIO {
+    char *url, *ua, *ref;
+    int live, busy_seconds;
+    RiggyStop stop; void *opaque;
+    AVIOContext *out;       // what FFmpeg reads from
+    AVIOContext *net;       // the one connection
+    int64_t pos;            // where FFmpeg is
+    int64_t net_pos;        // where the connection is
+    int64_t size;
+    int ranges;             // the server answers "from byte N"
+    int fd, mark;           // the connection's socket, and the mark it was found by
+    int64_t hanging;        // while hanging up: when to stop, whatever happens
+    int64_t last_read;
+    Block *blocks; int nblocks; uint64_t clock;
+    uint8_t head[16]; int head_len, head_pos;   // a live stream's first bytes, looked at before playing
+    atomic_int connections, reopened, waiting, last_error;
+};
+
+static int stopped(RiggyIO *r) { return r->stop && r->stop(r->opaque); }
+static int interrupt_cb(void *p) {
+    RiggyIO *r = p;
+    return r->hanging ? av_gettime_relative() > r->hanging : stopped(r);
+}
+
+static int nap(RiggyIO *r, double seconds) {
+    int64_t until = av_gettime_relative() + (int64_t)(seconds * 1e6);
+    while (av_gettime_relative() < until) {
+        if (stopped(r)) return AVERROR_EXIT;
+        av_usleep(20000);
+    }
+    return stopped(r) ? AVERROR_EXIT : 0;
+}
+
+/// FFmpeg doesn't say which socket it uses, so each connection gets its own odd send-buffer size
+/// (it hardly sends anything) and is recognised by that.
+static int is_marked(int fd, int mark) {
+    int v = 0, type = 0; socklen_t n = sizeof v;
+    if (getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &n) || type != SOCK_STREAM) return 0;
+    n = sizeof v;
+    // Linux reports twice what was asked for.
+    return !getsockopt(fd, SOL_SOCKET, SO_SNDBUF, &v, &n) && (v == mark || v == 2 * mark);
+}
+static int find_socket(int mark) {
+    int top = getdtablesize(); if (top > 4096) top = 4096;
+    for (int fd = top - 1; fd > 2; fd--) if (is_marked(fd, mark)) return fd;
+    return -1;
+}
+
+/// Closes the connection so that the provider notices straight away.
+///
+/// When we've been reading slower than the provider sends, its side is paused by TCP, and on Apple's
+/// systems a plain close isn't noticed there until its next probe, 5 to 60 seconds later. Until then
+/// the account counts as in use and everything else is refused. So the socket is told to cut the line
+/// (a TCP reset) instead. If the socket can't be found, take in what has already arrived: that wakes
+/// the sender, and its next packet usually meets a closed door.
+static void hang_up(RiggyIO *r) {
+    if (!r->net) return;
+    int cut = 0;
+    if (r->fd > 0 && is_marked(r->fd, r->mark)) {
+        struct linger now = { 1, 0 };
+        cut = !setsockopt(r->fd, SOL_SOCKET, SO_LINGER, &now, sizeof now);
+    }
+    r->fd = 0;
+    if (!cut && (!r->live || av_gettime_relative() - r->last_read > 250000)) {
+        uint8_t *bin = av_malloc(PIPE);
+        int64_t t = av_gettime_relative();
+        r->hanging = t + 150000;
+        for (int64_t total = 0; bin && total < 16 << 20;) {
+            int got = avio_read_partial(r->net, bin, PIPE);
+            int64_t now = av_gettime_relative();
+            // Nothing was waiting any more: we've caught up with the sender.
+            if (got <= 0 || now - t > 15000 || now > r->hanging) break;
+            total += got; t = now;
+        }
+        av_free(bin);
+    }
+    r->hanging = av_gettime_relative() + 150000;
+    avio_closep(&r->net);
+    r->hanging = 0;
+}
+
+static int dial_once(RiggyIO *r, int64_t offset) {
+    hang_up(r);
+    AVDictionary *o = NULL;
+    AVIOInterruptCB cb = { interrupt_cb, r };
+    if (r->ua && *r->ua) av_dict_set(&o, "user_agent", r->ua, 0);
+    if (r->ref && *r->ref) av_dict_set(&o, "referer", r->ref, 0);
+    av_dict_set(&o, "icy", "0", 0);
+    av_dict_set(&o, "multiple_requests", "0", 0);
+    // FFmpeg can't read the phone's list of trusted certificates, so with checking on every https stream
+    // would be refused. (Signing in to the provider goes through iOS, which does check.)
+    av_dict_set(&o, "tls_verify", "0", 0);
+    av_dict_set(&o, "rw_timeout", r->live ? "12000000" : "20000000", 0);
+    // Live streams get a plain request; files ask for "from byte N", which also shows whether skipping works.
+    av_dict_set(&o, "seekable", r->live ? "0" : "-1", 0);
+    if (offset > 0) av_dict_set_int(&o, "offset", offset, 0);
+    static atomic_int marks;
+    r->mark = 70001 + 2 * (atomic_fetch_add(&marks, 1) % 4000);
+    av_dict_set_int(&o, "send_buffer_size", r->mark, 0);
+    atomic_fetch_add(&r->connections, 1);
+    int e = avio_open2(&r->net, r->url, AVIO_FLAG_READ, &cb, &o);
+    av_dict_free(&o);
+    if (e < 0) { r->net = NULL; return e; }
+    r->fd = find_socket(r->mark);
+    r->net_pos = offset;
+    r->last_read = av_gettime_relative();
+    if (!r->live) {
+        int64_t s = avio_size(r->net);
+        if (s > 0) r->size = s;
+        if (r->net->seekable & AVIO_SEEKABLE_NORMAL) r->ranges = 1;
+    }
+    return 0;
+}
+
+int riggy_io_http_status(int e) {
+    if (e == AVERROR_HTTP_BAD_REQUEST) return 400;
+    if (e == AVERROR_HTTP_UNAUTHORIZED) return 401;
+    if (e == AVERROR_HTTP_FORBIDDEN) return 403;
+    if (e == AVERROR_HTTP_NOT_FOUND) return 404;
+    if (e == AVERROR_HTTP_OTHER_4XX) return 429;
+    if (e == AVERROR_HTTP_SERVER_ERROR) return 500;
+#ifdef AVERROR_HTTP_TOO_MANY_REQUESTS
+    if (e == AVERROR_HTTP_TOO_MANY_REQUESTS) return 429;
+#endif
+    return 0;
+}
+
+/// Connects at `offset`, waiting patiently while the account is busy.
+static int dial(RiggyIO *r, int64_t offset) {
+    static const double steps[] = { 0.4, 0.6, 0.8, 1, 1.5, 2, 2, 3 };
+    int64_t began = av_gettime_relative();
+    int e = 0, faults = 0;
+    for (int i = 0;; i++) {
+        if (stopped(r)) return AVERROR_EXIT;
+        e = dial_once(r, offset);
+        if (e >= 0) { atomic_store(&r->waiting, 0); atomic_store(&r->last_error, 0); return 0; }
+        if (stopped(r)) return AVERROR_EXIT;
+        atomic_store(&r->last_error, e);
+        int code = riggy_io_http_status(e);
+        int busy = code == 401 || code == 403 || code == 429;
+        if (code == 404 || code == 400) break;
+        // Anything else (server error, no answer): a few tries only.
+        if (!busy && ++faults >= 4) break;
+        double spent = (av_gettime_relative() - began) / 1e6;
+        if (spent > r->busy_seconds) break;
+        atomic_store(&r->waiting, 1);
+        if (nap(r, steps[i < 7 ? i : 7]) < 0) return AVERROR_EXIT;
+    }
+    atomic_store(&r->waiting, 0);
+    return e;
+}
+
+// MARK: memory of what's been read (files only)
+
+static Block *find_block(RiggyIO *r, int64_t index) {
+    for (int i = 0; i < r->nblocks; i++)
+        if (r->blocks[i].data && r->blocks[i].index == index) return &r->blocks[i];
+    return NULL;
+}
+
+static Block *new_block(RiggyIO *r, int64_t index) {
+    Block *b = NULL;
+    for (int i = 0; i < r->nblocks; i++) {
+        Block *c = &r->blocks[i];
+        if (!c->data) { b = c; break; }
+        // The start of the file (its header) stays.
+        if (c->index < 8) continue;
+        if (!b || c->used < b->used) b = c;
+    }
+    if (!b) b = &r->blocks[r->nblocks - 1];
+    if (!b->data && !(b->data = av_malloc(BLOCK))) return NULL;
+    b->index = index; b->len = 0; b->used = ++r->clock;
+    return b;
+}
+
+/// Remembers bytes that arrived in order from the connection.
+static void remember(RiggyIO *r, int64_t at, const uint8_t *p, int n) {
+    while (n > 0) {
+        int64_t index = at / BLOCK; int in = (int)(at % BLOCK);
+        int take = FFMIN(n, BLOCK - in);
+        Block *b = find_block(r, index);
+        if (!b && in == 0) b = new_block(r, index);
+        // Only blocks filled from their start without gaps are kept.
+        if (b && in <= b->len) { if (in + take > b->len) { memcpy(b->data + in, p, take); b->len = in + take; } b->used = ++r->clock; }
+        at += take; p += take; n -= take;
+    }
+}
+
+static int recall(RiggyIO *r, int64_t at, uint8_t *dst, int n) {
+    Block *b = find_block(r, at / BLOCK);
+    int in = (int)(at % BLOCK);
+    if (!b || in >= b->len) return 0;
+    n = FFMIN(n, b->len - in);
+    memcpy(dst, b->data + in, n);
+    b->used = ++r->clock;
+    return n;
+}
+
+// MARK: what FFmpeg calls
+
+static int read_live(RiggyIO *r, uint8_t *dst, int n) {
+    if (r->head_pos < r->head_len) {
+        n = FFMIN(n, r->head_len - r->head_pos);
+        memcpy(dst, r->head + r->head_pos, n); r->head_pos += n;
+        return n;
+    }
+    int64_t silent = av_gettime_relative();
+    for (;;) {
+        if (stopped(r)) return AVERROR_EXIT;
+        if (r->net) {
+            int got = avio_read_partial(r->net, dst, n);
+            if (got > 0) { r->last_read = av_gettime_relative(); return got; }
+            if (stopped(r)) return AVERROR_EXIT;
+            hang_up(r);
+        }
+        // The channel dropped: open it again and carry on. FFmpeg finds its place in the stream by itself.
+        if (av_gettime_relative() - silent > 25 * 1000000LL) return AVERROR(EIO);
+        atomic_store(&r->waiting, 1);
+        if (nap(r, 0.3) < 0) return AVERROR_EXIT;
+        int e = dial(r, 0);
+        if (e < 0) return e;
+        atomic_fetch_add(&r->reopened, 1);
+    }
+}
+
+static int read_file(RiggyIO *r, uint8_t *dst, int n) {
+    if (r->size > 0 && r->pos >= r->size) return AVERROR_EOF;
+    int got = recall(r, r->pos, dst, n);
+    if (got > 0) { r->pos += got; return got; }
+    uint8_t *skip = NULL;
+    int tries = 0, result;
+    for (;;) {
+        if (stopped(r)) { result = AVERROR_EXIT; break; }
+        // Move the connection to where we need to read: read on if it's just ahead, else reconnect there.
+        if (!r->net || r->pos < r->net_pos || r->pos - r->net_pos > READ_ON) {
+            // Start at a block boundary, so the block can be remembered whole.
+            int64_t at = r->ranges ? r->pos / BLOCK * BLOCK : 0;
+            if (!r->ranges && r->net_pos > 0 && r->pos > READ_ON) { result = AVERROR(ENOSYS); break; }
+            int e = dial(r, at);
+            if (e < 0 && at != r->pos && r->ranges) e = dial(r, r->pos);
+            if (e < 0) { result = e; break; }
+        }
+        if (r->net_pos < r->pos) {
+            if (!skip && !(skip = av_malloc(PIPE))) { result = AVERROR(ENOMEM); break; }
+            int want = (int)FFMIN(PIPE, r->pos - r->net_pos);
+            got = avio_read_partial(r->net, skip, want);
+            if (got > 0) { remember(r, r->net_pos, skip, got); r->net_pos += got; continue; }
+        } else {
+            got = avio_read_partial(r->net, dst, n);
+            if (got > 0) { remember(r, r->net_pos, dst, got); r->net_pos += got; r->pos += got; result = got; break; }
+        }
+        if (stopped(r)) { result = AVERROR_EXIT; break; }
+        // Nothing more came. The real end, or did the connection drop part-way?
+        hang_up(r);
+        if (r->size <= 0) {
+            if (got < 0 && got != AVERROR_EOF) atomic_store(&r->last_error, got);
+            result = got == 0 ? AVERROR_EOF : got; break;
+        }
+        if (!r->ranges || ++tries > 6) { atomic_store(&r->last_error, got ? got : AVERROR(EIO)); result = AVERROR(EIO); break; }
+        if (nap(r, 0.3 * tries) < 0) { result = AVERROR_EXIT; break; }
+    }
+    av_free(skip);
+    return result;
+}
+
+static int on_read(void *p, uint8_t *dst, int n) {
+    RiggyIO *r = p;
+    return r->live ? read_live(r, dst, n) : read_file(r, dst, n);
+}
+
+static int64_t on_seek(void *p, int64_t offset, int whence) {
+    RiggyIO *r = p;
+    whence &= ~AVSEEK_FORCE;
+    if (whence == AVSEEK_SIZE) return r->size > 0 ? r->size : AVERROR(ENOSYS);
+    if (r->live) return AVERROR(ENOSYS);
+    if (whence == SEEK_CUR) offset += r->pos;
+    else if (whence == SEEK_END) { if (r->size <= 0) return AVERROR(ENOSYS); offset += r->size; }
+    if (offset < 0) return AVERROR(EINVAL);
+    // Only note the place: the connection moves when bytes from there are really read.
+    r->pos = offset;
+    return offset;
+}
+
+// MARK: open and close
+
+RiggyIO *riggy_io_create(const RiggyIOOptions *o, RiggyStop stop, void *opaque) {
+    RiggyIO *r = av_mallocz(sizeof *r);
+    if (!r) return NULL;
+    r->url = av_strdup(o->url); r->ua = av_strdup(o->user_agent ? o->user_agent : "");
+    // FFmpeg only knows addresses that start in small letters.
+    if (r->url && strstr(r->url, "://")) for (char *p = r->url; *p != ':'; p++) if (*p >= 'A' && *p <= 'Z') *p += 32;
+    r->ref = av_strdup(o->referrer ? o->referrer : "");
+    r->live = o->live; r->busy_seconds = o->busy_seconds > 0 ? o->busy_seconds : 20;
+    r->stop = stop; r->opaque = opaque; r->size = -1;
+    if (!r->live) {
+        r->nblocks = (o->cache_mb > 0 ? o->cache_mb : 48) * 4;
+        r->blocks = av_calloc(r->nblocks, sizeof *r->blocks);
+    }
+    uint8_t *buf = av_malloc(PIPE);
+    if (buf) r->out = avio_alloc_context(buf, PIPE, 0, r, on_read, NULL, on_seek);
+    if (!r->url || !r->out || (!r->live && !r->blocks)) { if (!r->out) av_free(buf); riggy_io_free(&r); return NULL; }
+    return r;
+}
+
+int riggy_io_open(RiggyIO *r) {
+    int e = dial(r, 0);
+    if (e < 0) return e;
+    int s = !r->live && r->ranges && r->size > 0;
+    r->out->seekable = s ? AVIO_SEEKABLE_NORMAL : 0;
+    return 0;
+}
+
+int riggy_io_is_playlist(RiggyIO *r) {
+    uint8_t b[16] = { 0 }; int n = 0;
+    while (n < 10) {
+        int got = r->live ? (r->net ? avio_read_partial(r->net, b + n, 10 - n) : 0) : read_file(r, b + n, 10 - n);
+        if (got <= 0) break;
+        n += got;
+    }
+    if (r->live) { memcpy(r->head, b, n); r->head_len = n; r->head_pos = 0; } else r->pos = 0;
+    const uint8_t *p = b;
+    if (n >= 3 && p[0] == 0xEF && p[1] == 0xBB && p[2] == 0xBF) p += 3;
+    return !memcmp(p, "#EXTM3U", 7);
+}
+
+AVIOContext *riggy_io_context(RiggyIO *r) { return r->out; }
+
+void riggy_io_free(RiggyIO **pr) {
+    RiggyIO *r = pr ? *pr : NULL;
+    if (!r) return;
+    *pr = NULL;
+    hang_up(r);
+    if (r->out) { av_freep(&r->out->buffer); avio_context_free(&r->out); }
+    for (int i = 0; r->blocks && i < r->nblocks; i++) av_free(r->blocks[i].data);
+    av_free(r->blocks); av_free(r->url); av_free(r->ua); av_free(r->ref);
+    av_free(r);
+}
+
+int64_t riggy_io_size(RiggyIO *r) { return r->size; }
+int riggy_io_seekable(RiggyIO *r) { return r->out && r->out->seekable; }
+void riggy_io_hang_up(RiggyIO *r) { hang_up(r); }
+int riggy_io_can_cut(RiggyIO *r) { return r->fd > 0; }
+int riggy_io_connections(RiggyIO *r) { return atomic_load(&r->connections); }
+int riggy_io_reopened(RiggyIO *r) { return atomic_load(&r->reopened); }
+int riggy_io_waiting(RiggyIO *r) { return atomic_load(&r->waiting); }
+int riggy_io_last_error(RiggyIO *r) { return atomic_load(&r->last_error); }
+
+// MARK: text subtitles
+
+AVCodecContext *riggy_text_open(const AVStream *st) {
+    const AVCodecDescriptor *d = avcodec_descriptor_get(st->codecpar->codec_id);
+    if (!d || !(d->props & AV_CODEC_PROP_TEXT_SUB)) return NULL;
+    const AVCodec *codec = avcodec_find_decoder(st->codecpar->codec_id);
+    AVCodecContext *c = codec ? avcodec_alloc_context3(codec) : NULL;
+    if (!c) return NULL;
+    if (avcodec_parameters_to_context(c, st->codecpar) < 0) { avcodec_free_context(&c); return NULL; }
+    c->pkt_timebase = st->time_base;
+    if (avcodec_open2(c, codec, NULL) < 0) { avcodec_free_context(&c); return NULL; }
+    return c;
+}
+
+char *riggy_text_decode(AVCodecContext *c, AVPacket *pkt) {
+    AVSubtitle sub; int got = 0;
+    memset(&sub, 0, sizeof sub);
+    if (avcodec_decode_subtitle2(c, &sub, &got, pkt) < 0 || !got) return NULL;
+    size_t cap = 1;
+    for (unsigned i = 0; i < sub.num_rects; i++) {
+        const char *s = sub.rects[i]->ass ? sub.rects[i]->ass : sub.rects[i]->text;
+        if (s) cap += strlen(s) + 1;
+    }
+    char *out = av_mallocz(cap); size_t n = 0;
+    for (unsigned i = 0; out && i < sub.num_rects; i++) {
+        const char *s = sub.rects[i]->ass;
+        // An ASS line is eight comma-separated fields, then the words.
+        if (s) { for (int f = 0; f < 8 && s; f++) { s = strchr(s, ','); if (s) s++; } }
+        else s = sub.rects[i]->text;
+        if (!s) continue;
+        if (n && out[n - 1] != '\n') out[n++] = '\n';
+        int brace = 0;
+        for (; *s; s++) {
+            if (*s == '{') { brace = 1; continue; }
+            if (*s == '}' && brace) { brace = 0; continue; }
+            if (brace || *s == '\r') continue;
+            if (*s == '\\' && (s[1] == 'N' || s[1] == 'n')) { out[n++] = '\n'; s++; continue; }
+            if (*s == '\\' && s[1] == 'h') { out[n++] = ' '; s++; continue; }
+            out[n++] = *s;
+        }
+        while (n && (out[n - 1] == '\n' || out[n - 1] == ' ')) out[--n] = 0;
+    }
+    avsubtitle_free(&sub);
+    if (out && !n) av_freep(&out);
+    return out;
+}

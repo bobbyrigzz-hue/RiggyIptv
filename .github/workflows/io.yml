@@ -1,0 +1,26 @@
+name: Film reading on a Mac
+on: { push: { branches: [mac-io] } }
+permissions: { contents: read, actions: read }
+concurrency: { group: mac-io, cancel-in-progress: true }
+jobs:
+  io:
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: media, path: /tmp/media, run-id: 52032141375, github-token: "${{ github.token }}" }
+      - run: |
+          sw_vers; python3 --version; ls -la /tmp/media
+          git clone -q --depth 1 -b n9.0.2 https://github.com/FFmpeg/FFmpeg /tmp/ff && cd /tmp/ff
+          ./configure --prefix=/tmp/out --disable-everything --disable-programs --disable-doc --disable-avdevice --disable-avfilter --disable-swscale --disable-debug --enable-static --disable-shared --enable-network --enable-securetransport --enable-protocol=http,https,tcp,tls,file --enable-demuxer=mov,matroska,mpegts --enable-parser=h264,aac --enable-decoder=h264,aac,srt,subrip,text --enable-bsf=h264_mp4toannexb --disable-x86asm > /tmp/conf.log 2>&1 || tail -20 /tmp/conf.log
+          make -j8 install > /tmp/make.log 2>&1 || tail -20 /tmp/make.log
+          cd $GITHUB_WORKSPACE
+          FL="-I/tmp/out/include -L/tmp/out/lib -lavformat -lavcodec -lswresample -lavutil -lz -lbz2 -llzma -liconv -framework Security -framework CoreFoundation -framework VideoToolbox -framework CoreMedia -framework CoreVideo -framework AudioToolbox"
+          cc -O2 -g -w -o t Tests/engine/test_io.c Engine/riggy_io.c $FL || cc -O2 -g -w -o t Tests/engine/test_io.c Engine/riggy_io.c ${FL/-llzma/}
+          python3 Tests/engine/mock_provider.py 8799 /tmp/media > /tmp/mock.log 2>&1 &
+          sleep 3; curl -s http://127.0.0.1:8799/_stats | head -c 300; echo
+          echo "=== http"; ./t http://127.0.0.1:8799 2>&1 | tail -80
+          echo "=== https"; ./t https://127.0.0.1:8800 2>&1 | tail -80
+          echo "=== loud"; LOUD=1 ./t http://127.0.0.1:8799 2>&1 | grep -A60 "channel 6" | head -150
+          curl -s http://127.0.0.1:8799/_stats | head -c 3000; echo; tail -40 /tmp/mock.log
