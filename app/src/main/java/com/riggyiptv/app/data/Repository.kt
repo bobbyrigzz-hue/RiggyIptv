@@ -279,10 +279,12 @@ class Repository(private val context: Context) {
         }
         val out = ArrayList<T>()
         val kept = StringBuilder("{")
-        val until = android.os.SystemClock.elapsedRealtime() + 6_000L
+        fun vip(name: String) = name.contains("VIP", true) || name.contains("ⱽᴵᴾ")
+        val empty = cats.entries.filter { it.value !in used }.sortedBy { if (vip(it.value)) 0 else 1 }.take(60)
+        val until = android.os.SystemClock.elapsedRealtime() + if (empty.any { vip(it.value) }) 12_000L else 5_000L
         var failed = 0
         val ctx = currentCoroutineContext()
-        for ((id, _) in cats.entries.filter { it.value !in used }.sortedBy { if (it.value.contains("VIP", true) || it.value.contains("ⱽᴵᴾ")) 0 else 1 }.take(30)) {
+        for ((id, _) in empty) {
             if (!ctx.isActive || android.os.SystemClock.elapsedRealtime() > until || failed > 1) break
             val got = runCatching {
                 val text = Http.text(account(p).apiUrl(action, "&category_id=$id"), most = 4_000_000)
