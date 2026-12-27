@@ -48,7 +48,7 @@ jobs:
   build:
     strategy:
       fail-fast: false
-      matrix: { os: "${{ fromJson(github.ref_name == 'riggy-2-try' && '[\"macos-26\",\"macos-26-intel\"]' || '[\"macos-26-intel\"]') }}" }
+      matrix: { os: "${{ fromJson(github.ref_name == 'riggy-2-try' && '[\"macos-26\"]' || '[\"macos-26-intel\"]') }}" }
     name: build (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
