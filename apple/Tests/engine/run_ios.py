@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Runs the app in the simulator: run_ios.py APP BASE_URL OUT_DIR SET [SET …] [--names home,live]
+What it prints goes to run.log; the pictures go to OUT_DIR.
 Sets: test (the self test), perf (a very large playlist), phone (or a third of it: one, two, three), wide, ipad, box, ipadbox, ipadwide (pictures of every screen),
 films (Home, a film's page and the Classic box's row, filmed), opening (the opening, stopped at a few points),
 big (pictures with a very large, untidy playlist)."""
