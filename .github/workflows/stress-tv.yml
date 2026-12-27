@@ -48,8 +48,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
-            bash screenshots/stress_release.sh /tmp/stress
-            bash screenshots/stress_tv.sh /tmp/stress
+            bash screenshots/type_test.sh /tmp/stress
             cp /tmp/mock.log /tmp/stress/mock.log
       - uses: actions/upload-artifact@v4
         if: always()
