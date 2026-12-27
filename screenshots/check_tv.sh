@@ -53,3 +53,11 @@ for s in home live guide catchup catchupday movies movie series show favourites 
   adb logcat -d -s AndroidRuntime:E | grep -v '^-----' | head -40 | sed "s/^/$s: /" >> "$OUT/crashes.txt"
   n=$((n+1))
 done
+# The app as it is released, without any of the test's own ways in: a first start, the home, the towns and Settings.
+if [ -f /tmp/release-check.apk ]; then
+  adb uninstall $PKG >/dev/null; adb install -r /tmp/release-check.apk; adb logcat -c
+  adb shell am start -n com.riggyiptv.app/com.riggyiptv.app.MainActivity >/dev/null; sleep 14; shot 90-release-home
+  key 22 22; sleep 1; shot 91-release-series; key 21 21 21; sleep 1; shot 92-release-settings; key 20 23; sleep 3; shot 93-release-weather
+  key 4 20 20 23; sleep 2; shot 94-release-all-settings; key 4 22 23; sleep 2; shot 95-release-add
+  adb logcat -d -s AndroidRuntime:E | grep -v '^-----' | head -40 | sed "s/^/release: /" >> "$OUT/crashes.txt"
+fi
