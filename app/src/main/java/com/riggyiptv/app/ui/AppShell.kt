@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Replay
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.focusProperties
@@ -21,10 +20,12 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import com.riggyiptv.app.R
-import com.riggyiptv.app.player.VideoSurface
+import com.riggyiptv.app.player.Picture
+import com.riggyiptv.app.player.pictureHere
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -125,6 +126,7 @@ fun sectionIcon(s: Section): ImageVector = when (s) {
     Section.SEARCH -> Icons.Outlined.Search
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun RiggyApp(vm: AppViewModel) {
     val context = LocalContext.current
@@ -147,21 +149,29 @@ fun RiggyApp(vm: AppViewModel) {
                 if (it.type == KeyEventType.KeyDown) vm.typeDigit(digit)
                 true
             }) {
-                // While the player fills the screen the menus are removed from composition so the remote can't
-                // move focus behind the video. Scroll positions and focus are restored on close.
-                if (vm.playback.isOpen && !vm.mini) {
-                    PlayerScreen(vm)
-                } else {
-                    // Behind the opening the app is ready but not drawn, until the camera flies in.
-                    val opening = vm.opening
-                    BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { alpha = if (opening == null || (opening.isLeaving && !opening.isAlone)) 1f else 0f }) {
-                        val compact = maxWidth < 720.dp
-                        Shell(vm, compact)
-                        // The Classic box's home and its Live TV page show the picture themselves.
-                        val shown = vm.classic && (vm.screen == Screen.Top(Section.HOME) || (vm.screen == Screen.Top(Section.LIVE) && vm.playback.current?.isLive == true))
-                        if (vm.playback.isOpen && !shown) MiniPlayer(vm, compact, Modifier.align(Alignment.BottomEnd).padding(18.dp))
-                    }
+                // While the player fills the screen the page stays as it is behind it, so that going back takes no time.
+                // It isn't drawn, and the remote can't get to it.
+                val full = vm.playback.isOpen && !vm.mini
+                // Behind the opening the app is ready but not drawn, until the camera flies in.
+                val opening = vm.opening
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val compact = maxWidth < 720.dp
+                    Box(
+                        Modifier.fillMaxSize()
+                            .graphicsLayer { alpha = if (!full && (opening == null || (opening.isLeaving && !opening.isAlone))) 1f else 0f }
+                            .then(if (full) Modifier.clearAndSetSemantics { } else Modifier)
+                            .onPreviewKeyEvent { full && it.key != Key.Back }
+                            .focusProperties { enter = { if (full) FocusRequester.Cancel else FocusRequester.Default } }
+                            .focusGroup()
+                    ) { Shell(vm, compact, full) }
+                    if (vm.playback.onScreen != null) Picture(vm.playback, vm.picturePlace, full) { vm.expandPlayer() }
+                    if (full) PlayerScreen(vm)
+                    // The Classic box's home and its Live TV page have a place for the picture themselves.
+                    val shown = vm.classic && (vm.screen == Screen.Top(Section.HOME) || (vm.screen == Screen.Top(Section.LIVE) && vm.playback.current?.isLive == true))
+                    if (vm.playback.isOpen && !full && !shown) MiniPlayer(vm, compact, Modifier.align(Alignment.BottomEnd).padding(18.dp))
                 }
+                // Made ahead of the first channel, once the opening is over.
+                LaunchedEffect(opening == null) { if (opening == null) { delay(1_200); vm.playback.getReady() } }
                 TypedNumber(vm, Modifier.align(Alignment.TopEnd).padding(28.dp))
                 vm.opening?.let { o -> androidx.compose.runtime.key(o) { ProvideTextStyle(OpeningLetters) { OpeningView(o) } } }
                 if (!vm.inPictureInPicture && vm.opening == null) {
@@ -175,15 +185,15 @@ fun RiggyApp(vm: AppViewModel) {
 }
 
 @Composable
-private fun Shell(vm: AppViewModel, compact: Boolean) {
+private fun Shell(vm: AppViewModel, compact: Boolean, behind: Boolean) {
     val navRequesters = remember { Section.entries.associateWith { FocusRequester() } }
     var anyFocus by remember { mutableStateOf(false) }
     val screen = vm.screen
 
     // Safety net for remote control use: if nothing is focused shortly after a screen change,
     // put focus on the current section in the menu so the D-pad never "goes dead".
-    LaunchedEffect(screen, vm.focus.pending, anyFocus) {
-        if (anyFocus) return@LaunchedEffect
+    LaunchedEffect(screen, vm.focus.pending, anyFocus, behind) {
+        if (anyFocus || behind) return@LaunchedEffect
         delay(700)
         if (!anyFocus) {
             vm.focus.pending = null
@@ -313,10 +323,10 @@ private fun MiniPlayer(vm: AppViewModel, compact: Boolean, modifier: Modifier) {
         modifier = modifier
             .width(if (compact) 190.dp else 264.dp).aspectRatio(16f / 9f)
             .onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown && it.key == Key.Menu) { vm.closePlayer(); true } else false },
-        shape = RoundedCornerShape(12.dp), color = Color.Black, focusedColor = Color.Black, idleBorder = Riggy.Accent
+        shape = RoundedCornerShape(12.dp), color = Color.Transparent, focusedColor = Color.Transparent, idleBorder = Riggy.Accent, scaleOnFocus = 1f
     ) { focused ->
-        VideoSurface(vm.playback, Modifier.fillMaxSize())
-        if (ui.buffering) CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.align(Alignment.Center).size(26.dp))
+        // The picture is under this window, which only has the words and the edge.
+        Box(Modifier.fillMaxSize().pictureHere(vm.picturePlace, 12.dp))
         Column(
             Modifier.align(Alignment.BottomStart).fillMaxWidth()
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE0050405)))).padding(horizontal = 10.dp, vertical = 7.dp)

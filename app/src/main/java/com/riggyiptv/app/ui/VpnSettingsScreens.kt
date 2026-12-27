@@ -358,5 +358,15 @@ fun SettingsScreen(vm: AppViewModel) {
             )
             Text("Lettering: Archivo (SIL Open Font License). Flags: circle-flags (MIT). Weather: MET Norway. Towns: GeoNames.", color = Riggy.Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
         }
+        val trouble = com.riggyiptv.app.data.Trouble.last
+        if (trouble != null) {
+            Spacer(Modifier.height(12.dp))
+            Panel(readable = true) {
+                Text("The last time the app stopped by itself", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text("For whoever looks into it. This is only kept on this TV.", color = Riggy.Muted, fontSize = 14.sp)
+                Spacer(Modifier.height(6.dp))
+                Text(trouble, color = Riggy.Dim, fontSize = 12.sp, lineHeight = 16.sp)
+            }
+        }
     }
 }

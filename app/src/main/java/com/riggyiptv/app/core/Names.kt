@@ -424,6 +424,7 @@ object Tidy {
     fun channel(name: String): NameParts = get(channels, name, Names::channel)
     fun group(name: String): NameParts = get(groups, name, Names::category)
     fun film(name: String): NameParts = get(films, name, Names::film)
+    fun forget() { channels.clear(); groups.clear(); films.clear() }
 }
 
 /** A playlist's categories gathered by country, when it has many countries. */

@@ -26,7 +26,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,7 +56,7 @@ import com.riggyiptv.app.R
 import com.riggyiptv.app.core.Channel
 import com.riggyiptv.app.core.Names
 import com.riggyiptv.app.core.Tidy
-import com.riggyiptv.app.player.VideoSurface
+import com.riggyiptv.app.player.pictureHere
 import java.text.NumberFormat
 
 // The "Classic box" layout: the home (BoxHome.kt), a numbered channel list beside the picture, and channel
@@ -100,7 +99,9 @@ fun ClassicLive(vm: AppViewModel) {
             if (vm.focus.pending != "first:LIVE") return@LaunchedEffect
             if (real.isEmpty()) { vm.focus.request("box:groups"); return@LaunchedEffect }
             val c = begin ?: real.first()
-            list.scrollToItem((channels.indexOf(c) - 3).coerceAtLeast(0))
+            val i = channels.indexOfFirst { it.ref.same(c.ref) }
+            // Coming back to it, it's usually still there.
+            if (list.layoutInfo.visibleItemsInfo.none { it.index == i }) list.scrollToItem((i - 3).coerceAtLeast(0))
             vm.focus.request("box:ch:${c.ref.key}")
         }
         fun pick(open: Boolean) { picking = open; vm.focus.request(if (open) "box:g:${vm.liveGroup}" else "first:LIVE") }
@@ -198,12 +199,8 @@ private fun ClassicPicture(vm: AppViewModel, detail: Channel?, channels: List<Ch
     var keys by remember { mutableStateOf(false) }
     Column(modifier) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black).border(1.dp, Riggy.Metal, RoundedCornerShape(0.dp)), contentAlignment = Alignment.Center) {
-            if (on) {
-                VideoSurface(vm.playback, Modifier.fillMaxSize().padding(1.dp)) { vm.expandPlayer() }
-                val ui = vm.playback.ui
-                if (ui.buffering && ui.error == null) CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, modifier = Modifier.size(40.dp))
-                ui.error?.let { Text(it, color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.background(Color(0xCC000000)).padding(14.dp)) }
-            } else {
+            Box(Modifier.fillMaxSize().padding(1.dp).pictureHere(vm.picturePlace))
+            if (!on) {
                 Image(painterResource(R.drawable.card_live_wide), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = 0.55f)
                 Text("Press OK on a channel to watch it here", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }

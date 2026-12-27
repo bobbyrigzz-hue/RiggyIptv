@@ -39,9 +39,11 @@ jobs:
           api-level: 30
           target: android-tv
           arch: x86
+          heap-size: 256M
+          ram-size: 1536M
           profile: tv_1080p
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 2048
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
             bash screenshots/stress_tv.sh /tmp/stress
             cp /tmp/mock.log /tmp/stress/mock.log

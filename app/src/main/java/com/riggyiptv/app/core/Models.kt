@@ -111,7 +111,9 @@ data class Programme(
     /** Provider says a recording exists (Xtream get_simple_data_table "has_archive"). */
     val hasArchive: Boolean = false,
     /** Start time in the provider's own clock, "yyyy-MM-dd:HH-mm", for Xtream timeshift URLs. */
-    val serverStart: String = ""
+    val serverStart: String = "",
+    /** Where the guide keeps the description, for programmes from there; see [EpgData.about]. */
+    val words: Int = 0
 ) {
     fun isOnAt(t: Long) = t in start until stop
     /** How far through it is, 0..1. */

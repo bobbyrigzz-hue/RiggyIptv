@@ -180,9 +180,10 @@ private fun ChannelDetail(vm: AppViewModel, ch: Channel, now: Long, modifier: Mo
             Text("${formatClock(cur.start, use24)} – ${formatClock(cur.stop, use24)}", color = Riggy.AccentBright, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(7.dp))
             ProgressLine(cur.progressAt(now), Modifier.fillMaxWidth())
-            if (cur.description.isNotBlank()) {
+            val about = remember(cur) { vm.about(cur) }
+            if (about.isNotBlank()) {
                 Spacer(Modifier.height(9.dp))
-                Text(cur.description, color = Riggy.Muted, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                Text(about, color = Riggy.Muted, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
             }
         } else {
             Text("No programme information", color = Riggy.Dim, fontSize = 14.sp)
@@ -364,7 +365,7 @@ fun GuideScreen(vm: AppViewModel) {
                     picking = !picking
                     vm.focus.request(if (picking) "guide:g:${vm.guideGroup}" else "first:GUIDE")
                 }
-                ProgrammeDetail(focusedProgramme, vm.settings.use24h, Modifier.weight(1f).height(66.dp))
+                ProgrammeDetail(vm, focusedProgramme, vm.settings.use24h, Modifier.weight(1f).height(66.dp))
             }
             Spacer(Modifier.height(6.dp))
 
@@ -390,7 +391,7 @@ fun GuideScreen(vm: AppViewModel) {
 }
 
 @Composable
-private fun ProgrammeDetail(sel: Pair<Channel, Programme?>?, use24h: Boolean, modifier: Modifier) {
+private fun ProgrammeDetail(vm: AppViewModel, sel: Pair<Channel, Programme?>?, use24h: Boolean, modifier: Modifier) {
     Box(modifier.background(Riggy.Panel, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 8.dp)) {
         if (sel == null) {
             Text("Move through the guide to see programme details. Press OK to watch what's on now, or an earlier programme on a catch-up channel.", color = Riggy.Muted, fontSize = 14.sp)
@@ -402,7 +403,7 @@ private fun ProgrammeDetail(sel: Pair<Channel, Programme?>?, use24h: Boolean, mo
                     color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    if (p != null) "${Tidy.channel(ch.name).title}. ${p.description}" else "No guide information for this channel",
+                    if (p != null) "${Tidy.channel(ch.name).title}. ${remember(p) { vm.about(p) }}" else "No guide information for this channel",
                     color = Riggy.Muted, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis
                 )
             }

@@ -87,6 +87,18 @@ object XtreamUrls {
     }
 }
 
+/** Short words that come a hundred thousand times over ("mkv", "7.2", "2024") are kept once. */
+private object Once {
+    private val kept = java.util.concurrent.ConcurrentHashMap<String, String>()
+    fun of(s: String): String {
+        if (s.length > 8) return s
+        kept[s]?.let { return it }
+        if (kept.size > 4_000) kept.clear()
+        kept[s] = s
+        return s
+    }
+}
+
 object XtreamParser {
     private const val NOT_XTREAM =
         "The server didn't answer like an Xtream Codes server. Check the server address, including the port (for example http://example.com:8080)."
@@ -148,13 +160,13 @@ object XtreamParser {
         if (id.isBlank()) return null
         val name = item["name"].str().ifBlank { "Movie $id" }.trim()
         return Movie(
-            ref = MediaRef(playlistId, ContentKind.MOVIE, id, item["container_extension"].str().ifBlank { "mp4" }),
+            ref = MediaRef(playlistId, ContentKind.MOVIE, id, Once.of(item["container_extension"].str().ifBlank { "mp4" })),
             name = name,
             group = categoryOf(item, cats, "Movies"),
             poster = item["stream_icon"].str(),
-            rating = ratingOf(item["rating"]),
-            year = item["year"].str().ifBlank { M3uParser.yearOf(name) },
-            plot = item["plot"].str()
+            rating = Once.of(ratingOf(item["rating"])),
+            year = Once.of(item["year"].str().ifBlank { M3uParser.yearOf(name) })
+            // What it's about is asked for when its page opens; see Repository.movieDetails.
         )
     }
 
@@ -167,9 +179,9 @@ object XtreamParser {
             name = item["name"].str().ifBlank { "Series $id" }.trim(),
             group = categoryOf(item, cats, "Series"),
             poster = item["cover"].str(),
-            rating = ratingOf(item["rating"]),
-            year = release.take(4).takeIf { it.length == 4 && it.all(Char::isDigit) }.orEmpty(),
-            plot = item["plot"].str()
+            rating = Once.of(ratingOf(item["rating"])),
+            year = Once.of(release.take(4).takeIf { it.length == 4 && it.all(Char::isDigit) }.orEmpty())
+            // What it's about comes with its episodes; see Repository.seasons.
         )
     }
 

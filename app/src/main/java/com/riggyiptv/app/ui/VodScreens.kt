@@ -266,7 +266,7 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
             listOf(series.year.ifBlank { Tidy.film(series.name).year }, if (series.rating.isNotBlank()) "★ ${series.rating}" else "", Tidy.group(series.group).title,
                 if (seasons.isNotEmpty()) "${seasons.size} season" + (if (seasons.size == 1) "" else "s") else "")
                 .filter { it.isNotBlank() }.joinToString("     "),
-            series.plot, series.poster
+            vm.seriesPlots[series.ref.key] ?: if (load is Load.Loading) " " else series.plot, series.poster
         ) {
             TvButton(
                 when {

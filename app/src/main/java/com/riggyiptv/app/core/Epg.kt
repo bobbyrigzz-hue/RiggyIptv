@@ -5,18 +5,21 @@ import org.xml.sax.SAXException
 import org.xml.sax.helpers.DefaultHandler
 import java.io.BufferedInputStream
 import java.io.InputStream
-import java.util.GregorianCalendar
-import java.util.TimeZone
 import java.util.zip.GZIPInputStream
 import javax.xml.parsers.SAXParserFactory
 
-/** Guide data kept in memory: programmes per XMLTV channel id (lower-case) and the channels' display names. */
-data class EpgData(
+/** The guide: programmes per XMLTV channel id (lower-case) and the channels' display names. See Guide.kt for where they are. */
+class EpgData(
     val programmes: Map<String, List<Programme>>,
     val channelNames: Map<String, List<String>>,
-    val warning: String = ""
+    val warning: String = "",
+    val programmeCount: Int = programmes.values.sumOf { it.size },
+    /** When the last programme of all ends. */
+    val until: Long = programmes.values.maxOfOrNull { l -> l.lastOrNull()?.stop ?: 0L } ?: 0L,
+    private val more: (Int) -> String = { "" }
 ) {
-    val programmeCount: Int get() = programmes.values.sumOf { it.size }
+    /** What a programme is about. It's only looked up for the one that is being read about. */
+    fun about(p: Programme): String = p.description.ifEmpty { if (p.words > 0) more(p.words) else "" }
 }
 
 /** Opens a stream that may be gzip-compressed (common for .xml.gz guides) without relying on the file name. */
@@ -32,28 +35,33 @@ fun maybeGunzip(input: InputStream): InputStream {
 object XmltvTime {
     /** Parses "20240101203000 +0100" (seconds, offset and the space are all optional). Returns 0 if invalid. */
     fun parse(text: String): Long {
-        val s = text.trim()
-        if (s.length < 12) return 0L
-        val digits = s.takeWhile { it.isDigit() }
-        if (digits.length < 12) return 0L
-        val year = digits.substring(0, 4).toInt()
-        val month = digits.substring(4, 6).toInt()
-        val day = digits.substring(6, 8).toInt()
-        val hour = digits.substring(8, 10).toInt()
-        val minute = digits.substring(10, 12).toInt()
-        val second = if (digits.length >= 14) digits.substring(12, 14).toInt() else 0
-        val cal = GregorianCalendar(TimeZone.getTimeZone("UTC"))
-        cal.clear()
-        cal.set(year, month - 1, day, hour, minute, second)
-        var ms = cal.timeInMillis
-        val rest = s.substring(digits.length).trim()
-        if (rest.length >= 5 && (rest[0] == '+' || rest[0] == '-')) {
-            val hh = rest.substring(1, 3).toIntOrNull() ?: 0
-            val mm = rest.substring(3, 5).toIntOrNull() ?: 0
-            val offset = (hh * 60 + mm) * 60_000L
-            ms = if (rest[0] == '+') ms - offset else ms + offset
+        // Asked twice for every programme of a guide, and those have millions: only sums, nothing is made.
+        var i = 0
+        while (i < text.length && text[i] <= ' ') i++
+        val from = i
+        while (i < text.length && text[i] in '0'..'9') i++
+        if (i - from < 12) return 0L
+        fun n(at: Int, count: Int): Int { var v = 0; for (k in from + at until from + at + count) v = v * 10 + (text[k] - '0'); return v }
+        val second = if (i - from >= 14) n(12, 2) else 0
+        var ms = (days(n(0, 4), n(4, 2), n(6, 2)) * 86_400L + n(8, 2) * 3600L + n(10, 2) * 60L + second) * 1000L
+        while (i < text.length && text[i] <= ' ') i++
+        if (i + 5 <= text.length && (text[i] == '+' || text[i] == '-') && (1..4).all { text[i + it] in '0'..'9' }) {
+            val offset = ((text[i + 1] - '0') * 600 + (text[i + 2] - '0') * 60 + (text[i + 3] - '0') * 10 + (text[i + 4] - '0')) * 60_000L
+            ms = if (text[i] == '+') ms - offset else ms + offset
         }
         return ms
+    }
+
+    /** Days since 1 January 1970. */
+    private fun days(year: Int, month: Int, day: Int): Long {
+        // A month past December is one of the next year, as calendars count.
+        val y0 = year + Math.floorDiv(month - 1, 12)
+        val m = Math.floorMod(month - 1, 12) + 1
+        val y = if (m <= 2) y0 - 1 else y0
+        val era = Math.floorDiv(y, 400)
+        val inEra = y - era * 400
+        val inYear = (153 * (m + if (m > 2) -3 else 9) + 2) / 5 + day - 1
+        return era * 146_097L + inEra * 365 + inEra / 4 - inEra / 100 + inYear - 719_468L
     }
 }
 
@@ -61,16 +69,17 @@ class XmltvParser(
     private val nowMs: Long,
     private val keepBeforeMs: Long = 3 * 3600_000L,
     private val keepAfterMs: Long = 36 * 3600_000L,
-    private val maxProgrammes: Int = 120_000,
+    private val maxProgrammes: Int = 400_000,
     private val isActive: () -> Boolean = { true }
 ) {
     private class Stop : SAXException("stopped")
 
     /**
      * Streams the XMLTV document. [wanted] decides, from a channel id and its display names, whether that
-     * channel's programmes are kept; this keeps memory use low on TV sticks with large guides.
+     * channel's programmes are kept. With [into] they are written down as they come and only the warning is
+     * returned; without it they stay in memory, which is for small guides and tests.
      */
-    fun parse(input: InputStream, wanted: (id: String, names: List<String>) -> Boolean): EpgData {
+    fun parse(input: InputStream, wanted: (id: String, names: List<String>) -> Boolean, into: GuideWriter? = null): EpgData {
         val programmes = HashMap<String, MutableList<Programme>>()
         val channelNames = HashMap<String, List<String>>()
         val wantedIds = HashSet<String>()
@@ -145,14 +154,15 @@ class XmltvParser(
                         inChannel = false
                         if (channelId.isNotEmpty()) {
                             val list = names.toList()
-                            if (wanted(channelId, list)) { wantedIds += channelId; channelNames[channelId] = list }
+                            if (wanted(channelId, list)) { wantedIds += channelId; if (into != null) into.channel(channelId, list) else channelNames[channelId] = list }
                             else rejectedIds += channelId
                         }
                     }
                     "programme" -> {
                         val t = title
                         if (keepProg && !t.isNullOrBlank()) {
-                            programmes.getOrPut(progChannel) { ArrayList() } += Programme(progChannel, progStart, progStop, t, desc.orEmpty())
+                            if (into != null) into.add(progChannel, progStart, progStop, t, desc.orEmpty())
+                            else programmes.getOrPut(progChannel) { ArrayList() } += Programme(progChannel, progStart, progStop, t, desc.orEmpty())
                             count++
                             if (count >= maxProgrammes) {
                                 warning = "The guide is very large; only the first $maxProgrammes programmes were loaded."
@@ -189,17 +199,58 @@ class XmltvParser(
 }
 
 object EpgMatcher {
-    private val prefixRegex = Regex("""^\s*(\|[a-z0-9 ]{1,6}\||\[[a-z0-9 ]{1,6}\]|[a-z]{2,3}\s*[:|]|[a-z]{2,3}\s+-\s+)\s*""")
-    private val qualityRegex = Regex("""\b(fhd|uhd|hd|sd|4k|hevc|h265|1080p|720p|backup|raw)\b""")
-    private val nonAlnum = Regex("[^a-z0-9]+")
+    private val quality = setOf("fhd", "uhd", "hd", "sd", "4k", "hevc", "h265", "1080p", "720p", "backup", "raw")
 
-    /** "UK: BBC One HD" -> "bbcone", so playlist and guide names can be compared. */
+    /**
+     * "UK: BBC One HD" -> "bbcone", so playlist and guide names can be compared. A playlist can have sixty
+     * thousand names, so this goes through each of them once, by hand.
+     */
     fun normalize(name: String): String {
-        var s = name.lowercase().trim()
-        s = prefixRegex.replace(s, "")
-        s = s.replace("&", "and").replace("+", "plus")
-        s = qualityRegex.replace(s, " ")
-        return nonAlnum.replace(s, "")
+        val s = name.lowercase().trim()
+        val out = StringBuilder(s.length)
+        var i = afterPrefix(s)
+        val w = StringBuilder()
+        fun close() { if (w.isNotEmpty()) { if (w.toString() !in quality) out.append(w); w.setLength(0) } }
+        while (i < s.length) {
+            val c = s[i++]
+            when {
+                c in 'a'..'z' || c in '0'..'9' -> w.append(c)
+                c == '&' -> w.append("and")
+                c == '+' -> w.append("plus")
+                else -> close()
+            }
+        }
+        close()
+        return out.toString()
+    }
+
+    /** Where a name begins after "|uk| ", "[uk] ", "uk: ", "uk| " or "uk - ". */
+    private fun afterPrefix(s: String): Int {
+        var i = 0
+        fun spaces() { while (i < s.length && s[i].isWhitespace()) i++ }
+        spaces()
+        val from = i
+        val c = s.getOrNull(i) ?: return from
+        if (c == '|' || c == '[') {
+            val end = if (c == '|') '|' else ']'
+            i++
+            val inside = i
+            while (i < s.length && i - inside < 6 && (s[i] in 'a'..'z' || s[i] in '0'..'9' || s[i] == ' ')) i++
+            if (i == inside || s.getOrNull(i) != end) return from
+            i++; spaces()
+            return i
+        }
+        while (i < s.length && s[i] in 'a'..'z') i++
+        if (i - from !in 2..3) return from
+        val letters = i
+        spaces()
+        when (s.getOrNull(i)) {
+            ':', '|' -> i++
+            '-' -> if (i > letters && s.getOrNull(i + 1)?.isWhitespace() == true) i++ else return from
+            else -> return from
+        }
+        spaces()
+        return i
     }
 
     /** Predicate for [XmltvParser.parse]: keeps guide channels that match a playlist channel by id or name. */
@@ -228,24 +279,35 @@ object EpgMatcher {
         return out
     }
 
-    /** Current and next programme at [now]. */
-    fun nowNext(list: List<Programme>?, now: Long): Pair<Programme?, Programme?> {
-        if (list.isNullOrEmpty()) return null to null
+    /** The first programme that ends after [t]. */
+    private fun after(list: List<Programme>, t: Long): Int {
+        val timed = list as? Timed
         var lo = 0
         var hi = list.size - 1
         var idx = list.size
-        while (lo <= hi) { // first programme with stop > now
+        while (lo <= hi) {
             val mid = (lo + hi) ushr 1
-            if (list[mid].stop > now) { idx = mid; hi = mid - 1 } else lo = mid + 1
+            if ((timed?.stopAt(mid) ?: list[mid].stop) > t) { idx = mid; hi = mid - 1 } else lo = mid + 1
         }
+        return idx
+    }
+
+    /** Current and next programme at [now]. */
+    fun nowNext(list: List<Programme>?, now: Long): Pair<Programme?, Programme?> {
+        if (list.isNullOrEmpty()) return null to null
+        val idx = after(list, now)
         if (idx >= list.size) return null to null
         val cur = list[idx].takeIf { it.isOnAt(now) }
         val next = if (cur != null) list.getOrNull(idx + 1) else list[idx]
         return cur to next
     }
 
-    fun inWindow(list: List<Programme>?, from: Long, to: Long): List<Programme> =
-        list?.filter { it.stop > from && it.start < to }.orEmpty()
+    fun inWindow(list: List<Programme>?, from: Long, to: Long): List<Programme> {
+        if (list.isNullOrEmpty()) return emptyList()
+        val out = ArrayList<Programme>()
+        for (i in after(list, from) until list.size) { val p = list[i]; if (p.start >= to) break; if (p.stop > from) out += p }
+        return out
+    }
 
     fun minutesBetween(a: Long, b: Long) = ((b - a) / 60_000L).toInt()
 }

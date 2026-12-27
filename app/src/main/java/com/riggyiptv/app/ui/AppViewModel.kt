@@ -8,6 +8,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
@@ -45,14 +46,18 @@ import com.riggyiptv.app.core.Pairing
 import com.riggyiptv.app.core.PairingIdentity
 import com.riggyiptv.app.core.RemotePlaylist
 import com.riggyiptv.app.data.PairingRelay
+import com.riggyiptv.app.data.Quiet
 import com.riggyiptv.app.data.Repository
 import com.riggyiptv.app.data.VpnMonitor
 import com.riggyiptv.app.data.WeatherSource
 import com.riggyiptv.app.player.PlayItem
 import com.riggyiptv.app.player.Playback
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel as Line
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -120,13 +125,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     var history by mutableStateOf<List<WatchEntry>>(emptyList()); private set
     var favourites by mutableStateOf<List<Favourite>>(emptyList()); private set
 
-    var live by mutableStateOf<Load<LiveLibrary>>(Load.Idle); private set
-    var movies by mutableStateOf<Load<VodLibrary>>(Load.Idle); private set
-    var series by mutableStateOf<Load<SeriesLibrary>>(Load.Idle); private set
-    var epg by mutableStateOf<Load<EpgData>>(Load.Idle); private set
-    var epgMap by mutableStateOf<Map<String, String>>(emptyMap()); private set
+    // Lists of sixty thousand: a new one is a new one, without comparing all of it with the last.
+    var live by mutableStateOf<Load<LiveLibrary>>(Load.Idle, referentialEqualityPolicy()); private set
+    var movies by mutableStateOf<Load<VodLibrary>>(Load.Idle, referentialEqualityPolicy()); private set
+    var series by mutableStateOf<Load<SeriesLibrary>>(Load.Idle, referentialEqualityPolicy()); private set
+    var epg by mutableStateOf<Load<EpgData>>(Load.Idle, referentialEqualityPolicy()); private set
+    var epgMap by mutableStateOf<Map<String, String>>(emptyMap(), referentialEqualityPolicy()); private set
     val seasons = mutableStateMapOf<String, Load<List<Season>>>()
     val movieInfo = mutableStateMapOf<String, Movie>()
+    /** What each series that was opened is about. */
+    val seriesPlots = mutableStateMapOf<String, String>()
     /** Season chosen on each series page, so it survives playing an episode and coming back. */
     val selectedSeason = mutableStateMapOf<String, Int>()
     /** Xtream catch-up programme lists per channel, and the day chosen on each catch-up page. */
@@ -157,6 +165,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     var guideGroup by mutableStateOf(ALL)
     var catchupGroup by mutableStateOf(ALL)
 
+    /** Where the page has the small picture. */
+    val picturePlace = com.riggyiptv.app.player.PicturePlace()
     /** The player is a small window in the corner, so you can browse while watching. */
     var mini by mutableStateOf(false); private set
     /** Android's own floating window (where the device has it): only the picture is shown. */
@@ -208,6 +218,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     private var searchJob: Job? = null
     private var epgLoadedAt = 0L
     private var lastHistorySave = 0L
+    private var historyJob: Job? = null
+    /** Saving goes through the device's key store, which takes a TV up to a quarter of a second: never while the app waits. */
+    private val saving = Line<() -> Unit>(Line.UNLIMITED)
+    private val started = android.os.SystemClock.elapsedRealtime()
+    /** When the remote was last used. */
+    var touched = 0L
 
     init {
         playlists = repo.loadPlaylists()
@@ -220,7 +236,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         sortOut({ live }, { liveShelves = it }) { l ->
             // Titles between the channels aren't channels.
             val real = l.channels.filterNot { Names.isHeading(it.name) }
-            Shelves(l.groups, real.groupingBy { it.group }.eachCount(), real.size)
+            Shelves(l.groups, real.groupingBy { it.group }.eachCount(), real.size, l, l.channels.groupBy { it.group })
         }
         sortOut({ live }, { catchupShelves = it }) { l ->
             val kept = l.channels.filter { it.hasCatchup && !Names.isHeading(it.name) }
@@ -237,7 +253,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         } catch (_: Exception) {
             phoneStatus = "Adding from a phone isn't available: this device's secure storage failed."
         }
-        viewModelScope.launch { delay(3_000); checkPhonePlaylists(force = true) }
+        viewModelScope.launch { delay(3_000); checkPhonePlaylists(force = true); withContext(Quiet.context) { runCatching { repo.tidyUp() } } }
+        // Saving, one thing after the other. It finishes what was asked for even when the app has just been closed.
+        keeper.launch {
+            for (job in saving) try { job() } catch (_: Exception) {
+                withContext(Dispatchers.Main) { show("Couldn't save to this device's secure storage. Changes will be lost when the app closes.", error = true) }
+            }
+        }
         val active = activePlaylist
         if (active != null) {
             showOpening(active)
@@ -249,6 +271,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     }
 
     override fun onCleared() {
+        flush()
+        saving.close()
         playback.release()
         vpn.stop()
     }
@@ -260,11 +284,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
 
     private fun friendly(e: Throwable, p: Playlist? = null) = Errors.friendly(e, p?.secrets().orEmpty())
 
-    private inline fun persist(block: () -> Unit) {
-        try {
-            block()
-        } catch (e: Exception) {
-            show("Couldn't save to this device's secure storage. Changes will be lost when the app closes.", error = true)
+    private fun persist(block: () -> Unit) { saving.trySend(block) }
+
+    /**
+     * Newer lists and guides wait until nobody needs what the TV has: not while the app opens, not while someone is
+     * choosing, and not while something plays. If that never comes, they are fetched in the end all the same.
+     */
+    private suspend fun whenCalm() {
+        while (true) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (opening == null && !playback.isOpen && now - touched > 20_000L && now - started > 20_000L || now - started > 60 * 60_000L) return
+            delay(4_000)
         }
     }
 
@@ -343,7 +373,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
                 val ids = favourites.filter { it.ref.kind == ContentKind.LIVE && it.ref.playlistId == id }.mapTo(HashSet()) { it.ref.id }
                 if (ids.isEmpty()) emptyList() else all.filter { it.ref.id in ids }
             }
-            else -> all.filter { it.group == group }
+            else -> liveShelves?.takeIf { it.of === (live as? Load.Ready)?.data }?.let { it.lists[group].orEmpty() } ?: all.filter { it.group == group }
         }
     }
 
@@ -493,7 +523,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     private fun clearCatalogues() {
         liveJob?.cancel(); moviesJob?.cancel(); seriesJob?.cancel(); epgJob?.cancel()
         live = Load.Idle; movies = Load.Idle; series = Load.Idle; epg = Load.Idle
-        epgMap = emptyMap(); seasons.clear(); movieInfo.clear(); selectedSeason.clear()
+        epgMap = emptyMap(); seasons.clear(); movieInfo.clear(); seriesPlots.clear(); selectedSeason.clear()
         catchupLists.clear(); selectedCatchupDay.clear(); openCountry.clear()
         listStates.clear(); gridStates.clear()
     }
@@ -650,12 +680,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             if (old != null && old.channels.isNotEmpty()) {
                 live = Load.Ready(old)
                 loadEpg(p, old.channels)
-                if ((repo.savedAge(p, ContentKind.LIVE) ?: 0) <= 30 * 60_000L || p.type == PlaylistType.M3U_FILE) return@launch
-                val new = saved { repo.live(p, settings.liveFormat, Repository.Source.FRESH) }
+                if ((repo.savedAge(p, ContentKind.LIVE) ?: 0) <= NEW_ENOUGH || p.type == PlaylistType.M3U_FILE) return@launch
+                whenCalm()
+                val new = saved { withContext(Quiet.context) { repo.live(p, settings.liveFormat, Repository.Source.FRESH).takeIf { it != old } } }
                 if (new != null && new.channels.isNotEmpty()) {
                     live = Load.Ready(new)
-                    afterCatalogueLoaded(p)
+                    (epg as? Load.Ready)?.data?.let { d -> epgMap = withContext(Quiet.context) { EpgMatcher.match(new.channels, d) } }
                 }
+                afterCatalogueLoaded(p)
                 return@launch
             }
             try {
@@ -696,8 +728,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             val old = if (skipSaved) null else saved { repo.movies(p, Repository.Source.SAVED) }
             if (old != null) {
                 movies = Load.Ready(old)
-                if ((repo.savedAge(p, ContentKind.MOVIE) ?: 0) > 6 * 3600_000L && p.type != PlaylistType.M3U_FILE) {
-                    saved { repo.movies(p) }?.takeIf { it.movies.isNotEmpty() }?.let { movies = Load.Ready(it) }
+                if ((repo.savedAge(p, ContentKind.MOVIE) ?: 0) > NEW_ENOUGH && p.type != PlaylistType.M3U_FILE) {
+                    whenCalm()
+                    saved { withContext(Quiet.context) { repo.movies(p).takeIf { it != old } } }?.takeIf { it.movies.isNotEmpty() }?.let { movies = Load.Ready(it) }
                 }
                 return@launch
             }
@@ -715,8 +748,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             val old = if (skipSaved) null else saved { repo.series(p, Repository.Source.SAVED) }
             if (old != null) {
                 series = Load.Ready(old)
-                if ((repo.savedAge(p, ContentKind.SERIES) ?: 0) > 6 * 3600_000L && p.type != PlaylistType.M3U_FILE) {
-                    saved { repo.series(p) }?.takeIf { it.series.isNotEmpty() }?.let { series = Load.Ready(it) }
+                if ((repo.savedAge(p, ContentKind.SERIES) ?: 0) > NEW_ENOUGH && p.type != PlaylistType.M3U_FILE) {
+                    whenCalm()
+                    saved { withContext(Quiet.context) { repo.series(p).takeIf { it != old } } }?.takeIf { it.series.isNotEmpty() }?.let { series = Load.Ready(it) }
                 }
                 return@launch
             }
@@ -735,7 +769,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         seasons[key] = Load.Loading
         viewModelScope.launch {
             seasons[key] = try {
-                val list = repo.seasons(p, s)
+                val (list, about) = repo.seasons(p, s)
+                if (about.isNotBlank()) seriesPlots[key] = about
                 if (list.isEmpty()) Load.Failed("Your provider didn't list any episodes for this series.") else Load.Ready(list)
             } catch (e: CancellationException) {
                 throw e
@@ -758,34 +793,43 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     fun ensureEpg(force: Boolean) {
         val p = activePlaylist ?: return
         val lib = (live as? Load.Ready)?.data ?: return
-        val stale = System.currentTimeMillis() - epgLoadedAt > 6 * 3600_000L
+        val stale = System.currentTimeMillis() - epgLoadedAt > NEW_ENOUGH
         if (!force && epg is Load.Loading) return
         if (!force && epg is Load.Ready && !stale) return
-        loadEpg(p, lib.channels)
+        loadEpg(p, lib.channels, force)
     }
 
-    private fun loadEpg(p: Playlist, channels: List<Channel>) {
+    private fun loadEpg(p: Playlist, channels: List<Channel>, force: Boolean = false) {
         epgJob?.cancel()
         if (repo.epgUrlFor(p).isBlank()) {
             epg = Load.Failed("No TV guide address is set for this playlist. Open Playlists, edit the playlist and add an XMLTV address.")
             return
         }
-        epg = Load.Loading
+        val showing = epg is Load.Ready
+        if (!showing || force) epg = Load.Loading
         epgJob = viewModelScope.launch {
+            fun show(g: Pair<EpgData, Map<String, String>>, age: Long) { epg = Load.Ready(g.first); epgMap = g.second; epgLoadedAt = System.currentTimeMillis() - age }
             try {
-                val data = repo.epg(p, channels)
-                val map = withContext(Dispatchers.Default) { EpgMatcher.match(channels, data) }
-                epg = Load.Ready(data)
-                epgMap = map
-                epgLoadedAt = System.currentTimeMillis()
-                if (data.warning.isNotBlank()) show(data.warning)
+                // The last one still says what's on, and opens at once; a newer one can wait for a quiet moment.
+                val old = if (force || showing) null else saved { repo.savedGuide(p)?.let { (d, age) -> withContext(Dispatchers.Default) { d to EpgMatcher.match(channels, d) } to age } }
+                if (old != null) {
+                    show(old.first, old.second.coerceAtMost(NEW_ENOUGH * 2))
+                    if (old.second < NEW_ENOUGH) return@launch
+                }
+                if (old != null || showing && !force) whenCalm()
+                val new = withContext(Quiet.context) { val d = repo.epg(p, channels); d to EpgMatcher.match(channels, d) }
+                show(new, 0L)
+                if (new.first.warning.isNotBlank()) this@AppViewModel.show(new.first.warning)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                epg = Load.Failed("TV guide: ${friendly(e, p)}")
+                if (epg !is Load.Ready) epg = Load.Failed("TV guide: ${friendly(e, p)}")
             }
         }
     }
+
+    /** What a programme is about, from the guide's file where that has it. */
+    fun about(p: Programme): String = (epg as? Load.Ready)?.data?.about(p) ?: p.description
 
     fun programmesFor(ch: Channel): List<Programme> {
         val data = (epg as? Load.Ready)?.data ?: return emptyList()
@@ -956,8 +1000,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
 
     fun eraseEverything() {
         playback.close()
+        historyJob?.cancel()
         clearCatalogues()
-        repo.eraseEverything()
+        persist { repo.eraseEverything() }
         playlists = emptyList(); history = emptyList(); favourites = emptyList(); settings = AppSettings()
         stack = listOf(Screen.Top(Section.HOME))
         focus.request("first:HOME")
@@ -1035,14 +1080,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         if (!wasMini) focus.restore(PLAYER_SLOT)
     }
 
-    private fun Channel.toItem() = PlayItem(ref, name, group, logo)
+    /** Channels as things to play, each made when it's asked for: "All channels" can be sixty thousand. */
+    private class Lineup(val channels: List<Channel>) : AbstractList<PlayItem>(), RandomAccess {
+        override val size: Int get() = channels.size
+        override fun get(index: Int): PlayItem = channels[index].let { PlayItem(it.ref, it.name, it.group, it.logo) }
+        override fun equals(other: Any?): Boolean = other is Lineup && other.channels === channels
+        override fun hashCode(): Int = System.identityHashCode(channels)
+    }
 
     fun playChannel(ch: Channel, context: List<Channel>, small: Boolean = false) {
         // Choosing the channel that's already in the corner opens it up again.
         if (mini && playback.current?.ref?.key == ch.ref.key) { expandPlayer(); return }
         val list = context.ifEmpty { listOf(ch) }
         val idx = list.indexOfFirst { it.ref.same(ch.ref) }.coerceAtLeast(0)
-        openPlayer(list.map { it.toItem() }, idx, 0L, small)
+        openPlayer(Lineup(list), idx, 0L, small)
     }
 
     fun playMovie(m: Movie) {
@@ -1112,7 +1163,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             updatedAt = System.currentTimeMillis(), parentId = item.parentId
         )
         history = Library.upsertHistory(history, entry)
-        saveHistoryThrottled(force = true)
+        saveHistorySoon()
     }
 
     override fun onProgress(item: PlayItem, positionMs: Long, durationMs: Long, final: Boolean) {
@@ -1121,13 +1172,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         history = history.toMutableList().also {
             it[idx] = it[idx].copy(positionMs = positionMs, durationMs = durationMs, updatedAt = System.currentTimeMillis())
         }
-        saveHistoryThrottled(force = final)
+        if (final) saveHistorySoon() else if (System.currentTimeMillis() - lastHistorySave > 30_000L) saveHistorySoon()
     }
 
-    private fun saveHistoryThrottled(force: Boolean) {
-        val now = System.currentTimeMillis()
-        if (!force && now - lastHistorySave < 30_000L) return
-        lastHistorySave = now
+    /** A few seconds later, so that going through ten channels saves once. */
+    private fun saveHistorySoon() {
+        if (historyJob?.isActive == true) return
+        lastHistorySave = System.currentTimeMillis()
+        historyJob = viewModelScope.launch { delay(2_500); persist { repo.saveHistory(history) } }
+    }
+
+    /** The app is leaving the screen: what was still waiting to be saved is saved now. */
+    fun flush() {
+        if (historyJob?.isActive != true) return
+        historyJob?.cancel()
         persist { repo.saveHistory(history) }
     }
 
@@ -1135,5 +1193,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         const val ALL = "All"
         const val FAVOURITES = "★ Favourites"
         private const val PLAYER_SLOT = "player"
+        /** Lists and guides younger than this aren't fetched again by themselves. */
+        private const val NEW_ENOUGH = 8 * 3600_000L
+        private val keeper = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
 }

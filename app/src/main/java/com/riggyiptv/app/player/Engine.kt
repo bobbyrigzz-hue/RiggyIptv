@@ -1,0 +1,65 @@
+package com.riggyiptv.app.player
+
+import android.content.Context
+import android.os.Handler
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.LoadControl
+import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.upstream.DefaultAllocator
+import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
+import androidx.media3.exoplayer.video.VideoRendererEventListener
+import java.util.ArrayList
+
+// How much the player reads ahead, and what it decodes with.
+
+/**
+ * Starts quickly, then reads well ahead so short network hiccups are never noticed, as far as the device's
+ * memory goes: what is read is kept in the app's own memory, together with the lists and the guide.
+ */
+class Reading private constructor(private val bytes: Int, film: Boolean) : DefaultLoadControl(
+    DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE), 30_000, 60_000, 1_000, 2_500, bytes, false,
+    // The last seconds of a film are kept, so skipping back a little needs no new connection. A channel can't be
+    // skipped back, and in 4K what was kept left no room for what comes next: it stopped every half a minute.
+    if (film) 10_000 else 0, true
+) {
+    /** What is kept counts as read. However much that is, there is always something to play next. */
+    override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean =
+        super.shouldContinueLoading(parameters) || (parameters.bufferedDurationUs < 4_000_000L && allocator.totalBytesAllocated < bytes / 2 * 3)
+
+    companion object {
+        private const val MB = 1024 * 1024
+        fun with(film: Boolean) = Reading((Runtime.getRuntime().maxMemory() / 6).coerceIn(24L * MB, 64L * MB).toInt(), film)
+    }
+}
+
+/**
+ * The TV's own decoders. When one of them fails, the next is tried; but never one that works the picture out on the
+ * processor when the TV has its own for it. In 4K that takes everything the TV has: the app stands still, and dies.
+ */
+class Decoders(context: Context) : DefaultRenderersFactory(context) {
+    init { setEnableDecoderFallback(true) }
+
+    override fun buildVideoRenderers(
+        context: Context, extensionRendererMode: Int, mediaCodecSelector: MediaCodecSelector, enableDecoderFallback: Boolean,
+        eventHandler: Handler, eventListener: VideoRendererEventListener, allowedVideoJoiningTimeMs: Long, out: ArrayList<Renderer>
+    ) {
+        out += object : MediaCodecVideoRenderer(
+            context, codecAdapterFactory, mediaCodecSelector, allowedVideoJoiningTimeMs, enableDecoderFallback, eventHandler, eventListener, MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY
+        ) {
+            override fun getDecoderInfos(mediaCodecSelector: MediaCodecSelector, format: Format, requiresSecureDecoder: Boolean): List<MediaCodecInfo> =
+                own(super.getDecoderInfos(mediaCodecSelector, format, requiresSecureDecoder), format)
+        }
+    }
+
+    private fun own(all: List<MediaCodecInfo>, f: Format): List<MediaCodecInfo> {
+        val hard = all.filter { it.hardwareAccelerated }
+        if (hard.isEmpty() || hard.size == all.size) return all
+        val large = f.width > 1920 || f.height > 1088
+        return if (large || hard.any { d -> runCatching { d.isFormatSupported(f) }.getOrDefault(false) }) hard else all
+    }
+}

@@ -1,8 +1,12 @@
 package com.riggyiptv.app.player
 
 import android.content.Context
+import android.os.HandlerThread
+import android.os.Process
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -11,10 +15,9 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.VideoSize
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.HttpDataSource
-import androidx.media3.exoplayer.DefaultLoadControl
-import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.hls.HlsMediaSource
@@ -31,6 +34,7 @@ import com.riggyiptv.app.core.ContentKind
 import com.riggyiptv.app.core.Errors
 import com.riggyiptv.app.core.MediaRef
 import com.riggyiptv.app.data.Http
+import com.riggyiptv.app.data.Trouble
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -80,14 +84,15 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         fun onProgress(item: PlayItem, positionMs: Long, durationMs: Long, final: Boolean)
     }
 
-    var queue by mutableStateOf<List<PlayItem>>(emptyList())
+    /** Compared by being the same list or not: it can hold every channel there is. */
+    var queue by mutableStateOf<List<PlayItem>>(emptyList(), referentialEqualityPolicy())
         private set
     var index by mutableStateOf(0)
         private set
     var ui by mutableStateOf(PlayerUi())
         private set
 
-    val current: PlayItem? get() = queue.getOrNull(index)
+    val current: PlayItem? by derivedStateOf { queue.getOrNull(index) }
     val isOpen: Boolean get() = queue.isNotEmpty()
     val isCatchup: Boolean get() = current?.ref?.kind == ContentKind.CATCHUP
     val canSeek: Boolean get() = current?.isLive == false && ui.durationMs > 0
@@ -105,7 +110,13 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
     private var liveStopsSince = 0L
     private var pausedAt = 0L
 
-    private var exo: ExoPlayer? = null
+    /** The player in use. */
+    private var exo: ExoPlayer? by mutableStateOf(null)
+    /** Films have a player of their own, because only they keep what was just played. Each is made once and stays. */
+    private var channelPlayer: ExoPlayer? = null
+    private var filmPlayer: ExoPlayer? = null
+    /** Both work on this thread, so one has let go of the TV's decoder before the other asks for it. */
+    private val thread by lazy { HandlerThread("riggy-player", Process.THREAD_PRIORITY_AUDIO).apply { start() } }
     private var usingHls = false
     private var triedOtherFormat = false
     private var retries = 0
@@ -115,7 +126,20 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
     private var tickJob: Job? = null
     private var resumeOnStart = false
 
-    fun player(): ExoPlayer = exo ?: build().also { exo = it }
+    fun player(): ExoPlayer = exo ?: choosePlayer()
+
+    /** What the picture is taken from; nothing until something has been played. */
+    val onScreen: ExoPlayer? get() = exo
+
+    private fun choosePlayer(): ExoPlayer {
+        val film = current?.ref?.kind == ContentKind.MOVIE || current?.ref?.kind == ContentKind.EPISODE
+        val p = if (film) filmPlayer ?: build(true).also { filmPlayer = it } else channelPlayer ?: build(false).also { channelPlayer = it }
+        if (exo !== p) exo = p
+        return p
+    }
+
+    /** Making a player takes a slow TV a moment: done while nothing is happening, so the first channel needn't wait for it. */
+    fun getReady() { if (exo == null) choosePlayer() }
 
     /** Stops and drops the connection at once, so the account is free for the next stream. */
     private fun halt() {
@@ -123,36 +147,32 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         StreamHttp.hangUp()
     }
 
-    private fun build(): ExoPlayer {
-        val loadControl = DefaultLoadControl.Builder()
-            // Starts quickly, then reads well ahead so short network hiccups are never noticed.
-            .setBufferDurationsMs(30_000, 60_000, 1_000, 2_500)
-            // What was just played is kept, so skipping back a little needs no new connection.
-            .setBackBuffer(30_000, true)
-            .setTargetBufferBytes(80 * 1024 * 1024)
-            .build()
+    private fun build(film: Boolean): ExoPlayer {
         val audio = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
             .build()
-        // If the TV's own decoder fails on a stream, try the next one instead of giving up.
-        val renderers = DefaultRenderersFactory(context).setEnableDecoderFallback(true)
-        return ExoPlayer.Builder(context, renderers)
-            .setLoadControl(loadControl)
+        return ExoPlayer.Builder(context, Decoders(context))
+            .setLoadControl(Reading.with(film))
+            .setPlaybackLooper(thread.looper)
             .setAudioAttributes(audio, true)
             .setHandleAudioBecomingNoisy(true)
             .build()
             .also {
-                it.addListener(listener)
-                it.addAnalyticsListener(loads)
+                it.addListener(Listener(it))
+                it.addAnalyticsListener(Loads(it))
                 if (com.riggyiptv.app.BuildConfig.DEBUG) it.addAnalyticsListener(androidx.media3.exoplayer.util.EventLogger())
                 // Subtitles stay off until someone turns them on.
                 it.trackSelectionParameters = it.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
             }
     }
 
-    private val listener = object : Player.Listener {
+    private inner class Listener(private val p: ExoPlayer) : Player.Listener {
+        /** The other player may still have something to say after it was stopped. */
+        private val mine get() = p === exo
+
         override fun onPlaybackStateChanged(playbackState: Int) {
+            if (!mine) return
             ui = ui.copy(buffering = playbackState == Player.STATE_BUFFERING)
             if (playbackState == Player.STATE_READY) {
                 retries = 0
@@ -163,23 +183,27 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            ui = ui.copy(playing = isPlaying)
+            if (mine) ui = ui.copy(playing = isPlaying)
+        }
+
+        override fun onVideoSizeChanged(videoSize: VideoSize) {
+            if (mine && isOpen && videoSize.width > 0) Trouble.doing = "playing ${kind()}, ${videoSize.width} by ${videoSize.height}"
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            exo?.let { if (it.currentMediaItemIndex > 0) it.removeMediaItems(0, it.currentMediaItemIndex) }
+            if (p.currentMediaItemIndex > 0) p.removeMediaItems(0, p.currentMediaItemIndex)
         }
 
-        override fun onPlayerError(error: PlaybackException) = handleError(error)
+        override fun onPlayerError(error: PlaybackException) { if (mine) handleError(error) }
     }
 
     /**
      * A live stream that ends was cut off. The next connection is lined up while the last few seconds still
      * play, so most cuts are never seen.
      */
-    private val loads = object : AnalyticsListener {
+    private inner class Loads(private val p: ExoPlayer) : AnalyticsListener {
         override fun onLoadCompleted(eventTime: AnalyticsListener.EventTime, load: LoadEventInfo, data: MediaLoadData) {
-            val p = exo ?: return
+            if (p !== exo) return
             if (current?.isLive != true || usingHls || data.dataType != C.DATA_TYPE_MEDIA_PROGRESSIVE_LIVE && data.dataType != C.DATA_TYPE_MEDIA) return
             if (p.currentMediaItemIndex < p.mediaItemCount - 1 || p.playbackState == Player.STATE_IDLE) return
             if (!countStop()) return
@@ -189,7 +213,7 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
                 val item = current ?: return@launch
                 val url = candidates.getOrNull(candidateIndex) ?: return@launch
                 if (item.isLive && p.playbackState != Player.STATE_IDLE && p.currentMediaItemIndex == p.mediaItemCount - 1) {
-                        p.addMediaSource(mediaSource(item, url, false))
+                    p.addMediaSource(mediaSource(item, url, false))
                     if (p.playbackState == Player.STATE_ENDED) p.seekToNextMediaItem()
                 }
             }
@@ -219,6 +243,8 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         pausedAt = 0L
         queue = items
         index = startIndex.coerceIn(0, items.lastIndex)
+        choosePlayer()
+        Trouble.doing = "opening ${kind()}"
         retries = 0
         triedOtherFormat = false
         candidates = emptyList()
@@ -350,6 +376,15 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         if (isCatchup) openCatchup(ui.positionMs, 0L) else prepare(if (current?.isLive == true) 0L else at, usingHls)
     }
 
+    private var decoderStops = 0
+    private var decoderStopsSince = 0L
+    /** False once the decoder has failed more than three times in half a minute: then it really can't do it. */
+    private fun countDecoder(): Boolean {
+        val now = System.currentTimeMillis()
+        if (now - decoderStopsSince > 30_000L) { decoderStops = 0; decoderStopsSince = now }
+        return ++decoderStops <= 3
+    }
+
     private fun showBusy() { scope.launch { waitingSince = System.currentTimeMillis(); if (isOpen && ui.error == null && ui.buffering) ui = ui.copy(providerBusy = true) } }
 
     // ---------- errors ----------
@@ -367,6 +402,17 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
             triedOtherFormat = true
             ui = ui.copy(notice = "Trying another stream format…")
             prepare(position, !usingHls)
+            return
+        }
+        // The TV's decoder hadn't let go of the last channel yet, or was taken away: it is free again in a moment.
+        if (error.errorCode in DECODER_BUSY && countDecoder()) {
+            ui = ui.copy(buffering = true, error = null)
+            halt()
+            pendingJob?.cancel()
+            pendingJob = scope.launch {
+                delay(300L * decoderStops * decoderStops)
+                if (isCatchup) openCatchup(ui.positionMs, 0L) else prepare(if (current?.isLive == true) 0L else position, usingHls)
+            }
             return
         }
         val http = (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
@@ -546,7 +592,10 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         scope.launch { delay(2_500L); if (ui.notice == text) ui = ui.copy(notice = null) }
     }
 
+    private fun kind() = when (current?.ref?.kind) { ContentKind.LIVE -> "a channel"; ContentKind.CATCHUP -> "catch-up"; else -> "a film" }
+
     fun close() {
+        Trouble.doing = "in the menus"
         saveProgress(final = true)
         pendingJob?.cancel()
         tickJob?.cancel()
@@ -573,9 +622,10 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
     fun release() {
         tickJob?.cancel()
         pendingJob?.cancel()
-        exo?.removeListener(listener)
-        exo?.release()
         exo = null
+        channelPlayer?.release(); channelPlayer = null
+        filmPlayer?.release(); filmPlayer = null
+        thread.quitSafely()
     }
 
     private fun startTicker() {
@@ -585,6 +635,8 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
             while (isActive && isOpen) {
                 exo?.let { p ->
                     unstick(p)
+                    // Nothing shows how long a channel has been on, so nothing needs to be told.
+                    if (current?.isLive == true) return@let
                     val d = p.duration
                     val at = when {
                         scrubTo != null -> ui.positionMs
@@ -619,14 +671,22 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         private val NETWORK_ERRORS = setOf(
             PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
             PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
-            PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
-            PlaybackException.ERROR_CODE_TIMEOUT
+            PlaybackException.ERROR_CODE_IO_UNSPECIFIED
         )
         private val FORMAT_ERRORS = setOf(
             PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
             PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
             PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED,
             PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED
+        )
+        private val DECODER_BUSY = setOf(
+            PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+            PlaybackException.ERROR_CODE_DECODING_FAILED,
+            PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED,
+            PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED,
+            PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED,
+            PlaybackException.ERROR_CODE_TIMEOUT,
+            PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK
         )
         private val DECODER_ERRORS = setOf(
             PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,

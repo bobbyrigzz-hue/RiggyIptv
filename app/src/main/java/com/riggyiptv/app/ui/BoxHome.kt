@@ -36,7 +36,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -102,7 +101,7 @@ import com.riggyiptv.app.core.Names
 import com.riggyiptv.app.core.Sky
 import com.riggyiptv.app.core.Tidy
 import com.riggyiptv.app.core.Weather
-import com.riggyiptv.app.player.VideoSurface
+import com.riggyiptv.app.player.pictureHere
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
@@ -504,7 +503,9 @@ private fun DrawScope.line(
         if (cell != null) { if (sheet != null) flag(sheet, cell, Offset(x, y - side / 2), side, alpha) }
         else (if (row.icon != null) painters[row.icon] else if (row.place.isNullOrEmpty()) dots else globe)?.let { painter ->
             val tint = if (row.red) lerp(Riggy.AccentBright, Color.White, near) else colour
-            withTransform({ translate(x, y - side / 2) }) { with(painter) { draw(Size(side, side), alpha, ColorFilter.tint(tint)) } }
+            // Drawn at one size and made larger from there: at every other size it would have to be worked out again.
+            val even = 20.dp.toPx()
+            withTransform({ translate(x, y - side / 2); scale(z, z, Offset.Zero) }) { with(painter) { draw(Size(even, even), alpha, ColorFilter.tint(tint)) } }
         }
     }
     val end = left + room - row.end.dp.toPx()
@@ -560,10 +561,7 @@ private fun SideWindow(vm: AppViewModel, width: Dp) {
     val shape = RoundedCornerShape(20.dp)
     val ui = vm.playback.ui
     Column(Modifier.width(width).background(Color(0xE6090708), shape).border(1.dp, Riggy.Metal, shape).padding(8.dp)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black)) {
-            VideoSurface(vm.playback, Modifier.fillMaxSize()) { vm.expandPlayer() }
-            if (ui.buffering && ui.error == null) CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.align(Alignment.Center).size(26.dp))
-        }
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black).pictureHere(vm.picturePlace))
         Column(Modifier.height(50.dp).padding(horizontal = 6.dp), verticalArrangement = Arrangement.Center) {
             Text(if (item.isLive) Tidy.channel(item.title).title else item.title, color = Color.White, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(ui.error?.let { "Stopped" } ?: "Menu (≡) turns it off", color = Riggy.Dim, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1)

@@ -130,8 +130,9 @@ private fun CatchupRow(vm: AppViewModel, channel: Channel, p: Programme, now: Lo
             )
             Column(Modifier.weight(1f)) {
                 Text(p.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (p.description.isNotBlank()) {
-                    Text(p.description, color = Riggy.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val about = remember(p) { vm.about(p) }
+                if (about.isNotBlank()) {
+                    Text(about, color = Riggy.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (onNow) {

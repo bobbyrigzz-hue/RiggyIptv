@@ -168,8 +168,7 @@ class Opening(val kind: Kind, private val vm: AppViewModel) {
                 }
                 else -> when (val e = vm.epg) {
                     is Load.Ready -> {
-                        val last = e.data.programmes.values.maxOfOrNull { it.lastOrNull()?.stop ?: 0L } ?: 0L
-                        val days = ((last - System.currentTimeMillis() + 12 * 3600_000L) / (24 * 3600_000L)).toInt()
+                        val days = ((e.data.until - System.currentTimeMillis() + 12 * 3600_000L) / (24 * 3600_000L)).toInt()
                         if (days > 0 && parts.size > 3) settle(3, days, if (days == 1) " day" else " days")
                         true
                     }

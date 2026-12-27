@@ -2,7 +2,6 @@
 
 package com.riggyiptv.app.player
 
-import android.view.ViewGroup
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.horizontalScroll
@@ -32,6 +31,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,6 +68,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -75,14 +76,12 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.PlayerView
 import com.riggyiptv.app.ui.AppViewModel
 import com.riggyiptv.app.ui.ButtonStyle
 import com.riggyiptv.app.ui.ProgressLine
@@ -93,30 +92,7 @@ import com.riggyiptv.app.ui.shownName
 import com.riggyiptv.app.ui.formatDuration
 import kotlinx.coroutines.delay
 
-/** The picture. The same player is handed from the full screen to the small window and back. */
-@Composable
-fun VideoSurface(pb: Playback, modifier: Modifier, onTap: (() -> Unit)? = null) {
-    AndroidView(
-        factory = { ctx ->
-            PlayerView(ctx).apply {
-                layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                useController = false
-                isFocusable = false
-                isFocusableInTouchMode = false
-                descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
-                keepScreenOn = true
-                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
-                if (onTap != null) setOnClickListener { onTap() } else isClickable = false
-                player = pb.player()
-            }
-        },
-        update = { it.player = pb.player() },
-        onRelease = { it.player = null },
-        modifier = modifier
-    )
-}
-
+/** Everything over the picture while it fills the screen. The picture itself is under this (see Picture.kt). */
 @Composable
 fun PlayerScreen(vm: AppViewModel) {
     val pb = vm.playback
@@ -129,6 +105,8 @@ fun PlayerScreen(vm: AppViewModel) {
     val rootFocus = remember { FocusRequester() }
     val playFocus = remember { FocusRequester() }
     val retryFocus = remember { FocusRequester() }
+    /** Whether the remote is here. */
+    val remote = remember { booleanArrayOf(false) }
 
     var channels by remember { mutableStateOf(false) }
 
@@ -144,13 +122,18 @@ fun PlayerScreen(vm: AppViewModel) {
     }
     LaunchedEffect(controls, ui.error, channels) {
         if (channels && ui.error == null) return@LaunchedEffect
-        delay(60)
-        runCatching {
-            when {
-                ui.error != null -> retryFocus.requestFocus()
-                controls -> playFocus.requestFocus()
-                else -> rootFocus.requestFocus()
+        delay(20)
+        // The page behind keeps its place but not the remote: this asks until it has it.
+        for (i in 0 until 20) {
+            runCatching {
+                when {
+                    ui.error != null -> retryFocus.requestFocus()
+                    controls -> playFocus.requestFocus()
+                    else -> rootFocus.requestFocus()
+                }
             }
+            if (remote[0]) break
+            delay(40)
         }
     }
 
@@ -159,8 +142,9 @@ fun PlayerScreen(vm: AppViewModel) {
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .pointerInput(Unit) { detectTapGestures { controls = !controls } }
             .focusRequester(rootFocus)
+            .onFocusChanged { remote[0] = it.hasFocus }
             .onPreviewKeyEvent { ev ->
                 if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 activity++
@@ -189,7 +173,6 @@ fun PlayerScreen(vm: AppViewModel) {
             }
             .focusable()
     ) {
-        VideoSurface(pb, Modifier.fillMaxSize()) { controls = !controls }
         if (vm.inPictureInPicture) return@Box
 
         if (ui.buffering && ui.error == null) {

@@ -45,7 +45,11 @@ import kotlin.math.min
 // What the home lists above each section's picture, and how the list turns. How it looks is in BoxHome.kt.
 
 /** A list's categories and how many things each of them holds. Sorted out once, in the background. */
-class Shelves(val groups: List<String>, val counts: Map<String, Int>, val total: Int) {
+class Shelves(
+    val groups: List<String>, val counts: Map<String, Int>, val total: Int,
+    /** For channels: the list this was made of, and the channels of every category. */
+    val of: Any? = null, val lists: Map<String, List<com.riggyiptv.app.core.Channel>> = emptyMap()
+) {
     val tree = CategoryTree(groups)
 }
 
@@ -164,7 +168,8 @@ class Glide(start: Float, private val pull: Float) {
             if (currentCoroutineContext()[MotionDurationScale]?.scaleFactor == 0f) { jump(target); continue }
             var last = 0L
             while (value != target) withFrameNanos { t ->
-                move(if (last == 0L) 1f / 60 else min((t - last) / 1e9f, 0.034f))
+                // By the clock, however few pictures the TV manages: it's there in the same time.
+                move(if (last == 0L) 1f / 60 else min((t - last) / 1e9f, 0.1f))
                 last = t
             }
         }

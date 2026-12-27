@@ -10,6 +10,8 @@ import com.riggyiptv.app.core.Codec
 import com.riggyiptv.app.core.ContentKind
 import com.riggyiptv.app.core.EpgData
 import com.riggyiptv.app.core.EpgMatcher
+import com.riggyiptv.app.core.GuideFile
+import com.riggyiptv.app.core.GuideWriter
 import com.riggyiptv.app.core.Favourite
 import com.riggyiptv.app.core.JsonParser
 import com.riggyiptv.app.core.JsonValue
@@ -37,7 +39,6 @@ import com.riggyiptv.app.core.XtreamAuth
 import com.riggyiptv.app.core.XtreamParser
 import com.riggyiptv.app.core.XtreamUrls
 import com.riggyiptv.app.core.orderedGroups
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
@@ -102,6 +103,7 @@ class Repository(private val context: Context) {
     fun eraseEverything() {
         store.clearAll()
         saved.deleteAll()
+        guides.deleteRecursively()
         playlistDir().deleteRecursively()
         m3uCache.clear(); authCache.clear()
     }
@@ -112,7 +114,7 @@ class Repository(private val context: Context) {
      * Logs in to an Xtream server. If the address has no http/https prefix, HTTPS is tried first and
      * plain HTTP only if HTTPS fails. Returns the working server address and the account details.
      */
-    suspend fun verifyXtream(server: String, username: String, password: String): Pair<String, XtreamAuth> = withContext(Dispatchers.IO) {
+    suspend fun verifyXtream(server: String, username: String, password: String): Pair<String, XtreamAuth> = withContext(Quiet.io()) {
         val trimmed = server.trim()
         if (trimmed.isEmpty()) throw UserFacingException("Enter the server address from your provider.")
         val candidates = if (XtreamUrls.hasScheme(trimmed)) listOf(trimmed) else listOf("https://$trimmed", "http://$trimmed")
@@ -131,7 +133,7 @@ class Repository(private val context: Context) {
         throw last ?: UserFacingException("Couldn't connect to the server.")
     }
 
-    suspend fun fetchM3u(playlistId: String, url: String): M3uLibrary = withContext(Dispatchers.IO) {
+    suspend fun fetchM3u(playlistId: String, url: String): M3uLibrary = withContext(Quiet.io()) {
         val result = run {
         val copy = saved.Copy(playlistId, "m3u")
         try {
@@ -147,7 +149,7 @@ class Repository(private val context: Context) {
     }
 
     /** Copies a picked M3U file into private app storage so it keeps working if the original is moved. */
-    suspend fun importM3uFile(playlistId: String, uri: Uri): M3uLibrary = withContext(Dispatchers.IO) {
+    suspend fun importM3uFile(playlistId: String, uri: Uri): M3uLibrary = withContext(Quiet.io()) {
         val target = File(playlistDir(), "$playlistId.m3u")
         val input = context.contentResolver.openInputStream(uri) ?: throw UserFacingException("The selected file couldn't be opened.")
         input.use { src -> target.outputStream().use { src.copyTo(it) } }
@@ -173,7 +175,13 @@ class Repository(private val context: Context) {
     fun invalidate(playlistId: String, keepSaved: Boolean = false) {
         m3uCache.remove(playlistId)
         authCache.remove(playlistId)
-        if (!keepSaved) saved.delete(playlistId)
+        if (!keepSaved) { saved.delete(playlistId); File(guides, "$playlistId.guide").delete() }
+    }
+
+    /** Lists that were still arriving when the app was closed are of no use, and can be very large. */
+    fun tidyUp() {
+        val old = System.currentTimeMillis() - 10 * 60_000L
+        for (dir in listOf(guides, File(context.cacheDir, "catalogue"))) dir.listFiles()?.forEach { if (it.name.endsWith(".part") && it.lastModified() < old) it.delete() }
     }
 
     /** How old the saved list is, in milliseconds; null when nothing is saved. */
@@ -195,8 +203,8 @@ class Repository(private val context: Context) {
     private suspend fun m3u(p: Playlist, from: Source = Source.PROVIDER): M3uLibrary {
         if (from != Source.FRESH) m3uCache[p.id]?.let { return it }
         return when {
-            p.type == PlaylistType.M3U_FILE -> withContext(Dispatchers.IO) { parseLocal(p.id, File(playlistDir(), p.source)) }
-            from == Source.SAVED -> withContext(Dispatchers.IO) {
+            p.type == PlaylistType.M3U_FILE -> withContext(Quiet.io()) { parseLocal(p.id, File(playlistDir(), p.source)) }
+            from == Source.SAVED -> withContext(Quiet.io()) {
                 val result = (saved.open(p.id, "m3u") ?: nothingSaved()).bufferedReader(Charsets.UTF_8).use { M3uParser.parse(it.lineSequence()) }
                 M3uParser.toLibrary(p.id, result).also { m3uCache[p.id] = it }
             }
@@ -218,13 +226,13 @@ class Repository(private val context: Context) {
 
     private suspend fun auth(p: Playlist, from: Source = Source.PROVIDER): XtreamAuth {
         if (from != Source.FRESH) authCache[p.id]?.let { return it }
-        return withContext(Dispatchers.IO) { reply(p, "auth", account(p).apiUrl(), from, XtreamParser::parseAuth).also { authCache[p.id] = it } }
+        return withContext(Quiet.io()) { reply(p, "auth", account(p).apiUrl(), from, XtreamParser::parseAuth).also { authCache[p.id] = it } }
     }
 
     fun cachedAuth(playlistId: String): XtreamAuth? = authCache[playlistId]
 
     /** Streams a JSON array endpoint item by item. A non-array reply (error object, empty) yields nothing. */
-    private suspend fun <T> streamList(p: Playlist, action: String, from: Source, map: (JsonValue) -> T?): List<T> = withContext(Dispatchers.IO) {
+    private suspend fun <T> streamList(p: Playlist, action: String, from: Source, map: (JsonValue) -> T?): List<T> = withContext(Quiet.io()) {
         val out = ArrayList<T>()
         val ctx = currentCoroutineContext()
         fun read(input: java.io.InputStream) = JsonParser(InputStreamReader(input, Charsets.UTF_8)).streamArray { item ->
@@ -244,7 +252,7 @@ class Repository(private val context: Context) {
         out
     }
 
-    private suspend fun categories(p: Playlist, action: String, from: Source): Map<String, String> = withContext(Dispatchers.IO) {
+    private suspend fun categories(p: Playlist, action: String, from: Source): Map<String, String> = withContext(Quiet.io()) {
         runCatching { reply(p, action, account(p).apiUrl(action), from, XtreamParser::parseCategories) }.getOrDefault(emptyMap())
     }
 
@@ -282,18 +290,19 @@ class Repository(private val context: Context) {
         else -> m3u(p, from).series
     }
 
-    suspend fun seasons(p: Playlist, s: Series): List<Season> = when (p.type) {
-        PlaylistType.XTREAM -> withContext(Dispatchers.IO) {
+    /** A series' episodes, and what it is about: the list of all series goes without that, because it's read one at a time. */
+    suspend fun seasons(p: Playlist, s: Series): Pair<List<Season>, String> = when (p.type) {
+        PlaylistType.XTREAM -> withContext(Quiet.io()) {
             val json = JsonValue.parse(Http.text(account(p).apiUrl("get_series_info", "&series_id=${s.ref.id}")))
-            XtreamParser.parseSeriesInfo(json, p.id).map { s -> s.copy(episodes = s.episodes.distinctBy { it.ref.key }) }
+            XtreamParser.parseSeriesInfo(json, p.id).map { x -> x.copy(episodes = x.episodes.distinctBy { it.ref.key }) } to json["info"]["plot"].str()
         }
-        else -> m3u(p).seasons[s.ref.id].orEmpty()
+        else -> m3u(p).seasons[s.ref.id].orEmpty() to ""
     }
 
     /** Latest movie details (plot, rating) for Xtream; returns the input if the provider has none. */
     suspend fun movieDetails(p: Playlist, m: Movie): Movie {
         if (p.type != PlaylistType.XTREAM) return m
-        return withContext(Dispatchers.IO) {
+        return withContext(Quiet.io()) {
             runCatching {
                 val info = JsonValue.parse(Http.text(account(p).apiUrl("get_vod_info", "&vod_id=${m.ref.id}")))["info"]
                 m.copy(
@@ -312,21 +321,42 @@ class Repository(private val context: Context) {
         }
     }
 
-    suspend fun epg(p: Playlist, channels: List<Channel>): EpgData = withContext(Dispatchers.IO) {
+    private val guides = File(context.cacheDir, "guide")
+    private fun guideFile(p: Playlist) = File(guides, "${p.id}.guide")
+    /** Another address means another guide. */
+    private fun guideKey(p: Playlist) = "${p.type}|${p.source}|${p.epgUrl.ifBlank { p.advertisedEpgUrl }}".hashCode()
+
+    /** The guide as it was last received and how old it is, as long as it says what is on now. */
+    suspend fun savedGuide(p: Playlist): Pair<EpgData, Long>? = withContext(Quiet.io()) {
+        val now = System.currentTimeMillis()
+        val g = GuideFile.open(guideFile(p))?.takeIf { it.key == guideKey(p) && it.until > now + 2 * 3600_000L } ?: return@withContext null
+        // From the future: the clock was wrong then, or is now.
+        g.toData() to (now - g.madeAt).let { if (it < 0) Long.MAX_VALUE else it }
+    }
+
+    suspend fun epg(p: Playlist, channels: List<Channel>): EpgData = withContext(Quiet.io()) {
         val url = epgUrlFor(p)
         if (url.isBlank()) throw UserFacingException("No TV guide address is set for this playlist. Add an XMLTV address in Playlists.")
         val ctx = currentCoroutineContext()
         // M3U catch-up programmes come from the guide, so keep past days for those playlists.
         val catchupDays = if (p.type == PlaylistType.XTREAM) 0 else channels.maxOfOrNull { it.catchupDays }?.coerceAtMost(7) ?: 0
         val keepBefore = if (catchupDays > 0) catchupDays * Catchup.DAY_MS else 3 * 3600_000L
-        Http.stream(url, readTimeoutMs = 120_000) { input ->
-            XmltvParser(System.currentTimeMillis(), keepBeforeMs = keepBefore, isActive = { ctx.isActive })
-                .parse(input, EpgMatcher.wantedPredicate(channels))
-        }
+        guides.mkdirs()
+        val writer = GuideWriter(File(guides, "${p.id}.${System.nanoTime()}.part"))
+        try {
+            val now = System.currentTimeMillis()
+            val left = Http.stream(url, readTimeoutMs = 120_000) { input ->
+                XmltvParser(now, keepBeforeMs = keepBefore, isActive = { ctx.isActive }).parse(input, EpgMatcher.wantedPredicate(channels), writer)
+            }
+            writer.finish(now, guideKey(p), left.warning)
+            val file = guideFile(p)
+            if (!writer.file.renameTo(file)) throw java.io.IOException("The guide couldn't be saved.")
+            (GuideFile.open(file) ?: throw java.io.IOException("The guide couldn't be opened.")).toData()
+        } finally { writer.drop() }
     }
 
     /** The provider's past programme list for one Xtream channel, with recording flags. */
-    suspend fun catchupListings(p: Playlist, ch: Channel): List<Programme> = withContext(Dispatchers.IO) {
+    suspend fun catchupListings(p: Playlist, ch: Channel): List<Programme> = withContext(Quiet.io()) {
         auth(p)
         val json = JsonValue.parse(Http.text(account(p).apiUrl("get_simple_data_table", "&stream_id=${ch.ref.id}")))
         XtreamParser.parseEpgTable(json, ch.epgId.ifBlank { ch.ref.id })
@@ -391,6 +421,6 @@ class Repository(private val context: Context) {
         private const val K_FAVOURITES = "favourites"
         private const val K_SETTINGS = "settings"
         private const val K_PAIRING = "pairing"
-const val K_WEATHER = "weather"
+        private const val K_WEATHER = "weather"
     }
 }
