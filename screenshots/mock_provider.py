@@ -72,8 +72,11 @@ class H(BaseHTTPRequestHandler):
         if p == "/_set":
             for k, v in q.items(): cfg[k] = v if k == "weather" else float(v)
             return self.js(cfg)
-        if p == "/player_api.php": return self.api(q)
-        if p == "/xmltv.php": return self.guide()
+        if p in ("/player_api.php", "/xmltv.php"):
+            # When each list was asked for, and when the app had read all of it.
+            t = time.time(); print(f"{t:.2f} asked  {q.get('action', p)}", flush=True)
+            self.api(q) if p == "/player_api.php" else self.guide()
+            print(f"{time.time():.2f} given  {q.get('action', p)} in {time.time() - t:.2f} s", flush=True); return
         if p == "/weather":
             if cfg["weather"] == "none": return self.no(503)
             h = int(time.time()) // 3600 * 3600

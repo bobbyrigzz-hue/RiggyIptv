@@ -19,7 +19,10 @@ jobs:
         with: { packages: "platform-tools platforms;android-35 build-tools;35.0.0" }
       - uses: gradle/actions/setup-gradle@v4
       - name: Build
-        run: chmod +x gradlew && ./gradlew --no-daemon assembleDebug
+        run: |
+          chmod +x gradlew && ./gradlew --no-daemon assembleDebug assembleRelease
+          keytool -genkeypair -keystore /tmp/check.jks -storepass check123 -alias check -keyalg RSA -validity 9 -dname CN=check
+          $ANDROID_HOME/build-tools/35.0.0/apksigner sign --ks /tmp/check.jks --ks-pass pass:check123 --out /tmp/release-check.apk app/build/outputs/apk/release/app-release-unsigned.apk
       - uses: actions/cache@v4
         with: { path: /tmp/media, key: "tv-heavy-${{ hashFiles('screenshots/make_media.sh') }}" }
       - name: Start the pretend provider
@@ -45,6 +48,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
+            bash screenshots/stress_release.sh /tmp/stress
             bash screenshots/stress_tv.sh /tmp/stress
             cp /tmp/mock.log /tmp/stress/mock.log
       - uses: actions/upload-artifact@v4
