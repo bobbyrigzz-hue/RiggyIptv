@@ -336,8 +336,10 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         return if (hls) {
             HlsMediaSource.Factory(dataSource).setLoadErrorHandlingPolicy(policy).createMediaSource(mediaItem)
         } else {
-            val extractors = DefaultExtractorsFactory()
+            val plain = DefaultExtractorsFactory()
                 .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES)
+            // Channels and recordings are put together from pieces, each with a clock of its own.
+            val extractors = if (item.isLive || item.ref.kind == ContentKind.CATCHUP) SteadyExtractors(plain) else plain
             ProgressiveMediaSource.Factory(dataSource, extractors).setLoadErrorHandlingPolicy(policy).createMediaSource(mediaItem)
         }
     }
@@ -388,8 +390,8 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
     private var thawedAt = 0L
 
     /**
-     * A channel that seems to play while its picture stands still: the provider's own source began again with another
-     * clock, and what comes now is always too late or too early to be shown. It's opened afresh, a few times at most.
+     * A channel that seems to play while its picture stands still: the decoder has given up, or what comes can't be shown
+     * for some other reason. It's opened afresh, a few times at most.
      */
     private fun thaw(p: ExoPlayer) {
         val now = System.currentTimeMillis()

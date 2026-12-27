@@ -120,11 +120,11 @@ object SelfTest {
 
         // The provider's own source begins again while a channel is watched: its clock goes back by a minute, or on by twenty seconds
         for ((how, what) in listOf("wrap=8" to "back", "leap=8" to "on")) {
-            get("/_set?wrap=0&leap=0&$how")
+            get("/_set?wrap=0&leap=0"); get("/_set?$how")
             pb.step(1); moving("a channel whose clock will go $what")
             val before = opened()
             val still = stillest(26)
-            check(still < 9_000 && pb.ui.error == null, "a clock that goes $what: the picture stood still for $still ms at most, opened again ${opened() - before} times")
+            check(still < 2_500 && opened() == before && pb.ui.error == null, "a clock that goes $what: the picture stood still for $still ms at most, opened again ${opened() - before} times")
         }
         get("/_set?wrap=0&leap=0")
 
