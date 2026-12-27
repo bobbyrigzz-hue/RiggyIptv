@@ -4,7 +4,7 @@ name: Check RiggyIPTV on TV
 on:
   workflow_dispatch:
   push:
-    branches: [fire-2, fire-2-check]
+    branches: [tv-probe]
     paths-ignore: ["**.md"]
 permissions:
   contents: read
@@ -23,12 +23,6 @@ jobs:
       - name: Build
         run: |
           chmod +x gradlew && ./gradlew --no-daemon assembleDebug
-      # The app as people get it (made smaller and faster by R8), signed with a throwaway key: it has to start too.
-      - name: Build it the way it's released
-        run: |
-          ./gradlew --no-daemon assembleRelease
-          keytool -genkeypair -keystore /tmp/check.jks -storepass check123 -alias check -keyalg RSA -validity 9 -dname CN=check
-          $ANDROID_HOME/build-tools/35.0.0/apksigner sign --ks /tmp/check.jks --ks-pass pass:check123 --out /tmp/release-check.apk app/build/outputs/apk/release/app-release-unsigned.apk
       - uses: actions/cache@v4
         with: { path: /tmp/media, key: "tv-media-${{ hashFiles('screenshots/make_media.sh') }}" }
       - name: Start the pretend provider

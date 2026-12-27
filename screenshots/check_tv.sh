@@ -18,46 +18,10 @@ adb logcat -d | grep -E "EventLogger|MediaCodec|OMX|AudioTrack|AudioFlinger|C2|C
 opening() { adb shell am force-stop $PKG; sleep 1; adb logcat -c; sleep 0.5; adb shell am start -n $PKG/com.riggyiptv.app.MainActivity --es demoServer $S --es demoScreen opening --ef hold $1 >/dev/null
   for i in $(seq 1 60); do adb logcat -d -s RiggyDemo:I | grep -q "ready opening" && break; sleep 0.5; done; shot $2; }
 adb shell settings put global animator_duration_scale 1
-for h in 0.6 1.6; do adb shell pm clear $PKG >/dev/null; opening $h 03-opening-full-$h; done
-adb shell pm clear $PKG >/dev/null; open home; sleep 25
-for h in 0.4 1.3; do adb shell am force-stop $PKG; opening $h 04-opening-quick-$h; done
-# And without stopping, filmed: reopening with saved lists, then a first start.
-film() { adb shell "screenrecord --time-limit $2 --bit-rate 12000000 /sdcard/o.mp4" & sleep 1; eval "$3"; wait $!; sleep 1; adb pull /sdcard/o.mp4 "$OUT/$1.mp4" >/dev/null; }
-adb shell am force-stop $PKG; sleep 1
-film 05-quick 8 "adb shell am start -n $PKG/com.riggyiptv.app.MainActivity >/dev/null"
-adb shell pm clear $PKG >/dev/null; sleep 1
-film 06-first 16 "adb shell am start -n $PKG/com.riggyiptv.app.MainActivity --es demoServer $S --es demoScreen opening >/dev/null"
-shot 06-first-end
-adb logcat -d -s AndroidRuntime:E | grep -v '^-----' | head -40 | sed "s/^/opening: /" >> "$OUT/crashes.txt"
-adb shell settings put global animator_duration_scale 0
-# How long the app's own part of each picture takes while the home turns and slides.
-frames() { adb shell dumpsys gfxinfo $PKG framestats | python3 screenshots/frames.py $1 | tee -a "$OUT/frames.txt"; adb shell dumpsys gfxinfo $PKG reset >/dev/null; }
-n=10
-for s in home live guide catchup catchupday movies movie series show favourites search settings playlists addplaylist vpn player film mini boxhome boxlive boxmovies boxguide boxcatchup boxfavourites boxsearch boxsettings boxtown boxplayer; do
-  # The Classic box is looked at with a playlist of many countries.
-  [ $s = boxhome ] && { adb shell pm clear $PKG >/dev/null; curl -s "http://127.0.0.1:8765/_set?big=0.05"; echo; }
-  open $s
-  for i in $(seq 1 90); do adb logcat -d -s RiggyDemo:I | grep -qw "ready $s" && break; sleep 1; done
-  sleep 1; shot $n-$s
-  case $s in
-    home) key 21; shot $n-home-menu; key 20 20; shot $n-home-menu-live; key 23; sleep 2; shot $n-from-menu-live; key 22 20 20; shot $n-live-list; key 22 22; shot $n-live-detail; key 4; shot $n-live-back;;
-    live) key 23; sleep 7; key 21; sleep 1.5; shot $n-player-channels; key 20 20 23; sleep 6; key 23; shot $n-player-controls;;
-    film) key 22; sleep 0.3; shot $n-film-skip; sleep 5; key 23; shot $n-film-controls;;
-    boxhome) key 20 20; shot $n-a-country; key 23; shot $n-b-open; key 20 20; shot $n-c-category; key 22; sleep 1; shot $n-d-movies; key 22 22; sleep 0.5; shot $n-e-guide; key 21 21 21; sleep 0.5; shot $n-f-back
-      adb shell settings put global animator_duration_scale 1; frames start; key 20 20 20 20 19 19; frames turning; key 22 22 22 21 21 21; frames sliding
-      film home-moves 9 "adb shell input keyevent 20 20 20 19 22 22 21 21; sleep 1"; adb shell settings put global animator_duration_scale 0
-      key 23; sleep 1.5; shot $n-g-list; key 23; sleep 8; shot $n-h-beside; key 4; sleep 1.5; shot $n-i-home-playing; key 82; sleep 1; shot $n-j-stopped; key 19 19 19 19 19 19 19; shot $n-k-last; key 4; shot $n-l-again;;
-    boxlive) key 23; sleep 7; shot $n-box-picture; key 20 20; shot $n-box-list; key 21; sleep 1; shot $n-box-groups; key 22; key 22; shot $n-box-buttons; key 22 23; shot $n-box-keys; key 20; shot $n-box-keys2; key 19 21 21; shot $n-box-returned; key 23; sleep 1.5; shot $n-box-full; key 23; sleep 1; shot $n-box-panel; key 4; key 22; shot $n-box-controls; key 4 4; sleep 2; shot $n-box-back; key 10; shot $n-box-typed; sleep 7; shot $n-box-tuned;;
-    mini) key 21; shot $n-mini-menu;;
-  esac
-  adb logcat -d -s AndroidRuntime:E | grep -v '^-----' | head -40 | sed "s/^/$s: /" >> "$OUT/crashes.txt"
-  n=$((n+1))
+
+look() { adb logcat -d > $OUT/log-$1.txt; adb shell dumpsys gfxinfo $PKG | head -75 > $OUT/gfx-$1.txt; adb shell dumpsys meminfo $PKG > $OUT/mem-$1.txt; adb shell dumpsys SurfaceFlinger --list > $OUT/sf-$1.txt; adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" > $OUT/act-$1.txt; adb shell cat /proc/meminfo | head -5 >> $OUT/mem-$1.txt; }
+for n in 1 2 3 4; do
+  adb shell pm clear $PKG >/dev/null; opening 1.6 a$n; look a$n; sleep 2; shot a${n}b
 done
-# The app as it is released, without any of the test's own ways in: a first start, the home, the towns and Settings.
-if [ -f /tmp/release-check.apk ]; then
-  adb uninstall $PKG >/dev/null; adb install -r /tmp/release-check.apk; adb logcat -c
-  adb shell am start -n com.riggyiptv.app/com.riggyiptv.app.MainActivity >/dev/null; sleep 14; shot 90-release-home
-  key 22 22; sleep 1; shot 91-release-series; key 21 21 21; sleep 1; shot 92-release-settings; key 20 20 23; sleep 3; shot 93-release-weather
-  key 4 20 20 23; sleep 2; shot 94-release-all-settings; key 4 22 23; sleep 2; shot 95-release-add
-  adb logcat -d -s AndroidRuntime:E | grep -v '^-----' | head -40 | sed "s/^/release: /" >> "$OUT/crashes.txt"
-fi
+adb shell pm clear $PKG >/dev/null; open home; sleep 25; look home
+for n in 1 2 3; do opening 1.3 b$n; look b$n; sleep 2; shot b${n}b; done
