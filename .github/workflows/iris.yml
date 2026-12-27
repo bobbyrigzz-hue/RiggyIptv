@@ -1,21 +1,21 @@
-# Makes the finished films from the steps rendered earlier (run 52013897276). Nothing here is published.
-name: Make films
-on: { push: { branches: [iris-film] } }
-permissions: { contents: read, actions: read }
-concurrency: { group: films, cancel-in-progress: true }
+# Renders the wide pictures for the TV app's home (Blender). Nothing here is published.
+name: Render wide pictures
+on: { push: { branches: [iris-render] } }
+permissions: { contents: read }
+concurrency: { group: wide, cancel-in-progress: true }
 jobs:
-  film:
+  render:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
-    strategy: { fail-fast: false, matrix: { object: [lens, reel, tv, guide, clock, heart, search, download, gear] } }
+    strategy: { fail-fast: false, matrix: { object: [lens, reel, tv, guide, clock, heart, search, gear, card] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.13" }
-      - uses: actions/download-artifact@v4
-        with: { pattern: "steps-${{ matrix.object }}-*", path: graded, merge-multiple: true, run-id: 52013897276, github-token: "${{ github.token }}" }
       - run: |
-          sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg >/dev/null; pip install -q numpy opencv-python-headless
-          ls graded | wc -l; python film2.py ${{ matrix.object }} graded 180 film
+          sudo apt-get update -qq; sudo apt-get install -y -qq libxrender1 libxxf86vm1 libxfixes3 libxi6 libxkbcommon0 libsm6 libgl1 libegl1 libcairo2 >/dev/null
+          pip install -q bpy==5.3.1 numpy shapely cairocffi opencv-python-headless || pip install -q bpy==5.3.1 numpy shapely cairocffi opencv-python-headless --extra-index-url https://download.blender.org/pypi/
+          [ ${{ matrix.object }} = tv ] && python scene.py
+          python wide.py ${{ matrix.object }} 1280 384 raw | grep "^T "; ls -la raw
       - uses: actions/upload-artifact@v4
-        with: { name: "film-${{ matrix.object }}", path: film, retention-days: 7, compression-level: 0 }
+        with: { name: "wide-${{ matrix.object }}", path: raw, retention-days: 14, compression-level: 0 }
