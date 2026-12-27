@@ -65,6 +65,24 @@ object XmltvTime {
     }
 }
 
+/** Some guides are written twice over: "Tom &amp;amp; Jerry". */
+private fun once(s: String): String {
+    if ('&' !in s || ';' !in s) return s
+    return written.replace(s) { m ->
+        when (val w = m.groupValues[1]) {
+            "amp" -> "&"; "lt" -> "<"; "gt" -> ">"; "quot" -> "\""; "apos" -> "'"; "nbsp" -> " "
+            else -> w.drop(1).let { n -> if (n.startsWith("x", true)) n.drop(1).toIntOrNull(16) else n.toIntOrNull() }?.takeIf { it in 1..0x10FFFF && it !in 0xD800..0xDFFF }?.let { String(Character.toChars(it)) } ?: m.value
+        }
+    }
+}
+private val written = Regex("&(amp|lt|gt|quot|apos|nbsp|#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6});")
+
+/** A title is one line, with one space at a time. */
+private fun line(s: String): String {
+    for (i in s.indices) if (s[i] < ' ' || s[i] == ' ' && s.getOrNull(i + 1) == ' ') return s.split(' ', '\n', '\r', '\t').filter { it.isNotEmpty() }.joinToString(" ")
+    return s
+}
+
 class XmltvParser(
     private val nowMs: Long,
     private val keepBeforeMs: Long = 3 * 3600_000L,
@@ -141,10 +159,10 @@ class XmltvParser(
             override fun endElement(uri: String?, localName: String?, qName: String?) {
                 val tag = (localName?.takeIf { it.isNotEmpty() } ?: qName ?: "").lowercase()
                 if (capture != null && tag == captureTag) {
-                    val text = capture.toString().trim()
+                    val text = once(capture.toString().trim())
                     when (tag) {
-                        "display-name" -> if (text.isNotEmpty()) names += text
-                        "title" -> title = text
+                        "display-name" -> if (text.isNotEmpty()) names += line(text)
+                        "title" -> title = line(text)
                         "desc" -> desc = text
                     }
                     capture = null
@@ -206,7 +224,8 @@ object EpgMatcher {
      * thousand names, so this goes through each of them once, by hand.
      */
     fun normalize(name: String): String {
-        val s = name.lowercase().trim()
+        // Greek, Arabic or Cyrillic names, and raised letters: "ΑΝΤ1 ᴴᴰ" is "αντ1".
+        val s = Finder.fold(name).trim()
         val out = StringBuilder(s.length)
         var i = afterPrefix(s)
         val w = StringBuilder()
@@ -214,7 +233,7 @@ object EpgMatcher {
         while (i < s.length) {
             val c = s[i++]
             when {
-                c in 'a'..'z' || c in '0'..'9' -> w.append(c)
+                c in 'a'..'z' || c in '0'..'9' || c.code > 127 && c.isLetterOrDigit() -> w.append(c)
                 c == '&' -> w.append("and")
                 c == '+' -> w.append("plus")
                 else -> close()

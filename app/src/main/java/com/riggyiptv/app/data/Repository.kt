@@ -13,7 +13,7 @@ import com.riggyiptv.app.core.EpgMatcher
 import com.riggyiptv.app.core.GuideFile
 import com.riggyiptv.app.core.GuideWriter
 import com.riggyiptv.app.core.Favourite
-import com.riggyiptv.app.core.JsonParser
+import com.riggyiptv.app.core.ListReader
 import com.riggyiptv.app.core.JsonValue
 import com.riggyiptv.app.core.LiveFormat
 import com.riggyiptv.app.core.LiveLibrary
@@ -242,7 +242,7 @@ class Repository(private val context: Context) {
     private suspend fun <T> streamList(p: Playlist, action: String, from: Source, map: (JsonValue) -> T?): List<T> = withContext(Quiet.io()) {
         val out = ArrayList<T>()
         val ctx = currentCoroutineContext()
-        fun read(input: java.io.InputStream) = JsonParser(InputStreamReader(input, Charsets.UTF_8)).streamArray { item ->
+        fun read(input: java.io.InputStream) = ListReader(input, XtreamParser.LISTED).read { item ->
             if (!ctx.isActive) throw java.util.concurrent.CancellationException()
             map(item)?.let { out += it }
         }

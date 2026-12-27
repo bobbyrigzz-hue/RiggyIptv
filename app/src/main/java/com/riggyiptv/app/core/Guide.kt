@@ -41,8 +41,8 @@ class GuideWriter(val file: File, private val textLimit: Long = 60L * 1024 * 102
     private var closed = false
     val count: Int get() = of.n
 
-    private fun text(s: String, again: Boolean = true): Int {
-        if (s.isEmpty() || at > textLimit) return 0
+    private fun text(s: String, again: Boolean = true, room: Long = textLimit): Int {
+        if (s.isEmpty() || at > room) return 0
         if (again) known[s]?.let { return it }
         var b = s.toByteArray(Charsets.UTF_8)
         if (b.size > 0xFFFF) b = b.copyOf(0xFFFF)
@@ -58,7 +58,9 @@ class GuideWriter(val file: File, private val textLimit: Long = 60L * 1024 * 102
     fun channel(id: String, called: List<String>) { val c = channel(id); if (called.isNotEmpty()) names.a[c] = text(called.joinToString("\n"), again = false) }
 
     fun add(id: String, from: Long, to: Long, name: String, about: String) {
-        of.add(channel(id)); start.add((from / 1000).toInt()); stop.add((to / 1000).toInt()); title.add(text(name)); words.add(text(about))
+        of.add(channel(id)); start.add((from / 1000).toInt()); stop.add((to / 1000).toInt()); title.add(text(name))
+        // When room gets short, what programmes are about goes first, not what they're called.
+        words.add(text(about, room = textLimit / 5 * 4))
     }
 
     /** Puts everything in order and completes the file. */
@@ -76,6 +78,22 @@ class GuideWriter(val file: File, private val textLimit: Long = 60L * 1024 * 102
             while (j >= first[c] && start.a[order[j]] > start.a[v]) { order[j + 1] = order[j]; j-- }
             order[j + 1] = v
         }
+        // The same programme twice, as when a channel is in the guide twice, counts once; and one that runs into the next
+        // ends where that begins.
+        var kept = 0
+        for (c in many.indices) {
+            val begin = kept
+            for (i in first[c] until first[c] + many[c]) {
+                val v = order[i]
+                if (kept > begin) {
+                    val last = order[kept - 1]
+                    if (start.a[last] == start.a[v]) continue
+                    if (stop.a[last] > start.a[v]) stop.a[last] = start.a[v]
+                }
+                order[kept++] = v
+            }
+            first[c] = begin; many[c] = kept - begin
+        }
         while (at % 4 != 0L) { out.write(0); at++ }
         val row = ByteBuffer.allocate(ROW)
         fun put(a: Int, b: Int, c: Int, d: Int) { row.clear(); row.putInt(a).putInt(b).putInt(c).putInt(d); out.write(row.array()); at += ROW }
@@ -83,10 +101,10 @@ class GuideWriter(val file: File, private val textLimit: Long = 60L * 1024 * 102
         for (c in many.indices) put(idText[c], names.a[c], first[c], many[c])
         val programmesAt = at.toInt()
         var last = 0
-        for (i in order) { put(start.a[i], stop.a[i], title.a[i], words.a[i]); if (stop.a[i] > last) last = stop.a[i] }
+        for (k in 0 until kept) { val i = order[k]; put(start.a[i], stop.a[i], title.a[i], words.a[i]); if (stop.a[i] > last) last = stop.a[i] }
         closed = true
         out.close()
-        val head = ByteBuffer.allocate(HEAD).putInt(MAGIC).putInt(key).putLong(madeAt).putInt(many.size).putInt(channelsAt).putInt(of.n).putInt(programmesAt).putInt(last).putInt(warn)
+        val head = ByteBuffer.allocate(HEAD).putInt(MAGIC).putInt(key).putLong(madeAt).putInt(many.size).putInt(channelsAt).putInt(kept).putInt(programmesAt).putInt(last).putInt(warn)
         RandomAccessFile(file, "rw").use { it.write(head.array()) }
     }
 

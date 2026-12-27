@@ -215,6 +215,10 @@ object XtreamParser {
     fun filled(cats: Map<String, String>, used: Map<String, *>, firstSeen: Sequence<String>): List<String> =
         orderedGroups(cats.values.asSequence().filter { it in used } + firstSeen)
 
+    /** Everything that's read of a channel, a film or a series in a provider's list. */
+    val LISTED = listOf("stream_id", "series_id", "num", "name", "category_id", "category_ids", "stream_icon", "cover", "epg_channel_id", "tv_archive", "tv_archive_duration",
+        "container_extension", "rating", "year", "releaseDate", "release_date")
+
     fun parseLive(item: JsonValue, playlistId: String, cats: Map<String, String>, ext: String): Channel? {
         val id = item["stream_id"].str()
         if (id.isBlank()) return null
