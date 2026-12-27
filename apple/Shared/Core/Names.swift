@@ -85,7 +85,7 @@ enum Names {
     /// A title made of signs with words between them.
     static func isHeading(_ s: String) -> Bool {
         // Nearly every name starts with a letter or a digit: those are out at once (a list asks for sixty thousand).
-        guard let b = s.utf8.first, !(48...57).contains(b), !(65...90).contains(b), !(97...122).contains(b) else { return false }
+        guard let byte = s.utf8.first, !(48...57).contains(byte), !(65...90).contains(byte), !(97...122).contains(byte) else { return false }
         guard let first = s.first, rules.contains(first) else { return false }
         let t = s.trimmingCharacters(in: .whitespaces)
         var a = 0, b = 0
