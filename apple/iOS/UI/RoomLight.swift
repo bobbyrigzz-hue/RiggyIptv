@@ -103,12 +103,17 @@ struct RoomLight: UIViewRepresentable {
     /// Behind the picture that fills the width of an upright phone, rather than behind the small one on a page.
     var large = false
     func makeUIView(context: Context) -> RoomLightView { RoomLightView(reach, large: large) }
-    func updateUIView(_ v: RoomLightView, context: Context) { v.wanted = model.settings.roomLight && model.player != nil && model.playerMini != large }
+    func updateUIView(_ v: RoomLightView, context: Context) {
+        v.reach = reach
+        v.wanted = model.settings.roomLight && model.player != nil && model.playerMini != large
+    }
 }
 
 final class RoomLightView: UIView {
     var wanted = false { didSet { if wanted != oldValue { look() } } }
-    private let light = CALayer(), reach: CGFloat, large: Bool
+    /// Changes with the size of the picture, when an iPad is turned for one. The view's own size follows.
+    var reach: CGFloat
+    private let light = CALayer(), large: Bool
     private var timer: Timer?
     private weak var engine: RiggyEngine?
     private static let every = 0.6
@@ -124,7 +129,10 @@ final class RoomLightView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        guard light.frame != bounds else { return }
         CATransaction.begin(); CATransaction.setDisableActions(true); light.frame = bounds; CATransaction.commit()
+        // Another size is another light: the one that's there was made for the old one.
+        if wanted { look() }
     }
 
     override func didMoveToWindow() {
