@@ -89,17 +89,17 @@ fun ClassicLive(vm: AppViewModel) {
         val real = remember(channels) { channels.filterNot { Names.isHeading(it.name) } }
         val mixed = vm.liveGroup == AppViewModel.ALL || vm.liveGroup == AppViewModel.FAVOURITES
         var picking by remember { mutableStateOf(false) }
-        var shown by remember { mutableStateOf<Channel?>(null) }
-        val playing = vm.playback.current?.ref?.key
-        val detail = remember(shown, real, playing) {
-            shown?.takeIf { c -> real.any { it.ref.key == c.ref.key } } ?: real.firstOrNull { it.ref.key == playing } ?: real.firstOrNull()
-        }
+        // The channel the remote is on; until it has been on one, the channel that's playing.
+        var shown by remember(real) { mutableStateOf<Channel?>(null) }
+        val playing = vm.playback.current?.ref
+        val begin = remember(real, playing) { real.firstOrNull { it.ref.same(playing) } ?: real.firstOrNull() }
+        val detail = shown ?: begin
         val list = vm.listState("box:${vm.liveGroup}")
         // Arriving here, or coming back from the full screen: to the channel that's playing, or the first.
         LaunchedEffect(vm.focus.pending, channels) {
             if (vm.focus.pending != "first:LIVE") return@LaunchedEffect
             if (real.isEmpty()) { vm.focus.request("box:groups"); return@LaunchedEffect }
-            val c = real.firstOrNull { it.ref.key == playing } ?: real.first()
+            val c = begin ?: real.first()
             list.scrollToItem((channels.indexOf(c) - 3).coerceAtLeast(0))
             vm.focus.request("box:ch:${c.ref.key}")
         }
@@ -125,7 +125,7 @@ fun ClassicLive(vm: AppViewModel) {
                         LazyColumn(Modifier.fillMaxSize(), state = list, verticalArrangement = Arrangement.spacedBy(2.dp), contentPadding = PaddingValues(start = 3.dp, end = 3.dp, top = 3.dp, bottom = 24.dp)) {
                             itemsIndexed(channels, key = { _, c -> c.ref.key }, contentType = { _, c -> Names.isHeading(c.name) }) { i, c ->
                                 if (Names.isHeading(c.name)) ListHeading(c.name)
-                                else ClassicRow(vm, c, if (c.number > 0) c.number else i + 1, now, c.ref.key == playing, mixed, { shown = c }, { pick(true) }) {
+                                else ClassicRow(vm, c, if (c.number > 0) c.number else i + 1, now, c.ref.same(playing), mixed, { shown = c }, { pick(true) }) {
                                     vm.playChannel(c, real, small = true)
                                 }
                             }
@@ -227,7 +227,7 @@ private fun ClassicPicture(vm: AppViewModel, detail: Channel?, channels: List<Ch
         if (!wide) return@Column
         Spacer(Modifier.height(11.dp))
         val fav = vm.isFavourite(detail.ref)
-        val here = on && vm.playback.current?.ref?.key == detail.ref.key
+        val here = on && detail.ref.same(vm.playback.current?.ref)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             TvButton(if (here) "Full screen" else "Watch", { if (here) vm.expandPlayer() else vm.playChannel(detail, channels, small = true) }, focusKey = "box:watch", style = ButtonStyle.Primary,
                 // Back to the channel you came from, not whichever row is level with the button.

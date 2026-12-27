@@ -338,7 +338,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         val all = (live as? Load.Ready)?.data?.channels.orEmpty()
         return when (group) {
             ALL -> all
-            FAVOURITES -> all.filter { it.ref.key in favouriteKeys }
+            FAVOURITES -> {
+                val id = activePlaylist?.id
+                val ids = favourites.filter { it.ref.kind == ContentKind.LIVE && it.ref.playlistId == id }.mapTo(HashSet()) { it.ref.id }
+                if (ids.isEmpty()) emptyList() else all.filter { it.ref.id in ids }
+            }
             else -> all.filter { it.group == group }
         }
     }
@@ -360,7 +364,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         if (c == null) return
         // On the home a number goes straight to the channel; beside the list it shows in the picture there.
         val small = !(playback.isOpen && !mini) && screen != Screen.Top(Section.HOME)
-        if (channelsIn(liveGroup).none { it.ref.key == c.ref.key }) liveGroup = c.group
+        if (liveGroup != ALL && c.group != liveGroup && channelsIn(liveGroup).none { it.ref.same(c.ref) }) liveGroup = c.group
         if (playback.current?.ref?.key != c.ref.key) playChannel(c, channelsIn(liveGroup).filterNot { Names.isHeading(it.name) }, small = small) else if (!small) expandPlayer()
         if (small) focus.request("first:LIVE")
     }
@@ -919,7 +923,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         openPlayer(listOf(item), 0, resumePositionFor(item))
     }
 
-    fun channelByRef(ref: MediaRef): Channel? = (live as? Load.Ready)?.data?.channels?.firstOrNull { it.ref.key == ref.key }
+    fun channelByRef(ref: MediaRef): Channel? = (live as? Load.Ready)?.data?.channels?.firstOrNull { it.ref.same(ref) }
 
     // ---------- settings ----------
 
@@ -1032,7 +1036,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         // Choosing the channel that's already in the corner opens it up again.
         if (mini && playback.current?.ref?.key == ch.ref.key) { expandPlayer(); return }
         val list = context.ifEmpty { listOf(ch) }
-        val idx = list.indexOfFirst { it.ref.key == ch.ref.key }.coerceAtLeast(0)
+        val idx = list.indexOfFirst { it.ref.same(ch.ref) }.coerceAtLeast(0)
         openPlayer(list.map { it.toItem() }, idx, 0L, small)
     }
 
@@ -1054,7 +1058,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     fun playEntry(entry: WatchEntry) {
         val lib = (live as? Load.Ready)?.data
         if (entry.ref.kind == ContentKind.LIVE && lib != null) {
-            val ch = lib.channels.firstOrNull { it.ref.key == entry.ref.key }
+            val ch = lib.channels.firstOrNull { it.ref.same(entry.ref) }
             if (ch != null) {
                 playChannel(ch, lib.channels.filter { it.group == ch.group && !Names.isHeading(it.name) })
                 return

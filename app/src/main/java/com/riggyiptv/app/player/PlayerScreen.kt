@@ -253,7 +253,7 @@ private fun ControlsOverlay(
     onChannels: () -> Unit
 ) {
     val pb = vm.playback
-    val channel = if (item.isLive) vm.channelByRef(item.ref) else null
+    val channel = remember(item.ref, vm.live) { if (item.isLive) vm.channelByRef(item.ref) else null }
     val (now, next) = if (channel != null) vm.nowNext(channel) else (null to null)
     val fav = vm.isFavourite(item.ref)
     Column(
@@ -360,20 +360,16 @@ private fun held(ev: androidx.compose.ui.input.key.KeyEvent): Long = when (ev.na
 @Composable
 private fun ChannelPanel(vm: AppViewModel, item: PlayItem, onClose: () -> Unit) {
     val lib = (vm.live as? Load.Ready)?.data
-    val here = lib?.channels?.firstOrNull { it.ref.key == item.ref.key }
+    val here = remember(lib, item.ref) { lib?.channels?.firstOrNull { it.ref.same(item.ref) } }
     var group by remember { mutableStateOf(vm.liveGroup.takeIf { g -> g == AppViewModel.ALL || g == here?.group } ?: here?.group ?: AppViewModel.ALL) }
-    val list = remember(lib, group, vm.favouriteKeys) {
-        when (group) {
-            AppViewModel.ALL -> lib?.channels.orEmpty()
-            AppViewModel.FAVOURITES -> lib?.channels.orEmpty().filter { it.ref.key in vm.favouriteKeys }
-            else -> lib?.channels.orEmpty().filter { it.group == group }
-        }
-    }
-    // The country of the channel that's on is open when the list appears.
+    val list = remember(lib, group, vm.favouriteKeys) { vm.channelsIn(group) }
     val now = System.currentTimeMillis()
     val state = rememberLazyListState()
-    LaunchedEffect(Unit) {
-        val i = list.indexOfFirst { it.ref.key == item.ref.key }.coerceAtLeast(0)
+    val first = remember { group }
+    LaunchedEffect(group) {
+        // It opens at the channel that's on; another category starts at its top.
+        if (group != first) { state.scrollToItem(0); return@LaunchedEffect }
+        val i = list.indexOfFirst { it.ref.same(item.ref) }.coerceAtLeast(0)
         state.scrollToItem((i - 3).coerceAtLeast(0))
         list.getOrNull(i)?.let { vm.focus.request("panel:${it.ref.key}") }
     }

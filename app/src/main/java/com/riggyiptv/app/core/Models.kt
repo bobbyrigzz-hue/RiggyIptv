@@ -48,6 +48,9 @@ data class MediaRef(
     val referrer: String = ""
 ) {
     val key: String get() = "$playlistId|${kind.name}|$id"
+
+    /** The same thing, whatever else is known about it. Quicker than comparing keys, for lists of sixty thousand. */
+    fun same(o: MediaRef?): Boolean = o != null && id == o.id && kind == o.kind && playlistId == o.playlistId
 }
 
 data class Channel(

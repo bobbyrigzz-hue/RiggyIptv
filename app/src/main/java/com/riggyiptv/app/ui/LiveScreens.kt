@@ -115,8 +115,8 @@ fun LiveScreen(vm: AppViewModel) {
         val real = remember(channels) { channels.filterNot { Names.isHeading(it.name) } }
         val mixed = vm.liveGroup == AppViewModel.ALL || vm.liveGroup == AppViewModel.FAVOURITES
         // The channel the remote is on: its details fill the right-hand side.
-        var shown by remember { mutableStateOf<Channel?>(null) }
-        val detail = remember(shown, real) { shown?.takeIf { c -> real.any { it.ref.key == c.ref.key } } ?: real.firstOrNull() }
+        var shown by remember(real) { mutableStateOf<Channel?>(null) }
+        val detail = shown ?: real.firstOrNull()
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth > 700.dp
             Column(Modifier.fillMaxSize()) {
@@ -166,7 +166,7 @@ private fun ChannelDetail(vm: AppViewModel, ch: Channel, now: Long, modifier: Mo
             Artwork(ch.logo, ch.name, Modifier.size(width = 72.dp, height = 50.dp).clip(RoundedCornerShape(10.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                ChannelTitle(ch.name, 17.sp, weight = FontWeight.Bold)
+                ChannelTitle(ch.name, 16.5.sp, weight = FontWeight.Bold, tag = false, lines = 2)
                 GroupLine(ch.group, Modifier.padding(top = 2.dp))
             }
         }
@@ -207,7 +207,7 @@ private fun ChannelDetail(vm: AppViewModel, ch: Channel, now: Long, modifier: Mo
 fun ChannelRow(vm: AppViewModel, ch: Channel, now: Long, focusKey: String, buttons: Boolean = true, onFocus: () -> Unit = {}, number: Int = 0, flag: Boolean = false, onPlay: () -> Unit) {
     val cur = vm.nowNext(ch, now).first
     val fav = vm.isFavourite(ch.ref)
-    val playing = vm.playback.current?.ref?.key == ch.ref.key
+    val playing = ch.ref.same(vm.playback.current?.ref)
     Row(
         Modifier
             .fillMaxWidth()
@@ -228,7 +228,7 @@ fun ChannelRow(vm: AppViewModel, ch: Channel, now: Long, focusKey: String, butto
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        ChannelTitle(ch.name, 15.sp, Modifier.weight(1f, fill = false), flag = flag)
+                        ChannelTitle(ch.name, 14.5.sp, Modifier.weight(1f, fill = false), flag = flag, lines = 2)
                         if (fav) { Spacer(Modifier.width(6.dp)); Icon(Icons.Filled.Favorite, "Favourite", tint = Riggy.AccentBright, modifier = Modifier.size(12.dp)) }
                     }
                     Text(cur?.title ?: Tidy.group(ch.group).title, color = Riggy.Dim, fontSize = 12.5.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
