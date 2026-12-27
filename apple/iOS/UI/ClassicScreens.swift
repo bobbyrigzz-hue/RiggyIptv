@@ -548,7 +548,7 @@ struct ClassicRow: View {
             let now = model.nowNext(channel).0
             Button { model.tapChannel(channel, context: context, beside: true) } label: {
                 HStack(spacing: 13) {
-                    Text("\(number)").font(.wide(14.5, .semibold)).monospacedDigit().foregroundStyle(playing ? AnyShapeStyle(Color.white) : AnyShapeStyle(Theme.metalText))
+                    Text(verbatim: "\(number)").font(.wide(14.5, .semibold)).monospacedDigit().foregroundStyle(playing ? AnyShapeStyle(Color.white) : AnyShapeStyle(Theme.metalText))
                         .lineLimit(1).minimumScaleFactor(0.5).frame(width: 50, alignment: .trailing)
                     VStack(alignment: .leading, spacing: 3) {
                         ChannelName(name: channel.name, size: 16)
@@ -640,7 +640,7 @@ struct ClassicInfoBar: View {
         let (now, next) = channel.map { model.nowNext($0, now: minute.now) } ?? (nil, nil)
         HStack(alignment: .center, spacing: wide ? 20 : 14) {
             if let n = channel?.number, n > 0 {
-                Text("\(n)").font(.wide(wide ? 40 : 28, .bold)).monospacedDigit().foregroundStyle(Theme.metalText).lineLimit(1).fixedSize()
+                Text(verbatim: "\(n)").font(.wide(wide ? 40 : 28, .bold)).monospacedDigit().foregroundStyle(Theme.metalText).lineLimit(1).fixedSize()
             } else if let channel { LogoPlate(url: channel.logo, name: channel.name, size: wide ? 56 : 46) }
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 10) {
