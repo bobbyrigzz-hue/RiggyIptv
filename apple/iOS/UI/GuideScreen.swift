@@ -556,7 +556,7 @@ private final class GuideCell: UIView {
 /// A channel at the side of the chart.
 private final class GuideNameCell: UIView {
     private let plate = UIView(), logo = UIImageView(), letters = UILabel(), name = UILabel(), light = UIView()
-    private var url = "", job: Task<Void, Never>?
+    private var url = "", job: Task<Void, Never>?, roomy: Bool?
     init() {
         super.init(frame: .zero)
         plate.backgroundColor = UIColor(Theme.hex(0x171416)); plate.layer.cornerRadius = 11; plate.layer.cornerCurve = .continuous
@@ -564,7 +564,7 @@ private final class GuideNameCell: UIView {
         logo.contentMode = .scaleAspectFit
         letters.font = UIFont.systemFont(ofSize: 13, weight: .bold, width: .expanded); letters.textColor = UIColor(Theme.muted); letters.textAlignment = .center
         letters.adjustsFontSizeToFitWidth = true; letters.minimumScaleFactor = 0.6
-        name.font = .systemFont(ofSize: 13.5, weight: .semibold); name.textColor = .white; name.numberOfLines = 2
+        name.numberOfLines = 2; name.lineBreakMode = .byTruncatingMiddle; name.allowsDefaultTighteningForTruncation = true
         light.backgroundColor = UIColor(Theme.accentBright); light.layer.cornerRadius = 1.5
         light.layer.shadowColor = UIColor(Theme.accentBright).cgColor; light.layer.shadowOpacity = 1; light.layer.shadowRadius = 5; light.layer.shadowOffset = .zero
         for v in [plate, letters, logo, name, light] { addSubview(v) }
@@ -589,11 +589,17 @@ private final class GuideNameCell: UIView {
     }
     override func layoutSubviews() {
         super.layoutSubviews()
-        let s: CGFloat = 44, y = (bounds.height - s) / 2, wide = bounds.width > 100
+        // Beside the logo where there's room, small under it on a phone: SPORT 1 to SPORT 5 often share one logo.
+        let wide = bounds.width > 100, s: CGFloat = wide ? 44 : 30, y = wide ? (bounds.height - s) / 2 : 4
+        if roomy != wide {
+            roomy = wide
+            name.font = .systemFont(ofSize: wide ? 13.5 : 9.5, weight: .semibold); name.textColor = wide ? .white : UIColor(Theme.muted); name.textAlignment = wide ? .natural : .center
+            plate.layer.cornerRadius = wide ? 11 : 8
+        }
         plate.frame = CGRect(x: wide ? 10 : (bounds.width - s) / 2, y: y, width: s, height: s)
-        logo.frame = plate.frame.insetBy(dx: 4, dy: 4); letters.frame = plate.frame.insetBy(dx: 3, dy: 3)
-        name.isHidden = !wide
-        name.frame = CGRect(x: plate.frame.maxX + 9, y: 0, width: bounds.width - plate.frame.maxX - 15, height: bounds.height)
-        light.frame = CGRect(x: 0, y: y + 7, width: 3, height: s - 14)
+        logo.frame = plate.frame.insetBy(dx: wide ? 4 : 3, dy: wide ? 4 : 3); letters.frame = plate.frame.insetBy(dx: 3, dy: 3)
+        name.frame = wide ? CGRect(x: plate.frame.maxX + 9, y: 0, width: bounds.width - plate.frame.maxX - 15, height: bounds.height)
+            : CGRect(x: 2, y: plate.frame.maxY + 1, width: bounds.width - 4, height: bounds.height - plate.frame.maxY - 3)
+        light.frame = CGRect(x: 0, y: bounds.height / 2 - 15, width: 3, height: 30)
     }
 }
