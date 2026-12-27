@@ -368,7 +368,7 @@ private fun ChannelPanel(vm: AppViewModel, item: PlayItem, onClose: () -> Unit) 
         if (remote) {
             val roll = remember(group) { Roll() }
             ChannelList(
-                vm, list, roll, "panel:ch", now, item.ref, false, vm.classic, Modifier.width(330.dp).fillMaxHeight().padding(start = 8.dp, top = 4.dp, end = 4.dp),
+                vm, list, roll, "panel:ch", now, item.ref, false, vm.classic, Modifier.width(376.dp).fillMaxHeight().padding(start = 8.dp, top = 4.dp, end = 4.dp),
                 QuickKeys({ i -> val ch = list[i]; if (ch.ref.key != item.ref.key) vm.playChannel(ch, list.filterNot { Names.isHeading(it.name) }); onClose() }, onMenu = { i -> vm.toggleFavourite(list[i]) })
             )
             return@Row
