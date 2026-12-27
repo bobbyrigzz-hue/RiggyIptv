@@ -44,7 +44,7 @@ import java.util.Locale
 @Composable
 fun TownScreen(vm: AppViewModel) {
     val all by produceState<Map<String, List<Town>>?>(null) { value = withContext(Dispatchers.IO) { runCatching { vm.repo.towns() }.getOrDefault(emptyMap()) } }
-    val now by produceState(Town.load(vm.settings.town) ?: vm.town) { if (value == null) value = withContext(Dispatchers.IO) { runCatching { vm.repo.townOfTimeZone() }.getOrNull() } }
+    val now by produceState(Town.load(vm.settings.town) ?: vm.town) { if (value == null) value = withContext(Dispatchers.IO) { runCatching { vm.repo.likelyTown() }.getOrNull() } }
     var text by remember { mutableStateOf("") }
     var country by remember { mutableStateOf<String?>(null) }
     val towns = all

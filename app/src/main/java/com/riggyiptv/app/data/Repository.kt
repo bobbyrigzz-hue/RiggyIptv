@@ -83,7 +83,10 @@ class Repository(private val context: Context) {
     fun saveWeather(t: Town, at: Long, w: Weather) = store.write(K_WEATHER, jsonOf("town" to t.saved(), "at" to at, "forecast" to w.toJson()).toJson())
 
     fun towns(): Map<String, List<Town>> = context.assets.open("places/towns.txt").bufferedReader().use { Towns.read(it) }
-    fun townOfTimeZone(): Town? = context.assets.open("places/zones.txt").bufferedReader().use { Towns.forZone(java.util.TimeZone.getDefault().id, it) }
+    /** Until one is chosen: the town the device's time zone is named after, or its country's largest. */
+    fun likelyTown(): Town? =
+        context.assets.open("places/zones.txt").bufferedReader().use { Towns.forZone(java.util.TimeZone.getDefault().id, it) }
+            ?: towns()[java.util.Locale.getDefault().country]?.firstOrNull()
 
     /** This TV's phone-pairing identity and the relay position already read. Created on first use. */
     fun loadOrCreatePairing(): Pair<com.riggyiptv.app.core.PairingIdentity, String> {

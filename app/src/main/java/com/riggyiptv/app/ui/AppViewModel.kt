@@ -417,7 +417,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     suspend fun followWeather() {
         if (weatherAt == 0L && settings.weather) withContext(Dispatchers.IO) { repo.loadWeather() }?.let { (t, at, w) -> weatherFor = t; weatherAt = at; weather = w }
         while (settings.weather) {
-            val t = Town.load(settings.town) ?: withContext(Dispatchers.IO) { runCatching { repo.townOfTimeZone() }.getOrNull() }
+            val t = Town.load(settings.town) ?: withContext(Dispatchers.IO) { runCatching { repo.likelyTown() }.getOrNull() }
             town = t
             val now = System.currentTimeMillis()
             if (t != weatherFor) { weather = null; weatherAt = 0; weatherTried = 0; weatherFor = t }
@@ -454,6 +454,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             persist { repo.saveSettings(settings) }
         }
         liveGroup = ALL; movieGroup = ALL; seriesGroup = ALL; guideGroup = ALL; catchupGroup = ALL
+        home.reset()
         showOpening(p)
         loadLive(p)
         show("Using ${p.name}")
@@ -514,8 +515,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     fun clearFormError() { formError = null }
 
     private fun finishForm(p: Playlist, note: String) {
-        stack = listOf(Screen.Top(Section.LIVE))
-        focus.request("first:LIVE")
+        // The Classic box's home shows everything the playlist brought.
+        val first = if (classic) Section.HOME else Section.LIVE
+        home.reset()
+        stack = listOf(Screen.Top(first))
+        focus.request("first:${first.name}")
         liveGroup = ALL; movieGroup = ALL; seriesGroup = ALL; guideGroup = ALL; catchupGroup = ALL
         showOpening(Opening.Kind.FULL)
         loadLive(p, refresh = true)
