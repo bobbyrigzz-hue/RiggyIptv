@@ -48,7 +48,7 @@ enum Spots {
     }
 
     /// The light round a picture: its colours at the nearest edge, falling away to nothing `reach` further out.
-    static func light(_ spots: [UInt8], size: CGSize, reach: CGFloat) -> CGImage? {
+    static func light(_ spots: [UInt8], size: CGSize, reach: CGFloat, gain: Float = 0.5, fade: Float = 2.5) -> CGImage? {
         guard spots.count == w * h * 3, size.width > reach * 2 + 20, size.height > reach * 2 + 20 else { return nil }
         // Neighbours run into each other, so nothing sharp from the picture shows in its light.
         var c = spots.map { Float($0) / 255 }
@@ -85,7 +85,7 @@ enum Spots {
                 // A little richer than the picture, as light on a dark wall is.
                 let grey = 0.2126 * r + 0.7152 * g + 0.0722 * b
                 r = max(0, min(1, grey + (r - grey) * 1.2)); g = max(0, min(1, grey + (g - grey) * 1.2)); b = max(0, min(1, grey + (b - grey) * 1.2))
-                let fall = powf(1 - d, 2.6) * 0.44 * 255, o = (j * W + i) * 4
+                let fall = powf(1 - d, fade) * gain * 255, o = (j * W + i) * 4
                 // As see-through as it's dark: light only ever adds.
                 px[o] = UInt8(r * fall); px[o + 1] = UInt8(g * fall); px[o + 2] = UInt8(b * fall); px[o + 3] = UInt8(max(r, max(g, b)) * fall)
             }
@@ -102,19 +102,19 @@ struct RoomLight: UIViewRepresentable {
     var reach: CGFloat = 120
     /// Behind the picture that fills the width of an upright phone, rather than behind the small one on a page.
     var large = false
-    func makeUIView(context: Context) -> RoomLightView { RoomLightView(reach) }
+    func makeUIView(context: Context) -> RoomLightView { RoomLightView(reach, large: large) }
     func updateUIView(_ v: RoomLightView, context: Context) { v.wanted = model.settings.roomLight && model.player != nil && model.playerMini != large }
 }
 
 final class RoomLightView: UIView {
     var wanted = false { didSet { if wanted != oldValue { look() } } }
-    private let light = CALayer(), reach: CGFloat
+    private let light = CALayer(), reach: CGFloat, large: Bool
     private var timer: Timer?
     private weak var engine: RiggyEngine?
     private static let every = 0.6
 
-    init(_ reach: CGFloat) {
-        self.reach = reach
+    init(_ reach: CGFloat, large: Bool) {
+        self.reach = reach; self.large = large
         super.init(frame: .zero)
         isUserInteractionEnabled = false
         light.opacity = 0
@@ -143,7 +143,7 @@ final class RoomLightView: UIView {
         let on = wanted && window != nil && !ProcessInfo.processInfo.isLowPowerModeEnabled && UIApplication.shared.applicationState != .background
         engine?.light(self, wants: on)
         CATransaction.begin(); CATransaction.setAnimationDuration(Self.every); CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .linear))
-        if on, let s = engine?.spots, let img = Spots.light(s, size: bounds.size, reach: reach) {
+        if on, let s = engine?.spots, let img = Spots.light(s, size: bounds.size, reach: reach, gain: large ? 0.68 : 0.5, fade: large ? 2.1 : 2.5) {
             // One picture's light runs into the next.
             let a = CABasicAnimation(keyPath: "contents")
             a.fromValue = light.contents ?? img; a.toValue = img; a.duration = Self.every
