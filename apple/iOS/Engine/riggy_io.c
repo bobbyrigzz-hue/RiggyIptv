@@ -99,9 +99,11 @@ static void hang_up(RiggyIO *r) {
         }
         av_free(bin);
     }
-    r->hanging = av_gettime_relative() + 150000;
+    int64_t from = av_gettime_relative();
+    r->hanging = from + 150000;
     avio_closep(&r->net);
     r->hanging = 0;
+    av_log(NULL, AV_LOG_VERBOSE, "riggy_io %p: %s in %.1f ms\n", r, cut ? "cut" : "closed", (av_gettime_relative() - from) / 1e3);
 }
 
 static int dial_once(RiggyIO *r, int64_t offset) {
