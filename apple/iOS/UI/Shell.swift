@@ -74,6 +74,11 @@ struct SideMenu: View {
                 }
                 .onAppear { proxy.scrollTo(lit) }
                 .onChange(of: model.section) { _ in withAnimation { proxy.scrollTo(lit) } }
+                // Held sideways there's more menu than room: it fades where it goes on.
+                .mask {
+                    LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: low ? 0.86 : 1), .init(color: low ? .clear : .black, location: 1)], startPoint: .top, endPoint: .bottom)
+                        .padding(.horizontal, -20)
+                }
             }
             item(.settings, big).padding(.bottom, low ? 2 : 6)
         }

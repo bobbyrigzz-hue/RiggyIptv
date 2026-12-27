@@ -101,7 +101,7 @@ struct ClassicHome: View {
     var body: some View {
         GeometryReader { g in
             let low = g.size.height < 500          // a phone held sideways
-            let side = min(low ? g.size.height * 0.47 : g.size.height * 0.34, g.size.width * 0.58, 420)
+            let side = min(low ? g.size.height * 0.445 : g.size.height * 0.34, g.size.width * 0.58, 420)
             VStack(spacing: 0) {
                 top(low)
                 Spacer(minLength: 0)
