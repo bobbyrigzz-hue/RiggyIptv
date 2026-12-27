@@ -81,6 +81,9 @@ class Opening(val kind: Kind, private val vm: AppViewModel) {
     var parts by mutableStateOf(listOf(Part("Channels"), Part("Films"), Part("Series"), Part("TV guide")).let { if (kind == Kind.QUICK) it.dropLast(1) else it }); private set
     var canLeave by mutableStateOf(false); private set
     var isLeaving by mutableStateOf(false); private set
+    /** The middle of the flight: nothing of the app can be seen through it, so it isn't drawn, and a weak stick
+     *  has all its strength for the opening. By then the app's pictures have been drawn once and are ready. */
+    var isAlone by mutableStateOf(false); private set
     /** Goes up with every picture, so only the drawing is repeated and not the layout. */
     var tick by mutableLongStateOf(0L); private set
 
@@ -102,7 +105,7 @@ class Opening(val kind: Kind, private val vm: AppViewModel) {
     val red: Float get() = if (calm) 0f else smooth(0.62f, 0.97f, leaving)
     /** A hair under solid from the start of leaving, so the app behind is drawn (and its pictures fetched)
      *  while "Ready" stands still, and not in the middle of the flight. */
-    val opacity: Float get() = if (calm) 1 - smooth(0f, 0.4f, leaving) else min(if (leaving > 0) 0.996f else 1f, 1 - smooth(0.68f, 1.4f, leaving))
+    val opacity: Float get() = if (calm) 1 - smooth(0f, 0.4f, leaving) else min(if (leaving > 0) 0.996f else 1f, 1 - smooth(FADES, 1.4f, leaving))
     val glow: Float get() = 0.05f + 0.16f * progress
     private var failed = false
 
@@ -119,6 +122,8 @@ class Opening(val kind: Kind, private val vm: AppViewModel) {
         if (leaving > 0) {
             countUp()
             leaving += dt / if (kind == Kind.FULL) 1.35f else 1f
+            val alone = !calm && leaving > 0.14f && leaving < FADES
+            if (alone != isAlone) isAlone = alone
             if (leaving >= if (calm) 0.4f else 1.4f) vm.opening = null
             return
         }
@@ -225,6 +230,8 @@ class Opening(val kind: Kind, private val vm: AppViewModel) {
 
     companion object {
         private val ENDS = floatArrayOf(0.40f, 0.72f, 0.92f, 1f)
+        /** From here on the app comes through. */
+        private const val FADES = 0.68f
         /** Debug builds only (see DemoMode). */
         var hold: Float? = null
 

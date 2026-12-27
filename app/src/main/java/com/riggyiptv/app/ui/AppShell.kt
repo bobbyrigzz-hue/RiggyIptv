@@ -154,7 +154,7 @@ fun RiggyApp(vm: AppViewModel) {
                 } else {
                     // Behind the opening the app is ready but not drawn, until the camera flies in.
                     val opening = vm.opening
-                    BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { alpha = if (opening == null || opening.isLeaving) 1f else 0f }) {
+                    BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { alpha = if (opening == null || (opening.isLeaving && !opening.isAlone)) 1f else 0f }) {
                         val compact = maxWidth < 720.dp
                         Shell(vm, compact)
                         // The Classic box's home and its Live TV page show the picture themselves.
