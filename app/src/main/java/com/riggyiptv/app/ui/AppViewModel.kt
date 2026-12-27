@@ -324,6 +324,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     /** Opens a top-level section. [focusContent] moves focus into the section (used from Home tiles). */
     fun go(section: Section, focusContent: Boolean = false) {
         focus.save(screen.key)
+        typing = null
         // A page starts with all it has, not with what was looked for last time.
         if (screen != Screen.Top(section)) { movieSearch.look(""); seriesSearch.look("") }
         stack = listOf(Screen.Top(section))
@@ -371,6 +372,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             else -> Unit
         }
         go(s, focusContent = true)
+    }
+
+    /** The search box that is to be typed in as soon as it's there. */
+    var typing by mutableStateOf<String?>(null)
+
+    /** Films or series, straight to their search box. */
+    fun findOn(s: Section) {
+        openShelf(s, ALL)
+        val box = "${s.name.lowercase()}:search"
+        typing = box
+        focus.request(box)
     }
 
     /** A page that Back leaves for the home, not for Settings. */

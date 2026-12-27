@@ -264,6 +264,7 @@ private fun shelfRows(vm: AppViewModel, s: Section, wheel: Wheel, load: Load<*>,
             val begun = vm.history.firstOrNull { it.ref.kind == kind }?.takeIf { Library.resumePosition(it) > 0 }
             val rows = ArrayList<HomeRow>()
             if (begun != null) rows += HomeRow("on", if (kind == ContentKind.MOVIE) Tidy.film(begun.title).title else begun.title, under = "Carry on watching", icon = Icons.Filled.PlayArrow, red = true) { vm.playEntry(begun) }
+            rows += HomeRow("find", "Search ${s.label.lowercase()}", icon = Icons.Outlined.Search) { vm.findOn(s) }
             rows += HomeRow(HOME_ALL, all, shelves?.total, icon = icon) { vm.openShelf(s, AppViewModel.ALL) }
             rows + categories(shelves, wheel) { vm.openShelf(s, it) }
         }

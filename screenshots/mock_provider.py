@@ -10,6 +10,7 @@
 
 Usage: mock_provider.py PORT MEDIA_DIR [TLS_PORT CERT KEY]     (MEDIA_DIR has live.ts, movie.mp4, movie.mkv, catchup.ts, epg table made here)
 With a certificate the same provider also answers on https. "move=1" sends every stream on from http to https, "move=-1" from https to http.
+"wrap=8" lets a channel's clock start again after eight seconds, "leap=8" lets it jump on by twenty.
 "days" is how long recordings are kept, "named" for how many of those days there are programme names.
 GET /_stats  -> {"connections":…, "refused":…, "overlaps":…}     GET /_set?linger=1.5&drop=0
 """
@@ -19,7 +20,7 @@ from urllib.parse import urlparse, parse_qs
 
 port, media = int(sys.argv[1]), sys.argv[2]
 tls = int(sys.argv[3]) if len(sys.argv) > 5 else 0
-cfg = {"linger": 1.0, "drop": 0, "livedrop": 0, "limit": 1, "big": 0, "heavy": 0, "weather": "partlycloudy_night", "move": 0, "days": 7, "named": 5}
+cfg = {"linger": 1.0, "drop": 0, "livedrop": 0, "limit": 1, "big": 0, "heavy": 0, "weather": "partlycloudy_night", "move": 0, "days": 7, "named": 5, "wrap": 0, "leap": 0}
 lock = threading.Lock()
 active, released, tokens = 0, 0.0, {}
 stats = {"connections": 0, "refused": 0, "log": []}
@@ -106,12 +107,17 @@ class H(BaseHTTPRequestHandler):
             self.send_response(200); self.send_header("Content-Type", "video/mp2t"); self.send_header("Connection", "close"); self.end_headers()
             rate = len(data) / secs; began = time.time(); sent = 0; burst = rate * 3
             off = 0 if heavy else int(began % secs * rate) // TS * TS
+            if cfg["wrap"]: off = int((secs - cfg["wrap"]) * rate) // TS * TS
+            leap = 0
+            if cfg["leap"]: off = 0; leap = int(cfg["leap"] * rate) // TS * TS
             while True:
                 if cfg["livedrop"] and time.time() - began > cfg["livedrop"]: return
                 due = (time.time() - began) * rate + burst - sent
                 if due < TS * 50: time.sleep(0.03); continue
                 n = min(int(due) // TS * TS, len(data) - off)
+                if leap and sent < leap: n = min(n, leap - sent)
                 self.wfile.write(data[off:off + n]); sent += n; off = (off + n) % len(data)
+                if leap and sent == leap: off += int(20 * rate) // TS * TS; leap = 0
         if "/timeshift/" in p:
             m = re.search(r"/timeshift/[^/]+/[^/]+/(\d+)/(\d{4}-\d\d-\d\d):(\d\d)-(\d\d)/(\d+)\.(\w+)$", p)
             if not m or m.group(6) != "ts": self.send_response(404); self.end_headers(); return

@@ -10,7 +10,7 @@ key() { for k in "$@"; do adb shell input keyevent $k; sleep 0.7; done; }
 shot 00-boot
 adb shell am start -n $PKG/com.riggyiptv.app.MainActivity >/dev/null; sleep 12; shot 01-first-run
 open selftest
-for i in $(seq 1 700); do adb logcat -d -s RiggyTest:I | grep -q "done" && break; sleep 1; [ $((i % 100)) = 0 ] && shot 02-test-$i; done
+for i in $(seq 1 800); do adb logcat -d -s RiggyTest:I | grep -q "done" && break; sleep 1; [ $((i % 100)) = 0 ] && shot 02-test-$i; done
 adb logcat -d -s RiggyTest:I AndroidRuntime:E | sed 's/.*RiggyTest: //' | tee "$OUT/selftest.txt"
 adb logcat -d | grep -E "EventLogger|MediaCodec|OMX|AudioTrack|AudioFlinger|C2|Codec|RiggyTest|ExoPlayer|Choreographer" > "$OUT/logcat.txt"
 [ -n "${ONLY_TEST:-}" ] && exit 0
@@ -50,7 +50,8 @@ for s in home live guide catchup catchupday movies movie series show favourites 
       key 23; sleep 1.5; shot $n-g-list; key 23; sleep 8; shot $n-h-beside; key 4; sleep 1.5; shot $n-i-home-playing; key 82; sleep 1; shot $n-j-stopped; key 19 19 19 19 19 19 19; shot $n-k-last; key 4; shot $n-l-again;;
     boxlive) key 23; sleep 7; shot $n-box-picture; key 20 20; shot $n-box-list; key 21; sleep 1; shot $n-box-groups; key 22; key 22; shot $n-box-buttons; key 22 23; shot $n-box-keys; key 20; shot $n-box-keys2; key 19 21 21; shot $n-box-returned; key 23; sleep 1.5; shot $n-box-full; key 23; sleep 1; shot $n-box-panel; adb shell log -t RiggyWatch back; key 4; shot $n-box-panel-closed; key 22; shot $n-box-controls; key 4 4; sleep 2; shot $n-box-back; key 10; shot $n-box-typed; sleep 7; shot $n-box-tuned;;
     boxmovies) key 19; shot $n-box-search; key 23; sleep 2; adb shell input text mid; sleep 2; shot $n-box-search-typing; key 66; sleep 2; shot $n-box-search-found; key 4; sleep 1; shot $n-box-search-left
-      key 22 20; sleep 1.5; shot $n-box-posters; key 23; sleep 2; shot $n-box-film; key 4; sleep 1; shot $n-box-film-back; key 82; shot $n-box-film-heart; key 21 21; shot $n-box-film-groups; key 20 23; sleep 1.5; shot $n-box-film-group;;
+      key 22 20; sleep 1.5; shot $n-box-posters; key 23; sleep 2; shot $n-box-film; key 4; sleep 1; shot $n-box-film-back; key 82; shot $n-box-film-heart; key 21 21; shot $n-box-film-groups; key 20 23; sleep 1.5; shot $n-box-film-group
+      key 4; sleep 1.5; key 22; key 19; shot $n-home-search-row; key 23; sleep 2.5; shot $n-home-search-open; adb shell input text lost; sleep 2; key 66; sleep 1.5; shot $n-home-search-found;;
     boxguide) key 20 20 22; shot $n-box-guide-moved; key 22 22 22 22; sleep 1; shot $n-box-guide-later; key 21 21 21 21 21 21; sleep 1; shot $n-box-guide-past; key 22 22 22; key 23; sleep 1; shot $n-box-guide-ok
       key 4; sleep 1.5; shot $n-box-guide-left;;
     guide) key 20 20 22; shot $n-guide-moved; key 21 21 21 21; sleep 1; shot $n-guide-menu;;

@@ -240,6 +240,8 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         halt()
         baseMs = 0L
         liveStops = 0
+        thaws = 0
+        lively = 0
         pausedAt = 0L
         queue = items
         index = startIndex.coerceIn(0, items.lastIndex)
@@ -271,6 +273,8 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         cancelScrub()
         baseMs = 0L
         liveStops = 0
+        thaws = 0
+        lively = 0
         pausedAt = 0L
         halt()
         pendingJob?.cancel()
@@ -374,6 +378,38 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         val at = p.currentPosition.coerceAtLeast(0L)
         halt()
         if (isCatchup) openCatchup(ui.positionMs, 0L) else prepare(if (current?.isLive == true) 0L else at, usingHls)
+    }
+
+    private var pictures = 0
+    private var picturesAt = 0L
+    /** Half seconds in which the picture really moved. A radio channel that shows one still never has any. */
+    private var lively = 0
+    private var thaws = 0
+    private var thawedAt = 0L
+
+    /**
+     * A channel that seems to play while its picture stands still: the provider's own source began again with another
+     * clock, and what comes now is always too late or too early to be shown. It's opened afresh, a few times at most.
+     */
+    private fun thaw(p: ExoPlayer) {
+        val now = System.currentTimeMillis()
+        val c = p.videoDecoderCounters?.also { it.ensureUpdated() }
+        // With nothing to draw on, pictures are skipped instead of shown.
+        val n = if (c == null) 0 else c.renderedOutputBufferCount + c.skippedOutputBufferCount
+        if (n != pictures || !p.isPlaying) {
+            if (n - pictures >= 3) lively++
+            pictures = n
+            picturesAt = now
+            return
+        }
+        if (now - picturesAt < 5_000L || lively < 6) return
+        if (now - thawedAt > 600_000L) thaws = 0
+        if (thaws >= 3 || !countStop()) return
+        thaws++
+        thawedAt = now
+        picturesAt = now
+        halt()
+        prepare(0L, usingHls)
     }
 
     private var decoderStops = 0
@@ -657,7 +693,7 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
                 exo?.let { p ->
                     unstick(p)
                     // Nothing shows how long a channel has been on, so nothing needs to be told.
-                    if (current?.isLive == true) return@let
+                    if (current?.isLive == true) { thaw(p); return@let }
                     val d = p.duration
                     val at = when {
                         scrubTo != null -> ui.positionMs

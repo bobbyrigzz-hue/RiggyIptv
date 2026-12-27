@@ -56,8 +56,9 @@ import kotlinx.coroutines.delay
  * every letter; the keyboard's own search key goes on to what was found.
  */
 @Composable
-fun SearchBar(value: String, onValueChange: (String) -> Unit, hint: String, focusKey: String, modifier: Modifier = Modifier, onDone: () -> Unit) {
+fun SearchBar(value: String, onValueChange: (String) -> Unit, hint: String, focusKey: String, modifier: Modifier = Modifier, begin: Boolean = false, onBegun: () -> Unit = {}, onDone: () -> Unit) {
     var editing by remember { mutableStateOf(false) }
+    LaunchedEffect(begin) { if (begin) { delay(60); editing = true; onBegun() } }
     var hadFocus by remember { mutableStateOf(false) }
     val fieldFocus = remember { FocusRequester() }
     val buttonFocus = remember { FocusRequester() }

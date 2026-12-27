@@ -27,6 +27,19 @@ object SelfTest {
     }
     private suspend fun get(path: String): String = withContext(Dispatchers.IO) { runCatching { java.net.URL(server + path).readText() }.getOrDefault("") }
 
+    /** The longest that the picture stands still while a channel is watched for a while. */
+    private suspend fun stillest(seconds: Int): Long {
+        var last = -1; var since = System.currentTimeMillis(); var worst = 0L
+        repeat(seconds * 10) {
+            val n = vm.playback.player().videoDecoderCounters?.let { it.ensureUpdated(); it.renderedOutputBufferCount } ?: 0
+            val now = System.currentTimeMillis()
+            if (n != last) { last = n; since = now } else worst = maxOf(worst, now - since)
+            delay(100)
+        }
+        return worst
+    }
+
+    private suspend fun opened(): Int = Regex(""""connections": (\d+)""").find(get("/_stats"))?.groupValues?.get(1)?.toIntOrNull() ?: 0
     private suspend fun connections(): Int = Regex(""""active": (\d+)""").find(get("/_stats"))?.groupValues?.get(1)?.toIntOrNull() ?: -1
 
     /** The picture is moving: the clock goes forward by itself. */
@@ -104,6 +117,16 @@ object SelfTest {
         check(stops == 0, "dropping channel never shows an error")
         get("/_set?livedrop=0")
         moving("dropping channel still plays")
+
+        // The provider's own source begins again while a channel is watched: its clock goes back by a minute, or on by twenty seconds
+        for ((how, what) in listOf("wrap=8" to "back", "leap=8" to "on")) {
+            get("/_set?wrap=0&leap=0&$how")
+            pb.step(1); moving("a channel whose clock will go $what")
+            val before = opened()
+            val still = stillest(26)
+            check(still < 9_000 && pb.ui.error == null, "a clock that goes $what: the picture stood still for $still ms at most, opened again ${opened() - before} times")
+        }
+        get("/_set?wrap=0&leap=0")
 
         listOf("MP4 film", "MKV film", "next film straight away").forEachIndexed { i, name ->
             if (i > 0) vm.closePlayer()

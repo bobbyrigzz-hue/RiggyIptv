@@ -121,7 +121,7 @@ private fun PageHead(vm: AppViewModel, title: String, section: Section, count: I
         Text("${NumberFormat.getIntegerInstance().format(count)} $what", color = Riggy.Dim, fontSize = 14.sp, maxLines = 1)
         Spacer(Modifier.width(16.dp))
         Box(Modifier.weight(1f).padding(end = 12.dp), contentAlignment = Alignment.CenterEnd) {
-            SearchBar(search.query, search::look, "Search ${title.lowercase()}", key, Modifier.widthIn(max = 330.dp).fillMaxWidth()) { if (search.found?.isEmpty() == false) vm.focus.request("first:${section.name}") else vm.focus.request(key) }
+            SearchBar(search.query, search::look, "Search ${title.lowercase()}", key, Modifier.widthIn(max = 330.dp).fillMaxWidth(), vm.typing == key, { vm.typing = null }) { if (search.found?.isEmpty() == false) vm.focus.request("first:${section.name}") else vm.focus.request(key) }
         }
     }
 }
@@ -190,7 +190,7 @@ fun SeriesScreen(vm: AppViewModel) {
                 if (visible.isEmpty()) NothingFound(search.query, "series", Modifier.weight(1f))
                 else if (LocalRemote.current) {
                     val hand = remember(visible) { posters(visible.size, { visible[it].ref.key }, { visible[it].poster }, { visible[it].name }) { val s = visible[it]; underPoster(s.year, s.name, s.rating) } }
-                    PosterField(vm, hand, vm.field(shelf), "series", "first:SERIES", Modifier.weight(1f).fillMaxHeight(), { vm.toggleFavourite(visible[it]) }) { vm.push(Screen.SeriesDetail(visible[it])) }
+                    PosterField(vm, hand, vm.field(shelf), "show", "first:SERIES", Modifier.weight(1f).fillMaxHeight(), { vm.toggleFavourite(visible[it]) }) { vm.push(Screen.SeriesDetail(visible[it])) }
                 } else LazyVerticalGrid(
                     columns = GridCells.Adaptive(108.dp),
                     state = vm.gridState(shelf),
@@ -202,7 +202,7 @@ fun SeriesScreen(vm: AppViewModel) {
                     items(visible, key = { it.ref.key }) { s ->
                         PosterCard(
                             s.name, underPoster(s.year, s.name, s.rating),
-                            s.poster, if (s === visible.first()) "first:SERIES" else "series:${s.ref.key}", vm.isFavourite(s.ref)
+                            s.poster, if (s === visible.first()) "first:SERIES" else "show:${s.ref.key}", vm.isFavourite(s.ref)
                         ) { vm.push(Screen.SeriesDetail(s)) }
                     }
                 }
