@@ -224,7 +224,8 @@ extension String {
     var plainFacts: String { contains("  ·  ") ? replacingOccurrences(of: "  ·  ", with: ", ") : self }
 }
 
-/// A channel's name with the kind of picture beside it.
+/// A channel's name with the kind of picture beside it. A name that doesn't fit is set a little smaller, and then
+/// loses its middle, not its end: the number is what tells SPORT 1 from SPORT 2.
 struct ChannelName: View {
     let name: String
     var size: CGFloat = 15.5
@@ -235,10 +236,33 @@ struct ChannelName: View {
         let p = Tidy.channel(name)
         HStack(spacing: 6) {
             (Text(place && !p.place.isEmpty ? p.place + "  " : "").foregroundColor(Theme.dim).font(.system(size: size - 2, weight: .medium)) + Text(p.title).foregroundColor(.white).font(.system(size: size, weight: weight)))
-                .lineLimit(1)
+                .lineLimit(1).truncationMode(.middle).allowsTightening(true).minimumScaleFactor(0.84)
             ForEach(p.tags.prefix(tags), id: \.self) { Tag(text: $0) }
         }
         .accessibilityElement(children: .ignore).accessibilityLabel(name)
+    }
+}
+
+/// The line under a channel's name in a narrow list: the kind of picture, then what's on. The name keeps its line to itself.
+struct UnderName: View {
+    let name: String
+    let text: String
+    var color = Theme.dim
+    var body: some View {
+        HStack(spacing: 6) {
+            if let t = Tidy.channel(name).tags.first { Tag(text: t) }
+            Text(text).font(.system(size: 12.5)).foregroundColor(color).lineLimit(1)
+        }
+    }
+}
+
+/// A favourite's heart, on the corner of the logo where there's no room for it beside the name.
+struct HeartMark: View {
+    var body: some View {
+        Image(systemName: "heart.fill").font(.system(size: 8.5, weight: .bold)).foregroundColor(Theme.accentBright)
+            .frame(width: 17, height: 17).background(Circle().fill(Theme.hex(0x0D0A0B)))
+            .overlay(Circle().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.7))
+            .offset(x: 5, y: 5).accessibilityLabel("Favourite")
     }
 }
 

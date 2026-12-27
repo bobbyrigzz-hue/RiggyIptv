@@ -130,8 +130,8 @@ struct ChannelLine: View {
     /// Playlists put titles between channels; they look like titles here.
     private var heading: some View {
         HStack(spacing: 10) {
-            Text(Tidy.channel(channel.name).title).font(.wide(12.5, .semibold)).foregroundStyle(Theme.metalText).lineLimit(1)
-            LinearGradient(colors: [.white.opacity(0.22), .clear], startPoint: .leading, endPoint: .trailing).frame(height: 0.8)
+            Text(Tidy.channel(channel.name).title).font(.wide(12.5, .semibold)).foregroundStyle(Theme.metalText).lineLimit(1).minimumScaleFactor(0.8).layoutPriority(1)
+            LinearGradient(colors: [.white.opacity(0.22), .clear], startPoint: .leading, endPoint: .trailing).frame(minWidth: 10).frame(height: 0.8)
         }
         .padding(.leading, 12).padding(.trailing, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(.bottom, 9)
@@ -141,26 +141,30 @@ struct ChannelLine: View {
     private var line: some View {
         let playing = model.player != nil && model.nowPlayingKey == channel.ref.key
         let now = model.nowNext(channel).0
+        let saved = model.isFavourite(channel.ref)
         return HStack(spacing: 0) {
             Button { model.tapChannel(channel, context: context, beside: beside) } label: {
                 HStack(spacing: 11) {
                     LogoPlate(url: channel.logo, name: channel.name, size: 44)
+                        .overlay(alignment: .bottomTrailing) { if saved && !dots { HeartMark() } }
                     VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 6) {
-                            ChannelName(name: channel.name, size: 15.5)
-                            if model.isFavourite(channel.ref) { Image(systemName: "heart.fill").font(.system(size: 9)).foregroundColor(Theme.accentBright) }
-                        }
-                        if let now {
-                            Text(now.title).font(.system(size: 12.5)).foregroundColor(playing ? Theme.muted : Theme.dim).lineLimit(1)
-                            Meter(value: now.progress(at: nowMs()), lit: playing, height: 2.5)
+                        let under = now?.title ?? Tidy.group(channel.group).title, shade = playing && now != nil ? Theme.muted : Theme.dim
+                        if dots {
+                            HStack(spacing: 6) {
+                                ChannelName(name: channel.name, size: 15.5)
+                                if saved { Image(systemName: "heart.fill").font(.system(size: 9)).foregroundColor(Theme.accentBright) }
+                            }
+                            Text(under).font(.system(size: 12.5)).foregroundColor(shade).lineLimit(1)
                         } else {
-                            Text(Tidy.group(channel.group).title).font(.system(size: 12.5)).foregroundColor(Theme.dim).lineLimit(1)
+                            ChannelName(name: channel.name, size: 15.5, tags: 0)
+                            UnderName(name: channel.name, text: under, color: shade)
                         }
+                        if let now { Meter(value: now.progress(at: nowMs()), lit: playing, height: 2.5) }
                     }
-                    Spacer(minLength: 0)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     if playing { PlayingBars().frame(width: 15, height: 14).accessibilityLabel("Playing") }
                 }
-                .padding(.leading, 9).padding(.trailing, dots ? 2 : 10)
+                .padding(.leading, 9).padding(.trailing, dots ? 2 : 9)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
             }

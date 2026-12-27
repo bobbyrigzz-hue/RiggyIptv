@@ -66,9 +66,10 @@ struct ChannelTile: View {
                     LogoPlate(url: ch?.logo ?? entry.image, name: entry.title, size: 44)
                     Spacer(minLength: 0)
                     if playing { PlayingBars().frame(width: 15, height: 14).padding(.top, 4) }
+                    else if let t = Tidy.channel(entry.title).tags.first { Tag(text: t).padding(.top, 2) }
                 }
                 VStack(alignment: .leading, spacing: 3) {
-                    ChannelName(name: entry.title, size: 14.5)
+                    ChannelName(name: entry.title, size: 14.5, tags: 0)
                     Text(now?.title ?? Tidy.group(entry.subtitle).title.ifBlank("Live")).font(.system(size: 12.5)).foregroundColor(Theme.dim).lineLimit(1)
                 }
                 Meter(value: now?.progress(at: nowMs()) ?? 0, lit: playing, height: 2.5).opacity(now == nil ? 0 : 1)

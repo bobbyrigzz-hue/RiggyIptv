@@ -211,13 +211,11 @@ struct ChannelPanel: View {
                 HStack(spacing: 11) {
                     LogoPlate(url: ch.logo, name: ch.name, size: 42)
                     VStack(alignment: .leading, spacing: 3.5) {
-                        ChannelName(name: ch.name, size: 15)
-                        if let now {
-                            Text(now.title).font(.system(size: 12.5)).foregroundColor(on ? Theme.muted : Theme.dim).lineLimit(1)
-                            Meter(value: now.progress(at: nowMs()), lit: on, height: 2.5)
-                        }
+                        ChannelName(name: ch.name, size: 15, tags: 0)
+                        UnderName(name: ch.name, text: now?.title ?? Tidy.group(ch.group).title, color: on ? Theme.muted : Theme.dim)
+                        if let now { Meter(value: now.progress(at: nowMs()), lit: on, height: 2.5) }
                     }
-                    Spacer(minLength: 0)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     if on { PlayingBars().frame(width: 15, height: 14) }
                 }
                 .padding(.horizontal, 10).frame(maxWidth: .infinity, maxHeight: .infinity)

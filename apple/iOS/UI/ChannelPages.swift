@@ -299,10 +299,10 @@ struct CatchupScreen: View {
                         HStack(spacing: 11) {
                             LogoPlate(url: c.logo, name: c.name, size: 44)
                             VStack(alignment: .leading, spacing: 3) {
-                                ChannelName(name: c.name, size: 15.5)
-                                Text("Last \(c.catchupDays) day\(c.catchupDays == 1 ? "" : "s")").font(.system(size: 12.5)).foregroundColor(Theme.dim)
+                                ChannelName(name: c.name, size: 15.5, tags: 0)
+                                UnderName(name: c.name, text: "Last \(c.catchupDays) day\(c.catchupDays == 1 ? "" : "s")")
                             }
-                            Spacer(minLength: 0)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                             Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundColor(Theme.dim)
                         }
                         .padding(.horizontal, 12).frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
