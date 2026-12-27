@@ -16,8 +16,20 @@ class EpgData(
     val programmeCount: Int = programmes.values.sumOf { it.size },
     /** When the last programme of all ends. */
     val until: Long = programmes.values.maxOfOrNull { l -> l.lastOrNull()?.stop ?: 0L } ?: 0L,
-    private val more: (Int) -> String = { "" }
+    private val more: (Int) -> String = { "" },
+    private val search: ((Iterable<String>, List<String>, Long, Long, () -> Boolean) -> List<Programme>)? = null
 ) {
+    /**
+     * The programmes of the channels with these [ids] that are on between two moments and have every word of [query] in
+     * their title. [going] is asked now and then whether to go on.
+     */
+    fun find(ids: Iterable<String>, query: String, from: Long, to: Long, going: () -> Boolean = { true }): List<Programme> {
+        val words = Finder.fold(query).split(' ').filter { it.isNotEmpty() }
+        if (words.isEmpty()) return emptyList()
+        search?.let { return it(ids, words, from, to, going) }
+        return ids.flatMap { id -> programmes[id].orEmpty().filter { p -> p.stop > from && p.start < to && Finder.fold(p.title).let { t -> words.all { it in t } } } }
+    }
+
     /** What a programme is about. It's only looked up for the one that is being read about. */
     fun about(p: Programme): String = p.description.ifEmpty { if (p.words > 0) more(p.words) else "" }
 }

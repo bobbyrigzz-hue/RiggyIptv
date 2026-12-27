@@ -106,8 +106,13 @@ data class UiMessage(val text: String, val isError: Boolean, val id: Long = Syst
 data class SearchResults(
     val channels: List<Channel> = emptyList(),
     val movies: List<Movie> = emptyList(),
-    val series: List<Series> = emptyList()
-)
+    val series: List<Series> = emptyList(),
+    /** What's on now or in the next two days. */
+    val onTv: List<OnTv> = emptyList()
+) {
+    val isEmpty: Boolean get() = channels.isEmpty() && movies.isEmpty() && series.isEmpty() && onTv.isEmpty()
+}
+class OnTv(val channel: Channel, val programme: Programme)
 
 /** Remembers which item had focus so it can be focused again after Back or closing the player. */
 class FocusMemory {
@@ -1223,9 +1228,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     val movieSearch = PageSearch<Movie>("movies:found", { it.name }) { (movies as? Load.Ready)?.data?.movies.orEmpty() }
     val seriesSearch = PageSearch<Series>("series:found", { it.name }) { (series as? Load.Ready)?.data?.series.orEmpty() }
 
+    /** Programmes with these words in their title, the soonest first, each on one channel: a favourite if there is one, or else the first that has it. */
+    private suspend fun onTv(guide: EpgData, channels: List<Channel>, q: String): List<OnTv> {
+        val map = epgMap; val loved = favouriteKeys; val now = System.currentTimeMillis()
+        return withContext(Quiet.context) {
+            val by = LinkedHashMap<String, Channel>()
+            for (c in channels) { val id = map[c.ref.key] ?: continue; val had = by[id]; if (had == null || had.ref.key !in loved && c.ref.key in loved) by[id] = c }
+            val seen = HashSet<String>()
+            guide.find(by.keys, q, now, now + 48 * 3_600_000L) { isActive }.sortedWith(compareBy({ it.start }, { by[it.channelId]?.number ?: 0 }))
+                .asSequence().mapNotNull { p -> by[p.channelId]?.let { OnTv(it, p) } }
+                .filter { seen.add("${it.programme.start}|${Tidy.channel(it.channel.name).title}") }.take(30).toList()
+        }
+    }
+
     fun forgetSearches() { recentSearches = emptyList(); persist { repo.saveSearches(emptyList()) } }
 
     fun updateSearch(q: String) {
+        // Something else is shown from its top.
+        if (q != searchQuery) listStates.remove("search")
         searchQuery = q
         searchJob?.cancel()
         if (q.isBlank()) { searchResults = SearchResults(); searched = ""; return }
@@ -1234,17 +1254,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         val seriesLib = (series as? Load.Ready)?.data
         searchJob = viewModelScope.launch {
             delay(250)
-            searchResults = withContext(Dispatchers.Default) {
+            val names = withContext(Dispatchers.Default) {
                 SearchResults(
                     channels = Finder.find(liveLib?.channels.orEmpty(), q, 60, { isActive }) { it.name }.filterNot { Names.isHeading(it.name) },
                     movies = Finder.find(movieLib?.movies.orEmpty(), q, 60, { isActive }) { it.name },
                     series = Finder.find(seriesLib?.series.orEmpty(), q, 60, { isActive }) { it.name }
                 )
             }
+            // What's on, which takes longer to go through, comes after that. Until then what was there for fewer letters stays.
+            val guide = (epg as? Load.Ready)?.data?.takeIf { q.trim().length >= 3 }
+            val finder = Finder(q)
+            searchResults = names.copy(onTv = if (guide == null) emptyList() else searchResults.onTv.filter { finder.matches(it.programme.title) })
+            if (guide != null) {
+                delay(200)
+                val on = onTv(guide, liveLib?.channels.orEmpty(), q)
+                searchResults = names.copy(onTv = on)
+            }
             searched = q
-            delay(1_500)
-            val r = searchResults
-            if (q.trim().length >= 3 && (r.channels.isNotEmpty() || r.movies.isNotEmpty() || r.series.isNotEmpty())) {
+            delay(1_300)
+            if (q.trim().length >= 3 && !searchResults.isEmpty) {
                 val t = q.trim()
                 // "arena" typed on from "are" takes its place.
                 val all = (listOf(t) + recentSearches.filterNot { t.startsWith(it, ignoreCase = true) }).take(8)

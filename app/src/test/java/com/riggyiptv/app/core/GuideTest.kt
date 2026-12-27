@@ -43,6 +43,32 @@ class GuideTest {
         assertEquals(3, EpgMatcher.inWindow(bbc, now - 1, now + 3_600_001).size)
     }
 
+    @Test fun whatIsOnIsFound() {
+        val f = file(); val h = 3_600_000L
+        val w = GuideWriter(f)
+        val titles = listOf("Match of the Day", "MATCH: Arsenal v Chelsea", "Ποδόσφαιρο: ΑΠΟΕΛ", "Amélie", "News", "", "The Match Point")
+        for (c in 0 until 300) for (k in -30 until 90) w.add("c$c", now + k * h, now + (k + 1) * h, titles[(c + k + 30) % 7], "")
+        w.finish(now, 1, "")
+        val d = GuideFile.open(f)!!.toData()
+        val plain = EpgData(d.programmes.entries.associate { it.key to it.value.toList() }, emptyMap())
+        val ids = (0 until 300).map { "c$it" } + "none"
+        for (q in listOf("match", "Match  DAY", "arsenal", "αποελ", "ΠΟΔΟΣΦΑΙΡΟ απ", "amelie", "Amélie", "zzz", "v", "match point", "é")) for ((a, z) in listOf(0L to 48 * h, h / 2 to 3 * h, -5 * h to 1L, 200 * h to 300 * h)) {
+            val x = d.find(ids, q, now + a, now + z); val y = plain.find(ids, q, now + a, now + z)
+            assertEquals("$q $a $z", y.map { Triple(it.channelId, it.start, it.title) }, x.map { Triple(it.channelId, it.start, it.title) })
+        }
+        assertEquals(300 * 48 * 3 / 7, d.find(ids, "match", now, now + 48 * h).size, 60)
+        assertTrue(d.find(ids, "", now, now + 48 * h).isEmpty()); assertTrue(d.find(ids, "match", now, now + 48 * h) { false }.isEmpty())
+        // As large as they come: 200,000 programmes, half of them with a title of their own.
+        val big = GuideWriter(f); val r = java.util.Random(3)
+        for (c in 0 until 4_000) for (k in 0 until 50) big.add("c$c", now + k * h, now + (k + 1) * h, if (r.nextBoolean()) "Film number ${c * 50 + k} Of The Night" else titles[r.nextInt(5)], "")
+        big.finish(now, 1, "")
+        val g = GuideFile.open(f)!!.toData(); val all = (0 until 4_000).map { "c$it" }
+        val t = System.nanoTime(); val n = g.find(all, "arsenal", now, now + 48 * h).size
+        println("200000 programmes looked through in ${(System.nanoTime() - t) / 1_000_000} ms, $n found")
+        assertTrue(n > 15_000)
+    }
+    private fun assertEquals(a: Int, b: Int, within: Int) = assertTrue("$a, $b", kotlin.math.abs(a - b) <= within)
+
     @Test fun theSameTwiceAndOneIntoTheNext() {
         val f = file()
         val w = GuideWriter(f)

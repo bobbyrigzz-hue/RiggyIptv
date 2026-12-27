@@ -30,6 +30,15 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.outlined.List
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -155,7 +164,9 @@ fun RecentScreen(vm: AppViewModel) {
 fun SearchScreen(vm: AppViewModel) {
     val results = vm.searchResults
     val p = vm.activePlaylist
-    LaunchedEffect(vm.live, vm.movies, vm.series) { if (vm.searchQuery.isNotBlank()) vm.updateSearch(vm.searchQuery) }
+    // A word that's in many channels' names would leave everything else far below.
+    var all by remember(vm.searchQuery) { mutableStateOf(false) }
+    LaunchedEffect(vm.live, vm.movies, vm.series, vm.epg) { if (vm.searchQuery.isNotBlank()) vm.updateSearch(vm.searchQuery) }
     Column(Modifier.fillMaxSize()) {
         ScreenTitle("Search", Section.SEARCH)
         Spacer(Modifier.height(8.dp))
@@ -184,19 +195,28 @@ fun SearchScreen(vm: AppViewModel) {
             }
             return@Column
         }
-        if (vm.searched == vm.searchQuery && results.channels.isEmpty() && results.movies.isEmpty() && results.series.isEmpty()) {
-            MessageState("Nothing found", "Nothing has \"${vm.searchQuery.trim()}\" in its name. Fewer letters find more.", icon = sectionIcon(Section.SEARCH))
+        if (vm.searched == vm.searchQuery && results.isEmpty) {
+            MessageState("Nothing found", "No channel, movie, series or programme has \"${vm.searchQuery.trim()}\" in its name. Fewer letters find more.", icon = sectionIcon(Section.SEARCH))
             return@Column
         }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 24.dp, end = 8.dp, start = 4.dp)) {
+        fun count(n: Int, most: Int) = if (n >= most) "$most+" else "$n"
+        LazyColumn(state = vm.listState("search"), verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 24.dp, end = 8.dp, start = 4.dp)) {
             if (results.channels.isNotEmpty()) {
-                item(key = "h:ch") { SectionTitle("Channels", trailing = "${results.channels.size}") }
-                items(results.channels, key = { "c:" + it.ref.key }) { ch ->
+                val some = results.channels.size > 7 && !all
+                item(key = "h:ch") { SectionTitle("Channels", trailing = count(results.channels.size, 60)) }
+                items(if (some) results.channels.take(6) else results.channels, key = { "c:" + it.ref.key }) { ch ->
                     ChannelRow(vm, ch, System.currentTimeMillis(), "search:ch:${ch.ref.key}", flag = true) { vm.playChannel(ch, results.channels) }
                 }
+                if (some) item(key = "more:ch") {
+                    TvButton("Show all ${results.channels.size} channels", { all = true; vm.focus.request("search:ch:${results.channels[6].ref.key}") }, icon = Icons.Outlined.List, focusKey = "search:more", modifier = Modifier.padding(vertical = 6.dp))
+                }
+            }
+            if (results.onTv.isNotEmpty()) {
+                item(key = "h:tv") { SectionTitle("On TV", trailing = count(results.onTv.size, 30)) }
+                items(results.onTv, key = { "t:${it.channel.ref.key}:${it.programme.start}" }) { x -> OnTvRow(vm, x) }
             }
             if (results.movies.isNotEmpty()) {
-                item(key = "h:mv") { SectionTitle("Movies", trailing = "${results.movies.size}") }
+                item(key = "h:mv") { SectionTitle("Movies", trailing = count(results.movies.size, 60)) }
                 item(key = "row:mv") {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(6.dp)) {
                         items(results.movies, key = { it.ref.key }) { m ->
@@ -206,7 +226,7 @@ fun SearchScreen(vm: AppViewModel) {
                 }
             }
             if (results.series.isNotEmpty()) {
-                item(key = "h:sr") { SectionTitle("Series", trailing = "${results.series.size}") }
+                item(key = "h:sr") { SectionTitle("Series", trailing = count(results.series.size, 60)) }
                 item(key = "row:sr") {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(6.dp)) {
                         items(results.series, key = { it.ref.key }) { s ->
@@ -214,6 +234,37 @@ fun SearchScreen(vm: AppViewModel) {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** A programme that was found: when it is, what, and on which channel. */
+@Composable
+private fun OnTvRow(vm: AppViewModel, x: OnTv) {
+    val now = rememberNow()
+    val p = x.programme
+    val on = p.isOnAt(now)
+    var asked by remember(x) { mutableStateOf(false) }
+    LaunchedEffect(asked) { if (asked) { delay(6_000); asked = false } }
+    TvSurface(
+        onClick = {
+            if (on || p.start <= now || asked) vm.playChannel(x.channel, listOf(x.channel))
+            else { asked = true; vm.show("${p.title} starts ${formatSoon(p.start, vm.settings.use24h)}. Press OK again to watch the channel now.") }
+        },
+        focusKey = "search:tv:${x.channel.ref.key}:${p.start}", scaleOnFocus = 1.015f, shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth().height(66.dp), color = Color.Transparent, idleBorder = Color.Transparent
+    ) { _ ->
+        Row(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Artwork(x.channel.logo, x.channel.name, Modifier.size(width = 54.dp, height = 40.dp).clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Fit)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(p.title, color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "${if (on) "Now" else formatSoon(p.start, vm.settings.use24h).replaceFirstChar { it.uppercase() }} on ${com.riggyiptv.app.core.Tidy.channel(x.channel.name).title}",
+                    color = if (on) Riggy.Green else Riggy.Dim, fontSize = 12.5.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+                if (on) { Spacer(Modifier.height(3.dp)); ProgressLine(p.progressAt(now), Modifier.fillMaxWidth(), height = 2.5.dp) }
             }
         }
     }

@@ -380,6 +380,13 @@ fun formatWhen(ms: Long, use24h: Boolean, now: Long = System.currentTimeMillis()
     }
 }
 
+/** "today at 20:45", "tomorrow at 20:45", "on Wednesday at 20:45": for what's on in the next few days. */
+fun formatSoon(ms: Long, use24h: Boolean, now: Long = System.currentTimeMillis()): String {
+    fun noon(t: Long) = java.util.Calendar.getInstance().apply { timeInMillis = t; set(java.util.Calendar.HOUR_OF_DAY, 12); set(java.util.Calendar.MINUTE, 0) }.timeInMillis
+    val day = when (Math.round((noon(ms) - noon(now)) / 86_400_000.0)) { 0L -> "today"; 1L -> "tomorrow"; else -> "on " + java.text.SimpleDateFormat("EEEE", java.util.Locale.getDefault()).format(java.util.Date(ms)) }
+    return "$day at ${formatClock(ms, use24h)}"
+}
+
 fun formatDuration(ms: Long): String {
     val total = (ms / 1000).coerceAtLeast(0)
     val h = total / 3600

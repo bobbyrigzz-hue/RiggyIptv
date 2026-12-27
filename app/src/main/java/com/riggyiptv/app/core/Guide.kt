@@ -143,6 +143,76 @@ class GuideFile private constructor(private val b: ByteBuffer) {
 
     private fun day(id: String, c: Int) = Day(id, b.getInt(channelsAt + c * ROW + 8), b.getInt(channelsAt + c * ROW + 12))
 
+    /** Which titles were looked at, by where they are: the same one is there for many programmes. */
+    private class Seen {
+        private var t = IntArray(1 shl 14); private var n = 0
+        /** 1 yes, 0 no, -1 not looked at. */
+        fun of(at: Int): Int { val v = t[spot(t, at)]; return if (v == 0) -1 else if (v > 0) 1 else 0 }
+        fun put(at: Int, fits: Boolean) {
+            if (n > t.size / 2) { val old = t; t = IntArray(old.size * 2); for (v in old) if (v != 0) t[spot(t, kotlin.math.abs(v))] = v }
+            t[spot(t, at)] = if (fits) at else -at; n++
+        }
+        private fun spot(t: IntArray, at: Int): Int {
+            var i = (at * -1640531527) ushr (32 - Integer.numberOfTrailingZeros(t.size))
+            while (t[i] != 0 && t[i] != at && t[i] != -at) i = (i + 1) and (t.size - 1)
+            return i
+        }
+    }
+
+    /** Looks for words in the titles as they are in the file. A guide can have a hundred thousand different ones. */
+    private inner class Look(private val words: List<String>) {
+        private val d = b.duplicate()
+        private val plain = words.all { w -> w.all { it.code < 128 } }
+        private val bytes = words.map { it.toByteArray(Charsets.UTF_8) }
+        private val seen = Seen()
+        private var a = ByteArray(1024)
+
+        fun fits(at: Int): Boolean {
+            if (at <= 0) return false
+            seen.of(at).let { if (it >= 0) return it == 1 }
+            return look(at).also { seen.put(at, it) }
+        }
+
+        private fun look(at: Int): Boolean {
+            d.position(at)
+            val n = (d.get().toInt() and 0xFF shl 8) or (d.get().toInt() and 0xFF)
+            if (n > a.size) a = ByteArray(n * 2)
+            d.get(a, 0, n)
+            for (i in 0 until n) {
+                val c = a[i].toInt()
+                // Accents, or other letters than ours.
+                if (c < 0) return Finder.fold(String(a, 0, n, Charsets.UTF_8)).let { t -> words.all { it in t } }
+                if (c in 65..90) a[i] = (c or 32).toByte()
+            }
+            return plain && bytes.all { has(it, n) }
+        }
+
+        private fun has(w: ByteArray, n: Int): Boolean {
+            for (i in 0..n - w.size) { var k = 0; while (k < w.size && a[i + k] == w[k]) k++; if (k == w.size) return true }
+            return false
+        }
+    }
+
+    private fun find(ids: Iterable<String>, words: List<String>, from: Long, to: Long, going: () -> Boolean): List<Programme> {
+        val look = Look(words)
+        val out = ArrayList<Programme>()
+        val since = (from / 1000).toInt(); val until = ((to + 999) / 1000).toInt()
+        for ((k, id) in ids.withIndex()) {
+            if (k and 127 == 0 && !going()) return emptyList()
+            val c = where[id] ?: continue
+            val first = programmesAt + b.getInt(channelsAt + c * ROW + 8) * ROW
+            var lo = 0; var hi = b.getInt(channelsAt + c * ROW + 12); val n = hi
+            while (lo < hi) { val mid = (lo + hi) ushr 1; if (b.getInt(first + mid * ROW + 4) <= since) lo = mid + 1 else hi = mid }
+            for (i in lo until n) {
+                val r = first + i * ROW
+                val start = b.getInt(r)
+                if (start >= until) break
+                if (look.fits(b.getInt(r + 8))) out += Programme(id, start * 1000L, b.getInt(r + 4) * 1000L, text(b.getInt(r + 8)), words = b.getInt(r + 12))
+            }
+        }
+        return out
+    }
+
     fun toData(): EpgData = EpgData(
         programmes = object : AbstractMap<String, List<Programme>>() {
             override val size: Int get() = where.size
@@ -155,7 +225,7 @@ class GuideFile private constructor(private val b: ByteBuffer) {
                 b.getInt(channelsAt + c * ROW + 4).takeIf { it > 0 }?.let { java.util.AbstractMap.SimpleImmutableEntry(id, text(it).split('\n')) }
             }
         },
-        warning = text(b.getInt(36)), programmeCount = programmes, until = until, more = ::text
+        warning = text(b.getInt(36)), programmeCount = programmes, until = until, more = ::text, search = ::find
     )
 
     companion object {
