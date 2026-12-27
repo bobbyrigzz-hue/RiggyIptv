@@ -123,6 +123,8 @@ final class LivingPictureView: UIView, StageMember {
     private var player: AVQueuePlayer?
     private var looper: AVPlayerLooper?
     private var size: CGFloat = 0
+    /// Where it has shifted to.
+    private var at = CGPoint.zero
     private var watches: [NSObjectProtocol] = []
     /// Something fills the screen in front of every picture, so none needs to play.
     static var covered = false { didSet { if covered != oldValue { NotificationCenter.default.post(name: .livingPicturesCovered, object: nil) } } }
@@ -196,8 +198,11 @@ final class LivingPictureView: UIView, StageMember {
     }
 
     func stage(_ s: Stage) {
+        let x = -s.tilt.x * bounds.width * 0.02 * sway, y = s.tilt.y * bounds.height * 0.025 * sway
+        guard abs(x - at.x) > 0.02 || abs(y - at.y) > 0.02 else { return }
+        at = CGPoint(x: x, y: y)
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        let shift = CATransform3DMakeTranslation(-s.tilt.x * bounds.width * 0.02 * sway, s.tilt.y * bounds.height * 0.025 * sway, 0)
+        let shift = CATransform3DMakeTranslation(x, y, 0)
         still.transform = shift; film.transform = shift
         CATransaction.commit()
     }
@@ -229,6 +234,7 @@ struct MetalEdge: UIViewRepresentable {
 final class MetalEdgeView: UIView, StageMember {
     private let metal = CAGradientLayer(), shape = CAShapeLayer()
     private let radius: CGFloat, line: CGFloat
+    private var angle = -99.0
     /// How much the light moves, 0 to 1.
     var sway: CGFloat = 1 { didSet { if sway != oldValue { stage(.shared) } } }
 
@@ -264,6 +270,9 @@ final class MetalEdgeView: UIView, StageMember {
     func stage(_ s: Stage) {
         // The light starts at the top left and swings round by up to 80 degrees.
         let a = -Double.pi * 0.75 + (s.tilt.x * 1.4 + s.drift * 0.25) * Double(sway)
+        // Nothing to see in less than a tenth of a degree, and every change makes the layer be drawn again.
+        guard abs(a - angle) > 0.002 else { return }
+        angle = a
         CATransaction.begin(); CATransaction.setDisableActions(true)
         metal.startPoint = CGPoint(x: 0.5 + cos(a) * 0.62, y: 0.5 + sin(a) * 0.62)
         metal.endPoint = CGPoint(x: 0.5 - cos(a) * 0.62, y: 0.5 - sin(a) * 0.62)
