@@ -51,6 +51,7 @@ import com.riggyiptv.app.BuildConfig
 import com.riggyiptv.app.core.Pairing
 import com.riggyiptv.app.core.PairingIdentity
 import com.riggyiptv.app.core.RemotePlaylist
+import com.riggyiptv.app.data.Newest
 import com.riggyiptv.app.data.PairingRelay
 import com.riggyiptv.app.data.Quiet
 import com.riggyiptv.app.data.Repository
@@ -719,6 +720,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     fun clearFormError() { formError = null }
 
     private fun finishForm(p: Playlist, note: String) {
+        draft = Draft()
         // The Classic box's home shows everything the playlist brought.
         val first = if (classic) Section.HOME else Section.LIVE
         home.reset()
@@ -903,7 +905,37 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     fun arrive() {
         inFront = true
         freshen()
+        lookForNewer()
     }
+
+    /** A version that's newer than this one (see [Newest]). */
+    var newer by mutableStateOf<Newest.Version?>(null); private set
+    private var looking = false
+
+    /** Once a day at most, a while after the app has opened, and said once. After that it's in Settings until it's there. */
+    private fun lookForNewer() {
+        if (looking) return
+        looking = true
+        viewModelScope.launch {
+            try {
+                if (withContext(Dispatchers.IO) { Newest.fromAStore(getApplication()) }) return@launch
+                val before = withContext(Dispatchers.IO) { repo.loadNewest() }
+                fun there(v: Newest.Version?) = v?.takeIf { it.build > BuildConfig.VERSION_CODE }
+                newer = there(before?.first)
+                delay(40_000)
+                val now = System.currentTimeMillis()
+                var told = before?.third ?: 0
+                val v = if (before != null && now - before.second in 0..20 * 3600_000L) before.first else Newest.ask() ?: return@launch
+                newer = there(v)
+                if (newer != null && told != v.build && !playback.isOpen && message == null) { told = v.build; show("RiggyIPTV ${v.name} is out. You can get it with Downloader, as before.") }
+                withContext(Dispatchers.IO) { repo.saveNewest(v, if (v === before?.first) before.second else now, told) }
+            } finally { looking = false }
+        }
+    }
+
+    /** What has been typed for a new playlist: typing takes long enough with a remote not to lose it to a press of Back. */
+    class Draft(var kind: String = "", var name: String = "", var server: String = "", var username: String = "", var password: String = "", var url: String = "", var epg: String = "")
+    var draft = Draft(); private set
     fun leave() { inFront = false; flush() }
 
     private fun freshen() {

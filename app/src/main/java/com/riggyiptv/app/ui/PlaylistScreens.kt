@@ -37,6 +37,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -142,21 +143,24 @@ fun EditPlaylistScreen(vm: AppViewModel, playlistId: String?) {
     val screenKey = Screen.EditPlaylist(playlistId).key
     LaunchedEffect(Unit) { vm.clearFormError() }
 
+    val draft = remember { vm.draft }
     var kind by remember {
         mutableStateOf(
             when (editing?.type) {
                 PlaylistType.M3U_URL -> AddKind.URL
                 PlaylistType.M3U_FILE -> AddKind.FILE
-                else -> AddKind.XTREAM
+                PlaylistType.XTREAM -> AddKind.XTREAM
+                null -> AddKind.entries.firstOrNull { it.name == draft.kind } ?: AddKind.XTREAM
             }
         )
     }
-    var name by remember { mutableStateOf(editing?.name.orEmpty()) }
-    var server by remember { mutableStateOf(if (editing?.type == PlaylistType.XTREAM) editing.source else "") }
-    var username by remember { mutableStateOf(editing?.username.orEmpty()) }
-    var password by remember { mutableStateOf("") }
-    var url by remember { mutableStateOf(if (editing?.type == PlaylistType.M3U_URL) editing.source else "") }
-    var epgUrl by remember { mutableStateOf(editing?.epgUrl.orEmpty()) }
+    var name by remember { mutableStateOf(if (editing != null) editing.name else draft.name) }
+    var server by remember { mutableStateOf(if (editing == null) draft.server else if (editing.type == PlaylistType.XTREAM) editing.source else "") }
+    var username by remember { mutableStateOf(if (editing != null) editing.username else draft.username) }
+    var password by remember { mutableStateOf(if (editing == null) draft.password else "") }
+    var url by remember { mutableStateOf(if (editing == null) draft.url else if (editing.type == PlaylistType.M3U_URL) editing.source else "") }
+    var epgUrl by remember { mutableStateOf(if (editing != null) editing.epgUrl else draft.epg) }
+    if (editing == null) SideEffect { draft.kind = kind.name; draft.name = name; draft.server = server; draft.username = username; draft.password = password; draft.url = url; draft.epg = epgUrl }
 
     val getContent = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) vm.importM3uFile(uri, name, epgUrl)
@@ -272,7 +276,8 @@ fun EditPlaylistScreen(vm: AppViewModel, playlistId: String?) {
                         else -> pickFile()
                     }
                 },
-                Modifier.behind(door), focusKey = "add:save", style = ButtonStyle.Primary, enabled = busy == null
+                // It stays as it is while it's busy: turned off, it would lose the remote to the top of the page.
+                Modifier.behind(door), focusKey = "add:save", style = ButtonStyle.Primary
             )
             TvButton("Cancel", { vm.back() }, focusKey = "add:cancel")
         }

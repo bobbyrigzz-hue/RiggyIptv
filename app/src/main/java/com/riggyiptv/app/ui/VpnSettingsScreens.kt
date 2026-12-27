@@ -267,6 +267,14 @@ fun SettingsScreen(vm: AppViewModel) {
         }
         Spacer(Modifier.height(12.dp))
 
+        vm.newer?.let { v ->
+            Panel(readable = true) {
+                Text("RiggyIPTV ${v.name} is out", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text("Open Downloader and enter the same code as before to get it. Your playlists, favourites and settings stay as they are.", color = Riggy.Muted, fontSize = 14.sp)
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+
         vm.activePlaylist?.let { p ->
             Panel {
                 Text("Channels, movies, series and TV guide", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -402,7 +410,7 @@ fun SettingsScreen(vm: AppViewModel) {
             Text(
                 "RiggyIPTV has no accounts, no ads and no analytics. It connects to the playlist, TV guide, artwork and stream addresses from your playlists, " +
                     "and to the ntfy.sh relay to collect playlists sent from a phone. Those are encrypted on the phone so only this TV can read them. " +
-                    "For the weather it asks our own server, or the Norwegian Meteorological Institute itself, giving only the rough position of the town that's set. Passwords are never written to logs.",
+                    "For the weather it asks our own server, or the Norwegian Meteorological Institute itself, giving only the rough position of the town that's set. If you installed it from a file, it looks once a day whether there's a newer one. Passwords are never written to logs.",
                 color = Riggy.Muted, fontSize = 14.sp
             )
         }

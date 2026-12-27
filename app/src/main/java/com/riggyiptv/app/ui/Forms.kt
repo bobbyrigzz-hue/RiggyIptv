@@ -39,8 +39,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -150,7 +148,7 @@ fun TvTextField(
                 label = { Text(label) },
                 placeholder = { if (placeholder.isNotEmpty()) Text(placeholder, color = Riggy.Dim) },
                 singleLine = true,
-                visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
+                // A password can be seen as long as it's being typed: with a remote every letter can go wrong.
                 keyboardOptions = KeyboardOptions(
                     keyboardType = if (password) KeyboardType.Password else keyboardType,
                     imeAction = imeAction

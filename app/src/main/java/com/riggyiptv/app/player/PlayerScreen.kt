@@ -146,6 +146,9 @@ fun PlayerScreen(vm: AppViewModel) {
         }
     }
 
+    // After the last episode there's no next one: the button that was pressed goes dark, and the remote would be nowhere.
+    LaunchedEffect(item.ref.key, controls) { if (controls) { delay(150); if (!remote[0]) runCatching { playFocus.requestFocus() } } }
+
     fun showInfo() { infoVisible = true; infoTick++ }
 
     Box(

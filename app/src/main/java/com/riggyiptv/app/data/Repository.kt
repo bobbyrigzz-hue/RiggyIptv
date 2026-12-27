@@ -82,6 +82,11 @@ class Repository(private val context: Context) {
     fun saveHidden(all: Map<String, Set<String>>) = store.write(K_HIDDEN, JsonValue.Obj(all.mapValues { (_, s) -> JsonValue.Arr(s.map { JsonValue.Str(it) }) }).toJson())
     fun loadSearches(): List<String> = readSaved(K_SEARCHES, emptyList()) { t -> JsonValue.parse(t).list().map { it.str() }.filter { it.isNotBlank() } }
     fun saveSearches(items: List<String>) = store.write(K_SEARCHES, JsonValue.Arr(items.map { JsonValue.Str(it) }).toJson())
+    /** The newest version that was heard of, when that was, and the last one that was told of. */
+    fun loadNewest(): Triple<Newest.Version, Long, Int>? = store.read(K_NEWEST)?.let { t ->
+        runCatching { val o = JsonValue.parse(t); Triple(Newest.Version(o["name"].str(), o["build"].int()), o["at"].long(), o["told"].int()) }.getOrNull()
+    }
+    fun saveNewest(v: Newest.Version, at: Long, told: Int) = store.write(K_NEWEST, jsonOf("name" to v.name, "build" to v.build, "at" to at, "told" to told).toJson())
     fun saveSettings(s: AppSettings) = store.write(K_SETTINGS, Codec.settingsToJson(s))
 
     /** The last forecast, so that opening the app again soon doesn't ask for another. */
@@ -487,6 +492,7 @@ class Repository(private val context: Context) {
         private const val K_PAIRING = "pairing"
         private const val K_WEATHER = "weather"
         private const val K_SEARCHES = "searches"
+        private const val K_NEWEST = "newest"
         private const val K_HIDDEN = "hidden"
     }
 }

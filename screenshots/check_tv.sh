@@ -13,7 +13,15 @@ open selftest
 for i in $(seq 1 800); do adb logcat -d -s RiggyTest:I | grep -q "done" && break; sleep 1; [ $((i % 100)) = 0 ] && shot 02-test-$i; done
 adb logcat -d -s RiggyTest:I AndroidRuntime:E | sed 's/.*RiggyTest: //' | tee "$OUT/selftest.txt"
 adb logcat -d | grep -E "EventLogger|MediaCodec|OMX|AudioTrack|AudioFlinger|C2|Codec|RiggyTest|ExoPlayer|Choreographer" > "$OUT/logcat.txt"
-[ -n "${ONLY_TEST:-}" ] && exit 0
+# On other versions of Android the test and a few pages are enough.
+if [ -n "${ONLY_TEST:-}" ]; then
+  for s in $ONLY_TEST; do
+    open $s; for i in $(seq 1 90); do adb logcat -d -s RiggyDemo:I | grep -qw "ready $s" && break; sleep 1; done; sleep 2; shot 10-$s
+    case $s in movie|show) key 20; sleep 1; shot 10-$s-down;; live|boxlive) key 23; sleep 7; shot 10-$s-picture;; esac
+    adb logcat -d -s AndroidRuntime:E | grep -v '^-----' | head -40 | sed "s/^/$s: /" >> "$OUT/crashes.txt"
+  done
+  exit 0
+fi
 # The opening, stopped at a few points: with nothing saved, then with everything saved.
 opening() { adb shell am force-stop $PKG; sleep 1; adb logcat -c; sleep 0.5; adb shell am start -n $PKG/com.riggyiptv.app.MainActivity --es demoServer $S --es demoScreen opening --ef hold $1 >/dev/null
   # Only what this start of the app has written: the log isn't always empty after clearing it.
