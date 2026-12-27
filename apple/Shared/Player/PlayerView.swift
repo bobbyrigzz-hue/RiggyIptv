@@ -778,19 +778,29 @@ struct PlayerView: View {
 
     #if os(iOS)
     private func errorPanel(_ text: String) -> some View {
-        let live = c.isLive
+        let live = c.isLive, called = c.current?.title ?? ""
+        let name = live ? Tidy.channel(called).title : Tidy.film(called).title
+        // The title says that it isn't playing; the text under it only has to say why.
+        let why = ["This channel couldn't be played. ", "This video couldn't be played. "].reduce(text) { $0.replacingOccurrences(of: $1, with: "") }
         return VStack(spacing: 15) {
             Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 21, weight: .semibold)).foregroundColor(Theme.amber)
                 .frame(width: 50, height: 50).background(Circle().fill(Theme.amber.opacity(0.13)))
             VStack(spacing: 7) {
-                Text(live ? "This channel isn't playing" : "This isn't playing").font(.wide(18.5, .bold)).foregroundColor(.white)
-                Text(text).font(.system(size: 15.5)).foregroundColor(Theme.muted).lineSpacing(2)
+                Text(name.isBlank ? "This isn't playing" : "\(name) isn't playing").font(.wide(18.5, .bold)).foregroundColor(.white).lineLimit(3).minimumScaleFactor(0.8)
+                Text(why).font(.system(size: 15.5)).foregroundColor(Theme.muted).lineSpacing(2)
                 if !c.errorDetail.isEmpty { Text(c.errorDetail).font(.system(size: 11.5)).foregroundColor(Theme.dim).padding(.top, 2) }
             }
             .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) { errorButtons(live) }
-                VStack(spacing: 10) { errorButtons(live) }
+                // On an upright phone: the one people want across the panel, the others side by side under it.
+                VStack(spacing: 10) {
+                    Button { c.retry() } label: { Text("Try again").frame(maxWidth: .infinity) }.buttonStyle(PillButtonStyle(primary: true))
+                    HStack(spacing: 10) {
+                        if c.items.count > 1 { Button { c.next() } label: { Text(live ? "Next channel" : "Next").lineLimit(1).frame(maxWidth: .infinity) }.buttonStyle(PillButtonStyle()) }
+                        Button { close() } label: { Text("Close").frame(maxWidth: .infinity) }.buttonStyle(PillButtonStyle())
+                    }
+                }
             }
             if model.playlists.count > 1 {
                 Menu {
