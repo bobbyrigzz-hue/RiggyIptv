@@ -77,7 +77,8 @@ private fun <T> WithCatalogue(
         is Load.Failed -> MessageState("Couldn't load $noun", load.message, isError = true) {
             TvButton("Try again", retry, icon = Icons.Filled.Refresh, focusKey = firstKey, style = ButtonStyle.Primary)
         }
-        is Load.Ready -> if (isEmpty(load.data)) {
+        is Load.Ready -> if (isEmpty(load.data) && (if (section == Section.MOVIES) vm.wholeMovies?.movies else vm.wholeSeries?.series)?.isNotEmpty() == true) AllHidden(vm, noun, firstKey)
+        else if (isEmpty(load.data)) {
             MessageState(
                 "No $noun",
                 "${p.name} doesn't include any $noun. Xtream Codes playlists usually include movies and series; plain M3U playlists often only have live channels.",

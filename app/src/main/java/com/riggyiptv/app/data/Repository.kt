@@ -76,6 +76,9 @@ class Repository(private val context: Context) {
     fun savePlaylists(items: List<Playlist>) = store.write(K_PLAYLISTS, Codec.playlistsToJson(items))
     fun saveHistory(items: List<WatchEntry>) = store.write(K_HISTORY, Codec.historyToJson(items))
     fun saveFavourites(items: List<Favourite>) = store.write(K_FAVOURITES, Codec.favouritesToJson(items))
+    /** Which categories are hidden, by playlist and section. */
+    fun loadHidden(): Map<String, Set<String>> = readSaved(K_HIDDEN, emptyMap()) { t -> JsonValue.parse(t).entries().mapValues { (_, v) -> v.list().mapTo(HashSet()) { it.str() } } }
+    fun saveHidden(all: Map<String, Set<String>>) = store.write(K_HIDDEN, JsonValue.Obj(all.mapValues { (_, s) -> JsonValue.Arr(s.map { JsonValue.Str(it) }) }).toJson())
     fun loadSearches(): List<String> = readSaved(K_SEARCHES, emptyList()) { t -> JsonValue.parse(t).list().map { it.str() }.filter { it.isNotBlank() } }
     fun saveSearches(items: List<String>) = store.write(K_SEARCHES, JsonValue.Arr(items.map { JsonValue.Str(it) }).toJson())
     fun saveSettings(s: AppSettings) = store.write(K_SETTINGS, Codec.settingsToJson(s))
@@ -486,5 +489,6 @@ class Repository(private val context: Context) {
         private const val K_PAIRING = "pairing"
         private const val K_WEATHER = "weather"
         private const val K_SEARCHES = "searches"
+        private const val K_HIDDEN = "hidden"
     }
 }

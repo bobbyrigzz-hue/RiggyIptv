@@ -466,6 +466,15 @@ class CatchupTest {
         assertEquals("5|2024-01-01:23-30|60", Catchup.later("5|2024-01-01:23-30|60", 0))
     }
 
+    @Test fun hiddenCategories() {
+        fun ch(id: String, g: String, vararg also: String) = Channel(MediaRef("p", ContentKind.LIVE, id), id, g, also = also.toList())
+        val l = LiveLibrary(listOf(ch("1", "UK"), ch("2", "DE"), ch("3", "DE", "VIP"), ch("4", "FR", "DE")), listOf("UK", "DE", "FR", "VIP"))
+        assertTrue(l.without(emptySet()) === l)
+        l.without(setOf("DE")).let { x -> assertEquals(listOf("1", "3", "4"), x.channels.map { it.name }); assertEquals(listOf("UK", "FR", "VIP"), x.groups) }
+        l.without(setOf("DE", "FR", "UK", "VIP")).let { x -> assertTrue(x.channels.isEmpty() && x.groups.isEmpty()) }
+        assertEquals(4, l.without(setOf("nothing like it")).channels.size)
+    }
+
     @Test fun whenAnAccountRunsOut() {
         val old = java.util.TimeZone.getDefault(); val tongue = java.util.Locale.getDefault()
         try {

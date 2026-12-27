@@ -243,6 +243,7 @@ private fun Shell(vm: AppViewModel, compact: Boolean, behind: Boolean) {
                 is Screen.EditPlaylist -> EditPlaylistScreen(vm, s.playlistId)
                 is Screen.Catchup -> CatchupScreen(vm, s.channel)
                 Screen.TownChoice -> TownScreen(vm)
+                Screen.CategoryChoice -> CategoryChoiceScreen(vm)
             }
         }
         if (!vm.classic) SideRail(vm, compact, navRequesters)

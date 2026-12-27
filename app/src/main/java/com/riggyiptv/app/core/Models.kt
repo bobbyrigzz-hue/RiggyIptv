@@ -172,6 +172,14 @@ data class LiveLibrary(val channels: List<Channel>, val groups: List<String>)
 data class VodLibrary(val movies: List<Movie>, val groups: List<String>)
 data class SeriesLibrary(val series: List<Series>, val groups: List<String>)
 
+/** Whether something is in a category that isn't hidden. */
+private fun isSeen(group: String, also: List<String>, hidden: Set<String>) = group !in hidden || also.any { it !in hidden }
+
+/** The list without the categories that are hidden. */
+fun LiveLibrary.without(hidden: Set<String>) = if (hidden.isEmpty()) this else LiveLibrary(channels.filter { isSeen(it.group, it.also, hidden) }, groups.filterNot { it in hidden })
+fun VodLibrary.without(hidden: Set<String>) = if (hidden.isEmpty()) this else VodLibrary(movies.filter { isSeen(it.group, it.also, hidden) }, groups.filterNot { it in hidden })
+fun SeriesLibrary.without(hidden: Set<String>) = if (hidden.isEmpty()) this else SeriesLibrary(series.filter { isSeen(it.group, it.also, hidden) }, groups.filterNot { it in hidden })
+
 fun stableId(text: String): String {
     val digest = MessageDigest.getInstance("SHA-1").digest(text.toByteArray(Charsets.UTF_8))
     return digest.take(10).joinToString("") { "%02x".format(it) }

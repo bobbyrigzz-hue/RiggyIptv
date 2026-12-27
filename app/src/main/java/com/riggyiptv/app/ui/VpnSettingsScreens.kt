@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -278,6 +279,21 @@ fun SettingsScreen(vm: AppViewModel) {
                 )
                 Spacer(Modifier.height(10.dp))
                 TvButton(if (vm.updating) "Updating…" else "Update content", { vm.updateContent() }, icon = Icons.Filled.Refresh, focusKey = "settings:update")
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+
+        if (vm.activePlaylist != null) {
+            Panel {
+                val n = listOf(Section.LIVE, Section.MOVIES, Section.SERIES).sumOf { vm.hiddenIn(it).size }
+                Text("Categories", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    if (n == 0) "Hide the countries and categories you don't watch, so that what you do watch is quicker to find."
+                    else "${counted(n, "category is", "categories are")} hidden. They're still there when you want them back.",
+                    color = Riggy.Muted, fontSize = 14.sp
+                )
+                Spacer(Modifier.height(10.dp))
+                TvButton("Choose what you see", { vm.push(Screen.CategoryChoice) }, icon = Icons.Outlined.Visibility, focusKey = "settings:categories")
             }
             Spacer(Modifier.height(12.dp))
         }

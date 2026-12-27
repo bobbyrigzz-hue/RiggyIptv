@@ -102,7 +102,8 @@ fun WithLiveLibrary(vm: AppViewModel, firstKey: String, content: @Composable (Li
             TvButton("Try again", { vm.retryLive() }, icon = Icons.Filled.Refresh, focusKey = firstKey, style = ButtonStyle.Primary)
             TvButton("Edit playlist", { vm.push(Screen.EditPlaylist(p.id)) }, icon = Icons.Outlined.Edit)
         }
-        is Load.Ready -> if (l.data.channels.isEmpty()) {
+        is Load.Ready -> if (l.data.channels.isEmpty() && vm.wholeLive?.channels?.isNotEmpty() == true) AllHidden(vm, "channels", firstKey)
+        else if (l.data.channels.isEmpty()) {
             MessageState("No live channels", "${p.name} doesn't contain any live channels.", icon = sectionIcon(Section.LIVE)) {
                 TvButton("Update content", { vm.updateContent(p) }, focusKey = firstKey)
             }

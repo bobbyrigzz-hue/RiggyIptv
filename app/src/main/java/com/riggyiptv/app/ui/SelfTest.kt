@@ -241,6 +241,13 @@ object SelfTest {
         vm.movieSearch.look("zzqx"); check(until(3_000) { vm.movieSearch.found?.isEmpty() == true }, "the search box finds nothing where nothing is")
         vm.movieSearch.look(""); check(vm.movieSearch.found == null, "an empty search box shows everything")
 
+        // Categories that are hidden
+        val whole = vm.channelsIn(AppViewModel.ALL).size; val some = vm.liveShelves!!.groups.take(2); val gone = vm.liveShelves!!.counts.filterKeys { it in some }.values.sum()
+        vm.hide(Section.LIVE, some, true)
+        check(until(5_000) { vm.channelsIn(AppViewModel.ALL).size == whole - gone && vm.liveShelves?.groups?.none { it in some } == true } && gone > 0, "hidden categories are gone everywhere ($gone of $whole channels)")
+        vm.hide(Section.LIVE, vm.liveShelves!!.groups, true); check(until(5_000) { vm.live is Load.Ready && vm.channelsIn(AppViewModel.ALL).isEmpty() }, "all of them can be hidden")
+        vm.hide(Section.LIVE, vm.hiddenIn(Section.LIVE), false); check(until(5_000) { vm.channelsIn(AppViewModel.ALL).size == whole }, "and shown again")
+
         // A day the provider has recordings of but no names for
         val hours = com.riggyiptv.app.core.Catchup.hours("", now / 86_400_000L * 86_400_000L - 6 * 86_400_000L, 7, now)
         check(hours.size == 24, "a day without names goes by the hour")

@@ -45,6 +45,7 @@ import com.riggyiptv.app.core.XtreamParser
 import com.riggyiptv.app.core.XtreamUrls
 import com.riggyiptv.app.core.shelved
 import com.riggyiptv.app.core.tally
+import com.riggyiptv.app.core.without
 import com.riggyiptv.app.BuildConfig
 import com.riggyiptv.app.core.Pairing
 import com.riggyiptv.app.core.PairingIdentity
@@ -82,6 +83,7 @@ sealed class Screen(val section: Section) {
     data class EditPlaylist(val playlistId: String?) : Screen(Section.PLAYLISTS)
     data class Catchup(val channel: Channel) : Screen(Section.CATCHUP)
     data object TownChoice : Screen(Section.SETTINGS)
+    data object CategoryChoice : Screen(Section.SETTINGS)
 
     val key: String
         get() = when (this) {
@@ -91,6 +93,7 @@ sealed class Screen(val section: Section) {
             is EditPlaylist -> "edit:${playlistId ?: "new"}"
             is Catchup -> "catchup:${channel.ref.key}"
             TownChoice -> "town"
+            CategoryChoice -> "categories"
         }
 }
 
@@ -260,9 +263,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         private set
     private var seat: Seat? = null
 
+    /** The lists as the provider has them. What's shown is without the categories that are hidden. */
+    var wholeLive by mutableStateOf<LiveLibrary?>(null, referentialEqualityPolicy()); private set
+    var wholeMovies by mutableStateOf<VodLibrary?>(null, referentialEqualityPolicy()); private set
+    var wholeSeries by mutableStateOf<SeriesLibrary?>(null, referentialEqualityPolicy()); private set
+    /** Hidden categories, by playlist and section. */
+    private var hidden by mutableStateOf<Map<String, Set<String>>>(emptyMap())
+    private var hideJob: Job? = null
+
     // What's used from here on has to be above this.
     init {
         playlists = repo.loadPlaylists()
+        hidden = repo.loadHidden()
         settings = repo.loadSettings()
         history = repo.loadHistory()
         recentSearches = repo.loadSearches()
@@ -337,6 +349,46 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             val now = android.os.SystemClock.elapsedRealtime()
             if (opening == null && !playback.isOpen && now - touched > 20_000L && now - started > 20_000L || now - asked > 60 * 60_000L) return
             delay(4_000)
+        }
+    }
+
+    // ---------- categories that are hidden ----------
+
+    private fun shelf(p: Playlist, s: Section) = "${p.id}|${s.name}"
+    private fun hiddenOf(p: Playlist, s: Section): Set<String> = hidden[shelf(p, s)].orEmpty()
+    fun hiddenIn(s: Section): Set<String> = activePlaylist?.let { hiddenOf(it, s) }.orEmpty()
+
+    private suspend fun showLive(p: Playlist, all: LiveLibrary) {
+        val out = hiddenOf(p, Section.LIVE)
+        val shown = if (out.isEmpty()) all else withContext(Dispatchers.Default) { all.without(out) }
+        wholeLive = all; live = Load.Ready(shown)
+    }
+    private suspend fun showMovies(p: Playlist, all: VodLibrary) {
+        val out = hiddenOf(p, Section.MOVIES)
+        val shown = if (out.isEmpty()) all else withContext(Dispatchers.Default) { all.without(out) }
+        wholeMovies = all; movies = Load.Ready(shown)
+    }
+    private suspend fun showSeries(p: Playlist, all: SeriesLibrary) {
+        val out = hiddenOf(p, Section.SERIES)
+        val shown = if (out.isEmpty()) all else withContext(Dispatchers.Default) { all.without(out) }
+        wholeSeries = all; series = Load.Ready(shown)
+    }
+
+    /** Hides categories, or shows them again. The lists follow once the remote rests. */
+    fun hide(s: Section, groups: Collection<String>, on: Boolean) {
+        val p = activePlaylist ?: return
+        val now = hiddenOf(p, s)
+        hidden = hidden + (shelf(p, s) to if (on) now + groups else now - groups.toSet())
+        persist { repo.saveHidden(hidden) }
+        hideJob?.cancel()
+        hideJob = viewModelScope.launch {
+            delay(500)
+            if (activePlaylist?.id != p.id) return@launch
+            when (s) {
+                Section.LIVE -> wholeLive?.let { showLive(p, it) }
+                Section.MOVIES -> wholeMovies?.let { showMovies(p, it) }
+                else -> wholeSeries?.let { showSeries(p, it) }
+            }
         }
     }
 
@@ -611,7 +663,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         repo.deletePlaylistData(p)
         favourites = favourites.filterNot { it.ref.playlistId == p.id }
         history = history.filterNot { it.ref.playlistId == p.id }
+        hidden = hidden.filterKeys { !it.startsWith("${p.id}|") }
         persist {
+            repo.saveHidden(hidden)
             repo.savePlaylists(playlists)
             repo.saveFavourites(favourites)
             repo.saveHistory(history)
@@ -631,6 +685,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     private fun clearCatalogues() {
         liveJob?.cancel(); moviesJob?.cancel(); seriesJob?.cancel(); epgJob?.cancel()
         live = Load.Idle; movies = Load.Idle; series = Load.Idle; epg = Load.Idle
+        hideJob?.cancel(); wholeLive = null; wholeMovies = null; wholeSeries = null
         epgMap = emptyMap(); seasons.clear(); movieInfo.clear(); seriesPlots.clear(); selectedSeason.clear()
         catchupLists.clear(); selectedCatchupDay.clear(); openCountry.clear()
         listStates.clear(); gridStates.clear(); rolls.clear(); fields.clear(); guidePlaces.clear()
@@ -787,7 +842,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             // What was saved last time opens at once; a newer list then replaces it quietly.
             val old = if (refresh) null else saved { repo.live(p, settings.liveFormat, Repository.Source.SAVED) }
             if (old != null && old.channels.isNotEmpty()) {
-                live = Load.Ready(old)
+                showLive(p, old)
                 loadEpg(p, old.channels)
                 if (aged(p, ContentKind.LIVE)) renew(p, old)
                 // An account that ran out, or is about to, may have been renewed since.
@@ -796,7 +851,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             }
             try {
                 val lib = repo.live(p, settings.liveFormat)
-                live = Load.Ready(lib)
+                showLive(p, lib)
                 afterCatalogueLoaded(p)
                 loadEpg(p, lib.channels, force = refresh)
             } catch (e: CancellationException) {
@@ -806,7 +861,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
                 if (before == null) { live = Load.Failed(friendly(e, p)); return@launch }
                 // The films and series are no newer either.
                 fromProvider.clear()
-                live = Load.Ready(before)
+                showLive(p, before)
                 loadEpg(p, before.channels)
                 kept(p, e)
             }
@@ -821,7 +876,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         whenCalm()
         val new = saved { withContext(Quiet.context) { repo.live(p, settings.liveFormat, Repository.Source.FRESH).takeIf { it != old } } }
         if (new != null && new.channels.isNotEmpty()) {
-            live = Load.Ready(new)
+            showLive(p, new)
             before = before?.let { Seat(it.item, null) }; seat = seat?.let { Seat(it.item, null) }
             (epg as? Load.Ready)?.data?.let { d -> epgMap = withContext(Quiet.context) { EpgMatcher.match(new.channels, d) } }
         }
@@ -843,22 +898,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
 
     private fun freshen() {
         val p = activePlaylist ?: return
-        val lib = (live as? Load.Ready)?.data
+        val lib = wholeLive?.takeIf { live is Load.Ready }
         if (lib == null) { if (live is Load.Failed) loadLive(p); return }
         if (liveJob?.isActive != true && aged(p, ContentKind.LIVE)) liveJob = viewModelScope.launch { renew(p, lib) }
-        val films = (movies as? Load.Ready)?.data
+        val films = wholeMovies?.takeIf { movies is Load.Ready }
         if (films != null && moviesJob?.isActive != true && aged(p, ContentKind.MOVIE)) moviesJob = viewModelScope.launch { renewMovies(p, films) }
-        val shows = (series as? Load.Ready)?.data
+        val shows = wholeSeries?.takeIf { series is Load.Ready }
         if (shows != null && seriesJob?.isActive != true && aged(p, ContentKind.SERIES)) seriesJob = viewModelScope.launch { renewSeries(p, shows) }
         if (epg is Load.Ready) ensureEpg(force = false)
     }
     private suspend fun renewMovies(p: Playlist, old: VodLibrary) {
         whenCalm()
-        saved { withContext(Quiet.context) { repo.movies(p).takeIf { it != old } } }?.takeIf { it.movies.isNotEmpty() }?.let { movies = Load.Ready(it) }
+        saved { withContext(Quiet.context) { repo.movies(p).takeIf { it != old } } }?.takeIf { it.movies.isNotEmpty() }?.let { showMovies(p, it) }
     }
     private suspend fun renewSeries(p: Playlist, old: SeriesLibrary) {
         whenCalm()
-        saved { withContext(Quiet.context) { repo.series(p).takeIf { it != old } } }?.takeIf { it.series.isNotEmpty() }?.let { series = Load.Ready(it) }
+        saved { withContext(Quiet.context) { repo.series(p).takeIf { it != old } } }?.takeIf { it.series.isNotEmpty() }?.let { showSeries(p, it) }
     }
 
     /** Null when it doesn't work out; the caller has something else to show. */
@@ -887,13 +942,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             val skipSaved = fromProvider.remove("movies") || force
             val old = if (skipSaved) null else saved { repo.movies(p, Repository.Source.SAVED) }
             if (old != null) {
-                movies = Load.Ready(old)
+                showMovies(p, old)
                 if (aged(p, ContentKind.MOVIE)) renewMovies(p, old)
                 return@launch
             }
-            movies = try { Load.Ready(repo.movies(p)) } catch (e: CancellationException) { throw e } catch (e: Throwable) {
+            try { showMovies(p, repo.movies(p)) } catch (e: CancellationException) { throw e } catch (e: Throwable) {
                 val before = if (skipSaved) saved { repo.movies(p, Repository.Source.SAVED) } else null
-                if (before == null) Load.Failed(friendly(e, p)) else { kept(p, e); Load.Ready(before) }
+                if (before == null) movies = Load.Failed(friendly(e, p)) else { kept(p, e); showMovies(p, before) }
             }
         }
     }
@@ -907,13 +962,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             val skipSaved = fromProvider.remove("series") || force
             val old = if (skipSaved) null else saved { repo.series(p, Repository.Source.SAVED) }
             if (old != null) {
-                series = Load.Ready(old)
+                showSeries(p, old)
                 if (aged(p, ContentKind.SERIES)) renewSeries(p, old)
                 return@launch
             }
-            series = try { Load.Ready(repo.series(p)) } catch (e: CancellationException) { throw e } catch (e: Throwable) {
+            try { showSeries(p, repo.series(p)) } catch (e: CancellationException) { throw e } catch (e: Throwable) {
                 val before = if (skipSaved) saved { repo.series(p, Repository.Source.SAVED) } else null
-                if (before == null) Load.Failed(friendly(e, p)) else { kept(p, e); Load.Ready(before) }
+                if (before == null) series = Load.Failed(friendly(e, p)) else { kept(p, e); showSeries(p, before) }
             }
         }
     }
@@ -952,7 +1007,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
 
     fun ensureEpg(force: Boolean) {
         val p = activePlaylist ?: return
-        val lib = (live as? Load.Ready)?.data ?: return
+        // Those that are hidden too: they may be shown again later.
+        val lib = wholeLive?.takeIf { live is Load.Ready } ?: return
         val stale = System.currentTimeMillis() - epgLoadedAt > NEW_ENOUGH
         if (!force && epg is Load.Loading) return
         if (!force && epg is Load.Ready && !stale) return
@@ -1188,7 +1244,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         historyJob?.cancel()
         clearCatalogues()
         persist { repo.eraseEverything() }
-        playlists = emptyList(); history = emptyList(); favourites = emptyList(); recentSearches = emptyList(); settings = AppSettings()
+        playlists = emptyList(); history = emptyList(); favourites = emptyList(); recentSearches = emptyList(); hidden = emptyMap(); settings = AppSettings()
         stack = listOf(Screen.Top(Section.HOME))
         focus.request("first:HOME")
         show("All RiggyIPTV data was removed from this device")
