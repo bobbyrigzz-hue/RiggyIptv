@@ -18,8 +18,13 @@ data class NameParts(
     /** "##### SPORT #####" is a title between channels. */
     val isHeading: Boolean = false,
     /** "(LIVE-EVENT)" after a channel's name says something about it: "Live Event". */
-    val note: String = ""
-)
+    val note: String = "",
+    /** Where a VIP package is from; its place is "VIP". */
+    val land: String = ""
+) {
+    /** The one small sign beside a name: "4K", and what a package is sold as stays with it: "VIP 4K". */
+    val mark: String? get() = tags.firstOrNull()?.let { a -> if (Names.sold(a)) listOfNotNull(a, tags.firstOrNull { !Names.sold(it) }).joinToString(" ") else a }
+}
 
 /** The same rules as in the iPhone app (Names.swift). */
 object Names {
@@ -70,6 +75,10 @@ object Names {
         // Regions and languages without one flag.
         for (c in "EX-YU EXYU YU LATAM LAT LATINO LA AR ARB ARAB AFR ASIA SCAN NORDIC EU INT WORLD KU KURD CAR MENA EN MULTI VIP PPV 24/7".split(' ')) put(c, "")
     }
+
+    /** What packages are sold as. These words are never left out, wherever a provider puts them. */
+    private val packages = setOf("VIP", "PPV", "24/7")
+    fun sold(tag: String) = tag in packages
 
     /** Every country a code can stand for, for the sheet of flags. */
     val countries: List<String> = places.values.filter { it.length == 2 }.distinct().sorted()
@@ -136,7 +145,7 @@ object Names {
     fun saysWhere(title: String): Boolean = writtenInFront(title) != null
 
     /** Whose flag a category flies: Nigeria's, for "Nigeria" among the African ones. */
-    fun pin(p: NameParts): String = if (flag(p.place) != null) p.place else writtenInFront(p.title)?.first?.takeIf { flag(it) != null } ?: p.place
+    fun pin(p: NameParts): String = if (p.land.isNotEmpty()) p.land else if (flag(p.place) != null) p.place else writtenInFront(p.title)?.first?.takeIf { flag(it) != null } ?: p.place
 
     /** Stars, balls and other little pictures: categories get a sign of our own. */
     private fun ornament(c: Int) = c in 0x1F000..0x1FAFF || c == 0xFE0F || c == 0x200D || c == '#'.code || c == '*'.code || c == '_'.code || c == '•'.code || Character.getType(c) == Character.OTHER_SYMBOL.toInt()
@@ -194,6 +203,24 @@ object Names {
     }
 
     fun channel(name: String): NameParts {
+        val sold = Sold()
+        val p = channel(name, sold)
+        val said = (sold.front + sold.behind).distinct()
+        // A name that is nothing but signs already has them as its title.
+        return if (said.isEmpty() || p.title.split(' ').containsAll(said)) p else p.copy(tags = said + p.tags)
+    }
+
+    /** VIP and the like, as they were found around a name. */
+    private class Sold {
+        val front = ArrayList<String>(0)
+        val behind = ArrayList<String>(0)
+        /** VIP came before any country: "VIP| UK: SPORT". */
+        var leads = false
+        /** There was no name, only signs. */
+        var alone = false
+    }
+
+    private fun channel(name: String, sold: Sold): NameParts {
         var s = name.trim()
         val heading = isHeading(s)
         if (heading) {
@@ -204,13 +231,15 @@ object Names {
                 s = t
             }
         }
-        var p = take(s, dashes = false).copy(isHeading = heading)
+        var p = take(s, dashes = false, sold).copy(isHeading = heading)
         if (heading) p = p.wholeAgain()
         if (p.title.isEmpty()) {
+            sold.alone = true
+            val said = (sold.front + sold.behind).distinct().joinToString(" ")
             val title = when {
-                p.tags.firstOrNull() == "4K" -> "4K Ultra HD"
-                p.tags.isEmpty() -> if (heading) "Channels" else name
-                else -> p.tags.joinToString(" ")
+                p.tags.firstOrNull() == "4K" -> "$said 4K Ultra HD".trim()
+                p.tags.isEmpty() -> said.ifEmpty { if (heading) "Channels" else name }
+                else -> "$said ${p.tags.joinToString(" ")}".trim()
             }
             p = p.copy(title = title, tags = if (heading) p.tags else emptyList())
         }
@@ -222,14 +251,41 @@ object Names {
     /** Categories shout less than channels do: "ENTERTAINMENT" becomes "Entertainment". */
     fun category(name: String): NameParts {
         val flagged = flagInFront(name.trim())
-        var p = channel(withoutOrnaments(flagged?.second ?: name).ifEmpty { name })
+        val sold = Sold()
+        var p = channel(withoutOrnaments(flagged?.second ?: name).ifEmpty { name }, sold)
+        val coded = p.place
         // Raised letters are gone by now, so the country's name is easy to see.
         if (p.place.isEmpty() || p.place in written) {
             (if (p.place.isEmpty()) writtenInFront(p.title) else written.getValue(p.place) to p.title)?.let { (place, title) -> p = p.copy(place = place, title = title) }
         }
         if (flagged != null && flag(p.place) == null) p = p.copy(place = flagged.first)
         // "Sport (Live Events)" may stand beside "Sport".
-        return p.copy(title = calm(p.title)).wholeAgain()
+        p = p.copy(title = calm(p.title)).wholeAgain()
+        return packaged(p, sold, coded)
+    }
+
+    /**
+     * Keeps what a package is sold as in its name. "VIP| UK: SPORT" and "VIP UK SPORT" are VIP packages, with a flag;
+     * "UK| SPORT ⱽᴵᴾ" is one of the UK's, called Sport VIP.
+     */
+    private fun packaged(p: NameParts, sold: Sold, coded: String): NameParts {
+        val words = p.title.split(' ')
+        // In front without any sign after it, and not after a country: "VIP UK SPORT".
+        val plain = !sold.leads && coded.isEmpty() && words[0].equals("VIP", true)
+        if (sold.leads || plain) {
+            var title = if (sold.alone) p.title.removePrefix("VIP").trim() else if (plain) words.drop(1).joinToString(" ").trimStart(' ', '-', '–', ':') else p.title
+            var land = p.place
+            if (plain) writtenInFront(title)?.let { (where, rest) -> land = where; title = rest }
+            val also = (sold.front + sold.behind).distinct().filter { it != "VIP" && it !in title.split(' ') }
+            // The country's code goes in front, unless the name already says where it's from.
+            val from = land.takeIf { it.isNotEmpty() && title.isNotEmpty() && writtenInFront(title)?.first?.let(::samePlace) != samePlace(it) }
+            return p.copy(title = (listOfNotNull("VIP", from) + also + title).filter { it.isNotEmpty() }.joinToString(" "), place = "VIP", land = land)
+        }
+        if (sold.alone || (sold.front.isEmpty() && sold.behind.isEmpty())) return p
+        val front = sold.front.filter { it !in words }
+        // With nothing else in front, it's the kind of package that it is: "PPV| EVENTS".
+        if (p.place.isEmpty() && front.size == 1 && sold.behind.isEmpty()) return p.copy(place = front[0])
+        return p.copy(title = (front + p.title + sold.behind.filter { it !in words && it !in front }).joinToString(" "))
     }
 
     private val yearAtEnd = Regex("""\s*[\(\[]((19|20)\d\d)[\)\]]""")
@@ -242,11 +298,12 @@ object Names {
             year = m.groupValues[1]
             s = s.removeRange(m.range)
         }
-        val p = take(s, dashes = true).copy(year = year)
-        return if (p.title.isEmpty()) p.copy(title = name, tags = emptyList(), place = "") else p
+        val sold = Sold()
+        val p = take(s, dashes = true, sold).copy(year = year)
+        return if (p.title.isEmpty()) p.copy(title = name, tags = emptyList(), place = "") else p.copy(tags = (sold.front + sold.behind).distinct() + p.tags)
     }
 
-    private fun take(text: String, dashes: Boolean): NameParts {
+    private fun take(text: String, dashes: Boolean, sold: Sold): NameParts {
         var rest = text
         var place = ""
         val tags = ArrayList<String>()
@@ -259,6 +316,7 @@ object Names {
             for (c in codes) {
                 val q = quality[c]
                 if (q != null) note(q)
+                else if (c in packages) { if (c == "VIP" && place.isEmpty()) sold.leads = true; if (c !in sold.front) sold.front += c }
                 else if (place.isEmpty() || (places[place] == "" && places[c]?.isNotEmpty() == true)) place = if (c == "EXYU") "EX-YU" else c
             }
             rest = after
@@ -273,8 +331,9 @@ object Names {
                 val bare = t.uppercase(Locale.ROOT).trim { it in "()[]|-" }
                 val q = quality[bare] ?: quality[bare.trim('+')]
                 if (q != null) { note(q); continue }
+                if (bare in packages) { if (bare !in sold.behind) sold.behind += bare; continue }
                 val l = several(bare)
-                if (l != null) { l.forEach(::note); continue }
+                if (l != null) { for (x in l) if (x in packages) { if (x !in sold.behind) sold.behind += x } else note(x); continue }
                 if (bare.length <= 6 && w.all { it in ordinary }) { note(bare); continue }
                 words += t
                 continue
@@ -285,7 +344,7 @@ object Names {
             while (words.isNotEmpty()) {
                 val bare = words.last().uppercase(Locale.ROOT).trim { it in "()[]|" }
                 val l = quality[bare]?.let { listOf(it) } ?: several(bare) ?: break
-                l.forEach(::note)
+                for (x in l) if (x in packages) { if (x !in sold.behind) sold.behind += x } else note(x)
                 words.removeAt(words.size - 1)
             }
         }
@@ -303,7 +362,7 @@ object Names {
     /** "HD/RAW": more than one kind of picture in a word. */
     private fun several(w: String): List<String>? {
         if ('/' !in w) return null
-        val l = w.split('/').filter { it.isNotEmpty() }.map { quality[it] ?: return null }
+        val l = w.split('/').filter { it.isNotEmpty() }.map { quality[it] ?: it.takeIf { x -> x == "VIP" || x == "PPV" } ?: return null }
         return if (l.size > 1) l else null
     }
 
@@ -427,7 +486,7 @@ object Tidy {
     fun forget() { channels.clear(); groups.clear(); films.clear() }
 }
 
-/** A playlist's categories gathered by country, when it has many countries. */
+/** A playlist's categories gathered by country, when it has many countries. VIP packages stand together in front of them. */
 class CategoryTree(val groups: List<String>) {
     class Branch(val place: String, val groups: List<String>) {
         /** The only category there is of its kind: it opens at once, without a list of one. */
@@ -436,7 +495,7 @@ class CategoryTree(val groups: List<String>) {
             val name = only?.let { Tidy.group(it).title }
             return when {
                 name == null -> if (place.isEmpty()) "Other" else Names.country(place)
-                place.isEmpty() || Names.saysWhere(name) -> name
+                place.isEmpty() || place == VIP || Names.saysWhere(name) -> name
                 Names.flag(place) != null -> Names.country(place)
                 else -> "${Names.country(place)} $name"
             }
@@ -446,13 +505,28 @@ class CategoryTree(val groups: List<String>) {
     /** Without countries to speak of, it stays one plain list. */
     val flat: Boolean
     val branches: List<Branch>
+    /** Names that say more than usual, because another category in the same list is called the same: "Sport 4K". */
+    private val names = HashMap<String, String>()
+
+    /** What a category is called in the list; the VIP packages needn't say so again below "VIP". */
+    fun title(group: String, inside: Boolean = false): String {
+        val p = Tidy.group(group)
+        val name = names[group] ?: p.title
+        return if (inside && p.place == VIP && !everywhere) name.removePrefix("$VIP ") else name
+    }
+
+    /** Nearly everything is called VIP: then that says nothing, and the countries do. */
+    private val everywhere: Boolean
 
     init {
         class Found(val place: String) { val groups = ArrayList<String>() }
         val found = LinkedHashMap<String, Found>()
         var loose = 0
+        val vip = groups.count { Tidy.group(it).place == VIP }
+        everywhere = vip > 12 && vip * 2 > groups.size
+        if (!everywhere && vip > 0) found[VIP] = Found(VIP)
         for (g in groups) {
-            val p = Tidy.group(g).place
+            val p = Tidy.group(g).let { if (everywhere && it.place == VIP) it.land else it.place }
             // The ones without a country keep their own place in the list for now.
             if (p.isEmpty()) { loose++; found.getOrPut("\u0000$g") { Found("") }.groups += g }
             else found.getOrPut(Names.samePlace(p)) { Found(p) }.groups += g
@@ -461,9 +535,20 @@ class CategoryTree(val groups: List<String>) {
         // A few of those are lines like the others; many go together at the end.
         branches = if (loose <= FEW) found.values.map { Branch(it.place, it.groups) }
         else found.values.filter { it.place.isNotEmpty() }.map { Branch(it.place, it.groups) } + Branch("", found.values.filter { it.place.isEmpty() }.flatMap { it.groups })
+        // Two that are called the same are told apart by their kind of picture, or else by the provider's own name.
+        for (list in if (flat) listOf(groups) else branches.map { it.groups }) {
+            for ((_, same) in list.groupBy { Tidy.group(it).title }) if (same.size > 1) {
+                val longer = same.associateWith { g -> Tidy.group(g).let { p -> (listOf(p.title) + p.tags).joinToString(" ") } }
+                val clear = longer.values.toSet().size == same.size
+                for (g in same) names[g] = if (clear) longer.getValue(g) else Names.calm(g)
+            }
+        }
     }
 
     fun branchOf(group: String): Branch? = if (flat) null else branches.firstOrNull { group in it.groups }
 
-    private companion object { const val FEW = 6 }
+    companion object {
+        private const val FEW = 6
+        const val VIP = "VIP"
+    }
 }

@@ -36,7 +36,7 @@ frames() { adb shell dumpsys gfxinfo $PKG framestats | python3 screenshots/frame
 n=10
 for s in home live guide catchup catchupday movies movie series show favourites search settings playlists addplaylist vpn player film mini boxhome boxlive boxmovies boxguide boxcatchup boxfavourites boxsearch boxsettings boxtown boxplayer; do
   # The Classic box is looked at with a playlist of many countries.
-  [ $s = boxhome ] && { adb shell pm clear $PKG >/dev/null; curl -s "http://127.0.0.1:8765/_set?big=0.05"; echo; }
+  [ $s = boxhome ] && { adb shell pm clear $PKG >/dev/null; curl -s "http://127.0.0.1:8765/_set?big=0.05&vip=1"; echo; }
   open $s
   for i in $(seq 1 90); do adb logcat -d -s RiggyDemo:I | grep -qw "ready $s" && break; sleep 1; done
   sleep 1; shot $n-$s
@@ -57,6 +57,7 @@ for s in home live guide catchup catchupday movies movie series show favourites 
     guide) key 20 20 22; shot $n-guide-moved; key 21 21 21 21; sleep 1; shot $n-guide-menu;;
     boxcatchup) key 20 20 22; sleep 1; shot $n-box-keepers; key 23; sleep 2.5; key 20 20 20; shot $n-box-past; key 23; sleep 6; shot $n-box-past-plays; key 4; sleep 2; shot $n-box-past-back; key 4; sleep 1.5; shot $n-box-keepers-back;;
     mini) key 21; shot $n-mini-menu;;
+    boxsettings) key 20; shot $n-box-update; key 23; sleep 0.7; shot $n-box-updating; sleep 14; shot $n-box-updated;;
   esac
   adb logcat -d -s AndroidRuntime:E | grep -v '^-----' | head -40 | sed "s/^/$s: /" >> "$OUT/crashes.txt"
   adb logcat -d -v time | grep -E "RiggyWatch|Choreographer|EventLogger.*(state|playerFailed|surfaceSize|droppedFrames)|ANR in" | sed "s/^/$s: /" >> "$OUT/stops.txt"

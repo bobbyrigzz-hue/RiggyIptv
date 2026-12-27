@@ -30,6 +30,7 @@ import com.riggyiptv.app.core.Town
 import com.riggyiptv.app.core.Towns
 import com.riggyiptv.app.core.NotXtreamException
 import com.riggyiptv.app.core.UserFacingException
+import com.riggyiptv.app.core.tally
 import kotlinx.coroutines.CancellationException
 import com.riggyiptv.app.core.VodLibrary
 import com.riggyiptv.app.core.WatchEntry
@@ -257,8 +258,46 @@ class Repository(private val context: Context) {
         out
     }
 
+    /** The categories; the ones it had before, when the provider doesn't give any this time. */
     private suspend fun categories(p: Playlist, action: String, from: Source): Map<String, String> = withContext(Quiet.io()) {
-        runCatching { reply(p, action, account(p).apiUrl(action), from, XtreamParser::parseCategories) }.getOrDefault(emptyMap())
+        fun some(v: JsonValue) = XtreamParser.parseCategories(v).also { if (it.isEmpty()) throw java.io.IOException("no categories") }
+        runCatching { reply(p, action, account(p).apiUrl(action), from, ::some) }
+            .recoverCatching { reply(p, action, "", Source.SAVED, ::some) }.getOrDefault(emptyMap())
+    }
+
+    /**
+     * What's in the categories that came back empty. Some panels name one category for a channel and no more, so a package
+     * made of channels from elsewhere seems to have nothing in it until it's asked for by itself. A handful are asked for,
+     * the VIP ones first, and only for a few seconds. [used] are the categories that have something, [all] is how much there is.
+     */
+    private suspend fun <T> left(p: Playlist, action: String, from: Source, cats: Map<String, String>, used: Set<String>, all: Int, map: (JsonValue, String) -> T?): List<T> = withContext(Quiet.io()) {
+        val name = "$action.left"
+        fun read(id: String, list: List<JsonValue>) = cats[id]?.let { c -> list.mapNotNull { map(it, c) } }.orEmpty()
+        if (from == Source.SAVED) {
+            val text = saved.open(p.id, name)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: return@withContext emptyList()
+            return@withContext (JsonValue.parse(text) as? JsonValue.Obj)?.fields.orEmpty().flatMap { (id, l) -> read(id, l.list()) }
+        }
+        val out = ArrayList<T>()
+        val kept = StringBuilder("{")
+        val until = android.os.SystemClock.elapsedRealtime() + 6_000L
+        var failed = 0
+        val ctx = currentCoroutineContext()
+        for ((id, _) in cats.entries.filter { it.value !in used }.sortedBy { if (it.value.contains("VIP", true) || it.value.contains("ⱽᴵᴾ")) 0 else 1 }.take(30)) {
+            if (!ctx.isActive || android.os.SystemClock.elapsedRealtime() > until || failed > 1) break
+            val got = runCatching {
+                val text = Http.text(account(p).apiUrl(action, "&category_id=$id"), most = 4_000_000)
+                text to (JsonValue.parse(text) as JsonValue.Arr).items
+            }.onFailure { failed++ }.getOrNull() ?: continue
+            // Everything there is, whatever was asked for: this panel doesn't know the question.
+            if (got.second.size >= if (all > 50) all * 8 / 10 else maxOf(all, 2)) { out.clear(); kept.setLength(1); break }
+            if (got.second.isEmpty()) continue
+            out += read(id, got.second)
+            if (kept.length > 1) kept.append(',')
+            kept.append(JsonValue.Str(id).toJson()).append(':').append(got.first)
+        }
+        val bytes = kept.append('}').toString().toByteArray(Charsets.UTF_8)
+        saved.Copy(p.id, name).apply { write(bytes, 0, bytes.size); keep() }
+        out
     }
 
     suspend fun live(p: Playlist, format: LiveFormat, from: Source = Source.PROVIDER): LiveLibrary = when (p.type) {
@@ -266,9 +305,11 @@ class Repository(private val context: Context) {
             val a = auth(p, from)
             val ext = XtreamUrls.chooseLiveExt(format, a.allowedFormats)
             val cats = categories(p, "get_live_categories", from)
-            val channels = streamList(p, "get_live_streams", from) { XtreamParser.parseLive(it, p.id, cats, ext) }
-                .distinctBy { it.ref.key }
-            LiveLibrary(channels, orderedGroups(channels.asSequence().map { it.group }))
+            val action = "get_live_streams"
+            var channels = XtreamParser.onceLive(streamList(p, action, from) { XtreamParser.parseLive(it, p.id, cats, ext) })
+            val more = left(p, action, from, cats, tally(channels, { it.group }, { it.also }).keys, channels.size) { v, c -> XtreamParser.parseLive(v, p.id, emptyMap(), ext)?.copy(group = c) }
+            if (more.isNotEmpty()) channels = XtreamParser.onceLive(channels + more)
+            LiveLibrary(channels, XtreamParser.filled(cats, tally(channels, { it.group }, { it.also }), channels.asSequence().map { it.group }))
         }
         else -> m3u(p, from).live
     }
@@ -277,9 +318,11 @@ class Repository(private val context: Context) {
         PlaylistType.XTREAM -> {
             auth(p, from)
             val cats = categories(p, "get_vod_categories", from)
-            val items = streamList(p, "get_vod_streams", from) { XtreamParser.parseMovie(it, p.id, cats) }
-                .distinctBy { it.ref.key }
-            VodLibrary(items, orderedGroups(items.asSequence().map { it.group }))
+            val action = "get_vod_streams"
+            var items = XtreamParser.onceMovies(streamList(p, action, from) { XtreamParser.parseMovie(it, p.id, cats) })
+            val more = left(p, action, from, cats, tally(items, { it.group }, { it.also }).keys, items.size) { v, c -> XtreamParser.parseMovie(v, p.id, emptyMap())?.copy(group = c) }
+            if (more.isNotEmpty()) items = XtreamParser.onceMovies(items + more)
+            VodLibrary(items, XtreamParser.filled(cats, tally(items, { it.group }, { it.also }), items.asSequence().map { it.group }))
         }
         else -> m3u(p, from).movies
     }
@@ -288,9 +331,11 @@ class Repository(private val context: Context) {
         PlaylistType.XTREAM -> {
             auth(p, from)
             val cats = categories(p, "get_series_categories", from)
-            val items = streamList(p, "get_series", from) { XtreamParser.parseSeries(it, p.id, cats) }
-                .distinctBy { it.ref.key }
-            SeriesLibrary(items, orderedGroups(items.asSequence().map { it.group }))
+            val action = "get_series"
+            var items = XtreamParser.onceSeries(streamList(p, action, from) { XtreamParser.parseSeries(it, p.id, cats) })
+            val more = left(p, action, from, cats, tally(items, { it.group }, { it.also }).keys, items.size) { v, c -> XtreamParser.parseSeries(v, p.id, emptyMap())?.copy(group = c) }
+            if (more.isNotEmpty()) items = XtreamParser.onceSeries(items + more)
+            SeriesLibrary(items, XtreamParser.filled(cats, tally(items, { it.group }, { it.also }), items.asSequence().map { it.group }))
         }
         else -> m3u(p, from).series
     }
@@ -403,7 +448,7 @@ class Repository(private val context: Context) {
     /** Builds the playable URL for a reference. Xtream URLs are rebuilt from the saved credentials every time. */
     fun streamUrl(p: Playlist, ref: MediaRef, format: LiveFormat): String {
         if (ref.directUrl.isNotBlank()) return ref.directUrl
-        if (p.type != PlaylistType.XTREAM) throw UserFacingException("This item is no longer in the playlist. Refresh the playlist and try again.")
+        if (p.type != PlaylistType.XTREAM) throw UserFacingException("This item is no longer in the playlist. Update the content in Settings and try again.")
         val a = account(p)
         return when (ref.kind) {
             ContentKind.LIVE -> {

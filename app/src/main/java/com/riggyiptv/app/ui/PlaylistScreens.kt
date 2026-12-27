@@ -122,7 +122,7 @@ private fun PlaylistRow(vm: AppViewModel, p: Playlist) {
         Spacer(Modifier.width(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (!active) TvButton("Use", { vm.selectPlaylist(p) }, focusKey = "pl:${p.id}", style = ButtonStyle.Primary)
-            TvButton("Refresh", { vm.refreshPlaylist(p) }, icon = Icons.Filled.Refresh, focusKey = if (active) "pl:${p.id}" else "pl:${p.id}:refresh")
+            TvButton("Update", { vm.updateContent(p) }, icon = Icons.Filled.Refresh, focusKey = if (active) "pl:${p.id}" else "pl:${p.id}:refresh")
             TvButton("Edit", { vm.push(Screen.EditPlaylist(p.id)) }, icon = Icons.Outlined.Edit, focusKey = "pl:${p.id}:edit")
             TvButton(
                 if (confirmDelete) "Press again to delete" else "Delete",

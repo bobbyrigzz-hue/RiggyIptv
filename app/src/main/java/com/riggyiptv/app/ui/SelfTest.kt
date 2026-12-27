@@ -253,8 +253,32 @@ object SelfTest {
             check(until(30_000) { vm.live is Load.Ready && vm.activePlaylist?.id != p.id }, "the next playlist opens")
             check(vm.liveGroup == AppViewModel.ALL && vm.channelsIn(vm.liveGroup).isNotEmpty(), "with all its channels")
         }
-        vm.liveGroup = "A category that has gone"; vm.refreshPlaylist(vm.activePlaylist!!)
+        vm.liveGroup = "A category that has gone"; vm.updateContent()
         check(until(30_000) { vm.live is Load.Ready && vm.liveGroup == AppViewModel.ALL }, "a category that has gone gives way to all channels")
+        // Packages made of channels that have a category of their own too, as four kinds of panels tell it
+        suspend fun update(): Boolean { delay(300); vm.updateContent(); return until(60_000) { !vm.updating } }
+        for ((mode, how) in listOf(1 to "a list of categories", 2 to "a line for each", 3 to "only when asked for", 4 to "nowhere")) {
+            get("/_set?vip=$mode")
+            update(); until(5_000) { vm.liveShelves != null && vm.movieShelves != null && vm.seriesShelves != null }
+            val sport = "VIP| UK: SPORTS"
+            val n = vm.channelsIn(sport).size; val all = vm.channelsIn(AppViewModel.ALL).size
+            val told = mode < 4
+            check((sport in vm.liveShelves?.groups.orEmpty()) == told && (n > 0) == told && n < all, "VIP packages, told by $how: $n of $all channels")
+            check(("VIP| NEW FILMS" in vm.movieShelves?.groups.orEmpty()) == told && ("VIP| BOX SETS" in vm.seriesShelves?.groups.orEmpty()) == told, "VIP films and series, told by $how")
+            check("VIP| NOTHING IN IT" !in vm.liveShelves?.groups.orEmpty(), "an empty package isn't listed")
+        }
+        get("/_set?vip=3"); update()
+        val first = vm.liveShelves?.tree?.let { t -> if (t.flat) "flat" else t.branches.first().title }
+        check(vm.liveShelves?.groups?.firstOrNull()?.startsWith("VIP") == true, "categories come in the provider's order ($first)")
+
+        // The provider is out of reach while everything is fetched anew
+        val had = vm.channelsIn(AppViewModel.ALL).size
+        get("/_set?down=1")
+        check(update() && vm.live is Load.Ready && vm.channelsIn(AppViewModel.ALL).size == had && vm.message?.isError == true, "an update that fails leaves everything as it was: ${vm.message?.text}")
+        check((vm.movies as? Load.Ready)?.data?.movies?.isNotEmpty() == true && "VIP| UK: SPORTS" in vm.liveShelves?.groups.orEmpty(), "with its films and packages")
+        get("/_set?down=0")
+        check(update() && vm.message?.isError == false, "the next update works: ${vm.message?.text}")
+        get("/_set?vip=0"); update()
         val busy = Regex(""""refused": (\d+)""").find(get("/_stats"))?.groupValues?.get(1)
         note("      provider said busy $busy times in all")
     }

@@ -119,6 +119,17 @@ private object Once {
         kept[s] = s
         return s
     }
+
+    /** The same few categories stand together at thousands of things. */
+    private val lists = java.util.concurrent.ConcurrentHashMap<List<String>, List<String>>()
+    fun of(l: List<String>): List<String> {
+        if (l.isEmpty()) return emptyList()
+        lists[l]?.let { return it }
+        if (lists.size > 4_000) lists.clear()
+        val own = ArrayList(l)
+        lists[own] = own
+        return own
+    }
 }
 
 object XtreamParser {
@@ -148,8 +159,9 @@ object XtreamParser {
         )
     }
 
+    /** The categories' names by their numbers, in the provider's own order. */
     fun parseCategories(v: JsonValue?): Map<String, String> {
-        val out = HashMap<String, String>()
+        val out = LinkedHashMap<String, String>()
         v?.list()?.forEach { c ->
             val id = c["category_id"].str()
             if (id.isNotEmpty()) out[id] = c["category_name"].str().ifBlank { "Other" }
@@ -157,18 +169,60 @@ object XtreamParser {
         return out
     }
 
-    private fun categoryOf(item: JsonValue, cats: Map<String, String>, fallback: String): String {
-        val id = item["category_id"].str().ifBlank { item["category_ids"][0].str() }
-        return cats[id] ?: fallback
+    /**
+     * The categories something is in, its first one first. Panels give one number, a list of them beside it, or a list
+     * where the number should be.
+     */
+    private fun categoriesOf(item: JsonValue, cats: Map<String, String>, fallback: String): List<String> {
+        val first = cats[item["category_id"].str()]
+        val more = numbers(item["category_ids"])
+        if (first != null && more.size < 2) return listOf(first)
+        val out = ArrayList<String>(4)
+        if (first != null) out += first else for (id in numbers(item["category_id"])) cats[id]?.let { if (it !in out) out += it }
+        for (id in more) cats[id]?.let { if (it !in out) out += it }
+        return if (out.isEmpty()) listOf(fallback) else out
     }
+
+    /** [12, 340], "[12,340]" or 12. */
+    private fun numbers(v: JsonValue): List<String> = when (v) {
+        is JsonValue.Arr, is JsonValue.Obj -> v.list().map { it.str() }
+        else -> v.str().let { s -> if (s.isEmpty()) emptyList() else if (s.all { it.isDigit() }) listOf(s) else s.split('[', ']', ',', ' ', '"').filter { it.isNotEmpty() } }
+    }
+
+    /**
+     * Some panels list a thing once for every category that it's in: that's one thing, in all of them. The first
+     * of them keeps its place in the list.
+     */
+    fun <T> once(items: List<T>, ref: (T) -> MediaRef, groups: (T) -> List<String>, put: (T, List<String>) -> T): List<T> {
+        val at = HashMap<String, Int>(items.size * 4 / 3 + 1)
+        val out = ArrayList<T>(items.size)
+        for (x in items) {
+            val id = ref(x).id
+            val i = at[id]
+            if (i == null) { at[id] = out.size; out += x; continue }
+            val old = groups(out[i])
+            val more = groups(x).filter { it !in old }
+            if (more.isNotEmpty()) out[i] = put(out[i], old + more)
+        }
+        return out
+    }
+
+    fun onceLive(l: List<Channel>) = once(l, { it.ref }, { listOf(it.group) + it.also }) { c, g -> c.copy(also = Once.of(g.drop(1))) }
+    fun onceMovies(l: List<Movie>) = once(l, { it.ref }, { listOf(it.group) + it.also }) { m, g -> m.copy(also = Once.of(g.drop(1))) }
+    fun onceSeries(l: List<Series>) = once(l, { it.ref }, { listOf(it.group) + it.also }) { s, g -> s.copy(also = Once.of(g.drop(1))) }
+
+    /** The categories that have something in them, in the provider's order; then any that it didn't list itself. */
+    fun filled(cats: Map<String, String>, used: Map<String, *>, firstSeen: Sequence<String>): List<String> =
+        orderedGroups(cats.values.asSequence().filter { it in used } + firstSeen)
 
     fun parseLive(item: JsonValue, playlistId: String, cats: Map<String, String>, ext: String): Channel? {
         val id = item["stream_id"].str()
         if (id.isBlank()) return null
+        val groups = categoriesOf(item, cats, "Live TV")
         return Channel(
             ref = MediaRef(playlistId, ContentKind.LIVE, id, ext),
             name = item["name"].str().ifBlank { "Channel $id" }.trim(),
-            group = categoryOf(item, cats, "Live TV"),
+            group = groups[0], also = Once.of(groups.drop(1)),
             logo = item["stream_icon"].str(),
             epgId = item["epg_channel_id"].str(),
             number = item["num"].int(0),
@@ -181,10 +235,11 @@ object XtreamParser {
         val id = item["stream_id"].str()
         if (id.isBlank()) return null
         val name = item["name"].str().ifBlank { "Movie $id" }.trim()
+        val groups = categoriesOf(item, cats, "Movies")
         return Movie(
             ref = MediaRef(playlistId, ContentKind.MOVIE, id, Once.of(item["container_extension"].str().ifBlank { "mp4" })),
             name = name,
-            group = categoryOf(item, cats, "Movies"),
+            group = groups[0], also = Once.of(groups.drop(1)),
             poster = item["stream_icon"].str(),
             rating = Once.of(ratingOf(item["rating"])),
             year = Once.of(item["year"].str().ifBlank { M3uParser.yearOf(name) })
@@ -196,10 +251,11 @@ object XtreamParser {
         val id = item["series_id"].str()
         if (id.isBlank()) return null
         val release = item["releaseDate"].str().ifBlank { item["release_date"].str() }
+        val groups = categoriesOf(item, cats, "Series")
         return Series(
             ref = MediaRef(playlistId, ContentKind.SERIES, id),
             name = item["name"].str().ifBlank { "Series $id" }.trim(),
-            group = categoryOf(item, cats, "Series"),
+            group = groups[0], also = Once.of(groups.drop(1)),
             poster = item["cover"].str(),
             rating = Once.of(ratingOf(item["rating"])),
             year = Once.of(release.take(4).takeIf { it.length == 4 && it.all(Char::isDigit) }.orEmpty())

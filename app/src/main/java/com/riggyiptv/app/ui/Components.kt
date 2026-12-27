@@ -344,6 +344,16 @@ val GridPadding = PaddingValues(start = 6.dp, end = 12.dp, top = 8.dp, bottom = 
 fun formatClock(ms: Long, use24h: Boolean): String =
     java.text.SimpleDateFormat(if (use24h) "HH:mm" else "h:mm a", java.util.Locale.getDefault()).format(java.util.Date(ms))
 
+/** "today at 18:40", "yesterday at 9:12", "on Friday 25 December". */
+fun formatWhen(ms: Long, use24h: Boolean, now: Long = System.currentTimeMillis()): String {
+    fun day(t: Long) = java.util.Calendar.getInstance().apply { timeInMillis = t }.let { it.get(java.util.Calendar.YEAR) * 1000 + it.get(java.util.Calendar.DAY_OF_YEAR) }
+    return when (day(ms)) {
+        day(now) -> "today at ${formatClock(ms, use24h)}"
+        day(now - 24 * 3600_000L) -> "yesterday at ${formatClock(ms, use24h)}"
+        else -> "on " + java.text.SimpleDateFormat("EEEE d MMMM", java.util.Locale.getDefault()).format(java.util.Date(ms))
+    }
+}
+
 fun formatDuration(ms: Long): String {
     val total = (ms / 1000).coerceAtLeast(0)
     val h = total / 3600

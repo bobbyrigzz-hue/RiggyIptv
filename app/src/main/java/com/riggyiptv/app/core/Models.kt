@@ -65,9 +65,12 @@ data class Channel(
     /** M3U catch-up mode ("default", "append", "shift", "flussonic", "xc"); Xtream channels use "xc". */
     val catchupType: String = "",
     /** M3U catch-up URL template (catchup-source). */
-    val catchupSource: String = ""
+    val catchupSource: String = "",
+    /** The other categories it's in: a VIP package is often made of channels that have a place of their own too. */
+    val also: List<String> = emptyList()
 ) {
     val hasCatchup: Boolean get() = catchupDays > 0
+    fun isIn(category: String) = group == category || category in also
 }
 
 data class Movie(
@@ -77,7 +80,8 @@ data class Movie(
     val poster: String = "",
     val rating: String = "",
     val year: String = "",
-    val plot: String = ""
+    val plot: String = "",
+    val also: List<String> = emptyList()
 )
 
 data class Series(
@@ -87,7 +91,8 @@ data class Series(
     val poster: String = "",
     val rating: String = "",
     val year: String = "",
-    val plot: String = ""
+    val plot: String = "",
+    val also: List<String> = emptyList()
 )
 
 data class Episode(
@@ -168,3 +173,24 @@ fun stableId(text: String): String {
 
 /** Groups in first-seen order, which matches the provider's own ordering. */
 fun orderedGroups(groups: Sequence<String>): List<String> = LinkedHashSet<String>().apply { groups.forEach { add(it) } }.toList()
+
+/** What's in every category, in the list's order. What is in several categories is found in each of them. */
+inline fun <T> shelved(items: List<T>, group: (T) -> String, also: (T) -> List<String>): Map<String, List<T>> {
+    val out = HashMap<String, ArrayList<T>>()
+    for (x in items) {
+        out.getOrPut(group(x)) { ArrayList() } += x
+        for (g in also(x)) out.getOrPut(g) { ArrayList() } += x
+    }
+    return out
+}
+
+/** How many things every category has. */
+inline fun <T> tally(items: List<T>, group: (T) -> String, also: (T) -> List<String>): Map<String, Int> {
+    val out = HashMap<String, Int>()
+    for (x in items) {
+        val g = group(x)
+        out[g] = (out[g] ?: 0) + 1
+        for (a in also(x)) out[a] = (out[a] ?: 0) + 1
+    }
+    return out
+}

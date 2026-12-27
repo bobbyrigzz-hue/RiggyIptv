@@ -262,6 +262,22 @@ fun SettingsScreen(vm: AppViewModel) {
         }
         Spacer(Modifier.height(12.dp))
 
+        vm.activePlaylist?.let { p ->
+            Panel {
+                Text("Channels, movies, series and TV guide", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                val at = remember(vm.live, vm.updating) { vm.updatedAt() }
+                Text(
+                    if (p.type == com.riggyiptv.app.core.PlaylistType.M3U_FILE) "${p.name} was added from a file. To change what's in it, add the newer file in Playlists."
+                    else if (vm.updating) "Getting everything from ${p.name}…"
+                    else (if (at != null) "Last updated ${formatWhen(at, vm.settings.use24h)}. " else "") + "The app also does this by itself a few times a day.",
+                    color = Riggy.Muted, fontSize = 14.sp
+                )
+                Spacer(Modifier.height(10.dp))
+                TvButton(if (vm.updating) "Updating…" else "Update content", { vm.updateContent() }, icon = Icons.Filled.Refresh, focusKey = "settings:update")
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+
         Panel {
             Text("Live stream format", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Text(

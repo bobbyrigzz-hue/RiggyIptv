@@ -213,6 +213,34 @@ class XtreamTest {
         assertEquals("44", sr.ref.id); assertEquals("2019", sr.year); assertEquals("8", sr.rating)
     }
 
+    /** A VIP package is often made of channels that have a category of their own too. Panels tell that in several ways. */
+    @Test fun thingsCanBeInSeveralCategories() {
+        val cats = XtreamParser.parseCategories(JsonValue.parse("""[{"category_id":"9","category_name":"VIP| UK"},{"category_id":"5","category_name":"Sport"},{"category_id":6,"category_name":"News"},{"category_id":"7","category_name":"VIP| EMPTY"}]"""))
+        fun live(s: String) = XtreamParser.parseLive(JsonValue.parse(s), "p", cats, "ts")!!
+        fun groups(c: Channel) = listOf(c.group) + c.also
+        assertEquals(listOf("Sport", "VIP| UK"), groups(live("""{"stream_id":1,"category_id":"5","category_ids":[5,9]}""")))
+        assertEquals("the number may be a list", listOf("Sport", "VIP| UK"), groups(live("""{"stream_id":1,"category_id":"[5,9]"}""")))
+        assertEquals(listOf("Sport", "VIP| UK"), groups(live("""{"stream_id":1,"category_id":5,"category_ids":"[\"5\",\"9\"]"}""")))
+        assertEquals("only the list", listOf("News", "VIP| UK"), groups(live("""{"stream_id":1,"category_id":null,"category_ids":["6","9"]}""")))
+        assertEquals("an unknown number is passed over", listOf("VIP| UK"), groups(live("""{"stream_id":1,"category_id":"77","category_ids":[77,9]}""")))
+        assertEquals(listOf("Sport"), groups(live("""{"stream_id":1,"category_id":"5","category_ids":[5]}""")))
+        assertEquals("an unknown number alone", listOf("Live TV"), groups(live("""{"stream_id":1,"category_id":"12"}""")))
+
+        val lines = listOf("""{"stream_id":1,"name":"A","category_id":"5"}""", """{"stream_id":2,"name":"B","category_id":"6"}""", """{"stream_id":1,"name":"A","category_id":"9"}""", """{"stream_id":1,"name":"A","category_id":"9"}""").map(::live)
+        val once = XtreamParser.onceLive(lines)
+        assertEquals("a line for every category is one channel", listOf(listOf("Sport", "VIP| UK"), listOf("News")), once.map(::groups))
+        val used = tally(once, { it.group }, { it.also })
+        assertEquals(mapOf("Sport" to 1, "VIP| UK" to 1, "News" to 1), used)
+        assertEquals("in the provider's order, without the empty ones", listOf("VIP| UK", "Sport", "News"), XtreamParser.filled(cats, used, once.asSequence().map { it.group }))
+        val shelves = shelved(once, { it.group }, { it.also })
+        assertEquals(listOf("1"), shelves["VIP| UK"]!!.map { it.ref.id })
+        assertTrue(once[0].isIn("VIP| UK") && once[0].isIn("Sport") && !once[0].isIn("News"))
+        val film = XtreamParser.parseMovie(JsonValue.parse("""{"stream_id":"8","name":"Film","category_ids":[6,9]}"""), "p", cats)!!
+        assertEquals("News" to listOf("VIP| UK"), film.group to film.also)
+        val show = XtreamParser.parseSeries(JsonValue.parse("""{"series_id":"8","name":"Show","category_id":"6","category_ids":[6,9]}"""), "p", cats)!!
+        assertEquals("News" to listOf("VIP| UK"), show.group to show.also)
+    }
+
     @Test fun seriesInfoObjectForm() {
         val json = """{"seasons":[{"season_number":1,"name":"Series One"}],"episodes":{"2":[{"id":"21","episode_num":"2","title":"B","container_extension":"mkv","info":{"duration":"00:45:10"}},{"id":"20","episode_num":1,"title":"A","info":{"duration_secs":"2700","movie_image":"img"}}],"1":[{"id":"10","episode_num":1,"title":"","info":[]}]}}"""
         val seasons = XtreamParser.parseSeriesInfo(JsonValue.parse(json), "p")

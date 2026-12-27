@@ -105,7 +105,7 @@ fun WithLiveLibrary(vm: AppViewModel, firstKey: String, content: @Composable (Li
         }
         is Load.Ready -> if (l.data.channels.isEmpty()) {
             MessageState("No live channels", "${p.name} doesn't contain any live channels.") {
-                TvButton("Refresh playlist", { vm.refreshPlaylist(p) }, focusKey = firstKey)
+                TvButton("Update content", { vm.updateContent(p) }, focusKey = firstKey)
             }
         } else {
             content(l.data)
@@ -294,7 +294,7 @@ fun CatchupChannelsScreen(vm: AppViewModel) {
             }
             return@WithLiveLibrary
         }
-        val channels = remember(all, vm.catchupGroup) { if (vm.catchupGroup == AppViewModel.ALL) all else all.filter { it.group == vm.catchupGroup } }
+        val channels = remember(all, vm.catchupGroup) { if (vm.catchupGroup == AppViewModel.ALL) all else all.filter { it.isIn(vm.catchupGroup) } }
         Column(Modifier.fillMaxSize()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ScreenTitle("Catch-up", Section.CATCHUP)
@@ -321,7 +321,7 @@ fun CatchupChannelsScreen(vm: AppViewModel) {
                                     ChannelTitle(ch.name, 14.5.sp, flag = vm.catchupGroup == AppViewModel.ALL, lines = 2, tag = false)
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text("Last ${ch.catchupDays} day" + if (ch.catchupDays == 1) "" else "s", color = Riggy.Dim, fontSize = 13.sp, lineHeight = 18.sp)
-                                        Tidy.channel(ch.name).tags.firstOrNull()?.let { PictureTag(it) }
+                                        Tidy.channel(ch.name).mark?.let { PictureTag(it) }
                                     }
                                 }
                             }

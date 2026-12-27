@@ -440,7 +440,7 @@ fun KeeperField(vm: AppViewModel, channels: List<Channel>, mixed: Boolean, field
             KeeperInk(
                 pen.write(name.title, 14.5.sp, FontWeight.SemiBold, pen.px(p.wide - 94f - if (flag != null) 21f else 0f).toInt(), 2), flag,
                 pen.write("Last ${c.catchupDays} day" + if (c.catchupDays == 1) "" else "s", 13.sp, FontWeight.Normal, tall = 18.sp),
-                name.tags.firstOrNull()?.let { pen.write(it, 10.sp, FontWeight.SemiBold, tall = 13.sp) }, pen.write(letters(name.title), 18.sp, FontWeight.Bold)
+                name.mark?.let { pen.write(it, 10.sp, FontWeight.SemiBold, tall = 13.sp) }, pen.write(letters(name.title), 18.sp, FontWeight.Bold)
             )
         }
     }

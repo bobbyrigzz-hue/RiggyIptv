@@ -86,12 +86,15 @@ private val signs: List<Pair<ImageVector, List<String>>> by lazy {
 private val between = Regex("""[^\p{L}\p{N}/\-]+""")
 private val found = ConcurrentHashMap<String, ImageVector>()
 
+/** The VIP packages have a sign of their own instead of a flag. */
+fun premium(place: String): ImageVector? = if (place == com.riggyiptv.app.core.CategoryTree.VIP) Icons.Outlined.WorkspacePremium else null
+
 /** What stands before a category: nothing here if it flies a flag, and a globe if it is from a region. */
 fun signFor(p: NameParts): ImageVector? {
     if (Names.flag(Names.pin(p)) != null) return null
     val sign = found.getOrPut(p.title) {
         val l = p.title.lowercase(Locale.ROOT).split(between).filter { it.isNotEmpty() }
-        signs.firstOrNull { (_, starts) -> starts.any { s -> l.any { it.startsWith(s) } } }?.first ?: Icons.Outlined.Folder
+        signs.firstOrNull { (_, starts) -> starts.any { s -> l.any { it.startsWith(s) } } }?.first ?: premium(p.place) ?: Icons.Outlined.Folder
     }
     return sign.takeIf { it !== Icons.Outlined.Folder || p.place.isEmpty() }
 }

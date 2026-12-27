@@ -46,5 +46,13 @@ object Http {
         }
     }
 
-    fun text(address: String, agent: String = USER_AGENT): String = stream(address, agent = agent) { it.bufferedReader(Charsets.UTF_8).readText() }
+    /** A reply of up to [most] letters; a longer one isn't what was asked for. */
+    fun text(address: String, agent: String = USER_AGENT, most: Int = Int.MAX_VALUE): String = stream(address, agent = agent) {
+        if (most == Int.MAX_VALUE) return@stream it.bufferedReader(Charsets.UTF_8).readText()
+        val r = it.bufferedReader(Charsets.UTF_8)
+        val out = StringBuilder()
+        val b = CharArray(16 * 1024)
+        while (true) { val n = r.read(b); if (n < 0) break; out.append(b, 0, n); if (out.length > most) throw java.io.IOException("too long") }
+        out.toString()
+    }
 }

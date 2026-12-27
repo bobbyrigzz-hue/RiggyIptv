@@ -42,6 +42,8 @@ import com.riggyiptv.app.core.VodLibrary
 import com.riggyiptv.app.core.WatchEntry
 import com.riggyiptv.app.core.Weather
 import com.riggyiptv.app.core.XtreamUrls
+import com.riggyiptv.app.core.shelved
+import com.riggyiptv.app.core.tally
 import com.riggyiptv.app.BuildConfig
 import com.riggyiptv.app.core.Pairing
 import com.riggyiptv.app.core.PairingIdentity
@@ -61,6 +63,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel as Line
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -254,15 +257,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         sortOut({ live }, { liveShelves = it; if (gone(liveGroup, it)) liveGroup = ALL; if (gone(guideGroup, it)) guideGroup = ALL }) { l ->
             // Titles between the channels aren't channels.
             val real = l.channels.filterNot { Names.isHeading(it.name) }
-            Shelves(l.groups, real.groupingBy { it.group }.eachCount(), real.size, l, l.channels.groupBy { it.group })
+            Shelves(l.groups, tally(real, { it.group }, { it.also }), real.size, l, shelved(l.channels, { it.group }, { it.also }))
         }
         sortOut({ live }, { catchupShelves = it; if (gone(catchupGroup, it)) catchupGroup = ALL }) { l ->
             val kept = l.channels.filter { it.hasCatchup && !Names.isHeading(it.name) }
-            val counts = kept.groupingBy { it.group }.eachCount()
+            val counts = tally(kept, { it.group }, { it.also })
             Shelves(l.groups.filter { it in counts }, counts, kept.size)
         }
-        sortOut({ movies }, { movieShelves = it; if (gone(movieGroup, it)) movieGroup = ALL }) { l -> l.movies.groupBy { it.group }.let { Shelves(l.groups, it.mapValues { g -> g.value.size }, l.movies.size, l, it) } }
-        sortOut({ series }, { seriesShelves = it; if (gone(seriesGroup, it)) seriesGroup = ALL }) { l -> l.series.groupBy { it.group }.let { Shelves(l.groups, it.mapValues { g -> g.value.size }, l.series.size, l, it) } }
+        sortOut({ movies }, { movieShelves = it; if (gone(movieGroup, it)) movieGroup = ALL }) { l -> shelved(l.movies, { it.group }, { it.also }).let { Shelves(l.groups, it.mapValues { g -> g.value.size }, l.movies.size, l, it) } }
+        sortOut({ series }, { seriesShelves = it; if (gone(seriesGroup, it)) seriesGroup = ALL }) { l -> shelved(l.series, { it.group }, { it.also }).let { Shelves(l.groups, it.mapValues { g -> g.value.size }, l.series.size, l, it) } }
         vpn.start()
         try {
             val (id, since) = repo.loadOrCreatePairing()
@@ -408,17 +411,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
                 val ids = favourites.filter { it.ref.kind == ContentKind.LIVE && it.ref.playlistId == id }.mapTo(HashSet()) { it.ref.id }
                 if (ids.isEmpty()) emptyList() else all.filter { it.ref.id in ids }
             }
-            else -> liveShelves?.of((live as? Load.Ready)?.data, group) ?: all.filter { it.group == group }
+            else -> liveShelves?.of((live as? Load.Ready)?.data, group) ?: all.filter { it.isIn(group) }
         }
     }
 
     fun moviesIn(group: String): List<Movie> {
         val lib = (movies as? Load.Ready)?.data ?: return emptyList()
-        return if (group == ALL) lib.movies else movieShelves?.of(lib, group) ?: lib.movies.filter { it.group == group }
+        return if (group == ALL) lib.movies else movieShelves?.of(lib, group) ?: lib.movies.filter { it.group == group || group in it.also }
     }
     fun seriesIn(group: String): List<Series> {
         val lib = (series as? Load.Ready)?.data ?: return emptyList()
-        return if (group == ALL) lib.series else seriesShelves?.of(lib, group) ?: lib.series.filter { it.group == group }
+        return if (group == ALL) lib.series else seriesShelves?.of(lib, group) ?: lib.series.filter { it.group == group || group in it.also }
     }
 
     /** The channel with a number: in the category being looked at first, then anywhere. */
@@ -534,15 +537,46 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         show("Using ${p.name}")
     }
 
-    fun refreshPlaylist(p: Playlist) {
+    /** Everything the provider has, fetched anew: channels, films, series and the guide. What there was stays if that doesn't work out. */
+    fun updateContent(p: Playlist? = activePlaylist) {
+        if (p == null || updating) return
         if (settings.activePlaylistId != p.id) {
             settings = settings.copy(activePlaylistId = p.id)
             persist { repo.saveSettings(settings) }
         }
         showOpening(Opening.Kind.FULL)
         loadLive(p, refresh = true)
-        show("Refreshing ${p.name}…")
+        show("Updating ${p.name}…")
+        updating = true
+        fellShort = false
+        updateJob?.cancel()
+        updateJob = viewModelScope.launch {
+            try {
+                snapshotFlow { live }.first { it !is Load.Loading }
+                // The page itself says what went wrong.
+                val lib = (live as? Load.Ready)?.data ?: return@launch
+                ensureMovies(); snapshotFlow { movies }.first { it !is Load.Loading }
+                ensureSeries(); snapshotFlow { series }.first { it !is Load.Loading }
+                snapshotFlow { opening }.first { it == null }
+                if (fellShort) return@launch
+                val n = java.text.NumberFormat.getIntegerInstance()
+                fun some(count: Int, what: String) = if (count > 0) "${n.format(count)} $what" else null
+                val films = (movies as? Load.Ready)?.data?.movies?.size ?: 0
+                val shows = (series as? Load.Ready)?.data?.series?.size ?: 0
+                show("Up to date: " + listOfNotNull(some(liveShelves?.total ?: lib.channels.size, "channels"), some(films, "movies"), some(shows, "series")).joinToString(", "))
+            } finally { updating = false }
+        }
     }
+    private var updateJob: Job? = null
+    /** Something is being fetched because it was asked for. */
+    var updating by mutableStateOf(false); private set
+
+    /** When the channels last came from the provider, or null when they never did. */
+    fun updatedAt(): Long? = activePlaylist?.takeIf { it.type != PlaylistType.M3U_FILE }?.let { repo.savedAge(it, ContentKind.LIVE) }?.let { System.currentTimeMillis() - it }
+
+    /** What was saved before, when the provider couldn't be reached just now. */
+    private var fellShort = false
+    private fun kept(p: Playlist, e: Throwable) { fellShort = true; show("Couldn't update, so what you had is still here. ${friendly(e, p)}", error = true) }
 
     fun deletePlaylist(p: Playlist) {
         if (playback.current?.ref?.playlistId == p.id) closePlayer()
@@ -734,11 +768,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
                 val lib = repo.live(p, settings.liveFormat)
                 live = Load.Ready(lib)
                 afterCatalogueLoaded(p)
-                loadEpg(p, lib.channels)
+                loadEpg(p, lib.channels, force = refresh)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                live = Load.Failed(friendly(e, p))
+                val before = if (refresh) saved { repo.live(p, settings.liveFormat, Repository.Source.SAVED) }?.takeIf { it.channels.isNotEmpty() } else null
+                if (before == null) { live = Load.Failed(friendly(e, p)); return@launch }
+                // The films and series are no newer either.
+                fromProvider.clear()
+                live = Load.Ready(before)
+                loadEpg(p, before.channels)
+                kept(p, e)
             }
         }
     }
@@ -818,7 +858,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
                 if (aged(p, ContentKind.MOVIE)) renewMovies(p, old)
                 return@launch
             }
-            movies = try { Load.Ready(repo.movies(p)) } catch (e: CancellationException) { throw e } catch (e: Throwable) { Load.Failed(friendly(e, p)) }
+            movies = try { Load.Ready(repo.movies(p)) } catch (e: CancellationException) { throw e } catch (e: Throwable) {
+                val before = if (skipSaved) saved { repo.movies(p, Repository.Source.SAVED) } else null
+                if (before == null) Load.Failed(friendly(e, p)) else { kept(p, e); Load.Ready(before) }
+            }
         }
     }
 
@@ -835,7 +878,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
                 if (aged(p, ContentKind.SERIES)) renewSeries(p, old)
                 return@launch
             }
-            series = try { Load.Ready(repo.series(p)) } catch (e: CancellationException) { throw e } catch (e: Throwable) { Load.Failed(friendly(e, p)) }
+            series = try { Load.Ready(repo.series(p)) } catch (e: CancellationException) { throw e } catch (e: Throwable) {
+                val before = if (skipSaved) saved { repo.series(p, Repository.Source.SAVED) } else null
+                if (before == null) Load.Failed(friendly(e, p)) else { kept(p, e); Load.Ready(before) }
+            }
         }
     }
 
@@ -904,7 +950,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                if (epg !is Load.Ready) epg = Load.Failed("TV guide: ${friendly(e, p)}")
+                if (epg is Load.Ready) return@launch
+                // The last one still says what's on.
+                val before = if (force) saved { repo.savedGuide(p)?.let { (d, age) -> withContext(Dispatchers.Default) { d to EpgMatcher.match(channels, d) } to age } } else null
+                if (before != null) show(before.first, before.second) else epg = Load.Failed("TV guide: ${friendly(e, p)}")
             }
         }
     }

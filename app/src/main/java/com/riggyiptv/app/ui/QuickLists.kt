@@ -87,7 +87,7 @@ private fun ink(pen: Pen, vm: AppViewModel, c: Channel, place: Int, width: Int, 
     if (Names.isHeading(c.name)) return ChannelInk(pen.write(Names.calm(p.title), 12.5.sp, FontWeight.SemiBold, width - pen.px(80f).toInt()), heading = true)
     val n = if (c.number > 0) c.number else place + 1
     val number = if (numbers) pen.write("$n", if (n > 99_999) 12.sp else if (n > 9_999) 14.sp else 16.sp, FontWeight.SemiBold, wide = true) else null
-    val tag = p.tags.firstOrNull()?.let { pen.write(it, 10.sp, FontWeight.SemiBold, tall = 13.sp) }
+    val tag = p.mark?.let { pen.write(it, 10.sp, FontWeight.SemiBold, tall = 13.sp) }
     val flag = if (mixed) Names.flag(p.place)?.let { Flags.cell(it) } else null
     // The heart always has its room, so that a name doesn't change when it comes.
     val room = width - pen.px((if (numbers) NUMBERS else 14f) + 12f + 21f + (if (flag != null) 21f else 0f)).toInt()
@@ -187,7 +187,7 @@ fun LogoList(vm: AppViewModel, channels: List<Channel>, roll: Roll, prefix: Stri
                 val c = channels[i]
                 val p = Tidy.channel(c.name)
                 if (Names.isHeading(c.name)) return@Ready LogoInk(pen.write(Names.calm(p.title), 12.5.sp, FontWeight.SemiBold, width - pen.px(80f).toInt()), null)
-                val tag = p.tags.firstOrNull()?.let { pen.write(it, 10.sp, FontWeight.SemiBold, tall = 13.sp) }
+                val tag = p.mark?.let { pen.write(it, 10.sp, FontWeight.SemiBold, tall = 13.sp) }
                 val flag = if (mixed) Names.flag(p.place)?.let { Flags.cell(it) } else null
                 val room = width - pen.px(76f + 10f).toInt()
                 val on = vm.nowNext(c, now).first

@@ -120,12 +120,12 @@ fun CategoryColumn(
         out += HomeRow(AppViewModel.ALL, all, sh?.total, icon = allIcon)
         if (sh != null && tree != null) {
             fun row(g: String, title: String, inside: Boolean) { val p = Tidy.group(g); val sign = signFor(p); out += HomeRow(g, title, sh.counts[g], place = Names.pin(p).takeIf { sign == null }, icon = sign, inside = inside) }
-            if (tree.flat) sh.groups.forEach { row(it, Tidy.group(it).title, false) }
+            if (tree.flat) sh.groups.forEach { row(it, tree.title(it), false) }
             else for (b in tree.branches) {
                 val only = b.only
                 if (only != null) { row(only, b.title, false); continue }
-                out += HomeRow("c:${b.place}", b.title, b.groups.sumOf { sh.counts[it] ?: 0 }, place = b.place, opens = b.place == open)
-                if (b.place == open) b.groups.forEach { row(it, Tidy.group(it).title, true) }
+                out += HomeRow("c:${b.place}", b.title, b.groups.sumOf { sh.counts[it] ?: 0 }, place = b.place, icon = premium(b.place), opens = b.place == open)
+                if (b.place == open) b.groups.forEach { row(it, tree.title(it, true), true) }
             }
         }
         out
@@ -175,7 +175,7 @@ fun ChannelTitle(name: String, size: TextUnit, modifier: Modifier = Modifier, we
             p.title, color = Color.White, fontSize = size, lineHeight = size * 1.27f, fontWeight = weight, fontFamily = if (wide) Faces.Wide else Faces.Text,
             maxLines = lines, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
         )
-        if (tag) p.tags.firstOrNull()?.let { PictureTag(it, bright) }
+        if (tag) p.mark?.let { PictureTag(it, bright) }
     }
 }
 

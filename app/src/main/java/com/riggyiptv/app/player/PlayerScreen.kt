@@ -351,7 +351,7 @@ private fun held(ev: androidx.compose.ui.input.key.KeyEvent): Long = when (ev.na
 private fun ChannelPanel(vm: AppViewModel, item: PlayItem, onClose: () -> Unit) {
     val lib = (vm.live as? Load.Ready)?.data
     val here = remember(lib, item.ref) { lib?.channels?.firstOrNull { it.ref.same(item.ref) } }
-    var group by remember { mutableStateOf(vm.liveGroup.takeIf { g -> g == AppViewModel.ALL || g == here?.group } ?: here?.group ?: AppViewModel.ALL) }
+    var group by remember { mutableStateOf(vm.liveGroup.takeIf { g -> g == AppViewModel.ALL || here?.isIn(g) == true } ?: here?.group ?: AppViewModel.ALL) }
     val list = remember(lib, group, vm.favouriteKeys) { vm.channelsIn(group) }
     val now = System.currentTimeMillis()
     val state = rememberLazyListState()
