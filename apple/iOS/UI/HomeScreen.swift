@@ -23,7 +23,8 @@ struct HomeScreen: View {
         let history = model.visibleHistory
         let going = history.filter { $0.ref.kind != .live && $0.progress > 0.01 && $0.progress < 0.95 }
         let watched = history.filter { $0.ref.kind == .live }
-        let wide = size.width > 620
+        // A small phone held sideways is wide too.
+        let wide = size.width > 620 || size.width > size.height * 1.3
         return SoftScroll(bars: false) {
             VStack(alignment: .leading, spacing: 30) {
                 // The three big cards and what you were watching fill the first screen.

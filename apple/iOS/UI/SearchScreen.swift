@@ -139,7 +139,7 @@ struct SearchScreen: View {
                 #endif
                 typing = true
             }
-            .onChange(of: text) { desk.look(for: $0, in: model) }
+            .onChange(of: text) { more = false; desk.look(for: $0, in: model) }
             .onChange(of: model.moviesShown.value?.movies.count) { _ in if !text.isBlank { desk.look(for: text, in: model) } }
             .onChange(of: model.seriesShown.value?.series.count) { _ in if !text.isBlank { desk.look(for: text, in: model) } }
             #if DEBUG
@@ -257,7 +257,7 @@ struct SearchScreen: View {
                             LogoPlate(url: s.channel.logo, name: s.channel.name, size: 44)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(s.programme.title).font(.system(size: 15.5, weight: .semibold)).foregroundColor(.white).lineLimit(1)
-                                Text("\(on ? "On now" : Fmt.dayTime(s.programme.start, use24h: model.settings.use24h)) on \(Tidy.channel(s.channel.name).title)").font(.system(size: 13)).foregroundColor(Theme.dim).lineLimit(1)
+                                Text("\(on ? "Now" : Fmt.dayTime(s.programme.start, use24h: model.settings.use24h)) on \(Tidy.channel(s.channel.name).title)").font(.system(size: 13)).foregroundColor(Theme.dim).lineLimit(1)
                                 if on { Meter(value: s.programme.progress(at: now), height: 2.5) }
                             }
                             Spacer(minLength: 0)

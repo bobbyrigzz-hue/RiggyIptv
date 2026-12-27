@@ -490,6 +490,7 @@ final class AppModel: ObservableObject {
 
     func loadLive(_ p: Playlist, refresh: Bool = false) {
         live = .loading
+        lastChannel = nil; channelOn = nil
         fromProvider = refresh ? ["movies", "series"] : []
         let format = settings.liveFormat
         run("live") { [weak self] in
@@ -1023,7 +1024,19 @@ final class AppModel: ObservableObject {
         return e.positionMs
     }
 
+    /// The channel that was on before this one, for going back and forth between two matches.
+    @Published private(set) var lastChannel: Channel?
+    private var channelOn: Channel?
+
+    /// What the player needs to go back to it: the channels of its category, and which one of them it is.
+    func lastSeat() -> (items: [PlayItem], index: Int)? {
+        guard let c = lastChannel, let all = liveShown.value?.channels, !isRestricted(c.ref) else { return nil }
+        let near = around(c, in: all.filter { $0.isIn(c.group) && !isRestricted($0.ref) })
+        return (near.list.map(item), near.index)
+    }
+
     func onStarted(_ item: PlayItem) {
+        if item.isLive, channelOn?.ref.key != item.ref.key, let c = channel(for: item.ref) { lastChannel = channelOn; channelOn = c }
         if nowPlayingKey != item.ref.key { nowPlayingKey = item.ref.key }
         let existing = history.first { $0.ref.key == item.ref.key }
         let entry = WatchEntry(ref: item.ref, title: item.title, subtitle: item.subtitle, image: item.image,

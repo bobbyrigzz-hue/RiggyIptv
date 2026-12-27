@@ -94,6 +94,11 @@ enum SelfTest {
         let held = player?.positionMs ?? 0; await sleep(1)
         check(abs((player?.positionMs ?? -9999) - held) < 60, "pause holds the picture")
         player?.togglePause(); await moving("play carries on")
+        // Back and forth between two channels
+        let one = player?.current?.ref.key; player?.next(); await moving("the channel after it"); let two = player?.current?.ref.key
+        func back() { if let s = model.lastSeat() { player?.playFromList(s.items, index: s.index) } }
+        back(); await moving("the last channel again"); check(player?.current?.ref.key == one && one != nil, "it's the one from before")
+        back(); await moving("and back"); check(player?.current?.ref.key == two && one != two, "back at the other one")
         model.playerMini = true; await sleep(1)
         await moving("mini player keeps playing")
         model.playChannel(chans[4], context: chans)

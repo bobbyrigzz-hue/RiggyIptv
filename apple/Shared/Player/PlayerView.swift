@@ -510,6 +510,9 @@ struct PlayerView: View {
                 if c.behindLive { GlassPill(icon: "dot.radiowaves.left.and.right", title: "Go live", primary: true) { c.goLive(); showControls() } }
                 if c.isLive {
                     GlassPill(icon: "list.bullet", title: "Channels", primary: !c.behindLive) { withAnimation(.spring(response: 0.36, dampingFraction: 0.9)) { showChannels = true }; hideControls() }
+                    if model.lastChannel != nil {
+                        GlassPill(icon: "arrow.uturn.backward", title: "Last channel", iconOnly: !roomy) { if let s = model.lastSeat() { c.playFromList(s.items, index: s.index) }; showControls() }
+                    }
                     if model.settings.layout == .classic { GlassPill(icon: "circle.grid.3x3.fill", title: "Number") { showKeypad = true } }
                     if c.canStartOver { GlassPill(icon: "arrow.counterclockwise", title: "Start over") { c.startOver(); showControls() } }
                 }
