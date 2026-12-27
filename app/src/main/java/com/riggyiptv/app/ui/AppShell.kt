@@ -126,6 +126,14 @@ fun sectionIcon(s: Section): ImageVector = when (s) {
     Section.SEARCH -> Icons.Outlined.Search
 }
 
+/** TVs, sticks and boxes; not phones and tablets. */
+private fun usesRemote(context: android.content.Context): Boolean {
+    val pm = context.packageManager
+    val ui = context.getSystemService(android.content.Context.UI_MODE_SERVICE) as? android.app.UiModeManager
+    return ui?.currentModeType == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION || pm.hasSystemFeature("android.software.leanback") ||
+        pm.hasSystemFeature("amazon.hardware.fire_tv") || !pm.hasSystemFeature("android.hardware.touchscreen")
+}
+
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun RiggyApp(vm: AppViewModel) {
@@ -136,10 +144,13 @@ fun RiggyApp(vm: AppViewModel) {
             (context as? Activity)?.finish()
         }
     }
-    CompositionLocalProvider(LocalFocusMemory provides vm.focus) {
+    val remote = remember { usesRemote(context) }
+    CompositionLocalProvider(LocalFocusMemory provides vm.focus, LocalRemote provides remote) {
         RiggyTheme {
             Box(Modifier.fillMaxSize().background(Riggy.Background).onPreviewKeyEvent {
                 val code = it.nativeKeyEvent.keyCode
+                if (it.type == KeyEventType.KeyDown) { if (it.nativeKeyEvent.repeatCount == 0) vm.handled = 0 }
+                else if (code == vm.handled) { vm.handled = 0; return@onPreviewKeyEvent true }
                 val digit = when (code) {
                     in android.view.KeyEvent.KEYCODE_0..android.view.KeyEvent.KEYCODE_9 -> code - android.view.KeyEvent.KEYCODE_0
                     in android.view.KeyEvent.KEYCODE_NUMPAD_0..android.view.KeyEvent.KEYCODE_NUMPAD_9 -> code - android.view.KeyEvent.KEYCODE_NUMPAD_0

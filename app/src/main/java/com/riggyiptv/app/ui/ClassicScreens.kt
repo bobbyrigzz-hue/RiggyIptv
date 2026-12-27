@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
@@ -57,6 +58,8 @@ import com.riggyiptv.app.core.Channel
 import com.riggyiptv.app.core.Names
 import com.riggyiptv.app.core.Tidy
 import com.riggyiptv.app.player.pictureHere
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import java.text.NumberFormat
 
 // The "Classic box" layout: the home (BoxHome.kt), a numbered channel list beside the picture, and channel
@@ -93,16 +96,28 @@ fun ClassicLive(vm: AppViewModel) {
         val playing = vm.playback.current?.ref
         val begin = remember(real, playing) { real.firstOrNull { it.ref.same(playing) } ?: real.firstOrNull() }
         val detail = shown ?: begin
+        val remote = LocalRemote.current
         val list = vm.listState("box:${vm.liveGroup}")
+        val roll = vm.roll("box:${vm.liveGroup}")
         // Arriving here, or coming back from the full screen: to the channel that's playing, or the first.
         LaunchedEffect(vm.focus.pending, channels) {
             if (vm.focus.pending != "first:LIVE") return@LaunchedEffect
             if (real.isEmpty()) { vm.focus.request("box:groups"); return@LaunchedEffect }
             val c = begin ?: real.first()
+            if (remote) {
+                // What's playing, or else where the remote was.
+                val here = channels.getOrNull(roll.at)?.takeIf { playing == null && roll.placed && !Names.isHeading(it.name) }
+                vm.focus.request("box:ch:${(here ?: c).ref.key}")
+                return@LaunchedEffect
+            }
             val i = channels.indexOfFirst { it.ref.same(c.ref) }
             // Coming back to it, it's usually still there.
             if (list.layoutInfo.visibleItemsInfo.none { it.index == i }) list.scrollToItem((i - 3).coerceAtLeast(0))
             vm.focus.request("box:ch:${c.ref.key}")
+        }
+        // What it says about a channel follows when the remote rests: nothing else is done while the list moves.
+        if (remote) LaunchedEffect(roll, channels) {
+            snapshotFlow { if (roll.still) roll.at else -1 }.collectLatest { at -> if (at >= 0) { delay(30); shown = channels.getOrNull(at)?.takeIf { !Names.isHeading(it.name) } } }
         }
         fun pick(open: Boolean) { picking = open; vm.focus.request(if (open) "box:g:${vm.liveGroup}" else "first:LIVE") }
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -122,6 +137,11 @@ fun ClassicLive(vm: AppViewModel) {
                         ) { g -> if (g != vm.liveGroup) { vm.liveGroup = g; vm.forgetPlace("box:$g") }; pick(false) }
                     } else if (channels.isEmpty()) {
                         MessageState("Nothing here yet", "Press the Menu (≡) button on a channel to keep it in Favourites.")
+                    } else if (remote) {
+                        ChannelList(
+                            vm, channels, roll, "box:ch", now, playing, mixed, true, Modifier.fillMaxSize().padding(start = 3.dp, top = 3.dp, end = 3.dp),
+                            QuickKeys({ i -> vm.playChannel(channels[i], real, small = true) }, onMenu = { i -> vm.toggleFavourite(channels[i]) }, onLeft = { pick(true) })
+                        )
                     } else {
                         LazyColumn(Modifier.fillMaxSize(), state = list, verticalArrangement = Arrangement.spacedBy(2.dp), contentPadding = PaddingValues(start = 3.dp, end = 3.dp, top = 3.dp, bottom = 24.dp)) {
                             itemsIndexed(channels, key = { _, c -> c.ref.key }, contentType = { _, c -> Names.isHeading(c.name) }) { i, c ->
@@ -253,7 +273,7 @@ fun TypedNumber(vm: AppViewModel, modifier: Modifier) {
     val typed = vm.typed
     LaunchedEffect(typed) {
         if (typed.isEmpty()) return@LaunchedEffect
-        kotlinx.coroutines.delay(1_900)
+        delay(1_900)
         vm.tuneTyped()
     }
     if (typed.isEmpty()) return

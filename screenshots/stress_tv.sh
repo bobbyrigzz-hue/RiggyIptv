@@ -7,6 +7,9 @@ PKG=com.riggyiptv.app.debug; S=http://10.0.2.2:8765
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
 key() { for k in "$@"; do adb shell input keyevent $k; sleep 0.7; done; }
 mem() { adb shell dumpsys meminfo $PKG | awk -v n="$1" '/Java Heap:/{j=$3} /Native Heap:/{h=$3} /Graphics:/{g=$2} /TOTAL PSS:/{t=$3} /^ *TOTAL:/{if(!t)t=$2} END{printf "%-22s java %4d MB   native %4d MB   graphics %4d MB   all %4d MB\n", n, j/1024, h/1024, g/1024, t/1024}' | tee -a "$OUT/memory.txt"; }
+# How long the app's own part of each picture takes while a list moves.
+frames() { adb shell dumpsys gfxinfo $PKG framestats | python3 screenshots/frames.py "$1" | tee -a "$OUT/frames.txt"; adb shell dumpsys gfxinfo $PKG reset >/dev/null; }
+adb shell settings put global animator_duration_scale 1
 adb install -r app/build/outputs/apk/debug/app-debug.apk; adb logcat -G 16M; adb logcat -c
 curl -s "http://127.0.0.1:8765/_set?big=1&heavy=1"; echo
 ( adb logcat -v time > "$OUT/logcat.txt" ) & LOG=$!
@@ -16,6 +19,9 @@ shot 01-list; mem "lists are there"; sleep 45; mem "the guide too"
 echo "== plays" >> "$OUT/memory.txt"
 date +"play %H:%M:%S" | tee -a "$OUT/times.txt"; adb shell log -t RiggyStress play; key 23
 for i in 1 2 3 4 5 6 7 8 9; do sleep 7; mem "beside the list $i"; [ $((i % 3)) = 0 ] && shot 02-beside-$i; done
+adb shell log -t RiggyStress lists; frames before
+adb shell input keyevent 20 20 20 20 20 20 20 20 20 20 20 20; frames "list, playing"; adb shell input keyevent 19 19 19 19 19 19; frames "list up"
+key 21; sleep 1; frames opened; adb shell input keyevent 20 20 20 20 20 20 20 20 20 20 20 20; frames "categories"; shot 02-categories; key 22; sleep 1; adb shell input keyevent 19 19 19 19 19 19 19; sleep 1
 adb shell log -t RiggyStress full; key 23; sleep 12; shot 03-full; mem "full screen"; sleep 15
 adb shell log -t RiggyStress back; key 4; sleep 5; shot 04-back; mem "beside the list again"
 adb shell log -t RiggyStress zapping
@@ -48,4 +54,4 @@ print(f"tidying memory (GC): {n} times, {ms/1000:.1f} s in all")
 print("app stood still:", [int(x) for x in re.findall(r"Skipped (\d+) frames", rest)])
 print("dead:", "FATAL" in log or "has died" in log and "com.riggyiptv.app.debug" in "".join(l for l in log.splitlines() if "has died" in l), " out of memory:", log.count("OutOfMemoryError"))
 P
-cat "$OUT/memory.txt" "$OUT/times.txt"; head -90 "$OUT/story.txt"
+cat "$OUT/frames.txt" "$OUT/memory.txt" "$OUT/times.txt"; head -90 "$OUT/story.txt"

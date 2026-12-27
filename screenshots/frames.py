@@ -9,5 +9,5 @@ for l in sys.stdin:
         if g("HandleInputStart") > 0 and g("SyncQueued") > 0: ui.append((g("SyncQueued") - g("HandleInputStart")) / 1e6); all_.append((g("FrameCompleted") - g("HandleInputStart")) / 1e6)
 if ui:
     ui.sort(); all_.sort(); n = len(ui)
-    print(f"{sys.argv[1]:9} {n:4} pictures   the app's part: half under {ui[n//2]:.1f} ms, nine in ten under {ui[int(n*.9)]:.1f}, worst {ui[-1]:.1f}   with drawing: half under {all_[n//2]:.1f}, nine in ten under {all_[int(n*.9)]:.1f}")
+    print(f"{sys.argv[1]:14} {n:4} pictures   the app's part: half under {ui[n//2]:.1f} ms, nine in ten under {ui[int(n*.9)]:.1f}, worst {ui[-1]:.1f}   with drawing: half under {all_[n//2]:.1f}, nine in ten under {all_[int(n*.9)]:.1f}")
 else: print(sys.argv[1], "no pictures")

@@ -208,8 +208,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     private val gridStates = HashMap<String, LazyGridState>()
     fun listState(key: String): LazyListState = listStates.getOrPut(key) { LazyListState() }
     fun gridState(key: String): LazyGridState = gridStates.getOrPut(key) { LazyGridState() }
+    private val rolls = HashMap<String, Roll>()
+    fun roll(key: String): Roll = rolls.getOrPut(key) { Roll() }
     /** A list opened anew starts at its top. */
-    fun forgetPlace(key: String) { listStates.remove(key); gridStates.remove(key) }
+    fun forgetPlace(key: String) { listStates.remove(key); gridStates.remove(key); rolls.remove(key) }
+
+    /** A key that was answered when it went down. Its coming up again is nobody's business, least of all the next page's. */
+    var handled = 0
+    private var quick: Any? = null
+    /** Whether the remote is on something that takes every press at once, however quickly they come. */
+    val anyPace: Boolean get() = quick != null
+    fun anyPace(on: Any, here: Boolean) { if (here) quick = on else if (quick === on) quick = null }
 
     private var liveJob: Job? = null
     private var moviesJob: Job? = null
@@ -243,8 +252,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             val counts = kept.groupingBy { it.group }.eachCount()
             Shelves(l.groups.filter { it in counts }, counts, kept.size)
         }
-        sortOut({ movies }, { movieShelves = it }) { l -> Shelves(l.groups, l.movies.groupingBy { it.group }.eachCount(), l.movies.size) }
-        sortOut({ series }, { seriesShelves = it }) { l -> Shelves(l.groups, l.series.groupingBy { it.group }.eachCount(), l.series.size) }
+        sortOut({ movies }, { movieShelves = it }) { l -> l.movies.groupBy { it.group }.let { Shelves(l.groups, it.mapValues { g -> g.value.size }, l.movies.size, l, it) } }
+        sortOut({ series }, { seriesShelves = it }) { l -> l.series.groupBy { it.group }.let { Shelves(l.groups, it.mapValues { g -> g.value.size }, l.series.size, l, it) } }
         vpn.start()
         try {
             val (id, since) = repo.loadOrCreatePairing()
@@ -373,8 +382,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
                 val ids = favourites.filter { it.ref.kind == ContentKind.LIVE && it.ref.playlistId == id }.mapTo(HashSet()) { it.ref.id }
                 if (ids.isEmpty()) emptyList() else all.filter { it.ref.id in ids }
             }
-            else -> liveShelves?.takeIf { it.of === (live as? Load.Ready)?.data }?.let { it.lists[group].orEmpty() } ?: all.filter { it.group == group }
+            else -> liveShelves?.of((live as? Load.Ready)?.data, group) ?: all.filter { it.group == group }
         }
+    }
+
+    fun moviesIn(group: String): List<Movie> {
+        val lib = (movies as? Load.Ready)?.data ?: return emptyList()
+        return if (group == ALL) lib.movies else movieShelves?.of(lib, group) ?: lib.movies.filter { it.group == group }
+    }
+    fun seriesIn(group: String): List<Series> {
+        val lib = (series as? Load.Ready)?.data ?: return emptyList()
+        return if (group == ALL) lib.series else seriesShelves?.of(lib, group) ?: lib.series.filter { it.group == group }
     }
 
     /** The channel with a number: in the category being looked at first, then anywhere. */
@@ -525,7 +543,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         live = Load.Idle; movies = Load.Idle; series = Load.Idle; epg = Load.Idle
         epgMap = emptyMap(); seasons.clear(); movieInfo.clear(); seriesPlots.clear(); selectedSeason.clear()
         catchupLists.clear(); selectedCatchupDay.clear(); openCountry.clear()
-        listStates.clear(); gridStates.clear()
+        listStates.clear(); gridStates.clear(); rolls.clear()
     }
 
     private fun upsertPlaylist(p: Playlist, activate: Boolean) {

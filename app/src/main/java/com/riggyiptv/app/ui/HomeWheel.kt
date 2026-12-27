@@ -47,9 +47,13 @@ import kotlin.math.min
 /** A list's categories and how many things each of them holds. Sorted out once, in the background. */
 class Shelves(
     val groups: List<String>, val counts: Map<String, Int>, val total: Int,
-    /** For channels: the list this was made of, and the channels of every category. */
-    val of: Any? = null, val lists: Map<String, List<com.riggyiptv.app.core.Channel>> = emptyMap()
+    /** The list this was made of, and what is in every category of it. */
+    private val from: Any? = null, private val lists: Map<String, List<Any>> = emptyMap()
 ) {
+    /** What's in a category, if this was made of [lib]. */
+    @Suppress("UNCHECKED_CAST")
+    fun <T> of(lib: Any?, group: String): List<T>? = if (lib != null && lib === from) lists[group].orEmpty() as List<T> else null
+
     val tree = CategoryTree(groups)
 }
 
@@ -156,6 +160,9 @@ class Glide(start: Float, private val pull: Float) {
     var value by mutableFloatStateOf(start); private set
     private var target by mutableFloatStateOf(start)
     private var speed = 0f
+
+    /** It has arrived. */
+    val still: Boolean get() = value == target
 
     fun to(t: Float) { target = t }
     fun jump(t: Float) { target = t; value = t; speed = 0f }

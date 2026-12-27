@@ -50,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
@@ -218,6 +219,7 @@ private fun Control(vm: AppViewModel, home: HomeState, width: Dp, top: Dp) {
     Box(
         Modifier.fillMaxSize()
             .focusKey("first:HOME")
+            .onFocusChanged { vm.anyPace(home, it.isFocused) }
             .homeKeys(vm, home)
             .focusable()
             .semantics { contentDescription = words; liveRegion = LiveRegionMode.Polite; onClick("Open") { row?.go?.invoke(); true } }
@@ -255,7 +257,7 @@ private fun Panel(modifier: Modifier) {
 
 @Composable
 private fun Modifier.homeKeys(vm: AppViewModel, home: HomeState): Modifier {
-    val hand = remember { object { var pressed = false; var moved = 0L } }
+    val hand = remember { object { var moved = 0L } }
     return onPreviewKeyEvent { e: KeyEvent ->
         val down = e.type == KeyEventType.KeyDown
         val again = e.nativeKeyEvent.repeatCount
@@ -273,9 +275,8 @@ private fun Modifier.homeKeys(vm: AppViewModel, home: HomeState): Modifier {
             Key.ChannelUp, Key.PageUp -> { if (down) wheel.step(-6); true }
             Key.ChannelDown, Key.PageDown -> { if (down) wheel.step(6); true }
             Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
-                // Only a press that began here: the last page may still be waiting for its key to come up.
-                if (down && again == 0) hand.pressed = true
-                if (!down && hand.pressed) { hand.pressed = false; wheel.current?.takeIf { !it.quiet }?.go?.invoke() }
+                // It answers when the key goes down, not when it comes up again.
+                if (down && again == 0) { vm.handled = e.nativeKeyEvent.keyCode; wheel.current?.takeIf { !it.quiet }?.go?.invoke() }
                 true
             }
             Key.Menu -> {

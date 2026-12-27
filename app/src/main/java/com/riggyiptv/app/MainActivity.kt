@@ -38,10 +38,32 @@ class MainActivity : ComponentActivity() {
         if (BuildConfig.DEBUG && savedInstanceState == null) DemoMode.run(lifecycleScope, vm, intent)
     }
 
+    /** Steps that came before the last one was on the screen. */
+    private val waiting = ArrayDeque<KeyEvent>()
+    private var stepping = false
+    private val next = Runnable { stepping = false; waiting.removeFirstOrNull()?.let { step(it) } }
+
+    /**
+     * One step for every picture. A page of posters looks for the next one among those that are there; asked again
+     * before the last answer has been drawn, it can go through the whole list looking, and the app stands still for
+     * as long as that takes. That is what a held key, or quick presses on a busy TV, did. The app's own lists don't
+     * need this (see Quick.kt).
+     */
+    private fun step(event: KeyEvent): Boolean {
+        if (event.action != KeyEvent.ACTION_DOWN || event.keyCode !in STEPS || vm.anyPace) return super.dispatchKeyEvent(event)
+        if (stepping) {
+            if (waiting.isEmpty() || event.repeatCount == 0 && waiting.size < 5) waiting += KeyEvent(event)
+            return true
+        }
+        stepping = true
+        window.decorView.postOnAnimation(next)
+        return super.dispatchKeyEvent(event)
+    }
+
     /** During the opening the remote does nothing behind it. Back, or OK after a while, goes on to the app. */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         vm.touched = SystemClock.elapsedRealtime()
-        val o = vm.opening ?: return super.dispatchKeyEvent(event)
+        val o = vm.opening ?: return step(event)
         if (event.keyCode in SYSTEM_KEYS) return super.dispatchKeyEvent(event)
         if (event.action == KeyEvent.ACTION_DOWN && !o.isLeaving) when (event.keyCode) {
             KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> o.leaveNow()
@@ -103,6 +125,7 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         var postersLimited = false
+        val STEPS = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)
         val SYSTEM_KEYS = setOf(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE, KeyEvent.KEYCODE_POWER, KeyEvent.KEYCODE_HOME)
     }
 }

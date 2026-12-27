@@ -112,9 +112,7 @@ fun PosterCard(title: String, subtitle: String, image: String, focusKey: String,
 @Composable
 fun MoviesScreen(vm: AppViewModel) {
     WithCatalogue(vm, vm.movies, "movies", "first:MOVIES", { it.movies.isEmpty() }, { vm.ensureMovies(force = true) }) { lib ->
-        val visible = remember(lib, vm.movieGroup) {
-            if (vm.movieGroup == AppViewModel.ALL) lib.movies else lib.movies.filter { it.group == vm.movieGroup }
-        }
+        val visible = remember(lib, vm.movieGroup) { vm.moviesIn(vm.movieGroup) }
         Column(Modifier.fillMaxSize()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ScreenTitle("Movies", Section.MOVIES)
@@ -148,9 +146,7 @@ fun MoviesScreen(vm: AppViewModel) {
 @Composable
 fun SeriesScreen(vm: AppViewModel) {
     WithCatalogue(vm, vm.series, "series", "first:SERIES", { it.series.isEmpty() }, { vm.ensureSeries(force = true) }) { lib ->
-        val visible = remember(lib, vm.seriesGroup) {
-            if (vm.seriesGroup == AppViewModel.ALL) lib.series else lib.series.filter { it.group == vm.seriesGroup }
-        }
+        val visible = remember(lib, vm.seriesGroup) { vm.seriesIn(vm.seriesGroup) }
         Column(Modifier.fillMaxSize()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ScreenTitle("Series", Section.SERIES)

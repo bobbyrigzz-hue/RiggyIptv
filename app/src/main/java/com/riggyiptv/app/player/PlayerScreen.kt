@@ -19,6 +19,10 @@ import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.Subtitles
 import com.riggyiptv.app.core.Names
 import com.riggyiptv.app.ui.CategoryColumn
+import com.riggyiptv.app.ui.ChannelList
+import com.riggyiptv.app.ui.LocalRemote
+import com.riggyiptv.app.ui.QuickKeys
+import com.riggyiptv.app.ui.Roll
 import com.riggyiptv.app.ui.ChannelRow
 import com.riggyiptv.app.ui.ChannelTitle
 import com.riggyiptv.app.ui.Faces
@@ -144,7 +148,7 @@ fun PlayerScreen(vm: AppViewModel) {
             .fillMaxSize()
             .pointerInput(Unit) { detectTapGestures { controls = !controls } }
             .focusRequester(rootFocus)
-            .onFocusChanged { remote[0] = it.hasFocus }
+            .onFocusChanged { remote[0] = it.hasFocus; vm.anyPace(remote, it.isFocused) }
             .onPreviewKeyEvent { ev ->
                 if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 activity++
@@ -155,8 +159,9 @@ fun PlayerScreen(vm: AppViewModel) {
                     Key.MediaRewind -> { pb.seekBy(-pb.skipBackMs * held(ev)); showInfo(); return@onPreviewKeyEvent true }
                     Key.ChannelUp, Key.MediaNext -> { pb.step(1); showInfo(); return@onPreviewKeyEvent true }
                     Key.ChannelDown, Key.MediaPrevious -> { pb.step(-1); showInfo(); return@onPreviewKeyEvent true }
-                    Key.Menu -> {
-                        vm.toggleFavourite(item.ref, item.title, item.image, item.subtitle)
+                    // In the list of channels it's for the one the remote is on.
+                    Key.Menu -> if (!channels) {
+                        if (ev.nativeKeyEvent.repeatCount == 0) vm.toggleFavourite(item.ref, item.title, item.image, item.subtitle)
                         return@onPreviewKeyEvent true
                     }
                 }
@@ -349,8 +354,10 @@ private fun ChannelPanel(vm: AppViewModel, item: PlayItem, onClose: () -> Unit) 
     val now = System.currentTimeMillis()
     val state = rememberLazyListState()
     val first = remember { group }
+    val remote = LocalRemote.current
     LaunchedEffect(group) {
         // It opens at the channel that's on; another category starts at its top.
+        if (remote) { if (group == first) vm.focus.request("panel:ch:${item.ref.key}"); return@LaunchedEffect }
         if (group != first) { state.scrollToItem(0); return@LaunchedEffect }
         val i = list.indexOfFirst { it.ref.same(item.ref) }.coerceAtLeast(0)
         state.scrollToItem((i - 3).coerceAtLeast(0))
@@ -358,6 +365,14 @@ private fun ChannelPanel(vm: AppViewModel, item: PlayItem, onClose: () -> Unit) 
     }
     Row(Modifier.fillMaxHeight().background(Color(0xF012080A)).padding(start = 14.dp, top = 18.dp, end = 10.dp)) {
         CategoryColumn(vm, "panel:groups", vm.liveShelves, group, "panel:g", Modifier.width(220.dp).fillMaxHeight(), favourites = vm.favouriteChannels) { group = it }
+        if (remote) {
+            val roll = remember(group) { Roll() }
+            ChannelList(
+                vm, list, roll, "panel:ch", now, item.ref, false, vm.classic, Modifier.width(330.dp).fillMaxHeight().padding(start = 8.dp, top = 4.dp, end = 4.dp),
+                QuickKeys({ i -> val ch = list[i]; if (ch.ref.key != item.ref.key) vm.playChannel(ch, list.filterNot { Names.isHeading(it.name) }); onClose() }, onMenu = { i -> vm.toggleFavourite(list[i]) })
+            )
+            return@Row
+        }
         LazyColumn(Modifier.width(330.dp).fillMaxHeight(), state = state, verticalArrangement = Arrangement.spacedBy(3.dp), contentPadding = PaddingValues(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 24.dp)) {
             items(list, key = { it.ref.key }, contentType = { Names.isHeading(it.name) }) { ch ->
                 if (Names.isHeading(ch.name)) ListHeading(ch.name)

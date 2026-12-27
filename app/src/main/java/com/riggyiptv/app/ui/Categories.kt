@@ -130,6 +130,8 @@ fun CategoryColumn(
         }
         out
     }
+    fun pick(r: HomeRow) { if (r.opens != null) vm.openCountry[stateKey] = if (r.opens) null else r.place else onSelect(r.key) }
+    if (LocalRemote.current) { ChoiceList(vm, lines, vm.roll(stateKey), keyPrefix, selected, modifier.padding(start = 4.dp, top = 4.dp, end = 4.dp)) { pick(it) }; return }
     val list = vm.listState(stateKey)
     // On a phone the names need all the room there is.
     val narrow = LocalConfiguration.current.screenWidthDp < 700
@@ -141,7 +143,7 @@ fun CategoryColumn(
     LazyColumn(modifier.door(door), list, verticalArrangement = Arrangement.spacedBy(2.dp), contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 24.dp)) {
         items(lines, key = { it.key }) { r ->
             ListLine(
-                r.title, r.key == selected, { if (r.opens != null) vm.openCountry[stateKey] = if (r.opens) null else r.place else onSelect(r.key) }, "$keyPrefix:${r.key}",
+                r.title, r.key == selected, { pick(r) }, "$keyPrefix:${r.key}",
                 if (r.key == selected) Modifier.fillMaxWidth().behind(door) else Modifier.fillMaxWidth(), place = r.place, icon = r.icon, red = r.red, count = if (narrow) null else r.count, inside = r.inside, opens = r.opens
             )
         }
