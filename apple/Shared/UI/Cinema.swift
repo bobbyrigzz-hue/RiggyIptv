@@ -170,6 +170,10 @@ final class LivingPictureView: UIView, StageMember {
     private func refresh() {
         let quiet = UIAccessibility.isReduceMotionEnabled || ProcessInfo.processInfo.isLowPowerModeEnabled
         guard plays, !quiet, !Self.covered, window != nil, UIApplication.shared.applicationState != .background else { player?.pause(); return }
+        #if DEBUG
+        // A pretend phone has no video hardware: there the films would take everything it has.
+        if DemoMode.active && !DemoMode.args.contains("-demoFilms") { return }
+        #endif
         if player == nil, let url = Bundle.main.url(forResource: name, withExtension: "mp4") {
             let p = AVQueuePlayer()
             p.isMuted = true
