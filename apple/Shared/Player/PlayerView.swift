@@ -417,7 +417,7 @@ struct PlayerView: View {
                             // The film jumps when you let go, not at every step while dragging.
                             Scrubber(position: c.positionMs, length: c.durationMs, scrub: $scrub) { hideTask?.cancel() } ended: { s in c.seek(toFraction: s); scrub = nil; scheduleHide() }
                         }
-                        actionRow
+                        actionRow(roomy: wide)
                     }
                     .padding(.horizontal, 20).padding(.bottom, wide ? 6 : 18)
                 }
@@ -499,7 +499,7 @@ struct PlayerView: View {
         }
     }
 
-    private var actionRow: some View {
+    private func actionRow(roomy: Bool) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
                 if c.behindLive { GlassPill(icon: "dot.radiowaves.left.and.right", title: "Go live", primary: true) { c.goLive(); showControls() } }
@@ -510,11 +510,13 @@ struct PlayerView: View {
                 }
                 if let ch = channel {
                     let saved = model.isFavourite(ch.ref)
-                    GlassPill(icon: saved ? "heart.fill" : "heart", title: saved ? "Saved" : "Favourite", on: saved) { model.toggleFavourite(ch); showControls() }
+                    GlassPill(icon: saved ? "heart.fill" : "heart", title: saved ? "Saved" : "Favourite", on: saved, iconOnly: !roomy) { model.toggleFavourite(ch); showControls() }
                 }
             }
-            .padding(.vertical, 2)
+            .padding(.vertical, 2).padding(.horizontal, 20)
         }
+        // Up to the edge of the screen, so nothing is cut off before it.
+        .padding(.horizontal, -20)
     }
 
     /// Subtitles from the RiggyIPTV engine (the other players draw their own).

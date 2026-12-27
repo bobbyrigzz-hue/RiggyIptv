@@ -108,19 +108,22 @@ struct GlassPill: View {
     let title: String
     var primary = false
     var on = false
+    /// Where there's no room for the word.
+    var iconOnly = false
     let action: () -> Void
     var body: some View {
         Button { Knock.light(); action() } label: {
             HStack(spacing: 8) {
-                Image(systemName: icon).font(.system(size: 14.5, weight: .semibold)).foregroundColor(on ? Theme.accentBright : .white).morphs(icon)
-                Text(title).font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
+                Image(systemName: icon).font(.system(size: iconOnly ? 17 : 14.5, weight: .semibold)).foregroundColor(on ? Theme.accentBright : .white).morphs(icon)
+                if !iconOnly { Text(title).font(.system(size: 15, weight: .semibold)).foregroundColor(.white) }
             }
-            .lineLimit(1).fixedSize().padding(.horizontal, 17).frame(height: 44)
+            .lineLimit(1).fixedSize().padding(.horizontal, iconOnly ? 0 : 17).frame(width: iconOnly ? 44 : nil, height: 44)
             .background { if primary { RedLacquer(radius: 22, glow: false) } }
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .modifier(GlassUnless(solid: primary))
+        .accessibilityLabel(title)
     }
     private struct GlassUnless: ViewModifier {
         let solid: Bool
