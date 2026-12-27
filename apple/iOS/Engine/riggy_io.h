@@ -50,6 +50,8 @@ int riggy_io_reopened(RiggyIO *r);          ///< how many times a live stream wa
 int riggy_io_waiting(RiggyIO *r);           ///< 1 while waiting for a busy provider
 int riggy_io_last_error(RiggyIO *r);        ///< last FFmpeg error code from the network, 0 = none
 int riggy_io_http_status(int averror);      ///< 401, 403, 404… or 0
+/// Writes what FFmpeg reports to a file (only the self test asks for this).
+void riggy_log_to(const char *path);
 
 /// A decoder for a text subtitle track (SRT, ASS, MP4 text, WebVTT), or NULL for other kinds.
 AVCodecContext *riggy_text_open(const AVStream *st);

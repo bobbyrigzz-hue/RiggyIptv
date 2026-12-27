@@ -43,6 +43,7 @@ enum SelfTest {
     static func run(_ model: AppModel) async {
         guard let server else { return }
         note("engine: \(model.settings.playerEngine)")
+        riggy_log_to(file.deletingLastPathComponent().appendingPathComponent("ffmpeg.log").path)
         if let e = await model.saveXtream(editing: nil, name: "Test TV", server: server.replacingOccurrences(of: "http://", with: "Http://"), username: "u", password: "p", epgUrl: "") { note("FAIL  login: \(e)"); note("done"); return }
         _ = await until(20) { model.live.value != nil }
         model.ensureMovies(); model.ensureSeries()

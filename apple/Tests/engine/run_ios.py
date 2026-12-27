@@ -107,6 +107,7 @@ def written(u, flag, file, watch=False):
         time.sleep(1)
     else: print("FAIL  the test stopped"); failed += 1; shot(u, "stuck"); crashes()
     over.append(1)
+    subprocess.run(["bash", "-c", f"cp '{os.path.dirname(f)}/ffmpeg.log' {out}/ffmpeg.txt 2>/dev/null; df -h /tmp | tail -1"])
     fresh(u)
     return failed
 def opening(u, name, screen):
