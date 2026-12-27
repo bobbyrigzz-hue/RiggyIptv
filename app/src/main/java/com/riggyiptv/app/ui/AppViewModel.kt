@@ -433,7 +433,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     /** Numbers count on the channel list and while a channel fills the screen, not in search boxes. */
     val takesNumbers: Boolean get() = classic && (if (playback.isOpen && !mini) playback.current?.isLive == true else screen == Screen.Top(Section.LIVE) || screen == Screen.Top(Section.HOME))
 
-    fun typeDigit(d: Int) { if (typed.length < 6 && !(typed.isEmpty() && d == 0)) typed += d }
+    /** A 0 by itself is the channel before this one, as on other boxes. */
+    fun typeDigit(d: Int) { if (typed.isEmpty() && d == 0) lastChannel() else if (typed.length < 6) typed += d }
+
+    /** A channel with the list it was chosen from, or nothing for its own category: an old list would keep sixty thousand old channels. */
+    class Seat(val item: PlayItem, val list: List<PlayItem>?)
+
+    /** The channel that was on before this one, for going back and forth between two matches. */
+    var before by mutableStateOf<Seat?>(null)
+        private set
+    private var seat: Seat? = null
+
+    fun lastChannel() {
+        val b = before ?: return
+        if (playback.current?.isLive != true) return
+        val list = b.list ?: Lineup(channelByRef(b.item.ref)?.let { c -> channelsIn(c.group).filterNot { Names.isHeading(it.name) } } ?: return)
+        playback.open(list, list.indexOfFirst { it.ref.key == b.item.ref.key }.coerceAtLeast(0), 0L)
+    }
 
     fun tuneTyped() {
         val c = typed.toIntOrNull()?.let { channelNumbered(it) }
@@ -607,6 +623,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         epgMap = emptyMap(); seasons.clear(); movieInfo.clear(); seriesPlots.clear(); selectedSeason.clear()
         catchupLists.clear(); selectedCatchupDay.clear(); openCountry.clear()
         listStates.clear(); gridStates.clear(); rolls.clear(); fields.clear(); guidePlaces.clear()
+        before = null; seat = null
     }
 
     private fun upsertPlaylist(p: Playlist, activate: Boolean) {
@@ -792,6 +809,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         val new = saved { withContext(Quiet.context) { repo.live(p, settings.liveFormat, Repository.Source.FRESH).takeIf { it != old } } }
         if (new != null && new.channels.isNotEmpty()) {
             live = Load.Ready(new)
+            before = before?.let { Seat(it.item, null) }; seat = seat?.let { Seat(it.item, null) }
             (epg as? Load.Ready)?.data?.let { d -> epgMap = withContext(Quiet.context) { EpgMatcher.match(new.channels, d) } }
         }
         afterCatalogueLoaded(p)
@@ -1121,6 +1139,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         persist { repo.saveSettings(settings) }
     }
 
+    fun setMatchPace(v: Boolean) {
+        settings = settings.copy(matchPace = v)
+        persist { repo.saveSettings(settings) }
+    }
+
     fun clearHistory() {
         history = emptyList()
         persist { repo.saveHistory(history) }
@@ -1319,6 +1342,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         if (item.isLive) 0L else Library.resumePosition(history.firstOrNull { it.ref.key == item.ref.key })
 
     override fun onStarted(item: PlayItem) {
+        if (item.isLive && seat?.item?.ref?.key != item.ref.key) { before = seat; seat = Seat(item, playback.queue) }
         val existing = history.firstOrNull { it.ref.key == item.ref.key }
         val entry = WatchEntry(
             ref = item.ref, title = item.title, subtitle = item.subtitle, image = item.image,

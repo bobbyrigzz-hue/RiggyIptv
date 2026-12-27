@@ -54,6 +54,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.outlined.Close
@@ -161,6 +162,7 @@ fun PlayerScreen(vm: AppViewModel) {
                     Key.MediaRewind -> { pb.seekBy(-pb.skipBackMs * held(ev)); showInfo(); return@onPreviewKeyEvent true }
                     Key.ChannelUp, Key.MediaNext -> { pb.step(1); showInfo(); return@onPreviewKeyEvent true }
                     Key.ChannelDown, Key.MediaPrevious -> { pb.step(-1); showInfo(); return@onPreviewKeyEvent true }
+                    Key.LastChannel -> { vm.lastChannel(); return@onPreviewKeyEvent true }
                     // In the list of channels it's for the one the remote is on.
                     Key.Menu -> if (!channels) {
                         if (ev.nativeKeyEvent.repeatCount == 0) vm.toggleFavourite(item.ref, item.title, item.image, item.subtitle)
@@ -321,6 +323,7 @@ private fun ControlsOverlay(
                     TvButton(if (item.isLive) "Next" else "Next episode", { onAction(); pb.step(1) }, icon = Icons.Filled.SkipNext, enabled = pb.canStepNext)
                 }
                 if (item.isLive) TvButton("Channels", onChannels, icon = Icons.Outlined.List)
+                if (item.isLive && vm.before != null) TvButton("Last channel", { onAction(); vm.lastChannel() }, icon = Icons.Filled.Replay)
                 TvButton("Mini player", { vm.shrinkPlayer() }, icon = Icons.Outlined.PictureInPictureAlt)
                 if (pb.subtitleTracks.isNotEmpty()) TvButton("Subtitles", { onAction(); pb.nextSubtitle() }, icon = Icons.Outlined.Subtitles)
                 if (pb.audioTracks.size > 1) TvButton("Sound", { onAction(); pb.nextAudio() }, icon = Icons.Outlined.Audiotrack)

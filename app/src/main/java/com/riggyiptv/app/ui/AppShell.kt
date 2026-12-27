@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import com.riggyiptv.app.R
+import com.riggyiptv.app.player.MatchedMotion
 import com.riggyiptv.app.player.Picture
 import com.riggyiptv.app.player.pictureHere
 import androidx.activity.compose.BackHandler
@@ -175,6 +176,7 @@ fun RiggyApp(vm: AppViewModel) {
                             .focusProperties { enter = { if (full) FocusRequester.Cancel else FocusRequester.Default } }
                             .focusGroup()
                     ) { Shell(vm, compact, full) }
+                    if (LocalRemote.current) MatchedMotion(vm.playback, vm.settings.matchPace, full)
                     if (vm.playback.onScreen != null) Picture(vm.playback, vm.picturePlace, full) { vm.expandPlayer() }
                     if (full) PlayerScreen(vm)
                     // The Classic box's home and its Live TV page have a place for the picture themselves.

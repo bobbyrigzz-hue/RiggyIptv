@@ -31,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,8 +44,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.riggyiptv.app.BuildConfig
 import com.riggyiptv.app.core.LiveFormat
+import com.riggyiptv.app.core.Pace
 import com.riggyiptv.app.data.VpnApps
 import com.riggyiptv.app.data.VpnStatus
+import com.riggyiptv.app.player.TvPace
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 @Composable
@@ -292,6 +296,29 @@ fun SettingsScreen(vm: AppViewModel) {
             }
         }
         Spacer(Modifier.height(12.dp))
+        if (LocalRemote.current) {
+            Panel {
+                val activity = LocalContext.current as? android.app.Activity
+                // The TV may just be changing over: asked again after a while.
+                val now by produceState(activity?.let { TvPace.now(it) }, vm.settings.matchPace) { while (true) { delay(1_500); value = activity?.let { TvPace.now(it) } } }
+                val choice = remember { activity != null && now?.let { Pace.hasChoice(it, TvPace.all(activity)) } == true }
+                Text("Smoother motion", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    if (choice) "For football and moving cameras. In full screen the TV changes to the channel's own speed. The screen goes black for a second when that happens, usually only once."
+                    else "This TV has only one speed, so there's nothing to change.",
+                    color = Riggy.Muted, fontSize = 14.sp
+                )
+                if (choice) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        GroupPill("On", vm.settings.matchPace, { vm.setMatchPace(true) }, focusKey = "settings:pace")
+                        GroupPill("Off", !vm.settings.matchPace, { vm.setMatchPace(false) }, focusKey = "settings:pace:off")
+                        now?.let { Text("The TV is at ${it.hz.roundToInt()} Hz now.", color = Riggy.Dim, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp)) }
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
         Panel {
             Text("Layout", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Text("Classic box has the sections along the bottom with their lists above, numbered channels beside the picture, and channel numbers. Modern has the menu down the side.", color = Riggy.Muted, fontSize = 14.sp)

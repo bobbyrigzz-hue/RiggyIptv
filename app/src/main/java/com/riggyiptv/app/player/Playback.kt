@@ -1,8 +1,10 @@
 package com.riggyiptv.app.player
 
 import android.content.Context
+import android.media.MediaFormat
 import android.os.HandlerThread
 import android.os.Process
+import android.os.SystemClock
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -10,6 +12,7 @@ import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
@@ -27,12 +30,14 @@ import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import androidx.media3.exoplayer.video.VideoFrameMetadataListener
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import com.riggyiptv.app.core.Catchup
 import com.riggyiptv.app.core.ContentKind
 import com.riggyiptv.app.core.Errors
 import com.riggyiptv.app.core.MediaRef
+import com.riggyiptv.app.core.PaceMeter
 import com.riggyiptv.app.data.Http
 import com.riggyiptv.app.data.Trouble
 import kotlinx.coroutines.CoroutineScope
@@ -126,6 +131,35 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
     private var tickJob: Job? = null
     private var resumeOnStart = false
 
+    /** How many pictures a second what's playing has, for the TV to be set to (see [MatchedMotion]). 0 until it's known. */
+    var pace by mutableStateOf(0f)
+        private set
+    /** Whether anybody wants to know that. */
+    var measures = false
+        set(v) {
+            if (field == v) return
+            field = v
+            pace = 0f
+            for (p in listOfNotNull(channelPlayer, filmPlayer)) measure(p)
+        }
+    private var tvChangedAt = -60_000L
+    /** The TV is told to show another number of pictures a second. */
+    fun tvChanges() { tvChangedAt = SystemClock.elapsedRealtime() }
+
+    private fun measure(p: ExoPlayer) = p.setVideoFrameMetadataListener(if (measures) Paces(p) else VideoFrameMetadataListener { _, _, _, _ -> })
+
+    /** Runs on the player's own thread, for every picture. */
+    private inner class Paces(private val p: ExoPlayer) : VideoFrameMetadataListener {
+        private val meter = PaceMeter()
+        private var format: Format? = null
+        private var said = 0f
+        override fun onVideoFrameAboutToBeRendered(presentationTimeUs: Long, releaseTimeNs: Long, format: Format, mediaFormat: MediaFormat?) {
+            if (format !== this.format) { this.format = format; said = 0f; meter.begin() }
+            val fps = meter.add(presentationTimeUs)
+            if (fps > 0f && fps != said) { said = fps; scope.launch { if (measures && p === exo && isOpen) pace = fps } }
+        }
+    }
+
     fun player(): ExoPlayer = exo ?: choosePlayer()
 
     /** What the picture is taken from; nothing until something has been played. */
@@ -161,6 +195,7 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
             .also {
                 it.addListener(Listener(it))
                 it.addAnalyticsListener(Loads(it))
+                if (measures) measure(it)
                 if (com.riggyiptv.app.BuildConfig.DEBUG) it.addAnalyticsListener(androidx.media3.exoplayer.util.EventLogger())
                 // Subtitles stay off until someone turns them on.
                 it.trackSelectionParameters = it.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
@@ -184,6 +219,11 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (mine) ui = ui.copy(playing = isPlaying)
+        }
+
+        /** Changing the TV over takes its sound away for a moment too, which counts as headphones that were pulled out. */
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (mine && !playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY && SystemClock.elapsedRealtime() - tvChangedAt < 10_000L) p.play()
         }
 
         override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -252,6 +292,7 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         candidates = emptyList()
         ui = PlayerUi(buffering = true)
         waitingSince = 0L
+        pace = 0f
         current?.let { host.onStarted(it) }
         if (isCatchup) openCatchup(startAtMs, 0L) else prepare(startAtMs, null)
         startTicker()
@@ -270,6 +311,7 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         candidates = emptyList()
         ui = PlayerUi(buffering = true)
         waitingSince = 0L
+        pace = 0f
         cancelScrub()
         baseMs = 0L
         liveStops = 0

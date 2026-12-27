@@ -159,7 +159,9 @@ data class AppSettings(
     val layout: AppLayout = AppLayout.CLASSIC,
     /** The weather on the home, and for which town ([Town.saved]); empty is the town of the device's time zone. */
     val weather: Boolean = true,
-    val town: String = ""
+    val town: String = "",
+    /** The TV changes to the speed of what's playing (see Pace.kt). */
+    val matchPace: Boolean = false
 )
 
 data class LiveLibrary(val channels: List<Channel>, val groups: List<String>)

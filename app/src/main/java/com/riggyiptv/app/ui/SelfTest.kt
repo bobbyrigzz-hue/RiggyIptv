@@ -110,6 +110,18 @@ object SelfTest {
         vm.playChannel(chans[4], chans); moving("another channel opened from the mini player")
         check(!vm.mini, "a new channel opens full screen")
 
+        // Back and forth between two channels
+        val one = pb.current?.ref?.key; pb.step(1); moving("the channel after it"); val two = pb.current?.ref?.key
+        vm.lastChannel(); moving("the last channel again"); check(pb.current?.ref?.key == one && pb.queue.size == chans.size, "it's the one from before, in its list")
+        vm.lastChannel(); moving("and back"); check(pb.current?.ref?.key == two, "back at the other one")
+
+        // How many pictures a second there are, for TVs that can change to that
+        check(pb.pace == 0f, "nobody asked for the pace, so it isn't measured")
+        vm.setMatchPace(true)
+        check(until(12_000) { pb.pace > 0f }, "the pace gets known"); check(pb.pace == 25f, "it's 25 (${pb.pace})")
+        pb.step(1); check(pb.pace == 0f, "unknown for the next one"); moving("the next channel with the pace measured"); check(until(12_000) { pb.pace == 25f }, "known again")
+        vm.setMatchPace(false); delay(300); check(pb.pace == 0f, "no longer measured"); moving("it goes on")
+
         get("/_set?livedrop=5")
         pb.step(1); moving("a channel with drops starts")
         var stops = 0
