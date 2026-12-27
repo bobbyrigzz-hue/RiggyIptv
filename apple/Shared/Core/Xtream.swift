@@ -126,6 +126,20 @@ enum XtreamParser {
         )
     }
 
+    /// Everything there is, when only one category was asked for: this panel doesn't know the question.
+    static func isEverything(_ got: Int, of all: Int) -> Bool { all > 0 && got >= (all > 50 ? all * 8 / 10 : all) }
+
+    /// What to say about when an account runs out; nothing as long as that's more than a week away.
+    static func ending(_ expiresAt: Int, now: Int = nowMs(), calendar: Calendar = .current, locale: Locale = .current) -> String? {
+        if expiresAt <= 0 || expiresAt - now > 7 * 86_400_000 { return nil }
+        let end = Date(timeIntervalSince1970: Double(expiresAt) / 1000), today = Date(timeIntervalSince1970: Double(now) / 1000)
+        let f = DateFormatter(); f.calendar = calendar; f.timeZone = calendar.timeZone; f.locale = locale; f.dateFormat = "d MMMM"
+        let day = f.string(from: end)
+        if expiresAt <= now { return "Your subscription ended on \(day). Your provider can renew it." }
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: today), to: calendar.startOfDay(for: end)).day ?? 0
+        return "Your subscription ends " + (days == 0 ? "today." : days == 1 ? "tomorrow." : "in \(days) days, on \(day).")
+    }
+
     /// The categories, in the provider's own order.
     static func parseCategories(_ v: J) -> [XtreamCategory] {
         v.items.compactMap { c in
@@ -163,7 +177,7 @@ enum XtreamParser {
         let (group, also) = categoriesOf(item, cats, "Live TV")
         return Channel(
             ref: MediaRef(playlistId: playlistId, kind: .live, id: id, ext: ext),
-            name: item["name"].str.ifBlank("Channel \(id)").trimmed,
+            name: item["name"].str.oneLine.ifEmpty("Channel \(id)"),
             group: group,
             logo: item["stream_icon"].str,
             epgId: item["epg_channel_id"].str,
@@ -177,7 +191,7 @@ enum XtreamParser {
     static func parseMovie(_ item: J, playlistId: String, cats: [String: String]) -> Movie? {
         let id = item["stream_id"].str
         if id.isBlank { return nil }
-        let name = item["name"].str.ifBlank("Movie \(id)").trimmed
+        let name = item["name"].str.oneLine.ifEmpty("Movie \(id)")
         let (group, also) = categoriesOf(item, cats, "Movies")
         return Movie(
             ref: MediaRef(playlistId: playlistId, kind: .movie, id: id, ext: item["container_extension"].str.ifBlank("mp4")),
@@ -200,7 +214,7 @@ enum XtreamParser {
         let (group, also) = categoriesOf(item, cats, "Series")
         return Series(
             ref: MediaRef(playlistId: playlistId, kind: .series, id: id),
-            name: item["name"].str.ifBlank("Series \(id)").trimmed,
+            name: item["name"].str.oneLine.ifEmpty("Series \(id)"),
             group: group,
             poster: item["cover"].str,
             rating: ratingOf(item["rating"]),
@@ -240,7 +254,7 @@ enum XtreamParser {
             if secs <= 0 { secs = parseDuration(info["duration"].str) }
             episodes.append(Episode(
                 ref: MediaRef(playlistId: playlistId, kind: .episode, id: id, ext: e["container_extension"].str.ifBlank("mp4")),
-                title: e["title"].str.trimmed.ifBlank("Episode \(num)"),
+                title: e["title"].str.oneLine.ifEmpty("Episode \(num)"),
                 season: season,
                 number: num,
                 plot: info["plot"].str,
@@ -271,7 +285,7 @@ enum XtreamParser {
             if start <= 0 || stop <= start { return nil }
             return Programme(
                 channelId: channelId, start: start, stop: stop,
-                title: Base64Text.decodeIfEncoded(e["title"].str).trimmed.ifBlank("Programme"),
+                title: Base64Text.decodeIfEncoded(e["title"].str).oneLine.ifEmpty("Programme"),
                 description: Base64Text.decodeIfEncoded(e["description"].str).trimmed,
                 hasArchive: e["has_archive"].int(0) == 1,
                 serverStart: Catchup.xtreamStartFromServer(e["start"].str)

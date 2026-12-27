@@ -247,8 +247,7 @@ final class Repository {
         for c in ask {
             if Task.isCancelled || Date() > until || failed > 1 { break }
             guard let d = try? await Http.data(account(p).apiUrl(action, extra: "&category_id=\(c.id)"), timeout: 8), let list = J.list(d, only: XtreamParser.listed) else { failed += 1; continue }
-            // Everything there is, whatever was asked for: this panel doesn't know the question.
-            if list.count >= (items.count > 50 ? items.count * 8 / 10 : max(items.count, 2)) { out = []; kept = [:]; break }
+            if XtreamParser.isEverything(list.count, of: items.count) { out = []; kept = [:]; break }
             if list.isEmpty { continue }
             out += read(c.name, list)
             kept[c.id] = list.map { $0.raw ?? NSNull() }

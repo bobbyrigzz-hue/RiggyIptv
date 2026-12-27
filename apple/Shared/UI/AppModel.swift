@@ -307,8 +307,8 @@ final class AppModel: ObservableObject {
             #endif
             if Task.isCancelled { return }
             if let text = m.fellShort { m.show(text, error: true); return }
-            let n = [(m.groupCounts[.live]?[Self.all] ?? channels.count, "channels"), (m.movies.value?.movies.count ?? 0, "movies"), (m.series.value?.series.count ?? 0, "series")]
-            m.show("Up to date: " + n.filter { $0.0 > 0 }.map { "\($0.0.formatted()) \($0.1)" }.joined(separator: ", "))
+            let n = [(m.groupCounts[.live]?[Self.all] ?? channels.count, "channel", "channels"), (m.movies.value?.movies.count ?? 0, "movie", "movies"), (m.series.value?.series.count ?? 0, "series", "series")]
+            m.show("Up to date: " + n.filter { $0.0 > 0 }.map(counted).joined(separator: ", "))
         }
     }
     private var updateTask: Task<Void, Never>?

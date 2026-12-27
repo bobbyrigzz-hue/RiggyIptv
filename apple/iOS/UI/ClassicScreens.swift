@@ -104,6 +104,7 @@ struct ClassicHome: View {
             let side = min(low ? g.size.height * 0.445 : g.size.height * 0.34, g.size.width * 0.58, 420)
             VStack(spacing: 0) {
                 top(low)
+                if !low { EndingNote().padding(.horizontal, 18).padding(.top, 12) }
                 Spacer(minLength: 0)
                 carousel(side, g.size.width, floor: side * (low ? 0.16 : 0.34))
                 name.padding(.top, low ? 0 : 2)
@@ -123,6 +124,7 @@ struct ClassicHome: View {
             Image("logo").resizable().scaledToFit().frame(width: 38, height: 38).accessibilityHidden(true)
             if model.playlists.count > 1 { PlaylistSwitcher() } else { Wordmark(size: 20) }
             Spacer(minLength: 4)
+            if low { EndingNote().lineLimit(2).padding(.trailing, 10) }
             VStack(alignment: .trailing, spacing: 0) {
                 ClassicClock(size: low ? 24 : 30)
                 if !low { Text(Date(), format: .dateTime.weekday(.wide).day().month(.wide)).font(.system(size: 13)).foregroundColor(Theme.dim).lineLimit(1) }
@@ -164,14 +166,14 @@ struct ClassicHome: View {
     }
 
     private func detail(_ s: AppSection) -> String {
-        func count(_ n: Int?, _ word: String, _ other: String) -> String { n.map { $0 > 0 ? "\($0.formatted()) \(word)" : other } ?? other }
+        func count(_ n: Int?, _ one: String, _ many: String, _ other: String) -> String { n.map { $0 > 0 ? counted($0, one, many) : other } ?? other }
         switch s {
-        case .live: return count(model.liveShown.value.map { model.groupCounts[.live]?[AppModel.all] ?? $0.channels.count }, "channels", "Watch now")
-        case .movies: return count(model.moviesShown.value?.movies.count, "movies", "Movies")
-        case .series: return count(model.seriesShown.value?.series.count, "series", "Box sets")
+        case .live: return count(model.liveShown.value.map { model.groupCounts[.live]?[AppModel.all] ?? $0.channels.count }, "channel", "channels", "Watch now")
+        case .movies: return count(model.moviesShown.value?.movies.count, "movie", "movies", "Movies")
+        case .series: return count(model.seriesShown.value?.series.count, "series", "series", "Box sets")
         case .guide: return "What's on now and next"
         case .catchup: return "Programmes you missed"
-        case .favourites: return count(model.visibleFavourites.count, "saved", "Nothing saved yet")
+        case .favourites: return count(model.visibleFavourites.count, "saved", "saved", "Nothing saved yet")
         case .search: return "Channels, movies and series"
         case .downloads: return "Watch without internet"
         default: return "Playlists, layout and more"

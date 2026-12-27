@@ -314,6 +314,20 @@ do {
     for s in [#"#EXTINF:-1 tvg-id="a.uk" tvg-name="UK| Ä, B" tvg-logo="http://x/?a=1&b="  group-title=" UK ⱽᴵᴾ ",Name"#, #"a="1"b="2" c = "3" d="4"#, #"="x" ="y" k=""  K="z""#, #"é="1" x_y-Z9="日本" ="#, "", "\"", "=\"", #"a="b=" c="d""#, #"a=""b="c""#, #"tvg-id=x tvg-chno="5""#] { eq(M3uParser.attributes(s), old(s), "attributes of \(s)") }
     let l = #"#EXTINF:-1 group-title="UK, Main",BBC One, HD"#
     eq(M3uParser.separatorIndex(l).map { String(l[l.index(after: $0)...]) } ?? "", "BBC One, HD", "the comma after the quotes"); check(M3uParser.separatorIndex(#"a="b,c""#) == nil, "no comma outside them")
+    let page = "<!DOCTYPE html>\n<html><head><title>Login</title>\n<link href=\"https://example.com/a.css\">\n</head><body>\nYour account has expired.\nSee https://example.com/renew\n</body></html>"
+    for x in [page, "Not found", "{\"error\":\"http://x\"}"] { eq(M3uParser.parse(x).entries.count, 0, "no playlist") }
+    eq(M3uParser.parse("http://h/a.ts\nudp://@239.0.0.1:1234/b.ts\n\n").entries.map(\.name), ["a.ts", "b.ts"], "nothing but addresses")
+    eq(M3uParser.parse("#EXTM3U\n#EXTINF:-1,One\nlive/1.ts\nrubbish").entries.map(\.url), ["live/1.ts"], "after a title anything counts")
+    for (a, b) in [("", ""), ("  ", ""), ("A", "A"), (" A B ", "A B"), ("Line\nBreak", "Line Break"), ("A\t\tB", "A B"), ("A  B   C\r\n", "A B C"), ("ΕΡΤ 1", "ΕΡΤ 1"), ("\n", "")] { eq(a.oneLine, b, "one line") }
+    do {
+        var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "Asia/Nicosia")!
+        let now = 1_798_408_800_000, h = 3_600_000, uk = Locale(identifier: "en_GB") // 28 December 2026, 00:00
+        func ends(_ at: Int, _ t: Int) -> String? { XtreamParser.ending(at, now: t, calendar: c, locale: uk) }
+        check(ends(0, now) == nil && ends(now + 8 * 24 * h, now) == nil, "no word about it yet")
+        eq(ends(now + 7 * 24 * h, now), "Your subscription ends in 7 days, on 4 January.", "a week"); eq(ends(now + 49 * h, now), "Your subscription ends in 2 days, on 30 December.", "two days")
+        eq(ends(now + 25 * h, now), "Your subscription ends tomorrow.", "tomorrow"); eq(ends(now + 25 * h, now + 23 * h), "Your subscription ends tomorrow.", "tomorrow, two hours on")
+        eq(ends(now + 23 * h, now), "Your subscription ends today.", "today"); eq(ends(now - h, now), "Your subscription ended on 27 December. Your provider can renew it.", "it ended")
+    }
     eq(M3uParser.parse("#EXTM3U\r\n#EXTINF:-1,One\r\nhttp://a/1.ts\r\n\r\n\n#EXTINF:-1,Two\rhttp://a/2.ts").entries.map(\.name), ["One", "Two"], "any end of line")
     eq(Data([0, 9, 171, 255]).hex, "0009abff", "hex")
     for u in ["http://h:80/live/u/p/1.ts", "http://h/Movie/u/p/5.MKV?x=/live/", "http://h/series/u/p/7.mp4", "http://h/film.mp4", "http://h/movie", "http://h/a/live", "http://h/ch.m3u8", "rtmp://x", "", "/", "movie/", "/movie/", "http://h/xmovie/1", "http://h//live//1", "http://h/a.avi/list?b.mkv", "http://é/séries/live/日.ts"] {
@@ -445,6 +459,7 @@ do {
 // A VIP package is often made of channels that have a category of their own too. Panels tell that in several ways.
 do {
     let cats = XtreamParser.parseCategories(try! J.parse(#"[{"category_id":"9","category_name":"VIP| UK"},{"category_id":"5","category_name":"Sport"},{"category_id":6,"category_name":"News"},{"category_id":"7","category_name":"VIP| EMPTY"}]"#))
+    check(XtreamParser.isEverything(1, of: 1) && !XtreamParser.isEverything(1, of: 2) && XtreamParser.isEverything(80, of: 100) && !XtreamParser.isEverything(30, of: 100) && !XtreamParser.isEverything(5, of: 0), "everything, when a category was asked for")
     let names = Dictionary(uniqueKeysWithValues: cats.map { ($0.id, $0.name) })
     eq(XtreamParser.parseCategories(try! J.parse(#"{"1":{"category_id":"5","category_name":"Sport"},"0":{"category_id":"9","category_name":""}}"#)).map(\.name), ["Other", "Sport"], "numbered categories")
     func live(_ s: String) -> Channel { XtreamParser.parseLive(try! J.parse(s), playlistId: "p", cats: names, ext: "ts")! }

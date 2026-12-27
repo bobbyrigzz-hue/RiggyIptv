@@ -28,6 +28,7 @@ struct HomeScreen: View {
             VStack(alignment: .leading, spacing: 30) {
                 // The three big cards and what you were watching fill the first screen.
                 VStack(spacing: 12) {
+                    EndingNote().frame(maxWidth: .infinity, alignment: .leading)
                     if wide {
                         let h = min(430, max(150, size.height - 74 - 12 - 14))
                         HStack(spacing: 12) { ForEach(Self.big) { card($0, h) } }
@@ -111,7 +112,7 @@ struct HomeScreen: View {
     }
 
     private func detail(_ s: AppSection) -> String {
-        func count(_ n: Int?, _ one: String, _ many: String, _ other: String) -> String { n.map { $0 > 0 ? "\($0.formatted()) \($0 == 1 ? one : many)" : other } ?? other }
+        func count(_ n: Int?, _ one: String, _ many: String, _ other: String) -> String { n.map { $0 > 0 ? counted($0, one, many) : other } ?? other }
         switch s {
         case .live: return count(model.liveShown.value.map { model.groupCounts[.live]?[AppModel.all] ?? $0.channels.count }, "channel", "channels", "Watch now")
         case .movies: return count(model.moviesShown.value?.movies.count, "movie", "movies", "Movies")

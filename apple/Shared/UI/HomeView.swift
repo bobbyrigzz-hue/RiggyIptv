@@ -99,7 +99,7 @@ struct HomeView: View {
     private func detail(_ s: AppSection) -> String {
         func count(_ n: Int?, _ one: String, _ many: String, _ fallback: String) -> String {
             guard let n, n > 0 else { return fallback }
-            return "\(n.formatted()) \(n == 1 ? one : many)"
+            return counted(n, one, many)
         }
         switch s {
         case .live: return count(model.liveShown.value?.channels.count, "channel", "channels", "Watch now")

@@ -82,6 +82,9 @@ enum M3uParser {
                 if key == "http-referrer" || key == "http-referer" { ref = value }
             } else if line.hasPrefix("#") {
                 continue
+            } else if pending == nil && !isAddress(line) {
+                // The lines of a web page, which is what an address gives when a login has run out, are no channels.
+                continue
             } else {
                 let (url, pipeUa, pipeRef) = splitPipeHeaders(line)
                 var e = pending ?? M3uEntry(name: nameFromUrl(url), url: "")
@@ -94,6 +97,13 @@ enum M3uParser {
             }
         }
         return M3uResult(entries: out, epgUrl: epgUrl)
+    }
+
+    /// "http://…", "udp://@…".
+    private static func isAddress(_ line: String) -> Bool {
+        let b = line.utf8
+        guard let i = b.firstIndex(of: UInt8(ascii: ":")), (2...12).contains(b.distance(from: b.startIndex, to: i)), b[i...].starts(with: "://".utf8) else { return false }
+        return b[..<i].allSatisfy { (97...122).contains($0 | 0x20) || (48...57).contains($0) || $0 == 43 || $0 == 45 || $0 == 46 }
     }
 
     /// Index of the comma separating EXTINF attributes from the title, ignoring commas inside quotes.

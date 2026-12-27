@@ -16,6 +16,16 @@ extension String {
         return trimmingCharacters(in: .whitespacesAndNewlines)
     }
     var isBlank: Bool { trimmed.isEmpty }
+    /// A name or a title is one line, with one space at a time and none around it.
+    var oneLine: String {
+        let s = trimmed
+        var before: UInt8 = 0
+        for c in s.utf8 {
+            if c < 32 || c == 32 && before == 32 { return s.split(whereSeparator: { $0 == " " || $0.isNewline || $0 == "\t" }).joined(separator: " ") }
+            before = c
+        }
+        return s
+    }
     func ifBlank(_ other: @autoclosure () -> String) -> String { isBlank ? other() : self }
     func ifEmpty(_ other: @autoclosure () -> String) -> String { isEmpty ? other() : self }
 

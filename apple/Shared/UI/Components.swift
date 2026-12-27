@@ -282,6 +282,19 @@ struct LoadingView: View {
     }
 }
 
+/// "1 channel", "57,688 channels".
+func counted(_ n: Int, _ one: String, _ many: String) -> String { "\(n.formatted()) \(n == 1 ? one : many)" }
+
+/// Says in time that the account with the provider runs out; nothing otherwise.
+struct EndingNote: View {
+    @EnvironmentObject var model: AppModel
+    var body: some View {
+        if let p = model.activePlaylist, let text = XtreamParser.ending(p.expiresAt) {
+            Label(text, systemImage: "calendar").font(.system(size: Theme.tv ? 24 : 14, weight: .medium)).foregroundColor(Theme.amber).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
 struct MessageView: View {
     let icon: String
     let title: String
