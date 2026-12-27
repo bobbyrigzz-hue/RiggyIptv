@@ -436,6 +436,9 @@ final class GuideBoardView: UIView, UIScrollViewDelegate {
         nowTag.frame = CGRect(x: nx - o.x - tag / 2, y: (ruler - 18) / 2, width: tag, height: 18)
         let gone = nx < left - 4 || nx > o.x + seen.width
         nowTag.isHidden = nx - tag / 2 < left - tag * 0.6
+        // The time now covers the half hour it stands on.
+        let mine = nowTag.frame.insetBy(dx: -5, dy: 0)
+        for l in times.values { l.alpha = !nowTag.isHidden && l.frame.intersects(mine) ? 0 : 1 }
         if gone != isAway { isAway = gone; DispatchQueue.main.async { [weak self] in withAnimation(.easeOut(duration: 0.2)) { self?.away(gone) } } }
     }
 
