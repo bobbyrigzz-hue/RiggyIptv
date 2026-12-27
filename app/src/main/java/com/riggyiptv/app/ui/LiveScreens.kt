@@ -45,6 +45,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -419,6 +423,11 @@ private fun GuideGrid(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val stripWidth = maxWidth - channelColumn - 14.dp
         val span = (windowEnd - windowStart).toFloat()
+        // The line of the present runs behind the programmes, so it never crosses their names; each one
+        // that is on carries it on inside.
+        if (now in windowStart until windowEnd) {
+            Box(Modifier.offset(x = channelColumn + 11.dp + stripWidth * ((now - windowStart) / span), y = 21.dp).width(2.dp).fillMaxHeight().background(Riggy.AccentBright))
+        }
         Column(Modifier.fillMaxSize()) {
             // Time ruler
             Box(Modifier.fillMaxWidth().height(22.dp)) {
@@ -460,6 +469,7 @@ private fun GuideGrid(
                                     GuideCell(
                                         p.title, onNow, Modifier.offset(x = x).width(w).fillMaxHeight(),
                                         "guide:${ch.ref.key}:${p.start}",
+                                        gone = if (onNow) stripWidth * ((now - from) / span) else null,
                                         onFocus = { onFocus(ch, p) },
                                         onClick = {
                                             when {
@@ -477,31 +487,28 @@ private fun GuideGrid(
                 }
             }
         }
-        // "Now" marker
-        if (now in windowStart until windowEnd) {
-            Box(
-                Modifier
-                    .offset(x = channelColumn + 10.dp + stripWidth * ((now - windowStart) / span))
-                    .width(2.dp)
-                    .fillMaxHeight()
-                    .background(Riggy.AccentBright)
-            )
-        }
     }
 }
 
 @Composable
-private fun GuideCell(title: String, onNow: Boolean, modifier: Modifier, key: String, onFocus: () -> Unit, onClick: () -> Unit) {
+private fun GuideCell(title: String, onNow: Boolean, modifier: Modifier, key: String, gone: Dp? = null, onFocus: () -> Unit, onClick: () -> Unit) {
     TvSurface(
         onClick = onClick, focusKey = key,
         modifier = modifier.onFocusChanged { if (it.isFocused) onFocus() },
         shape = RoundedCornerShape(8.dp),
-        color = if (onNow) Color(0xFF4A0E18) else Riggy.Panel, focusedColor = Riggy.Accent, scaleOnFocus = 1f
-    ) { _ ->
-        Text(
-            title, color = Color.White, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            fontWeight = if (onNow) FontWeight.SemiBold else FontWeight.Normal,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-        )
+        color = if (onNow) Color(0xFF3A0C14) else Riggy.Panel, focusedColor = Riggy.Accent, scaleOnFocus = 1f
+    ) { focused ->
+        // What has already been shown is lighter.
+        Box(if (gone == null) Modifier.fillMaxSize() else Modifier.fillMaxSize().drawBehind {
+            val x = gone.toPx()
+            drawRect(if (focused) Color(0x24FFFFFF) else Color(0x38E8364C), size = Size(x, size.height))
+            drawRect(if (focused) Color(0xCCFFFFFF) else Riggy.AccentBright, Offset(x, 0f), Size(2.dp.toPx(), size.height), alpha = if (focused) 0.55f else 0.7f)
+        }) {
+            Text(
+                title, color = Color.White, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                fontWeight = if (onNow) FontWeight.SemiBold else FontWeight.Normal,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+            )
+        }
     }
 }
