@@ -18,9 +18,11 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.HttpDataSource
+import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.hls.HlsMediaSource
@@ -66,7 +68,9 @@ data class PlayerUi(
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     /** The provider says the account is still in use; the player keeps trying. */
-    val providerBusy: Boolean = false
+    val providerBusy: Boolean = false,
+    /** Why there is no picture although it plays. */
+    val blind: String? = null
 )
 
 /** A sound or subtitle track. */
@@ -228,6 +232,16 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         /** Changing the TV over takes its sound away for a moment too, which counts as headphones that were pulled out. */
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             if (mine && !playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY && SystemClock.elapsedRealtime() - tvChangedAt < 10_000L) p.play()
+        }
+
+        /** The player says nothing when there is a picture or sound in what comes that the TV can't do: it's just dark, or silent. */
+        override fun onTracksChanged(tracks: Tracks) {
+            if (!mine || tracks.isEmpty) return
+            fun lacking(type: Int) = if (tracks.containsType(type) && !tracks.isTypeSupported(type, true)) tracks.groups.first { it.type == type }.getTrackFormat(0) else null
+            val what = when (current?.ref?.kind) { ContentKind.LIVE -> "channel"; ContentKind.CATCHUP -> "programme"; ContentKind.EPISODE -> "episode"; else -> "film" }
+            val picture = lacking(C.TRACK_TYPE_VIDEO)
+            ui = ui.copy(blind = picture?.let { "This TV can't show this $what's picture${called(it)}. " + if (what == "channel") "Many channels are there more than once: try it in HD or FHD." else "Your provider may have it in another quality." })
+            if (picture == null) lacking(C.TRACK_TYPE_AUDIO)?.let { flash("This TV can't play this $what's sound${called(it)}.", 8_000L) }
         }
 
         override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -488,7 +502,10 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
             prepare(position, !usingHls)
             return
         }
-        // The TV's decoder hadn't let go of the last channel yet, or was taken away: it is free again in a moment.
+        // The TV's decoder hadn't let go of the last channel yet, or was taken away: it is free again in a moment. When it's
+        // the one for sound that fails again, the app does without it.
+        val sound = (error as? ExoPlaybackException)?.takeIf { it.type == ExoPlaybackException.TYPE_RENDERER }?.rendererFormat?.sampleMimeType?.takeIf { MimeTypes.isAudio(it) }
+        if (sound != null && error.errorCode in DECODER_ERRORS && decoderStops > 0 && Decoders.doWithout(sound)) decoderStops = 0
         if (error.errorCode in DECODER_BUSY && countDecoder()) {
             ui = ui.copy(buffering = true, error = null)
             halt()
@@ -704,6 +721,13 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         ui = ui.copy(notice = text)
         scope.launch { delay(forMs); if (ui.notice == text) ui = ui.copy(notice = null) }
     }
+
+    /** What people know a kind of picture or sound as, for saying that the TV can't do it. */
+    private fun called(f: Format): String = when (f.sampleMimeType) {
+        MimeTypes.VIDEO_H265 -> "HEVC"; MimeTypes.VIDEO_DOLBY_VISION -> "Dolby Vision"; MimeTypes.VIDEO_AV1 -> "AV1"; MimeTypes.VIDEO_VP9 -> "VP9"; MimeTypes.VIDEO_MPEG2 -> "MPEG-2"
+        MimeTypes.VIDEO_H264 -> "H.264"; MimeTypes.AUDIO_AC4 -> "Dolby AC-4"; MimeTypes.AUDIO_AC3 -> "Dolby Digital"; MimeTypes.AUDIO_E_AC3, MimeTypes.AUDIO_E_AC3_JOC -> "Dolby Digital Plus"
+        MimeTypes.AUDIO_DTS, MimeTypes.AUDIO_DTS_HD, MimeTypes.AUDIO_DTS_X, MimeTypes.AUDIO_DTS_EXPRESS -> "DTS"; else -> null
+    }?.let { " ($it)" }.orEmpty()
 
     private fun kind() = when (current?.ref?.kind) { ContentKind.LIVE -> "a channel"; ContentKind.CATCHUP -> "catch-up"; else -> "a film" }
 

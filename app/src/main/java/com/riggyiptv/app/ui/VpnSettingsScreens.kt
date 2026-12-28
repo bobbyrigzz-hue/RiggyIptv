@@ -427,7 +427,7 @@ fun SettingsScreen(vm: AppViewModel) {
                 "A free player for IPTV playlists you're authorised to use. RiggyIPTV doesn't provide, sell or host any channels or content.",
                 color = Riggy.Muted, fontSize = 14.sp
             )
-            Text("Lettering: Archivo (SIL Open Font License). Flags: circle-flags (MIT). Weather: MET Norway. Towns: GeoNames.", color = Riggy.Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+            Text("Lettering: Archivo (SIL Open Font License). Flags: circle-flags (MIT). Sound: FFmpeg (LGPL 2.1). Weather: MET Norway. Towns: GeoNames.", color = Riggy.Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
         }
         val trouble = com.riggyiptv.app.data.Trouble.last
         if (trouble != null) {

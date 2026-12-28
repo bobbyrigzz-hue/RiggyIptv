@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import androidx.media3.common.C
 import androidx.media3.common.Format
+import androidx.media3.decoder.ffmpeg.FfmpegLibrary
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.LoadControl
@@ -42,7 +43,12 @@ class Reading private constructor(private val bytes: Int, film: Boolean) : Defau
  * processor when the TV has its own for it. In 4K that takes everything the TV has: the app stands still, and dies.
  */
 class Decoders(context: Context) : DefaultRenderersFactory(context) {
-    init { setEnableDecoderFallback(true) }
+    init {
+        setEnableDecoderFallback(true)
+        // Sound that the TV has no decoder for is worked out by the app: Dolby, DTS, and the MPEG sound of older channels.
+        setExtensionRendererMode(EXTENSION_RENDERER_MODE_ON)
+        setMediaCodecSelector { mime, secure, tunnelled -> if (mime in mute) emptyList() else MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunnelled) }
+    }
 
     override fun buildVideoRenderers(
         context: Context, extensionRendererMode: Int, mediaCodecSelector: MediaCodecSelector, enableDecoderFallback: Boolean,
@@ -61,5 +67,14 @@ class Decoders(context: Context) : DefaultRenderersFactory(context) {
         if (hard.isEmpty() || hard.size == all.size) return all
         val large = f.width > 1920 || f.height > 1088
         return if (large || hard.any { d -> runCatching { d.isFormatSupported(f) }.getOrDefault(false) }) hard else all
+    }
+
+    companion object {
+        /** Kinds of sound that the TV has a decoder for which doesn't work. */
+        private val mute: MutableSet<String> = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap())
+        /** From now on the app works this kind of sound out itself. False when it can't, or already does. */
+        fun doWithout(mime: String): Boolean = FfmpegLibrary.supportsFormat(mime) && mute.add(mime)
+        /** Which decoders the app has with it; nothing if they can't be used on this TV. */
+        fun version(): String? = runCatching { FfmpegLibrary.getVersion() }.getOrNull()
     }
 }

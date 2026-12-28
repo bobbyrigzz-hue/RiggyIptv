@@ -98,6 +98,7 @@ fun Picture(pb: Playback, place: PicturePlace, full: Boolean, size: PictureSize,
             val ui = pb.ui
             val error = ui.error
             if (error != null) Text(error, color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.background(Color(0xCC000000)).padding(14.dp))
+            else if (ui.blind != null && !ui.buffering) Text(ui.blind, color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(14.dp))
             else if (ui.buffering) CircularProgressIndicator(color = Color.White, strokeWidth = 2.5.dp, modifier = Modifier.size(34.dp))
         }
     }

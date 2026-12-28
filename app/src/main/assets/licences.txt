@@ -127,3 +127,27 @@ https://creativecommons.org/licenses/by/4.0/). Shortened to what the app shows.
 
 Towns and their positions: GeoNames, https://www.geonames.org (CC BY 4.0). A selection, with positions rounded.
 Time zones and their positions: the IANA time zone database (public domain), by way of Moment Timezone (MIT).
+
+
+===========================================================
+
+
+FFmpeg, for sound that a TV has no decoder for
+
+This app uses libraries from the FFmpeg project (https://ffmpeg.org) under the
+GNU Lesser General Public License, version 2.1 or later:
+https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
+They are in the file libffmpegJNI.so, made from the unchanged sources of
+FFmpeg's release/6.0 branch with the decoders mp3, ac3, eac3, dca, mlp and
+truehd. The sources are at https://github.com/FFmpeg/FFmpeg, and how the file
+is made is at
+https://github.com/bobbyrigzz-hue/RiggyIptv/blob/main/tools/ffmpeg/README.md
+
+
+===========================================================
+
+
+Media3 and its FFmpeg module, Coil, OkHttp and Jetpack Compose
+
+Licensed under the Apache License, Version 2.0:
+https://www.apache.org/licenses/LICENSE-2.0

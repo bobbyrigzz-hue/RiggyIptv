@@ -199,6 +199,11 @@ fun PlayerScreen(vm: AppViewModel) {
             }
         }
 
+        if (ui.blind != null && ui.error == null && !ui.buffering) Text(
+            ui.blind, color = Color.White, fontSize = 16.sp, lineHeight = 23.sp, textAlign = TextAlign.Center,
+            modifier = Modifier.align(Alignment.Center).widthIn(max = 460.dp)
+        )
+
         ui.notice?.let { n ->
             Text(
                 n, color = Color.White, fontSize = 15.sp,

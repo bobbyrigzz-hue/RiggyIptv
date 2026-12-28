@@ -122,6 +122,18 @@ object SelfTest {
         pb.step(1); check(pb.pace == 0f, "unknown for the next one"); moving("the next channel with the pace measured"); check(until(12_000) { pb.pace == 25f }, "known again")
         vm.setMatchPace(false); delay(300); check(pb.pace == 0f, "no longer measured"); moving("it goes on")
 
+        // Every kind of picture and sound that channels come in. What the TV has no decoder for, the app does by itself.
+        note("      sound that the app can do: " + (com.riggyiptv.app.player.Decoders.version() ?: "NONE"))
+        for ((id, kind) in listOf(21 to "HEVC", 22 to "MPEG layer 2 sound", 23 to "Dolby Digital", 24 to "Dolby Digital Plus 5.1", 25 to "DTS", 26 to "MPEG-2, as older channels are")) {
+            val c = chans[0].copy(ref = chans[0].ref.copy(id = "$id"), name = kind)
+            vm.playChannel(c, listOf(c))
+            if (id == 26 && until(5_000) { pb.ui.blind != null || pb.player().videoSize.width == 720 } && pb.ui.blind != null) { note("      there's no decoder for it here: ${pb.ui.blind}"); continue }
+            moving("a channel in $kind")
+            val n = pb.player().audioDecoderCounters?.renderedOutputBufferCount ?: 0
+            check(n > 10 && pb.audioTracks.any { it.selected } && pb.ui.blind == null, "it has sound ($n)")
+        }
+        vm.closePlayer(); vm.playChannel(chans[8], chans); moving("an ordinary channel after that")
+
         get("/_set?livedrop=5")
         pb.step(1); moving("a channel with drops starts")
         var stops = 0
