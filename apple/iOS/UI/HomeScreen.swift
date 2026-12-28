@@ -86,8 +86,14 @@ struct HomeScreen: View {
 
     /// The newest of everything, found away from the screen.
     private func fill() {
-        if let all = model.moviesShown.value?.movies, !all.isEmpty { films.want("\(all.count)|\(all[0].ref.id)") { Self.newest(all) { $0.added } } }
-        if let all = model.seriesShown.value?.series, !all.isEmpty { shows.want("\(all.count)|\(all[0].ref.id)") { Self.newest(all) { $0.added } } }
+        if let l = model.moviesShown.value, let one = l.movies.first { films.want("\(l.movies.count)|\(one.ref.id)") { Self.newest(Self.forEveryone(l.movies, l.groups)) { $0.added } } }
+        if let l = model.seriesShown.value, let one = l.series.first { shows.want("\(l.series.count)|\(one.ref.id)") { Self.newest(Self.forEveryone(l.series, l.groups)) { $0.added } } }
+    }
+
+    /// The home is what everybody in the room sees.
+    nonisolated private static func forEveryone<T: Shelved>(_ all: [T], _ groups: [String]) -> [T] {
+        let not = Set(groups.filter(Names.isForAdults))
+        return not.isEmpty ? all : all.filter { x in !not.contains(x.group) && !x.also.contains(where: not.contains) }
     }
 
     nonisolated private static func newest<T>(_ all: [T], _ added: (T) -> Int) -> [T] {

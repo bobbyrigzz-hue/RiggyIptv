@@ -28,9 +28,7 @@ extension AppModel {
 
     var hasPin: Bool { !settings.pinHash.isEmpty }
 
-    static func looksAdult(_ group: String) -> Bool {
-        group.range(of: "(?i)(adult|xxx|porn|\\b18\\s*\\+|\\+\\s*18\\b)", options: .regularExpression) != nil
-    }
+    static func looksAdult(_ group: String) -> Bool { Names.isForAdults(group) }
 
     func isHidden(_ kind: CategoryKind, _ group: String) -> Bool { settings.hiddenGroups.contains(categoryKey(kind, group)) }
 

@@ -627,6 +627,10 @@ do {
     for u in ["http://p/original/abc.jpg", "", "https://image.tmdb.org/t/p/", "https://image.tmdb.org/t/p/weird/abc.jpg"] { eq(PosterSize.fit(u, width: 300), nil, "no choice: \(u)") }
 }
 
+// What isn't for everyone in the room stays off the home
+for g in ["XXX", "FOR ADULTS", "VOD | Adult", "18+", "UK | 18 +", "+18 Movies", "🆇🆇🆇 | HD", "Porn", "|EN| ᴬᴰᵁᴸᵀ"] { eq(Names.isForAdults(g), true, "for adults: \(g)") }
+for g in ["Films 2018", "Kids", "118+ films", "Top 180", "VIP | SPORT", "Action", "DE | Action 2018", "Netflix", ""] { eq(Names.isForAdults(g), false, "for everyone: \(g)") }
+
 // Whatever a provider sends, nothing stops the app: a sum that's too large or a place past the end would.
 do {
     var seed: UInt64 = 5

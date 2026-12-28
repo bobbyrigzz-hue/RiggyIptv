@@ -90,6 +90,11 @@ enum Names {
         return String(out)
     }
 
+    private static let grownUp = Rx("adult|xxx|porn|\\b18\\s*\\+|\\+\\s*18\\b", caseInsensitive: true)
+
+    /// A category that isn't for everyone who may be looking: what's in it is only shown to those who open it.
+    static func isForAdults(_ group: String) -> Bool { grownUp.first(simple(group)) != nil }
+
     /// Ordinary letters for raised ones too, for searching: "ⱽᴵᴾ" is found by "vip".
     static func simple(_ s: String) -> String { plain(Substring(letters(s))).text }
 
