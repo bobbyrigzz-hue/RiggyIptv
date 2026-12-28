@@ -2,6 +2,8 @@
 
 package com.riggyiptv.app.ui
 
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -419,7 +421,7 @@ fun GuideScreen(vm: AppViewModel) {
 /** OK on a programme: watches what's on, or a recording of what has been. */
 private fun openProgramme(vm: AppViewModel, ch: Channel, p: Programme?, channels: List<Channel>, now: Long) = when {
     p == null || p.isOnAt(now) -> vm.playChannel(ch, channels)
-    p.start > now -> vm.show("${p.title} starts at ${formatClock(p.start, vm.settings.use24h)}")
+    p.start > now -> vm.remind(ch, p)
     ch.hasCatchup && Catchup.isWatchable(p, ch.catchupDays, now, trustArchiveFlag = false) -> vm.playCatchup(ch, p)
     else -> vm.show("${p.title} has finished. This channel doesn't offer catch-up for it.")
 }
@@ -429,10 +431,10 @@ private fun ProgrammeDetail(vm: AppViewModel, chosen: () -> Pair<Channel, Progra
     val sel = chosen()
     Box(modifier.background(Riggy.Panel, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 8.dp)) {
         if (sel == null) {
-            Text("Move through the guide to see programme details. Press OK to watch what's on now, or an earlier programme on a catch-up channel.", color = Riggy.Muted, fontSize = 14.sp)
+            Text("Move through the guide to see programme details. Press OK to watch what's on now or an earlier programme on a catch-up channel, or to be reminded of a later one.", color = Riggy.Muted, fontSize = 14.sp)
         } else {
             val (ch, p) = sel
-            Column {
+            Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) {
                 Text(
                     if (p != null) "${p.title}   ${formatClock(p.start, use24h)} – ${formatClock(p.stop, use24h)}" else Tidy.channel(ch.name).title,
                     color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
@@ -441,6 +443,15 @@ private fun ProgrammeDetail(vm: AppViewModel, chosen: () -> Pair<Channel, Progra
                     if (p != null) "${Tidy.channel(ch.name).title}. ${remember(p) { vm.about(p) }}" else "No guide information for this channel",
                     color = Riggy.Muted, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis
                 )
+            }
+                // What OK does with it, when it hasn't begun.
+                if (p != null && p.start > rememberNow()) {
+                    val set = vm.isReminded(ch, p)
+                    Spacer(Modifier.width(14.dp))
+                    Icon(if (set) Icons.Filled.Notifications else Icons.Outlined.Notifications, contentDescription = null, tint = if (set) Riggy.AccentBright else Riggy.Dim, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (set) "Reminder set" else "OK to be reminded", color = if (set) Color.White else Riggy.Dim, fontSize = 13.sp)
+                }
             }
         }
     }
@@ -506,6 +517,7 @@ private fun GuideGrid(
                                         p.title, onNow, Modifier.offset(x = x).width(w).fillMaxHeight(),
                                         "guide:${ch.ref.key}:${p.start}",
                                         gone = if (onNow) stripWidth * ((now - from) / span) else null,
+                                        reminded = vm.isReminded(ch, p),
                                         onFocus = { onFocus(ch, p) },
                                         onClick = { openProgramme(vm, ch, p, channels, now) }
                                     )
@@ -520,7 +532,7 @@ private fun GuideGrid(
 }
 
 @Composable
-private fun GuideCell(title: String, onNow: Boolean, modifier: Modifier, key: String, gone: Dp? = null, onFocus: () -> Unit, onClick: () -> Unit) {
+private fun GuideCell(title: String, onNow: Boolean, modifier: Modifier, key: String, gone: Dp? = null, reminded: Boolean = false, onFocus: () -> Unit, onClick: () -> Unit) {
     TvSurface(
         onClick = onClick, focusKey = key,
         modifier = modifier.onFocusChanged { if (it.isFocused) onFocus() },
@@ -538,6 +550,7 @@ private fun GuideCell(title: String, onNow: Boolean, modifier: Modifier, key: St
                 fontWeight = if (onNow) FontWeight.SemiBold else FontWeight.Normal,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
             )
+            if (reminded) Icon(Icons.Filled.Notifications, "Reminder set", tint = Color.White, modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp).size(14.dp))
         }
     }
 }

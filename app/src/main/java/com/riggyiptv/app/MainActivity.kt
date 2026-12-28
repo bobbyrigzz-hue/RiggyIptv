@@ -93,6 +93,7 @@ class MainActivity : ComponentActivity() {
     /** During the opening the remote does nothing behind it. Back, or OK after a while, goes on to the app. */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         vm.touched = SystemClock.elapsedRealtime()
+        if (vm.calling != null && vm.answerKey(event.keyCode, event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0)) return true
         val o = vm.opening ?: return if (event.keyCode == KeyEvent.KEYCODE_BACK) back(event) else step(event)
         if (event.keyCode in SYSTEM_KEYS) return super.dispatchKeyEvent(event)
         if (event.action == KeyEvent.ACTION_DOWN && !o.isLeaving) when (event.keyCode) {

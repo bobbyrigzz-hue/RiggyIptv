@@ -2,6 +2,15 @@
 
 package com.riggyiptv.app.ui
 
+import com.riggyiptv.app.core.Tidy
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.animation.slideInVertically
 import android.app.Activity
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Image
@@ -192,6 +201,7 @@ fun RiggyApp(vm: AppViewModel) {
                     // On the Classic box's home it stays beside the list, under the clock.
                     if (vm.classic && vm.screen == Screen.Top(Section.HOME) && (!vm.playback.isOpen || vm.mini)) MessageBanner(vm, Modifier.align(Alignment.BottomStart).padding(start = 26.dp), 296.dp, 10.dp)
                     else MessageBanner(vm, Modifier.align(Alignment.BottomCenter))
+                    ReminderCard(vm, Modifier.align(Alignment.TopEnd))
                 }
             }
         }
@@ -403,6 +413,50 @@ fun RoundIconButton(icon: ImageVector, label: String, focusKey: String? = null, 
     TvSurface(onClick = onClick, focusKey = focusKey, shape = CircleShape, color = Color(0x99000000), focusedColor = Color.White, scaleOnFocus = 1.08f, idleBorder = Color.Transparent) { focused ->
         Box(Modifier.size(size), contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = label, tint = if (focused) Riggy.Ink else Color.White, modifier = Modifier.size(size / 2))
+        }
+    }
+}
+
+// ---------- reminders ----------
+
+/**
+ * A programme somebody wanted to see begins. It's over whatever is on the screen, and the remote is on its two buttons
+ * without leaving the place it was in (see [AppViewModel.answerKey]).
+ */
+@Composable
+private fun ReminderCard(vm: AppViewModel, modifier: Modifier) {
+    val r = vm.calling
+    var last by remember { mutableStateOf(r) }
+    if (r != null) last = r
+    AnimatedVisibility(visible = r != null, enter = fadeIn() + slideInVertically { -it / 3 }, exit = fadeOut(), modifier = modifier.padding(top = 24.dp, end = 26.dp, start = 26.dp)) {
+        val c = last ?: return@AnimatedVisibility
+        val name = Tidy.channel(c.on).title
+        Column(
+            Modifier.widthIn(max = 430.dp).width(430.dp)
+                .background(Color(0xF71A1012), RoundedCornerShape(20.dp)).border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(20.dp)).padding(18.dp)
+                .semantics { liveRegion = LiveRegionMode.Assertive }
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Artwork(c.logo, c.on, Modifier.size(width = 68.dp, height = 50.dp).clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Fit)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(if (System.currentTimeMillis() < c.start) "Starts at ${formatClock(c.start, vm.settings.use24h)} on $name" else "On now on $name", color = Riggy.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(c.title, color = Color.White, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (yes in listOf(true, false)) {
+                    val on = vm.callYes == yes
+                    Box(
+                        Modifier.weight(1f).height(44.dp)
+                            .background(if (yes) Riggy.Accent else Riggy.Panel2, RoundedCornerShape(22.dp))
+                            .border(if (on) 3.dp else 1.dp, if (on) Riggy.Focus else Color(0x33FFFFFF), RoundedCornerShape(22.dp))
+                            .pointerInput(c) { detectTapGestures { vm.answer(c, yes) } },
+                        contentAlignment = Alignment.Center
+                    ) { Text(if (yes) "Watch" else "Not now", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+                }
+            }
         }
     }
 }

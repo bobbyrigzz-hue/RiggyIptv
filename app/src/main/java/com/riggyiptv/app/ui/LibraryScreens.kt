@@ -1,5 +1,8 @@
 package com.riggyiptv.app.ui
 
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -245,13 +248,10 @@ private fun OnTvRow(vm: AppViewModel, x: OnTv) {
     val now = rememberNow()
     val p = x.programme
     val on = p.isOnAt(now)
-    var asked by remember(x) { mutableStateOf(false) }
-    LaunchedEffect(asked) { if (asked) { delay(6_000); asked = false } }
+    val reminded = vm.isReminded(x.channel, p)
     TvSurface(
-        onClick = {
-            if (on || p.start <= now || asked) vm.playChannel(x.channel, listOf(x.channel))
-            else { asked = true; vm.show("${p.title} starts ${formatSoon(p.start, vm.settings.use24h)}. Press OK again to watch the channel now.") }
-        },
+        // One that's on is watched, for one that isn't there can be a reminder.
+        onClick = { if (on || p.start <= now) vm.playChannel(x.channel, listOf(x.channel)) else vm.remind(x.channel, p) },
         focusKey = "search:tv:${x.channel.ref.key}:${p.start}", scaleOnFocus = 1.015f, shape = RoundedCornerShape(14.dp),
         modifier = Modifier.fillMaxWidth().height(66.dp), color = Color.Transparent, idleBorder = Color.Transparent
     ) { _ ->
@@ -265,6 +265,10 @@ private fun OnTvRow(vm: AppViewModel, x: OnTv) {
                     color = if (on) Riggy.Green else Riggy.Dim, fontSize = 12.5.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
                 if (on) { Spacer(Modifier.height(3.dp)); ProgressLine(p.progressAt(now), Modifier.fillMaxWidth(), height = 2.5.dp) }
+            }
+            if (!on && p.start > now) {
+                Spacer(Modifier.width(12.dp))
+                Icon(if (reminded) Icons.Filled.Notifications else Icons.Outlined.Notifications, if (reminded) "Reminder set" else "Remind me", tint = if (reminded) Riggy.AccentBright else Riggy.Dim, modifier = Modifier.size(22.dp))
             }
         }
     }

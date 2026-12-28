@@ -34,6 +34,8 @@ import com.riggyiptv.app.core.Pin
 import com.riggyiptv.app.core.Playlist
 import com.riggyiptv.app.core.PlaylistType
 import com.riggyiptv.app.core.Programme
+import com.riggyiptv.app.core.Reminder
+import com.riggyiptv.app.core.Reminders
 import com.riggyiptv.app.core.Season
 import com.riggyiptv.app.core.Series
 import com.riggyiptv.app.core.SeriesLibrary
@@ -280,6 +282,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     /** The PIN was typed. It's asked for again once that page has been left. */
     var unlocked by mutableStateOf(false); private set
 
+    /** Programmes to be told about when they begin. */
+    var reminders by mutableStateOf<List<Reminder>>(emptyList()); private set
+    /** The one that is being told, over whatever is on the screen; [callYes] is which of its two buttons the remote is on. */
+    var calling by mutableStateOf<Reminder?>(null); private set
+    var callYes by mutableStateOf(true)
+    private var calledAt = 0L
+    private var reminderJob: Job? = null
+
     // What's used from here on has to be above this.
     init {
         playlists = repo.loadPlaylists()
@@ -287,6 +297,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         settings = repo.loadSettings()
         history = repo.loadHistory()
         recentSearches = repo.loadSearches()
+        reminders = repo.loadReminders()
         pin = repo.loadPin()
         favourites = repo.loadFavourites()
         if (repo.storageUnlockFailed) {
@@ -702,8 +713,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         favourites = favourites.filterNot { it.ref.playlistId == p.id }
         history = history.filterNot { it.ref.playlistId == p.id }
         hidden = hidden.filterKeys { !it.startsWith("${p.id}|") }
+        reminders = reminders.filterNot { it.channel.playlistId == p.id }
         persist {
             repo.saveHidden(hidden)
+            repo.saveReminders(reminders)
             repo.savePlaylists(playlists)
             repo.saveFavourites(favourites)
             repo.saveHistory(history)
@@ -933,6 +946,73 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         inFront = true
         freshen()
         lookForNewer()
+        keepReminders()
+    }
+
+    // ---------- reminders ----------
+
+    fun isReminded(ch: Channel, p: Programme?): Boolean = p != null && reminders.any { it.isFor(ch, p) }
+
+    /** Will tell when a programme begins, or won't any more. */
+    fun remind(ch: Channel, p: Programme) {
+        val was = isReminded(ch, p)
+        reminders = Reminders.toggled(reminders, Reminder(ch.ref, ch.name, ch.logo, p.title, p.start, p.stop))
+        reminders.let { all -> persist { repo.saveReminders(all) } }
+        show(if (was) "Reminder removed" else "RiggyIPTV will tell you when ${p.title} begins, ${formatSoon(p.start, settings.use24h)}. It has to be open then.")
+        keepReminders()
+    }
+
+    /** Waits for the next one. */
+    private fun keepReminders() {
+        reminderJob?.cancel()
+        if (reminders.isEmpty()) return
+        reminderJob = viewModelScope.launch {
+            while (isActive) {
+                val now = System.currentTimeMillis()
+                val ahead = Reminders.ahead(reminders, now)
+                if (ahead.size < reminders.size) { reminders = ahead; persist { repo.saveReminders(ahead) } }
+                val r = Reminders.due(ahead, now)
+                // Not over the opening, or in the middle of a word.
+                if (r != null && inFront && opening == null && calling == null && !Typing.busy && live !is Load.Loading) call(r)
+                val rest = Reminders.rest(reminders, System.currentTimeMillis()) ?: break
+                delay(rest.coerceIn(1_000L, 30_000L))
+            }
+        }
+    }
+
+    private fun call(r: Reminder) {
+        reminders = reminders - r
+        reminders.let { all -> persist { repo.saveReminders(all) } }
+        val on = playback.isOpen && playback.current?.ref?.same(r.channel) == true
+        if (on) { if (mini) show("${r.title} is beginning") else playback.say("${r.title} is beginning"); return }
+        callYes = true
+        calledAt = android.os.SystemClock.elapsedRealtime()
+        calling = r
+        viewModelScope.launch { delay(40_000); if (calling === r) calling = null }
+    }
+
+    /** What the remote does while a reminder is up. Nothing in the first moment: that was meant for something else. */
+    fun answerKey(code: Int, down: Boolean): Boolean {
+        val r = calling ?: return false
+        val yes = when (code) {
+            android.view.KeyEvent.KEYCODE_DPAD_LEFT -> { if (down) callYes = true; return true }
+            android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> { if (down) callYes = false; return true }
+            android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN -> return true
+            android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_NUMPAD_ENTER, android.view.KeyEvent.KEYCODE_BUTTON_A -> callYes
+            android.view.KeyEvent.KEYCODE_BACK, android.view.KeyEvent.KEYCODE_ESCAPE -> false
+            else -> return false
+        }
+        if (down && android.os.SystemClock.elapsedRealtime() - calledAt > 700L) { handled = code; answer(r, yes) }
+        return true
+    }
+
+    fun answer(r: Reminder, yes: Boolean) {
+        if (calling !== r) return
+        calling = null
+        if (!yes) return
+        val ch = channelByRef(r.channel)
+        if (ch == null) { show(if (r.channel.playlistId != activePlaylist?.id) "${Tidy.channel(r.on).title} is in another playlist" else "${Tidy.channel(r.on).title} isn't in your playlist any more"); return }
+        playChannel(ch, channelsIn(ch.group).filterNot { Names.isHeading(it.name) })
     }
 
     /** A version that's newer than this one (see [Newest]). */
@@ -1314,7 +1394,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         historyJob?.cancel()
         clearCatalogues()
         persist { repo.eraseEverything() }
-        playlists = emptyList(); history = emptyList(); favourites = emptyList(); recentSearches = emptyList(); hidden = emptyMap(); pin = null; unlocked = false; settings = AppSettings()
+        playlists = emptyList(); history = emptyList(); favourites = emptyList(); recentSearches = emptyList(); reminders = emptyList(); calling = null; hidden = emptyMap(); pin = null; unlocked = false; settings = AppSettings()
         stack = listOf(Screen.Top(Section.HOME))
         focus.request("first:HOME")
         show("All RiggyIPTV data was removed from this device")

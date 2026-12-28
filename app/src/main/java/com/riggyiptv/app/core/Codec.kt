@@ -55,6 +55,15 @@ object Codec {
         Favourite(ref, o["title"].str(), o["image"].str(), o["group"].str(), o["at"].long())
     }
 
+    fun remindersToJson(items: List<Reminder>): String = toJsonValue(items.map {
+        jsonOf("ref" to refToJson(it.channel), "on" to it.on, "logo" to it.logo, "title" to it.title, "from" to it.start, "to" to it.stop)
+    }).toJson()
+
+    fun remindersFromJson(text: String): List<Reminder> = JsonValue.parse(text).list().mapNotNull { o ->
+        val ref = refFromJson(o["ref"]) ?: return@mapNotNull null
+        Reminder(ref, o["on"].str(), o["logo"].str(), o["title"].str(), o["from"].long(), o["to"].long())
+    }
+
     fun settingsToJson(s: AppSettings): String = jsonOf(
         "active" to s.activePlaylistId, "liveFormat" to s.liveFormat.name, "use24h" to s.use24h, "layout" to s.layout.name,
         "look" to LOOK, "pace" to s.matchPace, "picture" to s.picture.name, "weather" to s.weather, "town" to s.town

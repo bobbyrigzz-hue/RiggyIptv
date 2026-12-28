@@ -36,7 +36,10 @@ works() { local a b c d=20 u=19; a=$(at)
   # Some keyboards take Enter for themselves and stay: then Back closes them, as it would for anyone.
   if ime | grep -q "mInputShown=true"; then say "      the keyboard is still there after $1"; key 4; sleep 1; a=$(at); fi
   case "$a" in "Sign in"*) d=19; u=20;; esac
-  key $d; b=$(at); key $u; c=$(at); if [ "$a" = "$b" ]; then bad "$1: stuck on '$a'"; return 1; elif [ "$a" != "$c" ]; then bad "$1: from '$a' on to '$b' and back to '$c'"; else good "$1: on '$a', on to '$b', and back"; fi; ime | grep -q "mInputShown=true" && bad "$1: the keyboard is still there"; return 0; }
+  key $d; b=$(at); key $u; c=$(at)
+  # A password is dots again once it's left.
+  case "$a" in Password*) a=Password; c=${c%% *};; esac
+  if [ "$a" = "$b" ]; then bad "$1: stuck on '$a'"; return 1; elif [ "$a" != "$c" ]; then bad "$1: from '$a' on to '$b' and back to '$c'"; else good "$1: on '$a', on to '$b', and back"; fi; ime | grep -q "mInputShown=true" && bad "$1: the keyboard is still there"; return 0; }
 fresh() { adb shell pm clear $PKG >/dev/null; adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 14; key 23; sleep 2; }
 
 curl -s "http://127.0.0.1:8765/_set?big=0.02&heavy=0"; echo

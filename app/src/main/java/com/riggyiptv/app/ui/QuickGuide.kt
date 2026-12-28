@@ -2,6 +2,8 @@
 
 package com.riggyiptv.app.ui
 
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
@@ -280,6 +282,10 @@ fun GuideField(
         val times = remember(pen, base, vm.settings.use24h) { HashMap<Int, TextLayoutResult>() }
         val use24 = vm.settings.use24h
         val tick = rising(logos)
+        // The programmes that somebody wants to be told about have a small bell.
+        val reminders = vm.reminders
+        val bells = remember(reminders) { reminders.mapTo(HashSet()) { "${it.start} ${it.channel.key}" } }
+        val bell = remember(pen) { Stamps.of(Icons.Filled.Notifications, pen.px(13f).roundToInt()) }
 
         Canvas(Modifier.fillMaxSize().clipToBounds().graphicsLayer { }) {
             ready.fresh; tick.intValue
@@ -351,6 +357,11 @@ fun GuideField(
                             any = true
                             if (c.p.isOnAt(now) && present > west) drawRect(Riggy.AccentBright, Offset(present, line + d), Size(2 * d, h - 2 * d), alpha = 0.7f)
                             c.title?.let { drawText(it, Color.White, Offset(x(c.from) + 8 * d, line + (h - it.size.height) / 2)) }
+                            if (bells.isNotEmpty() && r - l > 26 * d && "${c.p.start} ${channels[i].ref.key}" in bells) {
+                                val e = min(r, east) - 10 * d
+                                drawCircle(Riggy.Accent, 9 * d, Offset(e, line + 11 * d))
+                                drawImage(bell, Offset(e - bell.width / 2f, line + 11 * d - bell.height / 2f))
+                            }
                         }
                         if (!any) drawText(none, if (focused && i == place.at) Color.White else Riggy.Muted, Offset(west + 8 * d, line + (h - none.size.height) / 2))
                     }

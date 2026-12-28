@@ -163,6 +163,8 @@ class Typing(private val view: View, private val scope: CoroutineScope, private 
     companion object {
         private const val APART = WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
         private var user: Typing? = null
+        /** Something is being typed, somewhere on the page. */
+        val busy: Boolean get() = user != null
 
         /** The window has nothing to do with the keyboard until there's something to type. */
         fun apart(window: Window) = window.addFlags(APART)
