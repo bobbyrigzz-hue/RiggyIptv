@@ -958,7 +958,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         val was = isReminded(ch, p)
         reminders = Reminders.toggled(reminders, Reminder(ch.ref, ch.name, ch.logo, p.title, p.start, p.stop))
         reminders.let { all -> persist { repo.saveReminders(all) } }
-        show(if (was) "Reminder removed" else "RiggyIPTV will tell you when ${p.title} begins, ${formatSoon(p.start, settings.use24h)}. It has to be open then.")
+        show(if (was) "Reminder removed" else "Reminder set for ${formatSoon(p.start, settings.use24h)}. RiggyIPTV has to be open then.")
         keepReminders()
     }
 

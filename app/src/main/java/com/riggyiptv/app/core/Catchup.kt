@@ -25,8 +25,10 @@ object Catchup {
 
     /** "2024-01-01 20:00:00" (provider clock) -> "2024-01-01:20-00". Returns "" if unrecognised. */
     fun xtreamStartFromServer(s: String): String {
-        val m = Regex("""^(\d{4}-\d{2}-\d{2})[ T](\d{2}):(\d{2})""").find(s.trim()) ?: return ""
-        return "${m.groupValues[1]}:${m.groupValues[2]}-${m.groupValues[3]}"
+        val t = s.trim()
+        if (t.length < 16) return ""
+        for ((i, c) in "0000-00-00 00:00".withIndex()) if (when (c) { '0' -> t[i] !in '0'..'9'; ' ' -> t[i] != ' ' && t[i] != 'T'; else -> t[i] != c }) return ""
+        return "${t.substring(0, 10)}:${t.substring(11, 13)}-${t.substring(14, 16)}"
     }
 
     /** Formats a time for an Xtream timeshift URL in the provider's time zone (device zone if unknown). */

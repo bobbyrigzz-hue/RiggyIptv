@@ -26,8 +26,6 @@ data class M3uLibrary(
 )
 
 object M3uParser {
-    private val attrRegex = Regex("([A-Za-z0-9_-]+)=\"([^\"]*)\"")
-    private val episodeRegex = Regex("""^(.*?)[\s._\-|:]*[Ss](\d{1,2})[\s._\-]*[Ee](\d{1,3})\b(.*)$""")
     private val vodExtensions = setOf("mp4", "mkv", "avi", "mov", "webm", "m4v", "wmv", "flv")
 
     fun parse(text: String): M3uResult = parse(text.lineSequence())
@@ -121,8 +119,48 @@ object M3uParser {
         return -1
     }
 
-    private fun attributes(text: String): Map<String, String> =
-        attrRegex.findAll(text).associate { it.groupValues[1].lowercase() to it.groupValues[2].trim() }
+    // Asked for every line of a playlist, or for every film of a list. An expression for each of them would take a TV
+    // longer than everything else together, and more memory than the list, so these go through the letters by hand.
+
+    /** What is written as name="value". */
+    internal fun attributes(text: String): Map<String, String> {
+        val out = LinkedHashMap<String, String>()
+        var from = 0
+        while (true) {
+            val e = text.indexOf("=\"", from)
+            if (e < 0) return out
+            var a = e
+            while (a > from && text[a - 1].let { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' || it == '_' }) a--
+            if (a == e) { from = e + 1; continue }
+            val end = text.indexOf('"', e + 2)
+            if (end < 0) return out
+            out[text.substring(a, e).lowercase()] = text.substring(e + 2, end).trim()
+            from = end + 1
+        }
+    }
+
+    internal class EpisodeName(val series: String, val season: Int, val number: Int, val rest: String)
+
+    /** "Show Name S02E05 - The Trip", also as "s2 e5" or "S02.E05". */
+    internal fun episode(name: String): EpisodeName? {
+        fun digits(at: Int): Int { var k = at; while (k < name.length && name[k] in '0'..'9') k++; return k - at }
+        fun between(c: Char) = c == ' ' || c == '.' || c == '_' || c == '-' || c.isWhitespace() || c == '\u00A0'
+        for (i in name.indices) {
+            if (name[i] != 'S' && name[i] != 's') continue
+            val s = digits(i + 1)
+            if (s !in 1..2) continue
+            var k = i + 1 + s
+            while (k < name.length && between(name[k])) k++
+            if (k >= name.length || name[k] != 'E' && name[k] != 'e') continue
+            val e = digits(k + 1)
+            val end = k + 1 + e
+            if (e !in 1..3 || end < name.length && (name[end].isLetterOrDigit() || name[end] == '_')) continue
+            var a = i
+            while (a > 0 && (between(name[a - 1]) || name[a - 1] == '|' || name[a - 1] == ':')) a--
+            return EpisodeName(name.substring(0, a), name.substring(i + 1, i + 1 + s).toInt(), name.substring(k + 1, end).toInt(), name.substring(end))
+        }
+        return null
+    }
 
     /** Kodi-style "url|User-Agent=x&Referer=y" headers. */
     private fun splitPipeHeaders(line: String): Triple<String, String, String> {
@@ -182,14 +220,14 @@ object M3uParser {
                     year = yearOf(e.name)
                 )
                 else -> {
-                    val m = episodeRegex.find(e.name)
-                    val seriesName = m?.groupValues?.get(1)?.trim()?.trimEnd('-', '|', ':', '.')?.trim()
+                    val m = episode(e.name)
+                    val seriesName = m?.series?.trim()?.trimEnd('-', '|', ':', '.')?.trim()
                         ?.ifBlank { null } ?: e.group.ifBlank { "Series" }
-                    val season = m?.groupValues?.get(2)?.toIntOrNull() ?: 1
+                    val season = m?.season ?: 1
                     val seasons = seriesMap.getOrPut(seriesName) { sortedMapOf() }
                     val list = seasons.getOrPut(season) { ArrayList() }
-                    val epNum = m?.groupValues?.get(3)?.toIntOrNull() ?: (list.size + 1)
-                    val rest = m?.groupValues?.get(4)?.trim()?.trimStart('-', ':', '|', '.')?.trim().orEmpty()
+                    val epNum = m?.number ?: (list.size + 1)
+                    val rest = m?.rest?.trim()?.trimStart('-', ':', '|', '.')?.trim().orEmpty()
                     list += Episode(
                         ref = MediaRef(playlistId, ContentKind.EPISODE, id, ext, e.url, e.userAgent, e.referrer),
                         title = rest.ifBlank { "Episode $epNum" }, season = season, number = epNum, image = e.logo
@@ -215,6 +253,13 @@ object M3uParser {
         )
     }
 
-    private val yearRegex = Regex("""\((19|20)\d{2}\)""")
-    fun yearOf(name: String): String = yearRegex.find(name)?.value?.trim('(', ')').orEmpty()
+    /** The "2024" of "A Film (2024)". */
+    fun yearOf(name: String): String {
+        var i = name.indexOf('(')
+        while (i >= 0 && i + 5 < name.length) {
+            if (name[i + 5] == ')' && (name[i + 1] == '1' && name[i + 2] == '9' || name[i + 1] == '2' && name[i + 2] == '0') && name[i + 3] in '0'..'9' && name[i + 4] in '0'..'9') return name.substring(i + 1, i + 5)
+            i = name.indexOf('(', i + 1)
+        }
+        return ""
+    }
 }

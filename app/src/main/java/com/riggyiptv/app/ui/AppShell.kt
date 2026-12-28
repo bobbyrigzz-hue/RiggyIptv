@@ -201,6 +201,8 @@ fun RiggyApp(vm: AppViewModel) {
                     // On the Classic box's home it stays beside the list, under the clock.
                     if (vm.classic && vm.screen == Screen.Top(Section.HOME) && (!vm.playback.isOpen || vm.mini)) MessageBanner(vm, Modifier.align(Alignment.BottomStart).padding(start = 26.dp), 296.dp, 10.dp)
                     else MessageBanner(vm, Modifier.align(Alignment.BottomCenter))
+                    // The page steps back, because the remote isn't on it; a picture that is being watched doesn't.
+                    AnimatedVisibility(vm.calling != null && !full, enter = fadeIn(), exit = fadeOut()) { Box(Modifier.fillMaxSize().background(Color(0x8C000000))) }
                     ReminderCard(vm, Modifier.align(Alignment.TopEnd))
                 }
             }
@@ -433,7 +435,7 @@ private fun ReminderCard(vm: AppViewModel, modifier: Modifier) {
         val name = Tidy.channel(c.on).title
         Column(
             Modifier.widthIn(max = 430.dp).width(430.dp)
-                .background(Color(0xF71A1012), RoundedCornerShape(20.dp)).border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(20.dp)).padding(18.dp)
+                .background(Color(0xFF1A1012), RoundedCornerShape(20.dp)).border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(20.dp)).padding(18.dp)
                 .semantics { liveRegion = LiveRegionMode.Assertive }
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {

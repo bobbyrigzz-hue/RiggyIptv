@@ -182,10 +182,16 @@ fun LiveLibrary.without(hidden: Set<String>) = if (hidden.isEmpty()) this else L
 fun VodLibrary.without(hidden: Set<String>) = if (hidden.isEmpty()) this else VodLibrary(movies.filter { isSeen(it.group, it.also, hidden) }, groups.filterNot { it in hidden })
 fun SeriesLibrary.without(hidden: Set<String>) = if (hidden.isEmpty()) this else SeriesLibrary(series.filter { isSeen(it.group, it.also, hidden) }, groups.filterNot { it in hidden })
 
+private val digests = object : ThreadLocal<MessageDigest>() { override fun initialValue(): MessageDigest = MessageDigest.getInstance("SHA-1") }
+
+/** A playlist without numbers for its channels needs one for each of them, and can have a hundred thousand. */
 fun stableId(text: String): String {
-    val digest = MessageDigest.getInstance("SHA-1").digest(text.toByteArray(Charsets.UTF_8))
-    return digest.take(10).joinToString("") { "%02x".format(it) }
+    val digest = digests.get()!!.digest(text.toByteArray(Charsets.UTF_8))
+    val out = CharArray(20)
+    for (i in 0 until 10) { val b = digest[i].toInt(); out[i * 2] = HEX[b shr 4 and 15]; out[i * 2 + 1] = HEX[b and 15] }
+    return String(out)
 }
+private const val HEX = "0123456789abcdef"
 
 /** Groups in first-seen order, which matches the provider's own ordering. */
 fun orderedGroups(groups: Sequence<String>): List<String> = LinkedHashSet<String>().apply { groups.forEach { add(it) } }.toList()

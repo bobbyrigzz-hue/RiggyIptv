@@ -144,6 +144,30 @@ class M3uTest {
         assertTrue(lib.live.channels.all { it.ref.directUrl == "http://h/1.ts" })
     }
 
+    /** What is done by hand says the same as the expressions it took the place of, for a hundred thousand odd names. */
+    @Test fun byHandIsTheSame() {
+        val attr = Regex("([A-Za-z0-9_-]+)=\"([^\"]*)\"")
+        val episode = Regex("""^(.*?)[\s._\-|:]*[Ss](\d{1,2})[\s._\-]*[Ee](\d{1,3})(?![\p{L}\p{N}_])(.*)$""")
+        val year = Regex("""\((19|20)\d{2}\)""")
+        val start = Regex("""^(\d{4}-\d{2}-\d{2})[ T](\d{2}):(\d{2})""")
+        val r = java.util.Random(7)
+        fun made(bits: List<String>) = buildString { repeat(1 + r.nextInt(9)) { append(bits[r.nextInt(bits.size)]) } }
+        val names = listOf("S", "s", "E", "e", "S01", "s2", "E05", "e123", "E1234", "S123", " ", "  ", ".", "_", "-", "|", ":", "The Show", "x", "é", "(2024)", "(1999", "(2019)", "(1850)", "(20", ")", "7", "12", "ε", "&")
+        val heads = listOf("tvg-id", "group-title", "=", "\"", "=\"", "\"", " ", ",", "a", "-1", "x_y", "News | UK", "é", "=\"\"", " tvg-logo=\"http://h/a.png\"", "URL-TVG")
+        val times = listOf("2024-01-01", " ", "T", "20:05", ":00", "2024", "-", "1", "x", "20-05", "٢")
+        repeat(100_000) {
+            val n = made(names)
+            assertEquals(n, year.find(n)?.value?.trim('(', ')').orEmpty(), M3uParser.yearOf(n))
+            val a = episode.find(n)?.groupValues; val b = M3uParser.episode(n)
+            assertEquals(n, a?.let { listOf(it[1], it[2].toInt(), it[3].toInt(), it[4]) }, b?.let { listOf(it.series, it.season, it.number, it.rest) })
+            val h = made(heads)
+            assertEquals(h, attr.findAll(h).associate { it.groupValues[1].lowercase() to it.groupValues[2].trim() }, M3uParser.attributes(h))
+            val t = made(times)
+            assertEquals(t, start.find(t.trim())?.let { "${it.groupValues[1]}:${it.groupValues[2]}-${it.groupValues[3]}" }.orEmpty(), Catchup.xtreamStartFromServer(t))
+            assertEquals(java.security.MessageDigest.getInstance("SHA-1").digest(n.toByteArray()).take(10).joinToString("") { "%02x".format(it) }, stableId(n))
+        }
+    }
+
     @Test fun stableIdsAreDeterministic() {
         assertEquals(stableId("abc"), stableId("abc"))
         assertFalse(stableId("abc") == stableId("abd"))
