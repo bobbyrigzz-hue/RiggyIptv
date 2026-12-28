@@ -157,18 +157,15 @@ class Repository(private val context: Context) {
     }
 
     suspend fun fetchM3u(playlistId: String, url: String): M3uLibrary = withContext(Quiet.io()) {
-        val result = run {
         val copy = saved.Copy(playlistId, "m3u")
         try {
-            val result = Http.stream(url, readTimeoutMs = 60_000) { input ->
-                M3uParser.parse(InputStreamReader(SavedLists.Tee(input, copy), Charsets.UTF_8).buffered(64 * 1024).lineSequence())
+            val lib = Http.stream(url, readTimeoutMs = 60_000) { input ->
+                M3uParser.library(playlistId, InputStreamReader(SavedLists.Tee(input, copy), Charsets.UTF_8).buffered(64 * 1024).lineSequence())
             }
-            if (result.entries.isEmpty()) throw UserFacingException("No channels or videos were found at that address. Check that it's an M3U playlist link.")
+            if (lib.isEmpty) throw UserFacingException("No channels or videos were found at that address. Check that it's an M3U playlist link.")
             copy.keep()
-            result
+            lib.also { m3uCache[playlistId] = it }
         } finally { copy.drop() }
-        }
-        M3uParser.toLibrary(playlistId, result).also { m3uCache[playlistId] = it }
     }
 
     /** Copies a picked M3U file into private app storage so it keeps working if the original is moved. */
@@ -177,7 +174,7 @@ class Repository(private val context: Context) {
         val input = context.contentResolver.openInputStream(uri) ?: throw UserFacingException("The selected file couldn't be opened.")
         input.use { src -> target.outputStream().use { src.copyTo(it) } }
         val lib = parseLocal(playlistId, target)
-        if (lib.live.channels.isEmpty() && lib.movies.movies.isEmpty() && lib.series.series.isEmpty()) {
+        if (lib.isEmpty) {
             target.delete()
             throw UserFacingException("That file doesn't contain any M3U entries.")
         }
@@ -186,8 +183,7 @@ class Repository(private val context: Context) {
 
     private fun parseLocal(playlistId: String, file: File): M3uLibrary {
         if (!file.exists()) throw UserFacingException("This playlist's file is missing. Delete the playlist and import the file again.")
-        val result = file.bufferedReader(Charsets.UTF_8).use { M3uParser.parse(it.lineSequence()) }
-        return M3uParser.toLibrary(playlistId, result).also { m3uCache[playlistId] = it }
+        return file.bufferedReader(Charsets.UTF_8).use { M3uParser.library(playlistId, it.lineSequence()) }.also { m3uCache[playlistId] = it }
     }
 
     fun deletePlaylistData(p: Playlist) {
@@ -228,8 +224,7 @@ class Repository(private val context: Context) {
         return when {
             p.type == PlaylistType.M3U_FILE -> withContext(Quiet.io()) { parseLocal(p.id, File(playlistDir(), p.source)) }
             from == Source.SAVED -> withContext(Quiet.io()) {
-                val result = (saved.open(p.id, "m3u") ?: nothingSaved()).bufferedReader(Charsets.UTF_8).use { M3uParser.parse(it.lineSequence()) }
-                M3uParser.toLibrary(p.id, result).also { m3uCache[p.id] = it }
+                (saved.open(p.id, "m3u") ?: nothingSaved()).bufferedReader(Charsets.UTF_8).use { M3uParser.library(p.id, it.lineSequence()) }.also { m3uCache[p.id] = it }
             }
             else -> fetchM3u(p.id, p.source)
         }

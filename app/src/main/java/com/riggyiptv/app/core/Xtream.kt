@@ -110,7 +110,7 @@ object XtreamUrls {
 }
 
 /** Short words that come a hundred thousand times over ("mkv", "7.2", "2024") are kept once. */
-private object Once {
+internal object Once {
     private val kept = java.util.concurrent.ConcurrentHashMap<String, String>()
     fun of(s: String): String {
         if (s.length > 8) return s

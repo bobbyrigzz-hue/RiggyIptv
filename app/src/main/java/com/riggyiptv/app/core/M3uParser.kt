@@ -23,16 +23,28 @@ data class M3uLibrary(
     val series: SeriesLibrary,
     val seasons: Map<String, List<Season>>,
     val epgUrl: String
-)
+) {
+    val isEmpty: Boolean get() = live.channels.isEmpty() && movies.movies.isEmpty() && series.series.isEmpty()
+}
 
 object M3uParser {
     private val vodExtensions = setOf("mp4", "mkv", "avi", "mov", "webm", "m4v", "wmv", "flv")
 
     fun parse(text: String): M3uResult = parse(text.lineSequence())
 
-    /** Streams through the lines, so very large playlists never need to be held as one string. */
     fun parse(lines: Sequence<String>): M3uResult {
         val out = ArrayList<M3uEntry>()
+        return M3uResult(out, read(lines) { out += it })
+    }
+
+    /**
+     * Goes through the lines one by one and gives each entry to [take] as it comes, so that a very large playlist is never
+     * in the memory as a whole. Returns the address of the guide.
+     */
+    fun read(lines: Sequence<String>, take: (M3uEntry) -> Unit): String {
+        // Thousands of entries are in the same few groups.
+        val groups = HashMap<String, String>()
+        fun group(g: String) = if (g.isEmpty()) "" else groups.getOrPut(g) { g }
         var epgUrl = ""
         var pending: M3uEntry? = null
         var extGroup = ""
@@ -65,7 +77,7 @@ object M3uParser {
                     pending = M3uEntry(
                         name = title.ifBlank { tvgName }.ifBlank { "Channel" },
                         url = "",
-                        group = attrs["group-title"].orEmpty(),
+                        group = group(attrs["group-title"].orEmpty()),
                         logo = attrs["tvg-logo"] ?: attrs["logo"] ?: "",
                         tvgId = attrs["tvg-id"].orEmpty(),
                         tvgName = tvgName,
@@ -75,7 +87,7 @@ object M3uParser {
                     )
                     extGroup = ""; ua = ""; ref = ""
                 }
-                line.startsWith("#EXTGRP:", ignoreCase = true) -> extGroup = line.substringAfter(':').trim()
+                line.startsWith("#EXTGRP:", ignoreCase = true) -> extGroup = group(line.substringAfter(':').trim())
                 line.startsWith("#EXTVLCOPT:", ignoreCase = true) -> {
                     val opt = line.substringAfter(':')
                     val key = opt.substringBefore('=').trim().lowercase()
@@ -89,17 +101,17 @@ object M3uParser {
                 else -> {
                     val (url, pipeUa, pipeRef) = splitPipeHeaders(line)
                     val base = pending ?: M3uEntry(name = nameFromUrl(url), url = "")
-                    out += base.copy(
+                    take(base.copy(
                         url = url,
                         group = base.group.ifBlank { extGroup },
                         userAgent = pipeUa.ifBlank { ua },
                         referrer = pipeRef.ifBlank { ref }
-                    )
+                    ))
                     pending = null; extGroup = ""; ua = ""; ref = ""
                 }
             }
         }
-        return M3uResult(out, epgUrl)
+        return epgUrl
     }
 
     /** "http://…", "udp://@…". */
@@ -188,22 +200,28 @@ object M3uParser {
         return if (ext in vodExtensions) ContentKind.MOVIE else ContentKind.LIVE
     }
 
-    /** Splits parsed entries into live / movies / series (episodes grouped by "Name S01E02" titles). */
-    fun toLibrary(playlistId: String, result: M3uResult): M3uLibrary {
-        val channels = ArrayList<Channel>()
-        val movies = ArrayList<Movie>()
+    fun toLibrary(playlistId: String, result: M3uResult): M3uLibrary = Sorter(playlistId).also { r -> result.entries.forEach(r::add) }.library(result.epgUrl)
+
+    /** Reads a playlist straight into what's shown. */
+    fun library(playlistId: String, lines: Sequence<String>): M3uLibrary { val r = Sorter(playlistId); return r.library(read(lines, r::add)) }
+
+    /** Puts entries where they belong as they come: live, films or series (episodes by names like "Name S01E02"). */
+    private class Sorter(private val playlistId: String) {
+        private val channels = ArrayList<Channel>()
+        private val movies = ArrayList<Movie>()
         // series name -> season -> episodes
-        val seriesMap = LinkedHashMap<String, MutableMap<Int, MutableList<Episode>>>()
-        val seriesMeta = LinkedHashMap<String, Pair<String, String>>() // name -> (group, poster)
-        var number = 0
+        private val seriesMap = LinkedHashMap<String, MutableMap<Int, MutableList<Episode>>>()
+        private val seriesMeta = HashMap<String, Pair<String, String>>() // name -> (group, poster)
+        private var number = 0
         // The same stream URL often appears in several groups; IDs must still be unique per item.
-        val seen = HashMap<String, Int>()
-        for (e in result.entries) {
+        private val seen = HashMap<String, Int>()
+
+        fun add(e: M3uEntry) {
             val base = stableId(e.url)
             val n = seen[base] ?: 0
             seen[base] = n + 1
             val id = if (n == 0) base else "$base-$n"
-            val ext = e.url.substringBefore('?').substringAfterLast('/').substringAfterLast('.', "")
+            val ext = Once.of(e.url.substringBefore('?').substringAfterLast('/').substringAfterLast('.', ""))
             when (kindOf(e.url)) {
                 ContentKind.LIVE -> {
                     number++
@@ -217,7 +235,7 @@ object M3uParser {
                 ContentKind.MOVIE -> movies += Movie(
                     ref = MediaRef(playlistId, ContentKind.MOVIE, id, ext, e.url, e.userAgent, e.referrer),
                     name = e.name, group = e.group.ifBlank { "Movies" }, poster = e.logo,
-                    year = yearOf(e.name)
+                    year = Once.of(yearOf(e.name))
                 )
                 else -> {
                     val m = episode(e.name)
@@ -236,21 +254,24 @@ object M3uParser {
                 }
             }
         }
-        val series = ArrayList<Series>()
-        val seasonsBySeries = HashMap<String, List<Season>>()
-        for ((name, seasons) in seriesMap) {
-            val sid = stableId("series:$name")
-            val (group, poster) = seriesMeta[name] ?: ("Series" to "")
-            series += Series(MediaRef(playlistId, ContentKind.SERIES, sid), name, group, poster)
-            seasonsBySeries[sid] = seasons.map { (n, eps) -> Season(n, "Season $n", eps.sortedBy { it.number }) }
+
+        fun library(epgUrl: String): M3uLibrary {
+            val series = ArrayList<Series>()
+            val seasonsBySeries = HashMap<String, List<Season>>()
+            for ((name, seasons) in seriesMap) {
+                val sid = stableId("series:$name")
+                val (group, poster) = seriesMeta[name] ?: ("Series" to "")
+                series += Series(MediaRef(playlistId, ContentKind.SERIES, sid), name, group, poster)
+                seasonsBySeries[sid] = seasons.map { (n, eps) -> Season(n, "Season $n", eps.sortedBy { it.number }) }
+            }
+            return M3uLibrary(
+                live = LiveLibrary(channels, orderedGroups(channels.asSequence().map { it.group })),
+                movies = VodLibrary(movies, orderedGroups(movies.asSequence().map { it.group })),
+                series = SeriesLibrary(series, orderedGroups(series.asSequence().map { it.group })),
+                seasons = seasonsBySeries,
+                epgUrl = epgUrl
+            )
         }
-        return M3uLibrary(
-            live = LiveLibrary(channels, orderedGroups(channels.asSequence().map { it.group })),
-            movies = VodLibrary(movies, orderedGroups(movies.asSequence().map { it.group })),
-            series = SeriesLibrary(series, orderedGroups(series.asSequence().map { it.group })),
-            seasons = seasonsBySeries,
-            epgUrl = result.epgUrl
-        )
     }
 
     /** The "2024" of "A Film (2024)". */
