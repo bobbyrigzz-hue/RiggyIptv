@@ -306,6 +306,24 @@ check("HtTpS://x".hasPrefixCI("https://") && "#extinf:-1".hasPrefixCI("#EXTINF")
 eq(["  a ", "a", "", " ", "\u{00A0}é\n", "é"].map(\.trimmed), ["a", "a", "", "", "é", "é"], "trimmed")
 eq(["7.4", "7", "10", "0", "6.96", "x"].map { XtreamParser.parseMovie(J(["stream_id": "1", "name": "A", "rating": $0]), playlistId: "p", cats: [:])?.rating ?? "" }, ["7.4", "7", "10", "", "7.0", ""], "ratings")
 eq(["Film (1999)", "Film", "Film (x)", "(2020) Film (2021)"].map(M3uParser.yearOf), ["1999", "", "", "2020"], "years")
+do {
+    // What is done by hand says the same as the expressions it took the place of, for twenty thousand odd names.
+    let episode = Rx("^(.*?)[\\s._\\-|:]*[Ss](\\d{1,2})[\\s._\\-]*[Ee](\\d{1,3})(?![\\p{L}\\p{N}_])(.*)$"), year = Rx("\\((19|20)\\d{2}\\)")
+    let start = Rx("^(\\d{4}-\\d{2}-\\d{2})[ T](\\d{2}):(\\d{2})")
+    let bits = ["S", "s", "E", "e", "S01", "s2", "E05", "e123", "E1234", "S123", " ", "  ", ".", "_", "-", "|", ":", "The Show", "x", "é", "(2024)", "(1999", "(2019)", "(1850)", "(20", ")", "7", "12", "ε", "&", "日"]
+    let times = ["2024-01-01", " ", "T", "20:05", ":00", "2024", "-", "1", "x", "20-05"]
+    var seed: UInt64 = 7, years = 0, episodes = 0, starts = 0, found = 0
+    func pick(_ l: [String]) -> String { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return l[Int(seed >> 33) % l.count] }
+    for i in 0..<20_000 {
+        let n = (0...(i % 9)).map { _ in pick(bits) }.joined(), t = (0...(i % 4)).map { _ in pick(times) }.joined()
+        if (year.first(n)?[0] ?? "").trimBoth("()") != M3uParser.yearOf(n) { years += 1 }
+        let a = episode.first(n).map { M3uParser.EpisodeName(series: $0[1], season: Int($0[2])!, number: Int($0[3])!, rest: $0[4]) }
+        if a != nil { found += 1 }
+        if a != M3uParser.episode(n) { episodes += 1; if episodes < 4 { print("differs:", n, a as Any, M3uParser.episode(n) as Any) } }
+        if (start.first(t.trimmed).map { "\($0[1]):\($0[2])-\($0[3])" } ?? "") != Catchup.xtreamStartFromServer(t) { starts += 1 }
+    }
+    eq([years, episodes, starts], [0, 0, 0], "by hand is the same"); eq(found > 100, true, "and there was something to find (\(found))")
+}
 
 // Reading a line of a playlist by the byte finds what looking for the pattern found.
 do {

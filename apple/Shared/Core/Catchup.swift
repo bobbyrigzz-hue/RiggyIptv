@@ -14,14 +14,18 @@ enum Catchup {
             .map { Programme(channelId: channelId, start: $0, stop: $0 + hour, title: "Recording") }
     }
 
-    private static let serverStartRx = Rx("^(\\d{4}-\\d{2}-\\d{2})[ T](\\d{2}):(\\d{2})")
     private static let xtreamLiveRx = Rx("^(https?://[^/]+(?:/[^/]+)*?)/(?:live/)?([^/]+)/([^/]+)/(\\d+)(?:\\.\\w+)?(\\?.*)?$")
     private static let placeholderRx = Rx("\\$?\\{([A-Za-z]+)(?::(\\d+))?\\}")
 
     /// "2024-01-01 20:00:00" (provider clock) -> "2024-01-01:20-00". Returns "" if unrecognised.
     static func xtreamStartFromServer(_ s: String) -> String {
-        guard let m = serverStartRx.first(s.trimmed) else { return "" }
-        return "\(m[1]):\(m[2])-\(m[3])"
+        let t = Array(s.trimmed.utf8.prefix(16))
+        guard t.count == 16 else { return "" }
+        for (i, c) in "0000-00-00 00:00".utf8.enumerated() {
+            guard c == 48 ? t[i] &- 48 < 10 : c == 32 ? t[i] == 32 || t[i] == 84 : t[i] == c else { return "" }
+        }
+        func part(_ r: Range<Int>) -> String { String(decoding: t[r], as: UTF8.self) }
+        return "\(part(0..<10)):\(part(11..<13))-\(part(14..<16))"
     }
 
     private static func format(_ ms: Int, _ pattern: String, _ tz: TimeZone) -> String {

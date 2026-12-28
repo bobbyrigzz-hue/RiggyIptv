@@ -140,7 +140,11 @@ struct DemoScreenRunner: ViewModifier {
         case "mini": watch(scenic); model.section = .movies; await Self.rest(1); model.playerMini = true
         case "movie": movie = model.movies.value?.movies.first
         case "movie2": movie = model.movies.value?.movies.dropFirst(1).first
-        case "show": if let s = model.series.value?.series.first { model.ensureSeasons(s); show = s }
+        case "show":
+            guard let s = model.series.value?.series.first else { break }
+            model.ensureSeasons(s); show = s
+            for _ in 0..<80 where model.seasons[s.id]?.value == nil { await Self.rest(0.25) }
+            await Self.rest(2)
         case "player", "channels", "playerup": watch(scenic)
         // A channel the provider doesn't have (any more).
         case "error": if var c = first { c.ref.id = "99"; c.name = "Skyline Weather"; watch(c) }

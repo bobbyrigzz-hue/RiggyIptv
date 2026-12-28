@@ -446,6 +446,9 @@ struct SeriesPage: View {
             VStack(spacing: 10) {
                 if let n = next(seasons) {
                     BigButton(icon: "play.fill", title: n.progress > 0 ? "Resume" : "Play", detail: "Season \(n.episode.season), episode \(n.episode.number)", progress: n.progress) { model.playEpisode(series, all: seasons, n.episode) }
+                } else if load.isLoading {
+                    // Its place, so that nothing moves when the episodes are there.
+                    BigButton(icon: "play.fill", title: "Play", detail: "Finding the episodes…") {}.disabled(true).opacity(0.5)
                 }
                 HStack(spacing: 4) {
                     let saved = model.isFavourite(series.ref)

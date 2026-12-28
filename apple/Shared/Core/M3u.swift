@@ -26,8 +26,6 @@ struct M3uLibrary {
 }
 
 enum M3uParser {
-    private static let episodeRx = Rx("^(.*?)[\\s._\\-|:]*[Ss](\\d{1,2})[\\s._\\-]*[Ee](\\d{1,3})\\b(.*)$")
-    private static let yearRx = Rx("\\((19|20)\\d{2}\\)")
     private static let vodExtensions: Set<String> = ["mp4", "mkv", "avi", "mov", "webm", "m4v", "wmv", "flv"]
 
     static func parse(_ text: String) -> M3uResult {
@@ -162,8 +160,49 @@ enum M3uParser {
         return vodExtensions.contains(ext) ? .movie : .live
     }
 
+    // Asked for every film of a list, or every line of a playlist: they go through the letters by hand, because an expression
+    // for each of a hundred thousand names takes longer than reading the list.
+
+    /// The "2024" of "A Film (2024)".
     static func yearOf(_ name: String) -> String {
-        name.utf8.contains(UInt8(ascii: "(")) ? (yearRx.first(name)?[0] ?? "").trimBoth("()") : ""
+        var name = name
+        return name.withUTF8 { b in
+            var i = 0
+            while i + 5 < b.count {
+                if b[i] == 40, b[i + 5] == 41, (b[i + 1] == 49 && b[i + 2] == 57) || (b[i + 1] == 50 && b[i + 2] == 48), b[i + 3] &- 48 < 10, b[i + 4] &- 48 < 10 {
+                    return String(decoding: b[(i + 1)..<(i + 5)], as: UTF8.self)
+                }
+                i += 1
+            }
+            return ""
+        }
+    }
+
+    struct EpisodeName: Equatable { var series: String, season: Int, number: Int, rest: String }
+
+    /// "Show Name S02E05 - The Trip", also as "s2 e5" or "S02.E05".
+    static func episode(_ name: String) -> EpisodeName? {
+        var name = name
+        return name.withUTF8 { b -> EpisodeName? in
+            func digits(_ at: Int) -> Int { var k = at; while k < b.count, b[k] &- 48 < 10 { k += 1 }; return k - at }
+            func between(_ c: UInt8) -> Bool { c == 32 || c == 46 || c == 95 || c == 45 || (9...13).contains(c) }
+            func value(_ from: Int, _ n: Int) -> Int { var v = 0; for k in from..<(from + n) { v = v * 10 + Int(b[k] - 48) }; return v }
+            for i in 0..<b.count where b[i] | 32 == 115 {
+                let s = digits(i + 1)
+                guard (1...2).contains(s) else { continue }
+                var k = i + 1 + s
+                while k < b.count, between(b[k]) { k += 1 }
+                guard k < b.count, b[k] | 32 == 101 else { continue }
+                let e = digits(k + 1), end = k + 1 + e
+                guard (1...3).contains(e) else { continue }
+                // "S01E05é" would be some other word.
+                if end < b.count, b[end] == 95 || (97...122).contains(b[end] | 32) || (b[end] >= 128 && String(decoding: b[end..<min(b.count, end + 4)], as: UTF8.self).unicodeScalars.first?.properties.isAlphabetic == true) { continue }
+                var a = i
+                while a > 0, between(b[a - 1]) || b[a - 1] == 124 || b[a - 1] == 58 { a -= 1 }
+                return EpisodeName(series: String(decoding: b[0..<a], as: UTF8.self), season: value(i + 1, s), number: value(k + 1, e), rest: String(decoding: b[end...], as: UTF8.self))
+            }
+            return nil
+        }
     }
 
     /// Splits parsed entries into live / movies / series (episodes grouped by "Name S01E02" titles).
@@ -194,14 +233,14 @@ enum M3uParser {
                     ref: MediaRef(playlistId: playlistId, kind: .movie, id: id, ext: ext, directUrl: e.url, userAgent: e.userAgent, referrer: e.referrer),
                     name: e.name, group: e.group.ifBlank("Movies"), poster: e.logo, year: yearOf(e.name)))
             default:
-                let m = episodeRx.first(e.name)
-                var seriesName = (m?[1] ?? "").trimmed.trimEnd("-|:.").trimmed
+                let m = episode(e.name)
+                var seriesName = (m?.series ?? "").trimmed.trimEnd("-|:.").trimmed
                 if seriesName.isEmpty { seriesName = e.group.ifBlank("Series") }
-                let season = Int(m?[2] ?? "") ?? 1
+                let season = m?.season ?? 1
                 if seriesMap[seriesName] == nil { seriesMap[seriesName] = [:]; seriesOrder.append(seriesName) }
                 let count = seriesMap[seriesName]?[season]?.count ?? 0
-                let epNum = Int(m?[3] ?? "") ?? (count + 1)
-                let rest = (m?[4] ?? "").trimmed.trimStart("-:|.").trimmed
+                let epNum = m?.number ?? (count + 1)
+                let rest = (m?.rest ?? "").trimmed.trimStart("-:|.").trimmed
                 let ep = Episode(
                     ref: MediaRef(playlistId: playlistId, kind: .episode, id: id, ext: ext, directUrl: e.url, userAgent: e.userAgent, referrer: e.referrer),
                     title: rest.ifBlank("Episode \(epNum)"), season: season, number: epNum, image: e.logo)
