@@ -60,8 +60,14 @@ fun CatchupScreen(vm: AppViewModel, channel: Channel) {
     val now = rememberNow()
     val screenKey = Screen.Catchup(channel).key
     val days = channel.catchupDays.coerceIn(1, Catchup.MOST_DAYS)
-    val selected = (vm.selectedCatchupDay[channel.ref.key] ?: 0).coerceIn(0, days - 1)
     val load = vm.catchupFor(channel)
+    // Soon after midnight there's nothing of today yet: then it opens at yesterday.
+    val opens = remember(load, now / 600_000) {
+        val today = dayStart(now, 0)
+        if (days > 1 && load is Load.Ready && load.data.any { it.hasArchive }.let { flag -> load.data.none { it.start >= today && Catchup.isWatchable(it, days, now, flag) } } && Catchup.hours(channel.epgId, today, days, now).isEmpty()) 1 else 0
+    }
+    val selected = (vm.selectedCatchupDay[channel.ref.key] ?: opens).coerceIn(0, days - 1)
+    LaunchedEffect(opens) { if (opens == 1 && vm.selectedCatchupDay[channel.ref.key] == null && vm.focus.last == "first:$screenKey") vm.focus.request("cu:day:1") }
     val use24 = vm.settings.use24h
 
     Column(Modifier.fillMaxSize()) {
