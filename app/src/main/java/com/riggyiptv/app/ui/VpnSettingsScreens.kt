@@ -317,11 +317,7 @@ fun SettingsScreen(vm: AppViewModel) {
                 color = Riggy.Muted, fontSize = 14.sp
             )
             Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LiveFormat.entries.forEachIndexed { i, f ->
-                    GroupPill(f.label, vm.settings.liveFormat == f, { vm.setLiveFormat(f) }, focusKey = "settings:fmt:${f.name}")
-                }
-            }
+            Choices(LiveFormat.entries.map { it.label to "settings:fmt:${it.name}" }, vm.settings.liveFormat.ordinal, { vm.setLiveFormat(LiveFormat.entries[it]) })
         }
         Spacer(Modifier.height(12.dp))
         Panel {
@@ -331,10 +327,7 @@ fun SettingsScreen(vm: AppViewModel) {
                 color = Riggy.Muted, fontSize = 14.sp
             )
             Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GroupPill("Automatic", !vm.settings.plainSound, { vm.setPlainSound(false) }, focusKey = "settings:sound")
-                GroupPill("Always decode", vm.settings.plainSound, { vm.setPlainSound(true) }, focusKey = "settings:sound:plain")
-            }
+            Choices(listOf("Automatic" to "settings:sound", "Always decode" to "settings:sound:plain"), if (vm.settings.plainSound) 1 else 0, { vm.setPlainSound(it == 1) })
         }
         Spacer(Modifier.height(12.dp))
         if (LocalRemote.current) {
@@ -351,9 +344,7 @@ fun SettingsScreen(vm: AppViewModel) {
                 )
                 if (choice) {
                     Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        GroupPill("On", vm.settings.matchPace, { vm.setMatchPace(true) }, focusKey = "settings:pace")
-                        GroupPill("Off", !vm.settings.matchPace, { vm.setMatchPace(false) }, focusKey = "settings:pace:off")
+                    Choices(listOf("On" to "settings:pace", "Off" to "settings:pace:off"), if (vm.settings.matchPace) 0 else 1, { vm.setMatchPace(it == 0) }) {
                         now?.let { Text("The TV is at ${it.hz.roundToInt()} Hz now.", color = Riggy.Dim, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp)) }
                     }
                 }
@@ -364,18 +355,14 @@ fun SettingsScreen(vm: AppViewModel) {
             Text("Layout", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Text("Classic box has the sections along the bottom with their lists above, numbered channels beside the picture, and channel numbers. Modern has the menu down the side.", color = Riggy.Muted, fontSize = 14.sp)
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                com.riggyiptv.app.core.AppLayout.entries.forEach { l -> GroupPill(l.label, vm.settings.layout == l, { vm.setLayout(l) }, focusKey = "settings:layout:${l.name}") }
-            }
+            Choices(com.riggyiptv.app.core.AppLayout.entries.map { it.label to "settings:layout:${it.name}" }, vm.settings.layout.ordinal, { vm.setLayout(com.riggyiptv.app.core.AppLayout.entries[it]) })
         }
         Spacer(Modifier.height(12.dp))
         Panel {
             Text("Weather", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Text("Shown on the Classic box's home. The forecast is from the Norwegian Meteorological Institute (MET Norway) and the towns are from GeoNames, both under CC BY 4.0.", color = Riggy.Muted, fontSize = 14.sp)
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                GroupPill("On", vm.settings.weather, { vm.setWeather(true) }, focusKey = "settings:weather")
-                GroupPill("Off", !vm.settings.weather, { vm.setWeather(false) }, focusKey = "settings:weather:off")
+            Choices(listOf("On" to "settings:weather", "Off" to "settings:weather:off"), if (vm.settings.weather) 0 else 1, { vm.setWeather(it == 0) }) {
                 TvButton(vm.town?.let { "Town: ${it.name}" } ?: "Choose your town", { vm.push(Screen.TownChoice) }, focusKey = "settings:town")
             }
         }
@@ -383,10 +370,7 @@ fun SettingsScreen(vm: AppViewModel) {
         Panel {
             Text("Clock", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GroupPill("24-hour", vm.settings.use24h, { vm.setUse24h(true) }, focusKey = "settings:24h")
-                GroupPill("12-hour", !vm.settings.use24h, { vm.setUse24h(false) }, focusKey = "settings:12h")
-            }
+            Choices(listOf("24-hour" to "settings:24h", "12-hour" to "settings:12h"), if (vm.settings.use24h) 0 else 1, { vm.setUse24h(it == 0) })
         }
         Spacer(Modifier.height(12.dp))
         Panel {

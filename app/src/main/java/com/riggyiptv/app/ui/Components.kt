@@ -1,5 +1,9 @@
 package com.riggyiptv.app.ui
 
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.focusGroup
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -267,6 +271,19 @@ fun GroupPill(text: String, selected: Boolean, onClick: () -> Unit, focusKey: St
             )
             if (count != null) { Spacer(Modifier.width(8.dp)); Text("$count", color = if (selected) Color.White else Riggy.Dim, fontSize = 12.sp, maxLines = 1) }
         }
+    }
+}
+
+/** A few things to choose from, side by side. The remote arrives on the one that's chosen, wherever it comes from. */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+fun Choices(names: List<Pair<String, String>>, chosen: Int, onChoose: (Int) -> Unit, beside: @Composable RowScope.() -> Unit = {}) {
+    val here = remember { FocusRequester() }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.focusProperties { enter = { if (chosen in names.indices) here else FocusRequester.Default } }.focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            names.forEachIndexed { i, (label, key) -> GroupPill(label, i == chosen, { onChoose(i) }, key, if (i == chosen) Modifier.focusRequester(here) else Modifier) }
+        }
+        beside()
     }
 }
 
