@@ -60,6 +60,11 @@ import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -211,6 +216,18 @@ fun TvSurface(
             .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
     ) {
         content(focused)
+    }
+}
+
+/** What the Menu (≡) button does. Many newer remotes don't have one: with those it's OK, held down for a moment. */
+fun Modifier.menuOrHold(vm: AppViewModel, act: () -> Unit): Modifier = onPreviewKeyEvent {
+    val again = it.nativeKeyEvent.repeatCount
+    when {
+        it.type != KeyEventType.KeyDown -> false
+        it.key == Key.Menu -> { if (again == 0) act(); true }
+        it.key != Key.DirectionCenter && it.key != Key.Enter && it.key != Key.NumPadEnter || again == 0 -> false
+        // Once, and letting go of it afterwards isn't a press.
+        else -> { if (again == 7) { vm.handled = it.nativeKeyEvent.keyCode; act() }; true }
     }
 }
 

@@ -136,7 +136,7 @@ fun ClassicLive(vm: AppViewModel) {
                             favourites = vm.favouriteChannels
                         ) { g -> if (g != vm.liveGroup) { vm.liveGroup = g; vm.forgetPlace("box:$g") }; pick(false) }
                     } else if (channels.isEmpty()) {
-                        MessageState("Nothing here yet", "Press the Menu (≡) button on a channel to keep it in Favourites.", icon = sectionIcon(Section.FAVOURITES))
+                        MessageState("Nothing here yet", "Press the heart beside a channel, or Menu (≡) on your remote, to keep it here.", icon = sectionIcon(Section.FAVOURITES))
                     } else if (remote) {
                         ChannelList(
                             vm, channels, roll, "box:ch", now, playing, mixed, true, Modifier.fillMaxSize().padding(start = 3.dp, top = 3.dp, end = 3.dp),

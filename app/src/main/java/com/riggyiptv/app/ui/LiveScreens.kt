@@ -151,7 +151,7 @@ fun LiveScreen(vm: AppViewModel) {
                     CategoryColumn(vm, "live:groups", vm.liveShelves, vm.liveGroup, "live:group", Modifier.width(if (wide) 226.dp else 130.dp).fillMaxHeight(), favourites = vm.favouriteChannels) { vm.liveGroup = it }
                     Spacer(Modifier.width(12.dp))
                     if (channels.isEmpty()) {
-                        MessageState("Nothing here yet", "Press the Menu (≡) button on a channel to keep it in Favourites.", Modifier.weight(1f), icon = sectionIcon(Section.FAVOURITES))
+                        MessageState("Nothing here yet", "Press the heart beside a channel, or Menu (≡) on your remote, to keep it here.", Modifier.weight(1f), icon = sectionIcon(Section.FAVOURITES))
                     } else if (remote) {
                         LogoList(
                             vm, channels, roll, "live:ch", now, vm.playback.current?.ref, mixed, Modifier.weight(1.15f).fillMaxHeight().padding(start = 4.dp, end = 8.dp, top = 4.dp),
@@ -238,10 +238,7 @@ fun ChannelRow(vm: AppViewModel, ch: Channel, now: Long, focusKey: String, butto
     Row(
         Modifier
             .fillMaxWidth()
-            .onPreviewKeyEvent {
-                // The Menu (≡) key on Fire TV / Android TV remotes toggles the favourite.
-                if (it.type == KeyEventType.KeyDown && it.key == Key.Menu) { vm.toggleFavourite(ch); true } else false
-            },
+            .menuOrHold(vm) { vm.toggleFavourite(ch) },
         verticalAlignment = Alignment.CenterVertically
     ) {
         TvSurface(

@@ -66,13 +66,13 @@ fun FavouritesScreen(vm: AppViewModel) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             ScreenTitle("Favourites", Section.FAVOURITES)
             Spacer(Modifier.width(12.dp))
-            Text("Press OK to watch. Press the Menu (≡) button on your remote to remove one.", color = Riggy.Dim, fontSize = 13.sp)
+            if (favs.isNotEmpty()) Text("Press OK to watch. To remove one, hold OK or press Menu (≡).", color = Riggy.Dim, fontSize = 13.sp)
         }
         Spacer(Modifier.height(10.dp))
         if (favs.isEmpty()) {
             MessageState(
                 "No favourites yet",
-                "Press the Menu (≡) button on a channel in Live TV, or use \"Add to favourites\" on a movie or series.",
+                "Press the heart beside a channel in Live TV, or \"Add to favourites\" on a movie or series.",
                 icon = sectionIcon(Section.FAVOURITES)
             ) { TvButton("Go to Live TV", { vm.go(Section.LIVE, focusContent = true) }, focusKey = "first:FAVOURITES", style = ButtonStyle.Primary) }
             return@Column
@@ -112,9 +112,7 @@ private fun FavouriteCard(vm: AppViewModel, f: Favourite, key: String, onRemove:
         onClick = { vm.playFavourite(f) }, focusKey = key,
         modifier = Modifier
             .fillMaxWidth()
-            .onPreviewKeyEvent {
-                if (it.type == KeyEventType.KeyDown && it.key == Key.Menu) { onRemove(); true } else false
-            },
+            .menuOrHold(vm, onRemove),
         shape = RoundedCornerShape(12.dp), scaleOnFocus = 1.05f
     ) { _ ->
         Column {
