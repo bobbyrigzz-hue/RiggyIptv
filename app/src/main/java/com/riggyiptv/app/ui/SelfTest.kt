@@ -241,7 +241,7 @@ object SelfTest {
         val ok = android.view.KeyEvent.KEYCODE_DPAD_CENTER
         vm.answerKey(ok, true); check(vm.calling != null, "a button that was pressed for something else doesn't answer it"); delay(900)
         vm.answerKey(android.view.KeyEvent.KEYCODE_DPAD_RIGHT, true); vm.answerKey(android.view.KeyEvent.KEYCODE_DPAD_LEFT, true); vm.answerKey(ok, true)
-        moving("the channel of the reminder"); check(vm.calling == null && vm.reminders.isEmpty() && pb.current?.ref?.same(chans[3].ref) == true && !vm.mini, "it's the right one, and the reminder is done with")
+        moving("the channel of the reminder"); check(vm.calling == null && vm.reminders.isEmpty() && pb.current?.ref?.same(chans[3].ref) == true && !vm.mini, "it's the right one, and the reminder is over")
         vm.remind(chans[4], soon.copy(start = System.currentTimeMillis() + 60_500)); check(until(8_000) { vm.calling != null }, "told while a channel is on"); delay(900)
         vm.answerKey(android.view.KeyEvent.KEYCODE_BACK, true); check(vm.calling == null && pb.current?.ref?.same(chans[3].ref) == true, "Back leaves everything as it is")
         vm.closePlayer()
