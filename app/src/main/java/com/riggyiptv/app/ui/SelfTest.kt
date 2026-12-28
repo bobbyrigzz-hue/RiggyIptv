@@ -133,6 +133,9 @@ object SelfTest {
             check(n > 10 && pb.audioTracks.any { it.selected } && pb.ui.blind == null, "it has sound ($n)")
         }
         vm.closePlayer(); vm.playChannel(chans[8], chans); moving("an ordinary channel after that")
+        // The other way of doing sound can be chosen while something plays
+        vm.setPlainSound(true); moving("it goes on with the sound worked out here"); check(vm.playback.plainSound && (pb.player().audioDecoderCounters?.renderedOutputBufferCount ?: 0) > 10, "and has sound")
+        vm.setPlainSound(false); moving("and with the TV's own way again")
 
         get("/_set?livedrop=5")
         pb.step(1); moving("a channel with drops starts")

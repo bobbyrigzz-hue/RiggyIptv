@@ -150,6 +150,18 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
             pace = 0f
             for (p in listOfNotNull(channelPlayer, filmPlayer)) measure(p)
         }
+    /** Sound is always worked out here (see [Decoders]). The players are made for one way or the other. */
+    var plainSound = false
+        set(v) {
+            if (field == v) return
+            field = v
+            val old = listOfNotNull(channelPlayer, filmPlayer)
+            if (old.isEmpty()) return
+            halt()
+            exo = null; channelPlayer = null; filmPlayer = null
+            old.forEach { it.release() }
+            if (isOpen) retry()
+        }
     private var tvChangedAt = -60_000L
     /** The TV is told to show another number of pictures a second. */
     fun tvChanges() { tvChangedAt = SystemClock.elapsedRealtime() }
@@ -194,7 +206,7 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
             .build()
-        return ExoPlayer.Builder(context, Decoders(context))
+        return ExoPlayer.Builder(context, Decoders(context, plainSound))
             .setLoadControl(Reading.with(film))
             .setPlaybackLooper(thread.looper)
             .setAudioAttributes(audio, true)

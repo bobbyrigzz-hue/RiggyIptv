@@ -167,6 +167,8 @@ data class AppSettings(
     val town: String = "",
     /** The TV changes to the speed of what's playing (see Pace.kt). */
     val matchPace: Boolean = false,
+    /** Dolby and DTS aren't sent on as they are, but worked out by the app. */
+    val plainSound: Boolean = false,
     val picture: PictureSize = PictureSize.WHOLE
 )
 

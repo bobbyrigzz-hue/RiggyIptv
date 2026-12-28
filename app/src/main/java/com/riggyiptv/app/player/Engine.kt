@@ -9,6 +9,9 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.LoadControl
 import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.audio.AudioCapabilities
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.upstream.DefaultAllocator
@@ -42,13 +45,23 @@ class Reading private constructor(private val bytes: Int, film: Boolean) : Defau
  * The TV's own decoders. When one of them fails, the next is tried; but never one that works the picture out on the
  * processor when the TV has its own for it. In 4K that takes everything the TV has: the app stands still, and dies.
  */
-class Decoders(context: Context) : DefaultRenderersFactory(context) {
+class Decoders(context: Context, private val plainSound: Boolean = false) : DefaultRenderersFactory(context) {
     init {
         setEnableDecoderFallback(true)
         // Sound that the TV has no decoder for is worked out by the app: Dolby, DTS, and the MPEG sound of older channels.
         setExtensionRendererMode(EXTENSION_RENDERER_MODE_ON)
         setMediaCodecSelector { mime, secure, tunnelled -> if (mime in mute) emptyList() else MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunnelled) }
     }
+
+    /**
+     * Dolby and DTS go to the TV or the receiver as they are, when those say that they know them. Some say so and stay silent:
+     * for them there's [plainSound], where it's always worked out on this side.
+     */
+    @Suppress("DEPRECATION")
+    override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink? =
+        if (!plainSound) super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams)
+        else DefaultAudioSink.Builder().setAudioCapabilities(AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
+            .setEnableFloatOutput(enableFloatOutput).setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams).build()
 
     override fun buildVideoRenderers(
         context: Context, extensionRendererMode: Int, mediaCodecSelector: MediaCodecSelector, enableDecoderFallback: Boolean,

@@ -66,7 +66,7 @@ object Codec {
 
     fun settingsToJson(s: AppSettings): String = jsonOf(
         "active" to s.activePlaylistId, "liveFormat" to s.liveFormat.name, "use24h" to s.use24h, "layout" to s.layout.name,
-        "look" to LOOK, "pace" to s.matchPace, "picture" to s.picture.name, "weather" to s.weather, "town" to s.town
+        "look" to LOOK, "pace" to s.matchPace, "sound" to s.plainSound, "picture" to s.picture.name, "weather" to s.weather, "town" to s.town
     ).toJson()
 
     /** Goes up when the app gets a new home, which everyone then sees once; Settings still has the other layout. */
@@ -79,6 +79,7 @@ object Codec {
             liveFormat = runCatching { LiveFormat.valueOf(o["liveFormat"].str()) }.getOrDefault(LiveFormat.AUTO),
             use24h = o["use24h"].bool(true),
             matchPace = o["pace"].bool(false),
+            plainSound = o["sound"].bool(false),
             picture = runCatching { PictureSize.valueOf(o["picture"].str()) }.getOrDefault(PictureSize.WHOLE),
             layout = if (o["look"].int() < LOOK) AppLayout.CLASSIC else runCatching { AppLayout.valueOf(o["layout"].str()) }.getOrDefault(AppLayout.CLASSIC),
             weather = o["weather"].bool(true),

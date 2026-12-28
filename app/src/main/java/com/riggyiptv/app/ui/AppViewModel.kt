@@ -295,6 +295,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         playlists = repo.loadPlaylists()
         hidden = repo.loadHidden()
         settings = repo.loadSettings()
+        playback.plainSound = settings.plainSound
         history = repo.loadHistory()
         recentSearches = repo.loadSearches()
         reminders = repo.loadReminders()
@@ -1372,6 +1373,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     override fun lastTouch(): Long = touched
     override fun onSleep() { closePlayer(); show("The sleep timer turned the picture off.") }
 
+    fun setPlainSound(v: Boolean) {
+        settings = settings.copy(plainSound = v)
+        playback.plainSound = v
+        persist { repo.saveSettings(settings) }
+    }
+
     fun setMatchPace(v: Boolean) {
         settings = settings.copy(matchPace = v)
         persist { repo.saveSettings(settings) }
@@ -1394,7 +1401,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         historyJob?.cancel()
         clearCatalogues()
         persist { repo.eraseEverything() }
-        playlists = emptyList(); history = emptyList(); favourites = emptyList(); recentSearches = emptyList(); reminders = emptyList(); calling = null; hidden = emptyMap(); pin = null; unlocked = false; settings = AppSettings()
+        playlists = emptyList(); history = emptyList(); favourites = emptyList(); recentSearches = emptyList(); reminders = emptyList(); calling = null; hidden = emptyMap(); pin = null; unlocked = false; settings = AppSettings(); playback.plainSound = false
         stack = listOf(Screen.Top(Section.HOME))
         focus.request("first:HOME")
         show("All RiggyIPTV data was removed from this device")

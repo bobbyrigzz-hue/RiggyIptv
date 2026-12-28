@@ -420,7 +420,7 @@ class SafetyAndCodecTest {
         assertEquals(f, Codec.favouritesFromJson(Codec.favouritesToJson(f)))
         val s = AppSettings("p", LiveFormat.HLS, false, AppLayout.CLASSIC)
         assertEquals(s, Codec.settingsFromJson(Codec.settingsToJson(s)))
-        for (x in listOf(s.copy(matchPace = true, picture = PictureSize.STRETCHED), s.copy(weather = false, town = "Paphos|34.7|32.4", use24h = true))) assertEquals(x, Codec.settingsFromJson(Codec.settingsToJson(x)))
+        for (x in listOf(s.copy(matchPace = true, plainSound = true, picture = PictureSize.STRETCHED), s.copy(weather = false, town = "Paphos|34.7|32.4", use24h = true))) assertEquals(x, Codec.settingsFromJson(Codec.settingsToJson(x)))
         assertEquals(AppSettings(), Codec.settingsFromJson("{}"))
     }
 

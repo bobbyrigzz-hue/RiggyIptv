@@ -324,6 +324,19 @@ fun SettingsScreen(vm: AppViewModel) {
             }
         }
         Spacer(Modifier.height(12.dp))
+        Panel {
+            Text("Sound", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "Automatic sends Dolby sound to your TV or receiver as it is. If some channels or films have a picture but no sound, choose Always decode.",
+                color = Riggy.Muted, fontSize = 14.sp
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GroupPill("Automatic", !vm.settings.plainSound, { vm.setPlainSound(false) }, focusKey = "settings:sound")
+                GroupPill("Always decode", vm.settings.plainSound, { vm.setPlainSound(true) }, focusKey = "settings:sound:plain")
+            }
+        }
+        Spacer(Modifier.height(12.dp))
         if (LocalRemote.current) {
             Panel {
                 val activity = LocalContext.current as? android.app.Activity
