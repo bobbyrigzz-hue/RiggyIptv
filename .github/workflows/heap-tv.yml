@@ -1,0 +1,77 @@
+# What the Fire TV app's memory is used for while a full-size playlist is loaded. Nothing here is published.
+name: Weigh RiggyIPTV on TV
+on:
+  workflow_dispatch:
+  push:
+    branches: [fire-heap]
+permissions:
+  contents: read
+concurrency: { group: "heap-tv-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  heap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: android-actions/setup-android@v3
+        with: { packages: "platform-tools platforms;android-35 build-tools;35.0.0" }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build
+        run: |
+          chmod +x gradlew && ./gradlew --no-daemon assembleRelease
+          keytool -genkeypair -keystore /tmp/check.jks -storepass check123 -alias check -keyalg RSA -validity 9 -dname CN=check
+          $ANDROID_HOME/build-tools/35.0.0/apksigner sign --ks /tmp/check.jks --ks-pass pass:check123 --out /tmp/release-check.apk app/build/outputs/apk/release/app-release-unsigned.apk
+          cp app/build/outputs/mapping/release/mapping.txt /tmp/mapping.txt
+      - uses: actions/cache@v4
+        with: { path: /tmp/media, key: "tv-heavy-${{ hashFiles('screenshots/make_media.sh') }}" }
+      - name: Start the pretend provider
+        run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg >/dev/null
+          HEAVY=1 sh screenshots/make_media.sh /tmp/media
+          rm -rf /tmp/media/art; cp -r screenshots/art /tmp/media/art
+          nohup python3 screenshots/mock_provider.py 8765 /tmp/media > /tmp/mock.log 2>&1 &
+          sleep 2; curl -sSf http://127.0.0.1:8765/_stats
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+      - name: Weigh it on an Android TV emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: android-tv
+          arch: x86
+          heap-size: 256M
+          ram-size: 1536M
+          profile: tv_1080p
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            bash screenshots/heap_test.sh /tmp/heap
+      - name: Who holds it
+        if: always()
+        run: |
+          curl -sSLo /tmp/trace_processor https://get.perfetto.dev/trace_processor && chmod +x /tmp/trace_processor
+          cat > /tmp/dumps.sql <<'Q'
+          select ts, upid, count(*) as n, sum(size) as held from heap_profile_allocation group by ts, upid order by ts;
+          Q
+          python3 /tmp/trace_processor -q /tmp/dumps.sql /tmp/heap/heap.pftrace > /tmp/heap/dumps.txt 2>/tmp/heap/tp.log || true
+          cat /tmp/heap/dumps.txt | head -60
+          python3 - <<'P'
+          import subprocess, re
+          rows = [l.strip().split(",") for l in open("/tmp/heap/dumps.txt") if re.match(r"^\d", l)]
+          held = 0; best = None; out = open("/tmp/heap/top.txt", "w")
+          # Each dump says what came and what went since the last one.
+          stamps = [(int(r[0]), int(r[1])) for r in rows]
+          for ts, upid in stamps:
+              q = f"select cast(cumulative_size/1048576.0*10 as int)/10.0 as mb, cast(size/1048576.0*10 as int)/10.0 as own, depth, name, map_name from experimental_flamegraph where ts={ts} and upid={upid} and profile_type='native' and cumulative_size > 2000000 order by cumulative_size desc limit 140;"
+              open("/tmp/q.sql", "w").write(q)
+              r = subprocess.run(["python3", "/tmp/trace_processor", "-q", "/tmp/q.sql", "/tmp/heap/heap.pftrace"], capture_output=True, text=True)
+              out.write(f"=== {ts} {upid}\n{r.stdout}\n{r.stderr[-300:]}\n")
+          P
+          head -c 6000 /tmp/heap/top.txt; cp /tmp/mapping.txt /tmp/heap/ || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: tv-heap, path: /tmp/heap }
