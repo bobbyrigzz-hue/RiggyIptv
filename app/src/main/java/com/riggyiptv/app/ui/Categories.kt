@@ -109,15 +109,16 @@ fun Modifier.behind(d: Door): Modifier {
 @Composable
 fun CategoryColumn(
     vm: AppViewModel, stateKey: String, shelves: Shelves?, selected: String, keyPrefix: String, modifier: Modifier,
-    all: String = "All channels", allIcon: ImageVector = Icons.Outlined.Tv, favourites: Int? = null, onSelect: (String) -> Unit
+    all: String = "All channels", allIcon: ImageVector = Icons.Outlined.Tv, favourites: Int? = null, own: List<HomeRow> = emptyList(), onSelect: (String) -> Unit
 ) {
     val sh = shelves
     val tree = sh?.tree
     val open = vm.openCountry.getOrElse(stateKey) { tree?.branchOf(selected)?.place }
-    val lines = remember(sh, open, favourites, all) {
+    val lines = remember(sh, open, favourites, all, own) {
         val out = ArrayList<HomeRow>()
         if (favourites != null) out += HomeRow(AppViewModel.FAVOURITES, "Favourites", favourites, icon = Icons.Filled.Favorite, red = true)
         out += HomeRow(AppViewModel.ALL, all, sh?.total, icon = allIcon)
+        out += own
         if (sh != null && tree != null) {
             fun row(g: String, title: String, inside: Boolean) { val p = Tidy.group(g); val sign = signFor(p); out += HomeRow(g, title, sh.counts[g], place = Names.pin(p).takeIf { sign == null }, icon = sign, inside = inside) }
             if (tree.flat) sh.groups.forEach { row(it, tree.title(it), false) }

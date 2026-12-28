@@ -24,6 +24,7 @@ import com.riggyiptv.app.core.Episode
 import com.riggyiptv.app.core.Errors
 import com.riggyiptv.app.core.Favourite
 import com.riggyiptv.app.core.Finder
+import com.riggyiptv.app.core.Fresh
 import com.riggyiptv.app.core.Library
 import com.riggyiptv.app.core.LiveFormat
 import com.riggyiptv.app.core.LiveLibrary
@@ -223,6 +224,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         }
     }
 
+    /** How far each film is that was begun and not finished, by its number at the provider; the last one first. */
+    val begun: Map<String, Float> by derivedStateOf {
+        val id = activePlaylist?.id
+        LinkedHashMap<String, Float>().apply { for (e in history) if (e.ref.kind == ContentKind.MOVIE && e.ref.playlistId == id && Library.resumePosition(e) > 0) put(e.ref.id, e.progress) }
+    }
+    /** The series that were watched last, by their numbers. */
+    private val followed: List<String> by derivedStateOf {
+        val id = activePlaylist?.id
+        history.filter { it.ref.kind == ContentKind.EPISODE && it.ref.playlistId == id }.map { it.parentId.substringAfter("|${ContentKind.SERIES.name}|", "") }.filter { it.isNotEmpty() }.distinct()
+    }
+    /** The same as what's in the lists, for the pages. */
+    var begunMovies by mutableStateOf<List<Movie>>(emptyList(), referentialEqualityPolicy()); private set
+    var begunSeries by mutableStateOf<List<Series>>(emptyList(), referentialEqualityPolicy()); private set
+
+    /** Compared by the numbers, and by the list being the same one: going through ninety thousand films is for when one of them changes. */
+    private class Wanted<T>(val ids: List<String>, val all: List<T>?) { override fun equals(other: Any?) = other is Wanted<*> && ids == other.ids && all === other.all; override fun hashCode() = ids.hashCode() }
+    private fun <T> carryOn(what: () -> Wanted<T>, id: (T) -> String, put: (List<T>) -> Unit) {
+        viewModelScope.launch { snapshotFlow(what).collectLatest { w -> put(if (w.all == null || w.ids.isEmpty()) emptyList() else withContext(Dispatchers.Default) { Fresh.pick(w.ids, w.all, id) }) } }
+    }
+
     val favouriteKeys: Set<String> by derivedStateOf { favourites.mapTo(HashSet()) { it.ref.key } }
     /** How many of the favourites are channels of the playlist in use. */
     val favouriteChannels: Int by derivedStateOf { val id = activePlaylist?.id; favourites.count { it.ref.kind == ContentKind.LIVE && it.ref.playlistId == id } }
@@ -305,7 +326,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             show("Saved data couldn't be unlocked on this device, so you may need to add your playlists again.", error = true)
         }
         // A category that a new list, or another playlist, doesn't have gives way to everything.
-        fun gone(group: String, s: Shelves?) = s != null && group != ALL && group != FAVOURITES && group !in s.counts
+        fun gone(group: String, s: Shelves?) = s != null && group != ALL && group != FAVOURITES && group != BEGUN && (group != NEWEST || !s.hasNew) && group !in s.counts
         sortOut({ live }, { liveShelves = it; if (gone(liveGroup, it)) liveGroup = ALL; if (gone(guideGroup, it)) guideGroup = ALL }) { l ->
             // Titles between the channels aren't channels.
             val real = l.channels.filterNot { Names.isHeading(it.name) }
@@ -316,8 +337,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             val counts = tally(kept, { it.group }, { it.also })
             Shelves(l.groups.filter { it in counts }, counts, kept.size)
         }
-        sortOut({ movies }, { movieShelves = it; if (gone(movieGroup, it)) movieGroup = ALL }) { l -> shelved(l.movies, { it.group }, { it.also }).let { Shelves(l.groups, it.mapValues { g -> g.value.size }, l.movies.size, l, it) } }
-        sortOut({ series }, { seriesShelves = it; if (gone(seriesGroup, it)) seriesGroup = ALL }) { l -> shelved(l.series, { it.group }, { it.also }).let { Shelves(l.groups, it.mapValues { g -> g.value.size }, l.series.size, l, it) } }
+        sortOut({ movies }, { movieShelves = it; if (gone(movieGroup, it)) movieGroup = ALL }) { l ->
+            val grownUp = l.groups.filterTo(HashSet()) { Fresh.isForAdults(it) }
+            fun forAll(m: Movie) = m.group !in grownUp && m.also.none { it in grownUp }
+            shelved(l.movies, { it.group }, { it.also }).let { Shelves(l.groups, it.mapValues { g -> g.value.size }, l.movies.size, l, it, Fresh.newest(l.movies, added = { m -> m.added }, seen = ::forAll), l.movies.asSequence().filter(::forAll).take(20).toList()) }
+        }
+        sortOut({ series }, { seriesShelves = it; if (gone(seriesGroup, it)) seriesGroup = ALL }) { l ->
+            val grownUp = l.groups.filterTo(HashSet()) { Fresh.isForAdults(it) }
+            fun forAll(s: Series) = s.group !in grownUp && s.also.none { it in grownUp }
+            shelved(l.series, { it.group }, { it.also }).let { Shelves(l.groups, it.mapValues { g -> g.value.size }, l.series.size, l, it, Fresh.newest(l.series, added = { s -> s.added }, seen = ::forAll)) }
+        }
+        carryOn({ Wanted(begun.keys.toList(), (movies as? Load.Ready)?.data?.movies) }, { it.ref.id }) { begunMovies = it; if (it.isEmpty() && movieGroup == BEGUN) movieGroup = ALL }
+        carryOn({ Wanted(followed, (series as? Load.Ready)?.data?.series) }, { it.ref.id }) { begunSeries = it; if (it.isEmpty() && seriesGroup == BEGUN) seriesGroup = ALL }
         vpn.start()
         try {
             val (id, since) = repo.loadOrCreatePairing()
@@ -528,7 +559,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
 
     fun moviesIn(group: String): List<Movie> {
         val lib = (movies as? Load.Ready)?.data ?: return emptyList()
-        return if (group == ALL) lib.movies else movieShelves?.of(lib, group) ?: lib.movies.filter { it.group == group || group in it.also }
+        return when (group) { ALL -> lib.movies; BEGUN -> begunMovies; NEWEST -> movieShelves?.newest<Movie>(lib).orEmpty(); else -> movieShelves?.of(lib, group) ?: lib.movies.filter { it.group == group || group in it.also } }
     }
     /** Others from the same category, beginning after this one, so that each film leads on to different ones. */
     suspend fun moreLike(m: Movie): List<Movie> {
@@ -541,7 +572,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     }
     fun seriesIn(group: String): List<Series> {
         val lib = (series as? Load.Ready)?.data ?: return emptyList()
-        return if (group == ALL) lib.series else seriesShelves?.of(lib, group) ?: lib.series.filter { it.group == group || group in it.also }
+        return when (group) { ALL -> lib.series; BEGUN -> begunSeries; NEWEST -> seriesShelves?.newest<Series>(lib).orEmpty(); else -> seriesShelves?.of(lib, group) ?: lib.series.filter { it.group == group || group in it.also } }
     }
 
     /** The channel with a number: in the category being looked at first, then anywhere. */
@@ -1646,6 +1677,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     companion object {
         const val ALL = "All"
         const val FAVOURITES = "★ Favourites"
+        /** Films or series that somebody is in the middle of, and those that came last. */
+        const val BEGUN = "★ Begun"
+        const val NEWEST = "★ Newest"
         private const val PLAYER_SLOT = "player"
         /** Lists and guides younger than this aren't fetched again by themselves. */
         private const val NEW_ENOUGH = 8 * 3600_000L

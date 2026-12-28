@@ -237,7 +237,7 @@ private const val END = 24f
 internal fun <L : Any> CardField(
     vm: AppViewModel, hand: Hand<L>, field: Field, prefix: String, first: String, modifier: Modifier, grow: Float,
     plan: (Float) -> CardPlan, shelf: (Context, CoroutineScope, Pen, CardPlan) -> PictureShelf, onMenu: ((Int) -> Unit)?, onOk: (Int) -> Unit,
-    card: DrawScope.(ink: L?, plan: CardPlan, picture: ShownPicture?, now: Long, near: Float, liked: Boolean) -> Unit
+    card: DrawScope.(ink: L?, plan: CardPlan, picture: ShownPicture?, now: Long, near: Float, liked: Boolean, at: Int) -> Unit
 ) {
     val pen = rememberPen()
     val context = LocalContext.current.applicationContext
@@ -344,7 +344,7 @@ internal fun <L : Any> CardField(
                 if (y > this.size.height) break
                 val z = 1f + grow * n
                 withTransform({ translate(x, y); if (n > 0f) scale(z, z, Offset(p.wide * density / 2, p.high * density / 2)) }) {
-                    card(ready.get(i), p, pictures.get(hand.picture(i)), now, n, liked.isNotEmpty() && hand.key(i) in liked)
+                    card(ready.get(i), p, pictures.get(hand.picture(i)), now, n, liked.isNotEmpty() && hand.key(i) in liked, i)
                 }
             }
         }
@@ -383,14 +383,14 @@ private fun DrawScope.edges(w: Float, h: Float, corner: Float, near: Float) {
 private class PosterInk(val title: TextLayoutResult, val under: TextLayoutResult?, val initials: TextLayoutResult)
 
 @Composable
-internal fun PosterField(vm: AppViewModel, posters: Hand<out Any>, field: Field, prefix: String, first: String, modifier: Modifier, onMenu: (Int) -> Unit, onOk: (Int) -> Unit) {
+internal fun PosterField(vm: AppViewModel, posters: Hand<out Any>, field: Field, prefix: String, first: String, modifier: Modifier, onMenu: (Int) -> Unit, done: (Int) -> Float = { 0f }, onOk: (Int) -> Unit) {
     val density = LocalDensity.current
     val heart = remember(density.density) { Stamps.of(Icons.Filled.Favorite, with(density) { 18.dp.roundToPx() }) }
     @Suppress("UNCHECKED_CAST")
     CardField(
         vm, posters as Hand<Any>, field, prefix, first, modifier, 0.06f, { w -> CardPlan.of(w, 108f, 12f, 14f) { it * 1.5f + 63f } },
         { context, scope, pen, p -> PictureShelf(context, scope, pen.px(p.wide).roundToInt(), pen.px(p.wide * 1.5f).roundToInt(), pen.px(10f), false) }, onMenu, onOk
-    ) { l, p, picture, now, near, liked ->
+    ) { l, p, picture, now, near, liked, at ->
         val ink = l as PosterInk?
         val w = p.wide.dp.toPx()
         val h = w * 1.5f
@@ -405,6 +405,14 @@ internal fun PosterField(vm: AppViewModel, posters: Hand<out Any>, field: Field,
         }
         if (picture != null) drawImage(picture.image, alpha = shown)
         if (liked) drawImage(heart, Offset(w - 6.dp.toPx() - heart.width, 6.dp.toPx()), colorFilter = ColorFilter.tint(Riggy.AccentBright))
+        // How far it has been watched.
+        val part = done(at)
+        if (part > 0f) {
+            val thick = 4.dp.toPx(); val from = 8.dp.toPx(); val long = w - 2 * from; val y = h - 12.dp.toPx()
+            drawRoundRect(Color(0xB3000000), Offset(from - 1f, y - 1f), Size(long + 2f, thick + 2f), CornerRadius(thick))
+            drawRoundRect(Color(0x66FFFFFF), Offset(from, y), Size(long, thick), CornerRadius(thick))
+            drawRoundRect(Riggy.AccentBright, Offset(from, y), Size((long * part).coerceIn(thick, long), thick), CornerRadius(thick))
+        }
         if (ink != null) {
             val left = 8.dp.toPx()
             val line = h + 6.dp.toPx()
@@ -448,7 +456,7 @@ fun KeeperField(vm: AppViewModel, channels: List<Channel>, mixed: Boolean, field
     CardField(
         vm, hand, field, prefix, first, modifier, 0.03f, { w -> CardPlan.of(w, 210f, 10f, 10f) { 74f } },
         { context, scope, pen, _ -> PictureShelf(context, scope, pen.px(58f).roundToInt(), pen.px(44f).roundToInt(), pen.px(9f), true) }, null, { onOk(channels[it]) }
-    ) { ink, p, picture, now, near, _ ->
+    ) { ink, p, picture, now, near, _, _ ->
         val w = p.wide.dp.toPx()
         val h = p.high.dp.toPx()
         drawRoundRect(if (near > 0.5f) Riggy.Panel2 else Riggy.Panel, size = Size(w, h), cornerRadius = CornerRadius(16.dp.toPx()))

@@ -230,7 +230,7 @@ object XtreamParser {
 
     /** Everything that's read of a channel, a film or a series in a provider's list. */
     val LISTED = listOf("stream_id", "series_id", "num", "name", "category_id", "category_ids", "stream_icon", "cover", "epg_channel_id", "tv_archive", "tv_archive_duration",
-        "container_extension", "rating", "year", "releaseDate", "release_date")
+        "container_extension", "rating", "year", "releaseDate", "release_date", "added", "last_modified")
 
     fun parseLive(item: JsonValue, playlistId: String, cats: Map<String, String>, ext: String): Channel? {
         val id = item["stream_id"].str()
@@ -259,7 +259,8 @@ object XtreamParser {
             group = groups[0], also = Once.of(groups.drop(1)),
             poster = item["stream_icon"].str(),
             rating = Once.of(ratingOf(item["rating"])),
-            year = Once.of(item["year"].str().ifBlank { M3uParser.yearOf(name) })
+            year = Once.of(item["year"].str().ifBlank { M3uParser.yearOf(name) }),
+            added = Fresh.time(item["added"].long())
             // What it's about is asked for when its page opens; see Repository.movieDetails.
         )
     }
@@ -275,7 +276,8 @@ object XtreamParser {
             group = groups[0], also = Once.of(groups.drop(1)),
             poster = item["cover"].str(),
             rating = Once.of(ratingOf(item["rating"])),
-            year = Once.of(release.take(4).takeIf { it.length == 4 && it.all(Char::isDigit) }.orEmpty())
+            year = Once.of(release.take(4).takeIf { it.length == 4 && it.all(Char::isDigit) }.orEmpty()),
+            added = Fresh.time(item["last_modified"].long())
             // What it's about comes with its episodes; see Repository.seasons.
         )
     }

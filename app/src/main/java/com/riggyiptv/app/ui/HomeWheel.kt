@@ -12,8 +12,10 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.LibraryAdd
 import androidx.compose.material.icons.outlined.List
 import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.Search
@@ -48,8 +50,16 @@ import kotlin.math.min
 class Shelves(
     val groups: List<String>, val counts: Map<String, Int>, val total: Int,
     /** The list this was made of, and what is in every category of it. */
-    private val from: Any? = null, private val lists: Map<String, List<Any>> = emptyMap()
+    private val from: Any? = null, private val lists: Map<String, List<Any>> = emptyMap(),
+    /** What came last, and the first ones that there are; both without what isn't for everyone (see [com.riggyiptv.app.core.Fresh]). */
+    private val newest: List<Any> = emptyList(), private val first: List<Any> = emptyList()
 ) {
+    val hasNew: Boolean get() = newest.isNotEmpty()
+    /** Twenty for a row on the home. */
+    val some: List<Any> = newest.ifEmpty { first }.take(20)
+    @Suppress("UNCHECKED_CAST")
+    fun <T> newest(lib: Any?): List<T> = if (lib != null && lib === from) newest as List<T> else emptyList()
+
     /** What's in a category, if this was made of [lib]. */
     @Suppress("UNCHECKED_CAST")
     fun <T> of(lib: Any?, group: String): List<T>? = if (lib != null && lib === from) lists[group].orEmpty() as List<T> else null
@@ -263,13 +273,28 @@ private fun shelfRows(vm: AppViewModel, s: Section, wheel: Wheel, load: Load<*>,
         is Load.Ready -> {
             val begun = vm.history.firstOrNull { it.ref.kind == kind }?.takeIf { Library.resumePosition(it) > 0 }
             val rows = ArrayList<HomeRow>()
-            if (begun != null) rows += HomeRow("on", if (kind == ContentKind.MOVIE) Tidy.film(begun.title).title else begun.title, under = "Carry on watching", icon = Icons.Filled.PlayArrow, red = true) { vm.playEntry(begun) }
+            if (begun != null) rows += HomeRow("on", if (kind == ContentKind.MOVIE) Tidy.film(begun.title).title else begun.title, under = "Continue watching", icon = Icons.Filled.PlayArrow, red = true) { vm.playEntry(begun) }
             rows += HomeRow("find", "Search ${s.label.lowercase()}", icon = Icons.Outlined.Search) { vm.findOn(s) }
             rows += HomeRow(HOME_ALL, all, shelves?.total, icon = icon) { vm.openShelf(s, AppViewModel.ALL) }
+            if (shelves?.hasNew == true) rows += HomeRow("new", newName(s), icon = NewSign) { vm.openShelf(s, AppViewModel.NEWEST) }
             rows + categories(shelves, wheel) { vm.openShelf(s, it) }
         }
         else -> listOf(HomeRow("wait", waiting, quiet = true))
     }
+}
+
+/** A series is new again with every episode that's added to it. */
+fun newName(s: Section): String = if (s == Section.MOVIES) "Recently added" else "Recently updated"
+val NewSign: ImageVector get() = Icons.Outlined.LibraryAdd
+
+/** The lines above the provider's own categories: what was begun, and what has just come. */
+fun ownShelves(vm: AppViewModel, s: Section): List<HomeRow> {
+    val sh = if (s == Section.MOVIES) vm.movieShelves else vm.seriesShelves
+    val begun = if (s == Section.MOVIES) vm.begunMovies.size else vm.begunSeries.size
+    return listOfNotNull(
+        if (begun > 0) HomeRow(AppViewModel.BEGUN, "Continue watching", begun, icon = Icons.Outlined.PlayCircle) else null,
+        if (sh?.hasNew == true) HomeRow(AppViewModel.NEWEST, newName(s), icon = NewSign) else null
+    )
 }
 
 private fun favouriteRows(vm: AppViewModel): List<HomeRow> {

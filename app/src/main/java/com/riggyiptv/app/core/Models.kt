@@ -81,7 +81,9 @@ data class Movie(
     val rating: String = "",
     val year: String = "",
     val plot: String = "",
-    val also: List<String> = emptyList()
+    val also: List<String> = emptyList(),
+    /** When the provider added it, in seconds; 0 if it doesn't say. */
+    val added: Int = 0
 ) {
     fun isIn(category: String) = group == category || category in also
 }
@@ -94,7 +96,9 @@ data class Series(
     val rating: String = "",
     val year: String = "",
     val plot: String = "",
-    val also: List<String> = emptyList()
+    val also: List<String> = emptyList(),
+    /** When it was last changed, which is when an episode came; in seconds, 0 if the provider doesn't say. */
+    val added: Int = 0
 )
 
 data class Episode(

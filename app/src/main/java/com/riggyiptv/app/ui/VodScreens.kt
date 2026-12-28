@@ -132,19 +132,21 @@ fun MoviesScreen(vm: AppViewModel) {
     WithCatalogue(vm, vm.movies, "movies", "first:MOVIES", { it.movies.isEmpty() }, { vm.ensureMovies(force = true) }) { lib ->
         val search = vm.movieSearch
         val found = search.found
-        val visible = found ?: remember(lib, vm.movieGroup) { vm.moviesIn(vm.movieGroup) }
+        val visible = found ?: remember(lib, vm.movieGroup, when (vm.movieGroup) { AppViewModel.BEGUN -> vm.begunMovies; AppViewModel.NEWEST -> vm.movieShelves; else -> null }) { vm.moviesIn(vm.movieGroup) }
+        val own = remember(vm.movieShelves, vm.begunMovies) { ownShelves(vm, Section.MOVIES) }
+        val begun = vm.begun
         val shelf = if (found != null) "movies:found" else "movies:${vm.movieGroup}"
         LaunchedEffect(lib) { search.again() }
         Column(Modifier.fillMaxSize()) {
             PageHead(vm, "Movies", Section.MOVIES, visible.size, if (found != null) "found" else "titles", search, "movies:search")
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxSize()) {
-                CategoryColumn(vm, "movies:groups", vm.movieShelves, if (found != null) "" else vm.movieGroup, "movies:group", Modifier.width(categoryWidth()).fillMaxHeight(), "All movies", Icons.Outlined.Movie) { search.look(""); vm.movieGroup = it }
+                CategoryColumn(vm, "movies:groups", vm.movieShelves, if (found != null) "" else vm.movieGroup, "movies:group", Modifier.width(categoryWidth()).fillMaxHeight(), "All movies", Icons.Outlined.Movie, own = own) { search.look(""); vm.movieGroup = it }
                 Spacer(Modifier.width(12.dp))
                 if (visible.isEmpty()) NothingFound(search.query, "movies", Modifier.weight(1f))
                 else if (LocalRemote.current) {
                     val hand = remember(visible) { posters(visible.size, { visible[it].ref.key }, { visible[it].poster }, { visible[it].name }) { val m = visible[it]; underPoster(m.year, m.name, m.rating) } }
-                    PosterField(vm, hand, vm.field(shelf), "movie", "first:MOVIES", Modifier.weight(1f).fillMaxHeight(), { vm.toggleFavourite(visible[it]) }) { vm.push(Screen.MovieDetail(visible[it])) }
+                    PosterField(vm, hand, vm.field(shelf), "movie", "first:MOVIES", Modifier.weight(1f).fillMaxHeight(), { vm.toggleFavourite(visible[it]) }, { begun[visible[it].ref.id] ?: 0f }) { vm.push(Screen.MovieDetail(visible[it])) }
                 } else LazyVerticalGrid(
                     columns = GridCells.Adaptive(108.dp),
                     state = vm.gridState(shelf),
@@ -170,14 +172,15 @@ fun SeriesScreen(vm: AppViewModel) {
     WithCatalogue(vm, vm.series, "series", "first:SERIES", { it.series.isEmpty() }, { vm.ensureSeries(force = true) }) { lib ->
         val search = vm.seriesSearch
         val found = search.found
-        val visible = found ?: remember(lib, vm.seriesGroup) { vm.seriesIn(vm.seriesGroup) }
+        val visible = found ?: remember(lib, vm.seriesGroup, when (vm.seriesGroup) { AppViewModel.BEGUN -> vm.begunSeries; AppViewModel.NEWEST -> vm.seriesShelves; else -> null }) { vm.seriesIn(vm.seriesGroup) }
+        val own = remember(vm.seriesShelves, vm.begunSeries) { ownShelves(vm, Section.SERIES) }
         val shelf = if (found != null) "series:found" else "series:${vm.seriesGroup}"
         LaunchedEffect(lib) { search.again() }
         Column(Modifier.fillMaxSize()) {
             PageHead(vm, "Series", Section.SERIES, visible.size, if (found != null) "found" else "shows", search, "series:search")
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxSize()) {
-                CategoryColumn(vm, "series:groups", vm.seriesShelves, if (found != null) "" else vm.seriesGroup, "series:group", Modifier.width(categoryWidth()).fillMaxHeight(), "All series", Icons.Outlined.VideoLibrary) { search.look(""); vm.seriesGroup = it }
+                CategoryColumn(vm, "series:groups", vm.seriesShelves, if (found != null) "" else vm.seriesGroup, "series:group", Modifier.width(categoryWidth()).fillMaxHeight(), "All series", Icons.Outlined.VideoLibrary, own = own) { search.look(""); vm.seriesGroup = it }
                 Spacer(Modifier.width(12.dp))
                 if (visible.isEmpty()) NothingFound(search.query, "series", Modifier.weight(1f))
                 else if (LocalRemote.current) {

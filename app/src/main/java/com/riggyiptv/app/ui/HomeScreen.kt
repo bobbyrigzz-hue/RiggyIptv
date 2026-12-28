@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.riggyiptv.app.core.ContentKind
 import com.riggyiptv.app.core.Favourite
+import com.riggyiptv.app.core.Movie
 import com.riggyiptv.app.core.WatchEntry
 import com.riggyiptv.app.core.XtreamParser
 import java.util.Calendar
@@ -112,11 +113,11 @@ fun HomeScreen(vm: AppViewModel, compact: Boolean) {
                     items(vm.favourites.take(20), key = { it.ref.key }) { HomeFavourite(vm, it) }
                 }
             }
-            val films = (vm.movies as? Load.Ready)?.data?.movies.orEmpty()
+            val films = remember(vm.movieShelves) { vm.movieShelves?.some.orEmpty().filterIsInstance<Movie>() }
             if (films.isNotEmpty()) {
-                HomeRow("Films to try")
+                HomeRow(if (vm.movieShelves?.hasNew == true) "New films" else "Films to try")
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = ROW) {
-                    items(films.take(20), key = { it.ref.key }) { m ->
+                    items(films, key = { it.ref.key }) { m ->
                         PosterCard(m.name, m.year, m.poster, "home:film:${m.ref.key}", false, Modifier.width(118.dp)) { vm.push(Screen.MovieDetail(m)) }
                     }
                 }
