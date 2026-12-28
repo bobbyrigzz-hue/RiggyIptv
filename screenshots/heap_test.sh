@@ -8,7 +8,8 @@ type() { key 23; sleep 1.5; adb shell input text "$1"; sleep 0.8; key 66; sleep 
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
 curl -s "http://127.0.0.1:8765/_set?big=1&heavy=1"; echo
 adb root; sleep 3; adb wait-for-device; adb shell id
-adb shell setprop persist.traced.enable 1
+adb shell setprop persist.traced.enable 1; adb shell setprop persist.heapprofd.enable 1; sleep 2
+adb shell getprop | grep -E "heapprofd|traced|ro.build.type|ro.debuggable" | tee "$OUT/props.txt"
 adb install -r /tmp/release-check.apk; adb logcat -c
 adb shell cmd package compile -m speed-profile -f $PKG
 cat > /tmp/heap.cfg <<'C'
