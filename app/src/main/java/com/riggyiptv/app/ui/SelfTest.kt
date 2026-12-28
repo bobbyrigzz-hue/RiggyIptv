@@ -132,6 +132,12 @@ object SelfTest {
             val n = pb.player().audioDecoderCounters?.renderedOutputBufferCount ?: 0
             check(n > 10 && pb.audioTracks.any { it.selected } && pb.ui.blind == null, "it has sound ($n)")
         }
+        // A decoder of the TV's that doesn't work is left out from then on
+        val mp3 = chans[0].copy(ref = chans[0].ref.copy(id = "27"), name = "MP3 sound")
+        vm.playChannel(mp3, listOf(mp3)); moving("a channel in MP3, with the TV's own decoder")
+        check(com.riggyiptv.app.player.Decoders.doWithout("audio/mpeg") && !com.riggyiptv.app.player.Decoders.doWithout("audio/mpeg"), "the TV's decoder is given up on once")
+        vm.closePlayer(); vm.playChannel(mp3, listOf(mp3)); moving("the same with the app's")
+        check((pb.player().audioDecoderCounters?.renderedOutputBufferCount ?: 0) > 10, "and it has sound")
         vm.closePlayer(); vm.playChannel(chans[8], chans); moving("an ordinary channel after that")
         // The other way of doing sound can be chosen while something plays
         vm.setPlainSound(true); moving("it goes on with the sound worked out here"); check(vm.playback.plainSound && (pb.player().audioDecoderCounters?.renderedOutputBufferCount ?: 0) > 10, "and has sound")

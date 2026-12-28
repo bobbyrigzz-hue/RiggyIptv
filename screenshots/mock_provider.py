@@ -109,8 +109,8 @@ class H(BaseHTTPRequestHandler):
             if sid == 99: self.send_response(404); self.end_headers(); return
             # "heavy" is what a 4K channel sends: 25 Mbit/s, three minutes of it.
             heavy = cfg["heavy"] and os.path.exists(os.path.join(media, "heavy.ts"))
-            # Six channels that aren't in the list are in the other kinds of picture and sound there are.
-            kind = {21: "hevc", 22: "mp2", 23: "ac3", 24: "eac3", 25: "dts", 26: "mpeg2"}.get(sid) if not cfg["big"] else None
+            # Seven channels that aren't in the list are in the other kinds of picture and sound there are.
+            kind = {21: "hevc", 22: "mp2", 23: "ac3", 24: "eac3", 25: "dts", 26: "mpeg2", 27: "mp3"}.get(sid) if not cfg["big"] else None
             if kind and not os.path.exists(os.path.join(media, kind + ".ts")): kind = None
             data = whole(kind + ".ts" if kind else "heavy.ts" if heavy else "live.ts"); secs = 20 if kind else 180 if heavy else 60
             self.send_response(200); self.send_header("Content-Type", "video/mp2t"); self.send_header("Connection", "close"); self.end_headers()

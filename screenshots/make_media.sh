@@ -14,6 +14,7 @@ printf '1\n00:00:02,000 --> 00:00:08,000\nHello from the subtitles\n\n2\n00:05:0
 T="-f lavfi -i testsrc2=s=1280x720:r=25 -f lavfi -i sine=440 -t 20"
 [ -f hevc.ts ] || $FF $T -c:v libx265 -preset ultrafast -pix_fmt yuv420p -x265-params log-level=error:keyint=50 -c:a aac -b:a 96k -f mpegts hevc.ts
 [ -f mp2.ts ] || $FF $T $V -c:a mp2 -b:a 192k -f mpegts mp2.ts
+[ -f mp3.ts ] || $FF $T $V -c:a libmp3lame -b:a 128k -f mpegts mp3.ts
 [ -f ac3.ts ] || $FF $T $V -c:a ac3 -b:a 192k -f mpegts ac3.ts
 [ -f eac3.ts ] || $FF $T $V -ac 6 -c:a eac3 -b:a 384k -f mpegts eac3.ts
 [ -f dts.ts ] || $FF $T $V -ar 48000 -ac 2 -c:a dca -strict -2 -b:a 768k -f mpegts dts.ts
