@@ -77,6 +77,7 @@ class H(BaseHTTPRequestHandler):
             t = time.time(); print(f"{t:.2f} asked  {q.get('action', p)}", flush=True)
             self.api(q) if p == "/player_api.php" else self.guide()
             print(f"{time.time():.2f} given  {q.get('action', p)} in {time.time() - t:.2f} s", flush=True); return
+        if p == "/list.m3u": return self.raw(made("m3u", self.base()), "audio/x-mpegurl")
         if p == "/weather":
             if cfg["weather"] == "none": return self.no(503)
             h = int(time.time()) // 3600 * 3600
@@ -263,8 +264,17 @@ def made(a, base):
     """Written once and kept: making these lists takes a slow machine longer than the app waits for an answer."""
     with MAKING:
         k = (a, base, cfg["big"])
-        if k not in MADE: MADE[k] = big_guide() if a == "guide" else BIG[a](base)
+        if k not in MADE: MADE[k] = big_guide() if a == "guide" else big_m3u(base) if a == "m3u" else BIG[a](base)
     return MADE[k]
+def big_m3u(b):
+    """The same channels and films as one playlist file, and forty episodes of every series."""
+    cats = {str(i + 1): c for i, c in enumerate(CATS)}; out = ["#EXTM3U"]
+    row = lambda name, logo, group, url, more="": out.append(f'#EXTINF:-1 {more}tvg-name="{name}" tvg-logo="{logo}" group-title="{group}",{name}\n{url}')
+    for c in json.loads(big_live(b)): row(c["name"].replace('"', "'"), c["stream_icon"], cats.get(c["category_id"], "Other"), f"{b}/live/u/p/{c['stream_id']}.ts", f'tvg-id="{c["epg_channel_id"]}" ')
+    for f in json.loads(BIG["get_vod_streams"](b)): row(f["name"].replace('"', "'"), f["stream_icon"], f"FILMS {f['category_id']}", f"{b}/movie/u/p/{f['stream_id']}.{f['container_extension']}")
+    for i in range(int(40000 * cfg["big"])): row(f"Show {i // 40} S{i % 40 // 10 + 1:02d}E{i % 10 + 1:02d}", f"{b}/art/movie-{i % 8 + 1}.png", f"SERIES {i // 400}", f"{b}/series/u/p/{i}.mkv")
+    return "\n".join(out).encode()
+
 BIG = {"get_live_categories": lambda b: json.dumps([{"category_id": str(i + 1), "category_name": c} for i, c in enumerate(CATS)]).encode(), "get_live_streams": big_live,
        "get_vod_categories": lambda b: json.dumps([{"category_id": str(i + 1), "category_name": f"{['EN', 'NL', 'DE', 'FR', '4K', 'TR'][i // 10]}| {FILMS[i % 10]}"} for i in range(60)]).encode(), "get_vod_streams": big_films,
        "get_series_categories": lambda b: json.dumps([{"category_id": str(i + 1), "category_name": f"{['EN', 'NL', 'DE', 'FR'][i // 10]}| {FILMS[i % 10]}"} for i in range(40)]).encode(), "get_series": big_series}
