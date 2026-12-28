@@ -20,6 +20,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Build
         run: |
+          # Only here: the shell may look into it.
+          sed -i '0,/<activity/s//<profileable android:shell="true" \/>\n        <activity/' app/src/main/AndroidManifest.xml; grep -n -A1 profileable app/src/main/AndroidManifest.xml
           chmod +x gradlew && ./gradlew --no-daemon assembleRelease
           keytool -genkeypair -keystore /tmp/check.jks -storepass check123 -alias check -keyalg RSA -validity 9 -dname CN=check
           $ANDROID_HOME/build-tools/35.0.0/apksigner sign --ks /tmp/check.jks --ks-pass pass:check123 --out /tmp/release-check.apk app/build/outputs/apk/release/app-release-unsigned.apk
