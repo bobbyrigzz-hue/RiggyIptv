@@ -12,6 +12,10 @@ RiggyIPTV has been redesigned from top to bottom.
 - Movies and Series have a search bar of their own
 - Every package your provider gives you is listed, with VIP packages together at the top
 - Update content, in Settings, gets the newest channels, movies, series and TV guide
+- Very large playlists open several times faster, and the TV guide is there at once
+- Adding a playlist: paste the whole message from your provider, and the form fills itself in
+- Back to the last channel with one tap in the player
+- A note on the home page a week before your subscription ends
 - Catch-up goes back as far as your provider keeps it, up to 90 days
 - Room light: the picture that's playing lights the page around it
 - Lock screen and headphone buttons work while you watch
