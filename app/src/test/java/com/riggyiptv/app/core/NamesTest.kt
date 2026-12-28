@@ -222,4 +222,18 @@ class NamesTest {
         assertEquals("many without a country go together at the end", "Other", many.branches.last().title)
         assertEquals(14, many.branches.last().groups.size)
     }
+
+    /** Whatever a provider writes, nothing stops the app. */
+    @Test fun anyNameAtAll() {
+        val r = java.util.Random(5)
+        val bits = listOf("UK", "US", "VIP", "V.I.P", "ⱽᴵᴾ", "🆅🅸🅿", "🇬🇧", "🇬", "|", "| ", ": ", " - ", "-", "–", "(", ")", "[", "]", "( )", "()", "[]", "(LIVE EVENT)", "(", "###", "#", "★", "⚽", "\uFE0F", "\u200D", " ", "  ", "\u00A0", "\t", "4K", "ᵁᴴᴰ", "³⁸⁴⁰ᴾ", "HD/RAW", "/", "HD", "HEVC", "24/7", "PPV", "SPORT", "One", "é", "Ä", "日本", "عربي", "(2024)", "[1999]", "(", "S01E02", "+", "&", ".", ",", "'", "\"", "\uD83D", "\uDC00", "0", "12", "GREECE", "EX-YU", "EN", "AR|", "_", "*", "•", "▎", "►")
+        repeat(200_000) {
+            val n = buildString { repeat(r.nextInt(8)) { append(bits[r.nextInt(bits.size)]) } }
+            try {
+                Names.channel(n); Names.category(n); Names.isHeading(n); Names.isVip(n); Names.saysWhere(n); Names.letters(n); Names.simple(n)
+                Tidy.film(n); Tidy.channel(n); Tidy.group(n); EpgMatcher.normalize(n); Finder(n).rank(n); Finder(n).matches("UK| SPORT"); Names.pin(Names.category(n)); Names.withoutVip(Names.category(n)); Names.country(n)
+                M3uParser.parse("#EXTM3U\n#EXTINF:-1 tvg-name=\"$n\" group-title=\"$n\",$n\nhttp://h/live/$n.ts\n$n").let { M3uParser.toLibrary("p", it) }
+            } catch (e: Throwable) { throw AssertionError("'$n': $e", e) }
+        }
+    }
 }
