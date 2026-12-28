@@ -15,7 +15,7 @@ data class Town(val country: String, val name: String, val lat: Double, val lon:
         fun load(s: String): Town? {
             val p = s.split('|')
             if (p.size != 4) return null
-            return Town(p[0], p[1], p[2].toDoubleOrNull() ?: return null, p[3].toDoubleOrNull() ?: return null)
+            return Town(p[0], p[1], numberOf(p[2]) ?: return null, numberOf(p[3]) ?: return null)
         }
     }
 }
@@ -29,7 +29,7 @@ object Towns {
             val cc = line.substringBefore('|')
             val list = line.substringAfter('|', "").split(';').mapNotNull { t ->
                 val p = t.split(',')
-                if (p.size != 3) null else Town(cc, p[0], p[1].toDoubleOrNull() ?: return@mapNotNull null, p[2].toDoubleOrNull() ?: return@mapNotNull null)
+                if (p.size != 3) null else Town(cc, p[0], numberOf(p[1]) ?: return@mapNotNull null, numberOf(p[2]) ?: return@mapNotNull null)
             }
             if (cc.length == 2 && list.isNotEmpty()) out[cc] = list
         }
@@ -44,7 +44,7 @@ object Towns {
         repeat(3) {
             val p = zones[name] ?: return null
             if (p.size == 2) { name = p[1]; return@repeat }
-            return Town(p[1], name.substringAfterLast('/').replace('_', ' '), p[2].toDoubleOrNull() ?: return null, p[3].toDoubleOrNull() ?: return null)
+            return Town(p[1], name.substringAfterLast('/').replace('_', ' '), numberOf(p[2]) ?: return null, numberOf(p[3]) ?: return null)
         }
         return null
     }

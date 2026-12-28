@@ -6,6 +6,22 @@ import java.io.StringReader
 class JsonException(message: String) : Exception(message)
 
 /**
+ * The number that is written there, or nothing. Kotlin's own toDoubleOrNull runs a very long expression over the text
+ * first: for the ratings of ninety thousand films that took a TV longer than reading them, and most of its memory.
+ */
+fun numberOf(text: String): Double? {
+    var a = 0
+    var b = text.length
+    while (a < b && text[a] <= ' ') a++
+    while (b > a && text[b - 1] <= ' ') b--
+    if (a == b || b - a > 64) return null
+    var any = false
+    for (i in a until b) when (text[i]) { in '0'..'9' -> any = true; '.', '-', '+', 'e', 'E' -> Unit; else -> return null }
+    if (!any) return null
+    return try { java.lang.Double.parseDouble(if (a == 0 && b == text.length) text else text.substring(a, b)) } catch (_: NumberFormatException) { null }
+}
+
+/**
  * Small JSON tree. Accessors are deliberately lenient because Xtream Codes panels are
  * inconsistent: numbers arrive as strings, empty objects arrive as [] and fields go missing.
  */
@@ -29,8 +45,8 @@ sealed class JsonValue {
     }
 
     fun long(default: Long = 0L): Long = when (this) {
-        is Num -> raw.toLongOrNull() ?: raw.toDoubleOrNull()?.toLong() ?: default
-        is Str -> value.trim().let { it.toLongOrNull() ?: it.toDoubleOrNull()?.toLong() } ?: default
+        is Num -> raw.toLongOrNull() ?: numberOf(raw)?.toLong() ?: default
+        is Str -> value.trim().let { it.toLongOrNull() ?: numberOf(it)?.toLong() } ?: default
         is Bool -> if (value) 1L else 0L
         else -> default
     }
@@ -38,8 +54,8 @@ sealed class JsonValue {
     fun int(default: Int = 0): Int = long(default.toLong()).toInt()
 
     fun double(default: Double = 0.0): Double = when (this) {
-        is Num -> raw.toDoubleOrNull() ?: default
-        is Str -> value.trim().toDoubleOrNull() ?: default
+        is Num -> numberOf(raw) ?: default
+        is Str -> numberOf(value) ?: default
         else -> default
     }
 

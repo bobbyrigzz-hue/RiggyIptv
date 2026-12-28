@@ -78,6 +78,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.size.Size
 import coil.transform.Transformation
+import com.riggyiptv.app.core.numberOf
 import com.riggyiptv.app.core.About
 import com.riggyiptv.app.core.Episode
 import com.riggyiptv.app.core.Library
@@ -187,7 +188,7 @@ private fun lit() = LocalTextStyle.current.copy(shadow = Shadow(Color.Black.copy
 @Composable
 private fun Facts(rating: String, items: List<String>, signs: List<String>) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        rating.toDoubleOrNull()?.takeIf { it > 0 }?.let {
+        numberOf(rating)?.takeIf { it > 0 }?.let {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.Star, "Rated", tint = Color(0xFFF2EDE9), modifier = Modifier.size(17.dp))
                 Spacer(Modifier.width(4.dp))

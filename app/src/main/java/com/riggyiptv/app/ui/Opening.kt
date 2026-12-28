@@ -285,7 +285,7 @@ private class IrisPictures(private val context: Context) {
 
     private fun read(n: Int, into: Bitmap?): Bitmap? = try {
         val o = BitmapFactory.Options().apply { inMutable = true; inBitmap = into; inScaled = false }
-        context.assets.open("opening/iris-%03d.jpg".format(java.util.Locale.US, n)).use { BitmapFactory.decodeStream(it, null, o) }
+        context.assets.open("opening/iris-${n.toString().padStart(3, '0')}.jpg").use { BitmapFactory.decodeStream(it, null, o) }
     } catch (_: Exception) { null } catch (_: OutOfMemoryError) { null }
 
     /** Calls [draw] with the picture for [frame], and with the next one on top so it moves smoothly. */

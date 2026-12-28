@@ -168,6 +168,17 @@ class M3uTest {
         }
     }
 
+    @Test fun numbersAreTheSame() {
+        val r = java.util.Random(3)
+        val bits = listOf("1", "2", "0", "7", "12", ".", "-", "+", "e", "E", " ", "9.5")
+        repeat(100_000) {
+            val t = buildString { repeat(1 + r.nextInt(6)) { append(bits[r.nextInt(bits.size)]) } }
+            assertEquals(t, t.toDoubleOrNull(), numberOf(t))
+        }
+        assertEquals(listOf(null, null, null, null, 6.8, 0.0, 10.0), listOf("", " ", "N/A", "8/10", " 6.8\n", "0", "10").map(::numberOf))
+        assertEquals(7L, JsonValue.Str("7.9").long()); assertEquals(3L, JsonValue.Str("").long(3)); assertEquals(3.0, JsonValue.Str("?").double(3.0), 0.0)
+    }
+
     @Test fun stableIdsAreDeterministic() {
         assertEquals(stableId("abc"), stableId("abc"))
         assertFalse(stableId("abc") == stableId("abd"))
