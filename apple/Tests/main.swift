@@ -627,5 +627,51 @@ do {
     for u in ["http://p/original/abc.jpg", "", "https://image.tmdb.org/t/p/", "https://image.tmdb.org/t/p/weird/abc.jpg"] { eq(PosterSize.fit(u, width: 300), nil, "no choice: \(u)") }
 }
 
+// Whatever a provider sends, nothing stops the app: a sum that's too large or a place past the end would.
+do {
+    var seed: UInt64 = 5
+    func dice(_ n: Int) -> Int { seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407; return Int((seed >> 33) % UInt64(n)) }
+    let bits = ["UK", "US", "VIP", "V.I.P", "ⱽᴵᴾ", "🆅🅸🅿", "🇬🇧", "🇬", "|", "| ", ": ", " - ", "-", "–", "(", ")", "[", "]", "( )", "()", "[]", "(LIVE EVENT)", "###", "#", "★", "⚽", "\u{FE0F}", "\u{200D}", " ", "  ", "\u{A0}", "\t",
+                "4K", "ᵁᴴᴰ", "³⁸⁴⁰ᴾ", "HD/RAW", "/", "HD", "HEVC", "24/7", "PPV", "SPORT", "One", "é", "Ä", "日本", "عربي", "(2024)", "[1999]", "S01E02", "+", "&", ".", ",", "'", "\"", "\u{FFFD}", "0", "12", "GREECE", "EX-YU", "EN", "AR|", "_", "*", "•", "▎", "►",
+                "http://", "https", "?username=", "&password=", ":8080", "get.php", "Username:", "Pass", "\n", "=", "{utc}", "${start}", "2024-01-01 20:00:00", "2024-01-01:20-00", "99999999999999999999", "9223372036854775807", "-9223372036854775808", "%", "%zz", "1:2:3"]
+    func made(_ n: Int) -> String { (0..<dice(n)).map { _ in bits[dice(bits.count)] }.joined() }
+    for i in 0..<30_000 {
+        let n = made(8)
+        let c = Names.category(n)
+        _ = (Names.channel(n), Names.film(n), Names.isHeading(n), Names.simple(n), Names.withoutVip(c), Names.country(n), Names.flag(n), Names.pin(c), Names.isVip(n), EpgMatcher.normalize(n))
+        _ = (XtreamUrls.normalizeServer(n), XtreamUrls.tidyScheme(n), XtreamUrls.hasScheme(n), XtreamUrls.parseGetPhpLink(n), Base64Text.decodeIfEncoded(n), formDecode(n), n.oneLine)
+        _ = (Catchup.lengthMs(id: n + "|\(n)|9223372036854775807", m3u: i % 2 == 0), Catchup.xtreamStartFromServer(n), XtreamParser.parseDuration(n), PosterSize.fit(n, width: Double(dice(3000))), XmltvTime.parse(n))
+        if i % 20 == 0 { _ = (ProviderText.read(made(14)), Catchup.moveStart(n, minutes: 5), Catchup.later(id: "1|\(n)|60|\(n)", minutes: 7), Catchup.m3uUrl(channelUrl: n, type: ["xc", "fs", "append", "default", "shift", n][dice(6)], source: n, start: 1_700_000_000_000, stop: 1_700_003_600_000, now: 1_700_009_000_000)) }
+        if i % 4 == 0 { _ = M3uParser.toLibrary(playlistId: "p", result: M3uParser.parse("#EXTM3U\n#EXTINF:-1 tvg-name=\"\(n)\" catchup-days=\"\(made(3))\" group-title=\"\(n)\",\(made(5))\n\(made(6))\n#EXTINF:0,\(made(5))\nhttp://h/series/u/p/\(n).mkv\n\(n)")) }
+    }
+    // Answers with other things in them than there should be, and with pieces missing.
+    let odd = ["0", "-1", "1", "9223372036854775807", "-9223372036854775808", "99999999999999999999999", "1e300", "-1e300", "1.5", "null", "true", "\"\"", "\"x\"", "[]", "{}", "[[]]", "\"9223372036854775807\"", "\"-9223372036854775808\"", "\"99999999999999999\"", "\"1e18\"", "\"9223372036854775807:00:00\"", "\"9223372036854775807:00\"", "\"٣:٤\"", "[1,\"2\",null]", "\"\\ud800\"", "\"2024-01-01 20:00:00\""]
+    let keys = ["user_info", "auth", "exp_date", "status", "max_connections", "allowed_output_formats", "server_info", "timezone", "stream_id", "series_id", "num", "name", "category_id", "category_ids", "category_name", "stream_icon", "cover", "epg_channel_id", "tv_archive", "tv_archive_duration", "rating", "added", "last_modified", "container_extension", "year",
+                "episodes", "seasons", "season", "season_number", "episode_num", "id", "info", "duration_secs", "duration", "title", "epg_listings", "start_timestamp", "stop_timestamp", "start", "has_archive", "description", "genre", "cast", "backdrop_path", "releasedate", "plot"]
+    func value(_ deep: Int) -> String {
+        if deep > 0, dice(3) == 0 { return "[" + (0..<dice(3)).map { _ in value(deep - 1) }.joined(separator: ",") + "]" }
+        if deep > 0, dice(2) == 0 { return object(deep - 1) }
+        return odd[dice(odd.count)]
+    }
+    func object(_ deep: Int) -> String { "{" + (0..<(1 + dice(7))).map { _ in "\"\(keys[dice(keys.count)])\":\(value(deep))" }.joined(separator: ",") + "}" }
+    let cats = ["1": "News", "0": ""]
+    var read = 0
+    for i in 0..<30_000 {
+        var text = Array((i % 3 == 0 ? "[" + (0..<dice(4)).map { _ in object(2) }.joined(separator: ",") + "]" : object(3)).utf8)
+        if i % 5 == 0, !text.isEmpty { for _ in 0..<(1 + dice(3)) { text[dice(text.count)] = UInt8(dice(256)) } }
+        if i % 7 == 0 { text = Array(text.prefix(dice(text.count + 1))) }
+        let data = Data(text)
+        var all: [J] = J.list(data, only: XtreamParser.listed) ?? []
+        if let j = try? J.parse(data) { all.append(j); all += j.array; all += j.fields.map { $0.1 }; read += 1 }
+        for j in all {
+            _ = (XtreamParser.parseLive(j, playlistId: "p", cats: cats, ext: "ts"), XtreamParser.parseMovie(j, playlistId: "p", cats: cats), XtreamParser.parseSeries(j, playlistId: "p", cats: cats))
+            _ = (XtreamParser.parseSeriesInfo(j, playlistId: "p"), XtreamParser.parseEpgTable(j, channelId: "c"), XtreamParser.parseCategories(j), MediaExtras.from(j), MediaExtras.from(j["info"]))
+            if let a = try? XtreamParser.parseAuth(j) { _ = (XtreamParser.ending(a.expiresAt), XtreamParser.formatDate(a.expiresAt)) }
+        }
+    }
+    check(read > 10_000, "whatever a provider sends")
+    for t in [Int.max, Int.min, 9_000_000_000_000_000, -1, 0] { _ = (XtreamParser.ending(t, now: 1_700_000_000_000), XtreamParser.formatDate(t)) }
+}
+
 print("\(passes) checks passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

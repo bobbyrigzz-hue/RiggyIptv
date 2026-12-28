@@ -17,13 +17,16 @@ enum Catchup {
     private static let xtreamLiveRx = Rx("^(https?://[^/]+(?:/[^/]+)*?)/(?:live/)?([^/]+)/([^/]+)/(\\d+)(?:\\.\\w+)?(\\?.*)?$")
     private static let placeholderRx = Rx("\\$?\\{([A-Za-z]+)(?::(\\d+))?\\}")
 
+    /// Whether something is written like the pattern: digits for its noughts, a space or a T for its space.
+    private static func written(_ t: [UInt8], as pattern: String) -> Bool {
+        t.count == pattern.utf8.count && zip(t, pattern.utf8).allSatisfy { a, c in c == 48 ? a &- 48 < 10 : c == 32 ? a == 32 || a == 84 : a == c }
+    }
+    private static func written(_ s: String, as pattern: String) -> Bool { written(Array(s.utf8), as: pattern) }
+
     /// "2024-01-01 20:00:00" (provider clock) -> "2024-01-01:20-00". Returns "" if unrecognised.
     static func xtreamStartFromServer(_ s: String) -> String {
         let t = Array(s.trimmed.utf8.prefix(16))
-        guard t.count == 16 else { return "" }
-        for (i, c) in "0000-00-00 00:00".utf8.enumerated() {
-            guard c == 48 ? t[i] &- 48 < 10 : c == 32 ? t[i] == 32 || t[i] == 84 : t[i] == c else { return "" }
-        }
+        guard written(t, as: "0000-00-00 00:00") else { return "" }
         func part(_ r: Range<Int>) -> String { String(decoding: t[r], as: UTF8.self) }
         return "\(part(0..<10)):\(part(11..<13))-\(part(14..<16))"
     }
@@ -53,10 +56,10 @@ enum Catchup {
     static func lengthMs(id: String, m3u: Bool) -> Int {
         let parts = id.components(separatedBy: "|")
         if m3u {
-            guard parts.count >= 3, let a = Int(parts[parts.count - 2]), let b = Int(parts[parts.count - 1]), b > a else { return 0 }
+            guard parts.count >= 3, let a = parts[parts.count - 2].whole, let b = parts[parts.count - 1].whole, b > a else { return 0 }
             return b - a
         }
-        return parts.count >= 3 ? (Int(parts[2]) ?? 0) * 60_000 : 0
+        return parts.count >= 3 ? max(0, min(parts[2].whole ?? 0, 100_000)) * 60_000 : 0
     }
 
     /// "2024-01-01:20-00" moved on by some minutes (the provider's own clock, so no time zones).
@@ -65,14 +68,14 @@ enum Catchup {
         f.locale = Locale(identifier: "en_US_POSIX")
         f.timeZone = TimeZone(identifier: "UTC")
         f.dateFormat = "yyyy-MM-dd:HH-mm"
-        guard let d = f.date(from: s) else { return s }
+        guard written(s, as: "0000-00-00:00-00"), let d = f.date(from: s) else { return s }
         return f.string(from: d.addingTimeInterval(Double(minutes) * 60))
     }
 
     /// The Xtream id for the same recording from `minutes` later.
     static func later(id: String, minutes: Int) -> String {
         var parts = id.components(separatedBy: "|")
-        guard minutes > 0, parts.count >= 3, let total = Int(parts[2]) else { return id }
+        guard minutes > 0, parts.count >= 3, let total = parts[2].whole else { return id }
         parts[1] = moveStart(parts[1], minutes: minutes)
         parts[2] = String(max(1, total - minutes))
         if parts.count > 3 { parts[3] = moveStart(parts[3], minutes: minutes) }
@@ -96,7 +99,7 @@ enum Catchup {
 
         func fill(_ template: String) -> String {
             placeholderRx.replace(template) { g in
-                let div = max(1, Int(g[2]) ?? 1)
+                let div = max(1, g[2].whole ?? 1)
                 switch g[1] {
                 case "utc", "start": return String(startSec)
                 case "utcend", "end": return String(stopSec)

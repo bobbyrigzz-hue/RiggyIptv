@@ -748,7 +748,7 @@ final class AppModel: ObservableObject {
             return try resolveUrls(moved)
         }
         let parts = item.ref.id.components(separatedBy: "|")
-        guard parts.count >= 3, let start = Int(parts[parts.count - 2]), let stop = Int(parts[parts.count - 1]) else { return try resolveUrls(item) }
+        guard parts.count >= 3, let start = parts[parts.count - 2].whole, let stop = parts[parts.count - 1].whole else { return try resolveUrls(item) }
         let channelId = parts.dropLast(2).joined(separator: "|")
         guard let ch = live.value?.channels.first(where: { $0.ref.playlistId == item.ref.playlistId && $0.ref.id == channelId }) else { return try resolveUrls(item) }
         return [Catchup.m3uUrl(channelUrl: ch.ref.directUrl, type: ch.catchupType, source: ch.catchupSource,

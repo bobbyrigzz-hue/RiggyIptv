@@ -176,7 +176,7 @@ struct MediaExtras: Hashable {
     /// "02:04:11", "1:45", "48:00", "124", "124 min", "7440" (seconds)
     private static func length(said s: String) -> String {
         let t = s.trimmed, parts = t.split(separator: ":").map(String.init)
-        if parts.count == 2 || parts.count == 3, let a = Int(parts[0]), let b = Int(parts[1]) {
+        if parts.count == 2 || parts.count == 3, let a = parts[0].whole, let b = parts[1].whole {
             let m = parts.count == 2 && a > 4 ? a : a * 60 + b
             return m > 0 ? length(m) : ""
         }

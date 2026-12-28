@@ -47,7 +47,7 @@ enum M3uParser {
                 let tvg = a["url-tvg"] ?? a["x-tvg-url"] ?? a["tvg-url"] ?? ""
                 if epgUrl.isEmpty && !tvg.isBlank { epgUrl = tvg.before(",").trimmed }
                 defType = a["catchup"] ?? a["catchup-type"] ?? ""
-                defDays = Int(a["catchup-days"] ?? a["timeshift"] ?? "") ?? 0
+                defDays = (a["catchup-days"] ?? a["timeshift"] ?? "").whole ?? 0
                 defSource = a["catchup-source"] ?? ""
             } else if line.hasPrefixCI("#EXTINF") {
                 let sep = separatorIndex(line)
@@ -56,7 +56,7 @@ enum M3uParser {
                 let a = attributes(head)
                 let tvgName = a["tvg-name"] ?? ""
                 let cType = (a["catchup"] ?? a["catchup-type"] ?? "").ifBlank(defType)
-                var cDays = Int(a["catchup-days"] ?? a["timeshift"] ?? a["tvg-rec"] ?? "") ?? defDays
+                var cDays = (a["catchup-days"] ?? a["timeshift"] ?? a["tvg-rec"] ?? "").whole ?? defDays
                 if cDays <= 0 && !cType.isBlank { cDays = 7 }
                 pending = M3uEntry(
                     name: title.ifBlank(tvgName).ifBlank("Channel"),

@@ -65,11 +65,11 @@ struct J {
         switch raw {
         case let n as NSNumber:
             let d = n.doubleValue
-            return d.isFinite && abs(d) < 9e15 ? Int(d) : def
+            return d.isFinite && abs(d) < 1e15 ? Int(d) : def
         case let s as String:
             let t = s.trimmed
-            if let i = Int(t) { return i }
-            if let d = Double(t), d.isFinite, abs(d) < 9e15 { return Int(d) }
+            if let i = t.whole { return i }
+            if let d = Double(t), d.isFinite, abs(d) < 1e15 { return Int(d) }
             return def
         default: return def
         }

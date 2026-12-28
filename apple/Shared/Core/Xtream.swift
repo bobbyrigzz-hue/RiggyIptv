@@ -264,7 +264,7 @@ enum XtreamParser {
         }
         let eps = v["episodes"]
         if eps.isObject {
-            for (k, list) in eps.fields { for e in list.array { add(e, Int(k) ?? 0) } }
+            for (k, list) in eps.fields { for e in list.array { add(e, k.whole ?? 0) } }
         } else if eps.isArray {
             for (i, x) in eps.array.enumerated() {
                 if x.isArray { for e in x.array { add(e, i + 1) } } else { add(x, 0) }
@@ -295,7 +295,7 @@ enum XtreamParser {
     }
 
     static func parseDuration(_ s: String) -> Int {
-        let parts = s.trimmed.split(separator: ":").compactMap { Int($0) }
+        let parts = s.trimmed.split(separator: ":").compactMap { $0.whole.map { max(0, min($0, 1_000_000)) } }
         switch parts.count {
         case 3: return parts[0] * 3600 + parts[1] * 60 + parts[2]
         case 2: return parts[0] * 60 + parts[1]

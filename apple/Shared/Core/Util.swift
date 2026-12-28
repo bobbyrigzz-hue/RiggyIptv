@@ -76,6 +76,12 @@ extension String {
     func take(_ n: Int) -> String { String(prefix(n)) }
 }
 
+extension StringProtocol {
+    /// The whole number that's written there, as long as it's one that can be reckoned with. A sum that's too large stops an app,
+    /// and there are providers with "9223372036854775807" for something that has no end.
+    var whole: Int? { Int(self).flatMap { $0.magnitude < 1_000_000_000_000_000 ? $0 : nil } }
+}
+
 /// Small regex helper on top of NSRegularExpression. Unmatched groups come back as "".
 struct Rx {
     let re: NSRegularExpression
