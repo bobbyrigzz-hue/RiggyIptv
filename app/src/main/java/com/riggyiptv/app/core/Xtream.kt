@@ -159,7 +159,6 @@ object XtreamParser {
         )
     }
 
-    /** The categories' names by their numbers, in the provider's own order. */
     /** Everything there is, when only one category was asked for: this panel doesn't know the question. */
     fun isEverything(got: Int, all: Int): Boolean = all > 0 && got >= if (all > 50) all * 8 / 10 else all
 
@@ -173,6 +172,7 @@ object XtreamParser {
         return "Your subscription ends " + when (days) { 0 -> "today."; 1 -> "tomorrow."; else -> "in $days days, on $day." }
     }
 
+    /** The categories' names by their numbers, in the provider's own order. */
     fun parseCategories(v: JsonValue?): Map<String, String> {
         val out = LinkedHashMap<String, String>()
         v?.list()?.forEach { c ->
