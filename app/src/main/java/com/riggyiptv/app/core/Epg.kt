@@ -35,7 +35,7 @@ class EpgData(
 }
 
 /** Opens a stream that may be gzip-compressed (common for .xml.gz guides) without relying on the file name. */
-fun maybeGunzip(input: InputStream): InputStream {
+fun maybeGunzip(input: InputStream): BufferedInputStream {
     val b = if (input is BufferedInputStream) input else BufferedInputStream(input, 64 * 1024)
     b.mark(2)
     val first = b.read()
@@ -44,25 +44,41 @@ fun maybeGunzip(input: InputStream): InputStream {
     return if (first == 0x1f && second == 0x8b) BufferedInputStream(GZIPInputStream(b, 64 * 1024), 64 * 1024) else b
 }
 
+/** Writes down what's [wanted] of a guide, and returns what there is to tell about it. */
+fun readGuide(input: InputStream, nowMs: Long, keepBeforeMs: Long, into: GuideWriter, isActive: () -> Boolean, wanted: (id: String, names: List<String>) -> Boolean): String {
+    val s = maybeGunzip(input)
+    s.mark(2)
+    val a = s.read(); val b = s.read()
+    s.reset()
+    // Two bytes for every letter: hardly any guide is written like that, and the system's own reader knows it.
+    if (a == 0xFF && b == 0xFE || a == 0xFE && b == 0xFF) return XmltvParser(nowMs, keepBeforeMs, isActive = isActive).parse(s, wanted, into).warning
+    return XmltvReader(nowMs, into, keepBeforeMs, isActive = isActive, wanted = wanted).read(s)
+}
+
 object XmltvTime {
     /** Parses "20240101203000 +0100" (seconds, offset and the space are all optional). Returns 0 if invalid. */
-    fun parse(text: String): Long {
-        // Asked twice for every programme of a guide, and those have millions: only sums, nothing is made.
-        var i = 0
-        while (i < text.length && text[i] <= ' ') i++
+    fun parse(text: String): Long = text.toByteArray(Charsets.ISO_8859_1).let { parse(it, 0, it.size) }
+
+    /** Asked twice for every programme of a guide, and those have millions: only sums, nothing is made. */
+    fun parse(b: ByteArray, at: Int, end: Int): Long {
+        var i = at
+        while (i < end && b[i] in 0..32) i++
         val from = i
-        while (i < text.length && text[i] in '0'..'9') i++
+        while (i < end && b[i] in 48..57) i++
         if (i - from < 12) return 0L
-        fun n(at: Int, count: Int): Int { var v = 0; for (k in from + at until from + at + count) v = v * 10 + (text[k] - '0'); return v }
-        val second = if (i - from >= 14) n(12, 2) else 0
-        var ms = (days(n(0, 4), n(4, 2), n(6, 2)) * 86_400L + n(8, 2) * 3600L + n(10, 2) * 60L + second) * 1000L
-        while (i < text.length && text[i] <= ' ') i++
-        if (i + 5 <= text.length && (text[i] == '+' || text[i] == '-') && (1..4).all { text[i + it] in '0'..'9' }) {
-            val offset = ((text[i + 1] - '0') * 600 + (text[i + 2] - '0') * 60 + (text[i + 3] - '0') * 10 + (text[i + 4] - '0')) * 60_000L
-            ms = if (text[i] == '+') ms - offset else ms + offset
+        val second = if (i - from >= 14) sum(b, from + 12, 2) else 0
+        var ms = (days(sum(b, from, 4), sum(b, from + 4, 2), sum(b, from + 6, 2)) * 86_400L + sum(b, from + 8, 2) * 3600L + sum(b, from + 10, 2) * 60L + second) * 1000L
+        while (i < end && b[i] in 0..32) i++
+        if (i + 5 <= end && (b[i] == PLUS || b[i] == MINUS) && b[i + 1] in 48..57 && b[i + 2] in 48..57 && b[i + 3] in 48..57 && b[i + 4] in 48..57) {
+            val offset = (sum(b, i + 1, 2) * 60 + sum(b, i + 3, 2)) * 60_000L
+            ms = if (b[i] == PLUS) ms - offset else ms + offset
         }
         return ms
     }
+
+    private const val PLUS: Byte = 43
+    private const val MINUS: Byte = 45
+    private fun sum(b: ByteArray, at: Int, count: Int): Int { var v = 0; for (k in at until at + count) v = v * 10 + (b[k] - 48); return v }
 
     /** Days since 1 January 1970. */
     private fun days(year: Int, month: Int, day: Int): Long {

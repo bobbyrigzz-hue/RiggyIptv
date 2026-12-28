@@ -121,6 +121,115 @@ two &lt;b&gt;</desc></programme></tv>"""
         assertEquals(d.until, now + 21 * 1_800_000L)
     }
 
+    private fun read(x: ByteArray, room: Int = 256 * 1024, most: Int = 400_000, wanted: (String, List<String>) -> Boolean = { _, _ -> true }): EpgData {
+        val f = file(); val w = GuideWriter(f)
+        val left = XmltvReader(now, w, most = most, room = room, wanted = wanted).read(ByteArrayInputStream(x))
+        w.finish(now, 1, left)
+        return GuideFile.open(f)!!.toData()
+    }
+    private fun old(x: ByteArray, wanted: (String, List<String>) -> Boolean = { _, _ -> true }): EpgData {
+        val f = file(); val w = GuideWriter(f)
+        val left = XmltvParser(now).parse(ByteArrayInputStream(x), wanted, w)
+        w.finish(now, 1, left.warning)
+        return GuideFile.open(f)!!.toData()
+    }
+    private fun EpgData.told() = programmes.entries.associate { (id, l) -> id to l.map { listOf(it.start, it.stop, it.title, about(it)) } }
+
+    /** What's read by the byte is what the system's own reader makes of it, however the pieces arrive. */
+    @Test fun byTheByteIsTheSame() {
+        val r = java.util.Random(11)
+        fun <T> pick(vararg l: T) = l[r.nextInt(l.size)]
+        fun space() = pick(" ", "  ", "\n", "\t ", "\r\n  ")
+        fun maybe() = pick("", "", " ", "\n")
+        fun words() = (0..r.nextInt(6)).joinToString(pick(" ", "  ", "\n ")) {
+            pick("News", "Ειδήσεις", "Tom &amp; Jerry", "&lt;b&gt;", "&#39;s", "&#x27;", "Amélie", "日本", "<![CDATA[A & <b>B</b>]]>", "<b>x</b>", "&quot;Q&quot;", "&amp;amp;", "<!-- no <title> -->", "9", "&amp;unknown;", "a;b", "&#8217;", "/", "=\"")
+        }
+        fun time(ms: Long): String { val z = pick("+0200", "-0530", "+0000", ""); return java.text.SimpleDateFormat("yyyyMMddHHmmss").apply { timeZone = TimeZone.getTimeZone(if (z.isEmpty()) "UTC" else "GMT" + z.take(3) + ":" + z.drop(3)) }.format(java.util.Date(ms)) + if (z.isEmpty()) "" else pick(" ", "") + z }
+        var programmes = 0
+        repeat(1_500) { round ->
+            val ids = (1..1 + r.nextInt(6)).map { pick("BBC$it.uk", "ert$it", "a&amp;b$it", "Ä$it", "c $it") }
+            val x = StringBuilder(pick("", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>", "<?xml version='1.0'?>")).append(pick("", "<!DOCTYPE tv SYSTEM \"xmltv.dtd\">", "\n<!DOCTYPE tv [ <!ELEMENT tv ANY> ]>")).append("<tv${pick("", " generator-info-name=\"x > y\"")}>")
+            for (id in ids) if (r.nextInt(5) > 0) {
+                x.append(maybe()).append("<channel${space()}id=${pick("\"$id\"", "'$id'")}${maybe()}>")
+                repeat(r.nextInt(3)) { x.append(maybe()).append("<display-name${pick("", " lang=\"en\"")}>${words()}</display-name>") }
+                x.append(pick("", "<icon src=\"http://h/a.png\"/>", "<url>http://h</url>")).append("</channel${maybe()}>")
+            }
+            repeat(r.nextInt(12)) {
+                val from = now + (r.nextInt(200) - 60) * 900_000L; val id = pick(*ids.toTypedArray())
+                val a = arrayListOf("start=\"${time(from)}\"", "channel=${pick("\"$id\"", "'$id'")}"); if (r.nextInt(6) > 0) a += "stop='${time(from + (r.nextInt(12) - 1) * 900_000L)}'"; if (r.nextInt(4) == 0) a += "showview=\"1>2\""
+                a.shuffle(r)
+                x.append(maybe()).append("<programme${space()}${a.joinToString(space())}")
+                if (r.nextInt(12) == 0) x.append("/>") else {
+                    x.append(">")
+                    val parts = arrayListOf<String>()
+                    if (r.nextInt(12) > 0) parts += "<title lang=\"en\">${words()}</title>"
+                    if (r.nextInt(6) == 0) parts += "<title>${words()}</title>"
+                    if (r.nextInt(3) > 0) parts += pick("<desc>${words()}</desc>", "<desc/>", "<desc lang='x'>${words()}</desc>")
+                    if (r.nextInt(3) == 0) parts += "<category>${words()}</category><titles>no</titles><description>no</description>"
+                    if (r.nextInt(5) == 0) parts += "<!-- <title>no</title> -->"
+                    if (r.nextInt(3) == 0) parts.shuffle(r)
+                    x.append(parts.joinToString(maybe())).append("</programme>")
+                }
+            }
+            x.append(maybe()).append("</tv>").append(maybe())
+            val doc = x.toString().toByteArray()
+            val wanted: (String, List<String>) -> Boolean = if (round % 3 == 0) { id, _ -> id.hashCode() % 3 != 0 } else if (round % 3 == 1) { _, n -> n.size != 1 } else { _, _ -> true }
+            val a = old(doc, wanted); val b = read(doc, pick(64, 65, 100, 333, 4096, 1 shl 18), wanted = wanted)
+            assertEquals(x.toString(), a.told(), b.told()); assertEquals(x.toString(), a.channelNames.toMap(), b.channelNames.toMap()); assertEquals("", b.warning)
+            programmes += b.programmeCount
+        }
+        assertTrue("$programmes", programmes > 3_000)
+    }
+
+    @Test fun oddGuidesByTheByte() {
+        fun t(k: Int) = java.text.SimpleDateFormat("yyyyMMddHHmmss").apply { timeZone = TimeZone.getTimeZone("UTC") }.format(java.util.Date(now + k * 3_600_000L)) + " +0000"
+        fun p(k: Int, title: String, id: String = "a") = "<programme start=\"${t(k)}\" stop=\"${t(k + 1)}\" channel=\"$id\"><title>$title</title></programme>"
+        // Cut off in the middle: what was there is kept, and it's said.
+        val cut = ("<tv>" + (0 until 20).joinToString("") { p(it, "Show $it") }).let { it.substring(0, it.length - 30) }.toByteArray()
+        read(cut).let { assertEquals(19, it.programmeCount); assertTrue(it.warning, it.warning.startsWith("The guide file is damaged part-way through; 19")) }
+        // A page of a website, an empty reply.
+        for (x in listOf("<!DOCTYPE html><html><body>Not found</body></html>", "", "nothing")) assertTrue(runCatching { read(x.toByteArray()) }.exceptionOrNull() is UserFacingException)
+        // Written the way it was done before UTF-8.
+        for ((name, set) in listOf("ISO-8859-1" to "windows-1252", "windows-1253" to "windows-1253", "ISO-8859-2" to "ISO-8859-2", "windows-1251" to "windows-1251")) {
+            val word = when (set) { "windows-1253" -> "Ειδήσεις"; "windows-1251" -> "Новости"; "ISO-8859-2" -> "Zprávy čž"; else -> "Amélie" }
+            val d = read(("<?xml version=\"1.0\" encoding=\"$name\"?><tv>" + p(0, "$word &amp; &#233;") + "</tv>").toByteArray(java.nio.charset.Charset.forName(set)))
+            assertEquals(name, if (set == "windows-1252" || set == "ISO-8859-2") "$word & é" else word, d.programmes["a"]!!.single().title.let { if (set == "windows-1252" || set == "ISO-8859-2") it else it.substringBefore(" &") })
+        }
+        // Packed, twice over in one file, and in UTF-16.
+        val doc = "<?xml version=\"1.0\"?><tv>${p(0, "Ειδήσεις")}</tv>"
+        fun gz(b: ByteArray) = java.io.ByteArrayOutputStream().also { o -> java.util.zip.GZIPOutputStream(o).use { it.write(b) } }.toByteArray()
+        for (b in listOf(doc.toByteArray(), gz(doc.toByteArray()), gz(doc.toByteArray().copyOf(60)) + gz(doc.toByteArray().let { it.copyOfRange(60, it.size) }), doc.replace("?>", " encoding=\"UTF-16\"?>").toByteArray(Charsets.UTF_16))) {
+            val f = file(); val w = GuideWriter(f)
+            w.finish(now, 1, readGuide(ByteArrayInputStream(b), now, 3 * 3_600_000L, w, { true }) { _, _ -> true })
+            assertEquals("Ειδήσεις", GuideFile.open(f)!!.toData().programmes["a"]!!.single().title)
+        }
+        // More than may be kept, and one element larger than the room.
+        read(("<tv>" + (0 until 30).joinToString("") { p(it, "Show $it") } + "</tv>").toByteArray(), most = 10).let { assertEquals(10, it.programmeCount); assertTrue(it.warning.startsWith("The guide is very large")) }
+        val long = "word ".repeat(5_000)
+        read(("<tv><programme start=\"${t(0)}\" channel=\"a\"><title>T</title><desc>$long</desc></programme>" + p(1, "After") + "</tv>").toByteArray(), room = 64).let { d ->
+            assertEquals(listOf("T", "After"), d.programmes["a"]!!.map { it.title }); assertTrue(d.about(d.programmes["a"]!![0]).length in 3_900..4_000)
+        }
+        // Tags in capitals, and nothing around the times.
+        assertEquals("Loud", read("<TV><PROGRAMME START=\"${t(0).take(14)}\" CHANNEL=\"A\"><TITLE>Loud</TITLE></PROGRAMME></TV>".toByteArray()).programmes["a"]!!.single().title)
+        // Two guides in one file, with the same channel in both.
+        val two = "<tv><channel id=\"a\"><display-name>One</display-name></channel>${p(0, "First")}</tv><tv><channel id=\"a\"><display-name>One</display-name></channel>${p(1, "Second")}</tv>"
+        assertEquals(listOf("First", "Second"), read(two.toByteArray()).programmes["a"]!!.map { it.title })
+    }
+
+    @Test fun howLongAGuideTakes() {
+        fun t(ms: Long) = java.text.SimpleDateFormat("yyyyMMddHHmmss Z").apply { timeZone = TimeZone.getTimeZone("GMT+2") }.format(java.util.Date(ms))
+        val times = (-48..240).map { t(now + it * 1_800_000L) }
+        val x = StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?><tv>")
+        for (i in 1..1_500) x.append("<channel id=\"ch$i.uk\"><display-name>Channel $i HD</display-name></channel>")
+        for (i in 1..1_500) for (k in 0 until 100) x.append("<programme start=\"${times[k]}\" stop=\"${times[k + 1]}\" channel=\"ch$i.uk\"><title lang=\"en\">Show number ${k % 40} &amp; more</title><desc lang=\"en\">What it's about, part ${(i + k) % 900}, with a few words more than that so it's as long as they are.</desc><category lang=\"en\">News</category></programme>\n")
+        val doc = x.append("</tv>").toString().toByteArray()
+        val wanted: (String, List<String>) -> Boolean = { id, _ -> id.hashCode() and 1 == 0 }
+        repeat(2) { old(doc, wanted); read(doc, wanted = wanted) }
+        val a = System.nanoTime(); val o = old(doc, wanted); val b = System.nanoTime(); val n = read(doc, wanted = wanted); val c = System.nanoTime()
+        println("a guide of ${doc.size shr 20} MB: ${(c - b) / 1_000_000} ms by the byte, ${(b - a) / 1_000_000} ms with the system's reader; ${n.programmeCount} programmes")
+        assertEquals(o.told(), n.told())
+    }
+
     @Test fun damagedFilesAreRefused() {
         val f = file()
         assertNull(GuideFile.open(f))

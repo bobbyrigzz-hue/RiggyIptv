@@ -39,7 +39,7 @@ import com.riggyiptv.app.core.VodLibrary
 import com.riggyiptv.app.core.WatchEntry
 import com.riggyiptv.app.core.Weather
 import com.riggyiptv.app.core.jsonOf
-import com.riggyiptv.app.core.XmltvParser
+import com.riggyiptv.app.core.readGuide
 import com.riggyiptv.app.core.XtreamAccount
 import com.riggyiptv.app.core.XtreamAuth
 import com.riggyiptv.app.core.XtreamParser
@@ -408,9 +408,9 @@ class Repository(private val context: Context) {
         try {
             val now = System.currentTimeMillis()
             val left = Http.stream(url, readTimeoutMs = 120_000) { input ->
-                XmltvParser(now, keepBeforeMs = keepBefore, isActive = { ctx.isActive }).parse(input, EpgMatcher.wantedPredicate(channels), writer)
+                readGuide(input, now, keepBefore, writer, { ctx.isActive }, EpgMatcher.wantedPredicate(channels))
             }
-            writer.finish(now, guideKey(p), left.warning)
+            writer.finish(now, guideKey(p), left)
             val file = guideFile(p)
             if (!writer.file.renameTo(file)) throw java.io.IOException("The guide couldn't be saved.")
             (GuideFile.open(file) ?: throw java.io.IOException("The guide couldn't be opened.")).toData()

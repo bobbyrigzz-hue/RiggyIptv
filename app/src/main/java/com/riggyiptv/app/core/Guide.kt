@@ -7,6 +7,7 @@ import java.io.OutputStream
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
+import kotlin.math.min
 
 // The TV guide on the device's storage. A guide for thousands of channels is far more than an app may keep in its
 // memory on a TV, so it's written down as it arrives, and what's on is read from there when a page asks for it.
@@ -29,6 +30,26 @@ private class Ints(size: Int = 4096) {
     fun add(v: Int) { if (n == a.size) a = a.copyOf(n * 2); a[n++] = v }
 }
 
+/** Where each text was written, by a mark of 64 bits made of its bytes: a hundred thousand of them take a megabyte or two. */
+private class Written {
+    private var marks = LongArray(1 shl 12); private var places = IntArray(1 shl 12); private var n = 0
+    private fun spot(m: LongArray, p: IntArray, mark: Long): Int { var i = (mark xor (mark ushr 32)).toInt() and (m.size - 1); while (p[i] != 0 && m[i] != mark) i = (i + 1) and (m.size - 1); return i }
+    /** 0 when it's new. */
+    fun at(mark: Long): Int = places[spot(marks, places, mark)]
+    fun put(mark: Long, place: Int) {
+        if (n > marks.size / 2) {
+            // Beyond that it begins anew: a text that comes again later is written a second time.
+            if (marks.size >= 1 shl 18) { places.fill(0); n = 0 } else {
+                val m = marks; val p = places
+                marks = LongArray(m.size * 2); places = IntArray(m.size * 2)
+                for (i in p.indices) if (p[i] != 0) { val s = spot(marks, places, m[i]); marks[s] = m[i]; places[s] = p[i] }
+            }
+        }
+        val s = spot(marks, places, mark)
+        marks[s] = mark; places[s] = place; n++
+    }
+}
+
 /** Writes a guide. Everything given to it goes straight to the file; only numbers are kept until the end. */
 class GuideWriter(val file: File, private val textLimit: Long = 60L * 1024 * 1024) {
     private val out: OutputStream = BufferedOutputStream(FileOutputStream(file), 64 * 1024).apply { write(ByteArray(HEAD)) }
@@ -36,36 +57,48 @@ class GuideWriter(val file: File, private val textLimit: Long = 60L * 1024 * 102
     private val ids = LinkedHashMap<String, Int>()
     private val names = Ints(1024)
     private val of = Ints(); private val start = Ints(); private val stop = Ints(); private val title = Ints(); private val words = Ints()
-    /** Titles come again and again: each is written once. */
-    private val known = HashMap<String, Int>()
+    /** Titles and descriptions come again and again: each is written once. */
+    private val known = Written()
     private var closed = false
     val count: Int get() = of.n
 
-    private fun text(s: String, again: Boolean = true, room: Long = textLimit): Int {
-        if (s.isEmpty() || at > room) return 0
-        if (again) known[s]?.let { return it }
-        var b = s.toByteArray(Charsets.UTF_8)
-        if (b.size > 0xFFFF) b = b.copyOf(0xFFFF)
+    private fun text(b: ByteArray, size: Int, room: Long): Int {
+        if (size == 0 || at > room) return 0
+        var n = min(size, 4_000)
+        // Not in the middle of a letter.
+        while (n < size && n > 0 && (b[n].toInt() and 0xC0) == 0x80) n--
+        var mark = -3750763034362895579L
+        for (i in 0 until n) mark = (mark xor (b[i].toLong() and 0xFF)) * 1_099_511_628_211L
+        known.at(mark).let { if (it != 0) return it }
         val here = at.toInt()
-        out.write(b.size ushr 8); out.write(b.size); out.write(b)
-        at += b.size + 2
-        if (again) { if (known.size > 8_000) known.clear(); known[s] = here }
+        out.write(n ushr 8); out.write(n); out.write(b, 0, n)
+        at += n + 2
+        known.put(mark, here)
         return here
     }
+    private fun text(s: String, room: Long = Long.MAX_VALUE): Int = s.toByteArray(Charsets.UTF_8).let { text(it, it.size, room) }
 
     private fun channel(id: String): Int = ids.getOrPut(id) { names.add(0); names.n - 1 }
 
-    fun channel(id: String, called: List<String>) { val c = channel(id); if (called.isNotEmpty()) names.a[c] = text(called.joinToString("\n"), again = false) }
+    /** The number of a channel in this guide. */
+    fun channel(id: String, called: List<String>): Int { val c = channel(id); if (called.isNotEmpty()) names.a[c] = text(called.joinToString("\n")); return c }
+
+    // When room gets short, what programmes are about goes first, not what they're called.
+    private val wordLimit = textLimit / 5 * 4
 
     fun add(id: String, from: Long, to: Long, name: String, about: String) {
-        of.add(channel(id)); start.add((from / 1000).toInt()); stop.add((to / 1000).toInt()); title.add(text(name))
-        // When room gets short, what programmes are about goes first, not what they're called.
-        words.add(text(about, room = textLimit / 5 * 4))
+        of.add(channel(id)); start.add((from / 1000).toInt()); stop.add((to / 1000).toInt())
+        title.add(text(name, textLimit)); words.add(text(about, wordLimit))
+    }
+
+    internal fun add(channel: Int, from: Long, to: Long, name: Bytes, about: Bytes) {
+        of.add(channel); start.add((from / 1000).toInt()); stop.add((to / 1000).toInt())
+        title.add(text(name.a, name.n, textLimit)); words.add(text(about.a, about.n, wordLimit))
     }
 
     /** Puts everything in order and completes the file. */
     fun finish(madeAt: Long, key: Int, warning: String) {
-        val warn = text(warning, again = false)
+        val warn = text(warning)
         val idText = IntArray(ids.size); ids.entries.forEach { (s, c) -> idText[c] = text(s) }
         // By channel: how many each has gives where each begins.
         val many = IntArray(ids.size); for (i in 0 until of.n) many[of.a[i]]++
