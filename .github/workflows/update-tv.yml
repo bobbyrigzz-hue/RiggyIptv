@@ -24,7 +24,8 @@ jobs:
       - name: The new one, and three of those that are out
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          chmod +x gradlew && ./gradlew --no-daemon -q assembleRelease
+          # A higher number than all that are out, or it doesn't go over them.
+          chmod +x gradlew && GITHUB_RUN_NUMBER=9000 ./gradlew --no-daemon -q assembleRelease
           keytool -genkeypair -keystore /tmp/check.jks -storepass check123 -alias check -keyalg RSA -validity 9 -dname CN=check
           mkdir -p /tmp/apks /tmp/got; S="$ANDROID_HOME/build-tools/35.0.0/apksigner sign --ks /tmp/check.jks --ks-pass pass:check123"
           $S --out /tmp/apks/new.apk app/build/outputs/apk/release/app-release-unsigned.apk

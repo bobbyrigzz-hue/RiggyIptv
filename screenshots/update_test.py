@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The new version put over older ones that were in use: the playlist, the favourites, what was watched and the settings have
 to be there still, with and without a network. Usage: update_test.py OUT_DIR NEW.apk OLD.apk…"""
-import os, re, subprocess, sys, time
+import os, re, subprocess, sys, time, urllib.request
 import xml.etree.ElementTree as E
 
 OUT, NEW, OLDS = sys.argv[1], sys.argv[2], sys.argv[3:]
@@ -55,44 +55,64 @@ def field(name, text):
 
 
 def start(): sh(f"am start -W -n {PKG}/.MainActivity")
-def gone(): return PKG not in sh("ps -A -o NAME") and PKG not in sh("ps | grep riggy")
-def crashes(): return "\n".join(l for l in adb("logcat", "-d", "-b", "crash").decode("utf8", "replace").splitlines() if l.strip() and not l.startswith("---------"))
+def again(wait=12): sh(f"am force-stop {PKG}"); time.sleep(1); start(); time.sleep(wait)
+def gone(): return not sh(f"pidof {PKG}")
+def provider(q): urllib.request.urlopen("http://127.0.0.1:8765/_set?" + q, timeout=20).read()
+def there(text): return any(text in t for t, _ in nodes())
+
+
+def crashes():
+    """What our app stopped at; other apps on an emulator stop now and then too."""
+    out, on = [], False
+    for l in adb("logcat", "-d", "-b", "crash").decode("utf8", "replace").splitlines():
+        if "FATAL EXCEPTION" in l: on = False; head = l
+        elif "Process: " in l: on = PKG in l; out += [head] if on else []
+        if on: out.append(l)
+    return "\n".join(out)
 
 
 for old in OLDS:
     name = os.path.basename(old)[:-4]
     say(f"== {name} on Android {sh('getprop ro.build.version.release')}")
+    provider("down=0")
     adb("uninstall", PKG); adb("logcat", "-b", "all", "-c")
     ok("it's installed", b"Success" in adb("install", "-r", old))
     # The keyboard isn't what this is about.
     for i in sh("ime list -s").split(): sh(f"ime disable {i}")
-    start(); time.sleep(14); shot(f"{name}-1-first")
-    if not (tap("Add a playlist", 2) or tap("Add playlist", 4)): shot(f"{name}-lost"); say(words())
-    time.sleep(2)
-    if not any("Server address" in t for t, _ in nodes()): tap("Add playlist", 3); time.sleep(2)
+    start(); time.sleep(16); shot(f"{name}-1-first")
+    # The remote is on the button for it, or it has one that can be touched.
+    for way in (lambda: key(23), lambda: tap("Add Playlist", 1), lambda: tap("Add playlist", 1), lambda: tap("Add a playlist", 1)):
+        way(); time.sleep(2.5)
+        if there("Server address"): break
     field("Server address", SERVER); field("Username", "u"); field("Password", "p"); shot(f"{name}-2-form")
-    tap("Sign in and save"); time.sleep(12); shot(f"{name}-3-in")
-    # A channel is watched and kept, and a film is begun.
-    tap("Live TV", 3); time.sleep(3); shot(f"{name}-4-live"); key(20, 23); time.sleep(7); shot(f"{name}-5-channel"); key(82); time.sleep(1); shot(f"{name}-6-kept")
-    key(4, 4); time.sleep(1); tap("Movies", 3); time.sleep(3); shot(f"{name}-7-movies"); key(20, 23); time.sleep(3); tap("Play", 3, True); time.sleep(12); shot(f"{name}-8-film"); key(4, 4, 4); time.sleep(1); shot(f"{name}-9-left")
-    say("      saved:", sh(f"dumpsys package {PKG} | grep -E 'versionName|versionCode'").replace("\n", " "))
+    tap("Sign in and save"); time.sleep(14); shot(f"{name}-3-in")
+    # A channel is watched and kept.
+    touch = tap("Riggy News 24", 2)
+    if not touch: key(23); time.sleep(2); key(23)
+    time.sleep(8); shot(f"{name}-4-channel"); key(82); time.sleep(1); shot(f"{name}-5-kept")
+    # A film is begun: half a minute is what makes it one to go on with.
+    again()
+    if touch: tap("Movies", 3); time.sleep(4); shot(f"{name}-6-movies"); tap("The Last Signal", 3); time.sleep(3); tap("Play", 3, True)
+    else: key(22); time.sleep(4); key(23); time.sleep(3); shot(f"{name}-6-movies"); key(23); time.sleep(3); key(23)
+    time.sleep(45); shot(f"{name}-7-film"); key(4); time.sleep(1); key(4); time.sleep(2); shot(f"{name}-8-left")
     was = crashes()
     sh(f"am force-stop {PKG}"); adb("logcat", "-b", "all", "-c")
 
-    ok("the new one goes over it", b"Success" in adb("install", "-r", NEW), sh(f"dumpsys package {PKG} | grep versionName"))
+    ok("the new one goes over it", b"Success" in (r := adb("install", "-r", NEW)), sh(f"dumpsys package {PKG} | grep versionName") + " " + r.decode("utf8", "replace")[-200:].strip())
     start()
     for i in range(7): shot(f"{name}-new-{i}"); time.sleep(1)
-    time.sleep(6); shot(f"{name}-new-home"); w = words()
-    ok("the playlist is there", "channel" in w and "Add a playlist" not in w and "Add playlist" not in w, w[:400])
-    tap("Favourites", 3); time.sleep(2); shot(f"{name}-new-favourites"); key(23); time.sleep(2); shot(f"{name}-new-favourites-in"); key(4); time.sleep(1)
-    tap("Live TV", 3); time.sleep(1); key(23); time.sleep(3); shot(f"{name}-new-live"); key(23); time.sleep(6); shot(f"{name}-new-plays"); key(4, 4); time.sleep(1)
-    tap("Movies", 3); time.sleep(1); shot(f"{name}-new-movies"); key(23); time.sleep(3); shot(f"{name}-new-movies-in"); key(4); time.sleep(1)
-    tap("Settings", 3); time.sleep(1); key(23); time.sleep(2); shot(f"{name}-new-settings"); key(4, 4)
+    time.sleep(8); shot(f"{name}-new-home"); w = words()
+    ok("the playlist is there", "channels" in w and "dd a playlist" not in w and "dd playlist" not in w, w[:300])
+    key(21, 21, 21); time.sleep(1); shot(f"{name}-new-favourites"); w = words(); ok("so is what was kept", "Riggy News 24" in w, w[:300])
+    key(22, 22, 22, 22); time.sleep(3); shot(f"{name}-new-movies"); key(19, 19); time.sleep(1); shot(f"{name}-new-begun"); w = words(); ok("and the film that was begun", "The Last Signal" in w, w[:300])
+    key(20, 20, 23); time.sleep(4); shot(f"{name}-new-movies-in"); key(4); time.sleep(1)
+    key(21); time.sleep(1); key(23); time.sleep(3); shot(f"{name}-new-live"); key(23); time.sleep(7); shot(f"{name}-new-plays"); key(4, 4); time.sleep(1)
+    key(21); time.sleep(1); shot(f"{name}-new-settings"); key(20, 20, 20, 20, 23); time.sleep(3); shot(f"{name}-new-all-settings"); key(4); time.sleep(1)
     ok("it's still running", not gone())
     # And with nothing but what was saved.
-    sh("svc wifi disable; svc data disable"); sh(f"am force-stop {PKG}"); time.sleep(3); start(); time.sleep(12); shot(f"{name}-offline-home"); w = words()
-    ok("without a network it opens with what was saved", "channel" in w, w[:300])
-    key(23); time.sleep(3); shot(f"{name}-offline-live"); sh("svc wifi enable; svc data enable"); time.sleep(8)
-    c = crashes(); ok("nothing crashed", PKG not in c and "FATAL" not in c, c[:1500])
+    provider("down=1"); again(14); shot(f"{name}-offline-home"); w = words()
+    ok("while the provider is down it opens with what was saved", "channels" in w and "dd a playlist" not in w, w[:300])
+    key(23); time.sleep(3); shot(f"{name}-offline-live"); provider("down=0")
+    c = crashes(); ok("nothing crashed", not c, c[:1500])
     if was: say("      the old one had crashed:", was[:600])
 say(f"{bad} failed")
