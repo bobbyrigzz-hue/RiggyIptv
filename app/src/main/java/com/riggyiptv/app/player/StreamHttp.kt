@@ -57,7 +57,8 @@ object StreamHttp {
 
     /** Drops every connection that is open now. Connections made afterwards aren't affected. */
     fun hangUp() {
-        val calls = open.toList()
+        // Not toList(): that asks for the size first and then for the only one there is, which may have gone by then.
+        val calls = ArrayList(open)
         if (calls.isNotEmpty()) thread(name = "hang-up") { calls.forEach { it.cancel() } }
         // Lists of short files (HLS) reuse connections between parts; those go too.
         if (calls.isEmpty()) thread(name = "hang-up") { client.connectionPool.evictAll() }

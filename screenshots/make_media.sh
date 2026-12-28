@@ -17,7 +17,8 @@ T="-f lavfi -i testsrc2=s=1280x720:r=25 -f lavfi -i sine=440 -t 20"
 [ -f mp3.ts ] || $FF $T $V -c:a libmp3lame -b:a 128k -f mpegts mp3.ts
 [ -f ac3.ts ] || $FF $T $V -c:a ac3 -b:a 192k -f mpegts ac3.ts
 [ -f eac3.ts ] || $FF $T $V -ac 6 -c:a eac3 -b:a 384k -f mpegts eac3.ts
-[ -f dts.ts ] || $FF $T $V -ar 48000 -ac 2 -c:a dca -strict -2 -b:a 768k -f mpegts dts.ts
+[ -f dts.mkv ] || $FF $T $V -ar 48000 -ac 2 -c:a dca -strict -2 -b:a 768k dts.mkv
+[ -f dts.ts ] || $FF -i dts.mkv -c copy -f mpegts dts.ts
 [ -f mpeg2.ts ] || $FF -f lavfi -i testsrc2=s=720x576:r=25 -f lavfi -i sine=440 -t 20 -c:v mpeg2video -g 12 -b:v 3000k -c:a mp2 -b:a 192k -f mpegts mpeg2.ts
 # As much as a 4K channel sends, for stress_tv.sh. Without sound: an emulator's sound keeps a time of its own: HEAVY=1 make_media.sh OUT_DIR
 if [ -n "${HEAVY:-}" ] && [ ! -f heavy.ts ]; then

@@ -408,8 +408,10 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         return if (hls) {
             HlsMediaSource.Factory(dataSource).setLoadErrorHandlingPolicy(policy).createMediaSource(mediaItem)
         } else {
+            // Films from discs have DTS under a number that means something else in some channels.
+            val disc = if (item.isLive || item.ref.kind == ContentKind.CATCHUP) 0 else DefaultTsPayloadReaderFactory.FLAG_ENABLE_HDMV_DTS_AUDIO_STREAMS
             val plain = DefaultExtractorsFactory()
-                .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES)
+                .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or disc)
             // Channels and recordings are put together from pieces, each with a clock of its own.
             val extractors = if (item.isLive || item.ref.kind == ContentKind.CATCHUP) SteadyExtractors(plain) else plain
             ProgressiveMediaSource.Factory(dataSource, extractors).setLoadErrorHandlingPolicy(policy).createMediaSource(mediaItem)

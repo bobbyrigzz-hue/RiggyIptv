@@ -124,13 +124,17 @@ object SelfTest {
 
         // Every kind of picture and sound that channels come in. What the TV has no decoder for, the app does by itself.
         note("      sound that the app can do: " + (com.riggyiptv.app.player.Decoders.version() ?: "NONE"))
-        for ((id, kind) in listOf(21 to "HEVC", 22 to "MPEG layer 2 sound", 23 to "Dolby Digital", 24 to "Dolby Digital Plus 5.1", 25 to "DTS", 26 to "MPEG-2, as older channels are")) {
+        for ((id, kind) in listOf(21 to "HEVC", 22 to "MPEG layer 2 sound", 23 to "Dolby Digital", 24 to "Dolby Digital Plus 5.1", 26 to "MPEG-2, as older channels are")) {
             val c = chans[0].copy(ref = chans[0].ref.copy(id = "$id"), name = kind)
             vm.playChannel(c, listOf(c))
             if (id == 26 && until(5_000) { pb.ui.blind != null || pb.player().videoSize.width == 720 } && pb.ui.blind != null) { note("      there's no decoder for it here: ${pb.ui.blind}"); continue }
             moving("a channel in $kind")
             val n = pb.player().audioDecoderCounters?.renderedOutputBufferCount ?: 0
             check(n > 10 && pb.audioTracks.any { it.selected } && pb.ui.blind == null, "it has sound ($n)")
+        }
+        for (ext in listOf("mkv", "ts")) {
+            vm.closePlayer(); vm.playMovie(films[0].copy(ref = films[0].ref.copy(id = "900", ext = ext), name = "DTS")); moving("a film with DTS sound ($ext)")
+            check((pb.player().audioDecoderCounters?.renderedOutputBufferCount ?: 0) > 10, "it has sound")
         }
         // A decoder of the TV's that doesn't work is left out from then on
         val mp3 = chans[0].copy(ref = chans[0].ref.copy(id = "27"), name = "MP3 sound")
