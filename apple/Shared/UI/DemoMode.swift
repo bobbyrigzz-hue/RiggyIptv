@@ -210,7 +210,7 @@ struct DemoScreenRunner: ViewModifier {
                     loaded = true
                     try? Data(name.utf8).write(to: marker)
                     guard names.count > 1 else { return }
-                    for _ in 0..<600 where !FileManager.default.fileExists(atPath: next.path) { await Self.rest(0.1) }
+                    for _ in 0..<3000 where !FileManager.default.fileExists(atPath: next.path) { await Self.rest(0.1) }
                     try? FileManager.default.removeItem(at: marker); try? FileManager.default.removeItem(at: next)
                 }
             }

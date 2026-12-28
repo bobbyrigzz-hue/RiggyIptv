@@ -35,11 +35,16 @@ def boot(dt):
     sh("xcrun", "simctl", "status_bar", u, "override", "--time", "9:41", "--batteryState", "charged", "--batteryLevel", "100", check=False)
     sh("xcrun", "simctl", "install", u, app)
     return u
+def calm(most):
+    """A simulated phone that has just been made is busy with itself for a while, and everything else on the Mac waits."""
+    t = time.time()
+    while os.getloadavg()[0] > 30 and time.time() - t < most: time.sleep(5)
+    print("calm after", round(time.time() - t), "s, load", round(os.getloadavg()[0]), flush=True)
 def shot(u, name): sh("xcrun", "simctl", "io", u, "screenshot", os.path.join(out, name + ".png"), check=False)
 def launch(u, *a): return sh("xcrun", "simctl", "launch", "--terminate-running-process", u, ID, *a)
 def warm(u):
     """A first start is slow."""
-    launch(u, "-demoServer", base, "-demoScreen", "home"); time.sleep(25)
+    launch(u, "-demoServer", base, "-demoScreen", "home"); time.sleep(25); calm(240)
 def fresh(u):
     sh("xcrun", "simctl", "uninstall", u, ID); sh("xcrun", "simctl", "install", u, app)
 def running(): return subprocess.run(["pgrep", "-x", "RiggyIPTV"], capture_output=True).returncode == 0
@@ -92,6 +97,7 @@ def film(u, name, secs, wait, *a):
     time.sleep(secs); p.send_signal(2); p.wait()
 def written(u, flag, file):
     """Starts one of the app's own tests and prints what it writes, as it goes. Returns how many parts failed."""
+    calm(480)
     sh("xcrun", "simctl", "launch", "--terminate-running-process", "--stdout=" + os.path.join(out, "app.log"), "--stderr=" + os.path.join(out, "app.err"), u, ID, flag, base)
     f = os.path.join(container(u), file); seen = 0; quiet = began = time.time(); sampled = 0; failed = 0
     while time.time() - quiet < 150:
