@@ -2,6 +2,7 @@
 # every screen. A TestFlight build is a separate step (build-ios.yml), started by pushing to riggy-2-testflight.
 # "[sets: phone box]" in the commit message chooses the parts to run (see Tests/engine/run_ios.py), "[names: home,live]" the screens.
 # riggy-2-try only builds, on whichever kind of Mac is free first, without waiting for anything else.
+# riggy-2-check-arm does it all on the newer Macs, for when there's no older one free.
 name: Check RiggyIPTV on iPhone
 
 on:
@@ -48,7 +49,7 @@ jobs:
   build:
     strategy:
       fail-fast: false
-      matrix: { os: "${{ fromJson(github.ref_name == 'riggy-2-try' && '[\"macos-26\",\"macos-15\"]' || '[\"macos-26-intel\"]') }}" }
+      matrix: { os: "${{ fromJson(github.ref_name == 'riggy-2-try' && '[\"macos-26\",\"macos-15\"]' || github.ref_name == 'riggy-2-check-arm' && '[\"macos-26\"]' || '[\"macos-26-intel\"]') }}" }
     name: build (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -106,7 +107,7 @@ jobs:
       fail-fast: false
       matrix: { set: "${{ fromJson(needs.media.outputs.sets) }}" }
     name: check (${{ matrix.set }})
-    runs-on: macos-26-intel
+    runs-on: ${{ github.ref_name == 'riggy-2-check-arm' && 'macos-26' || 'macos-26-intel' }}
     timeout-minutes: 110
     permissions: { contents: write }
     steps:
@@ -123,7 +124,7 @@ jobs:
           while sleep 40; do
             for f in /tmp/shots/*.png; do b=$(basename "$f" .png); [ -f "$f" ] && [ ! -f "$b.jpg" ] && sips -s format jpeg -s formatOptions 72 -Z 1700 "$f" --out "$b.jpg" > /dev/null 2>&1; done
             cp /tmp/shots/*.txt . 2>/dev/null; tail -c 200000 /tmp/run.log > run.log 2>/dev/null
-            git add -A; git commit -qm "$(date)" && git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" "HEAD:refs/heads/shots-$(echo "$SETS" | tr ', ' '--')"
+            git add -A; git commit -qm "$(date)" && git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" "HEAD:refs/heads/shots-${{ github.ref_name == 'riggy-2-check-arm' && 'arm-' || '' }}$(echo "$SETS" | tr ', ' '--')"
           done) > /dev/null 2>&1 &
           tar -xzf /tmp/app.tgz -C /tmp; cp -r apple/Screenshots/art /tmp/media/art
           nohup python3 apple/Tests/engine/mock_provider.py 8799 /tmp/media > /tmp/mock.log 2>&1 &
