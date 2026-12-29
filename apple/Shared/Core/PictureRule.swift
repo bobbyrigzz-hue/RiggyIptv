@@ -125,8 +125,8 @@ struct PictureRule {
 }
 
 extension PictureRule {
-    /// How many pictures are handed to the phone ahead of their time: one of 4K takes up to 25 MB.
-    static func ahead(bytes: Int, room: Int = 300 << 20) -> Int { max(8, min(240, room / max(1, bytes))) }
+    /// How many pictures are handed to the phone ahead of their time: one of 4K takes up to 25 MB, and its decoder has only so many to give away.
+    static func ahead(bytes: Int, room: Int = 300 << 20) -> Int { max(8, min(bytes > 8 << 20 ? 16 : 240, room / max(1, bytes))) }
 }
 
 /// Whether a picture in H.264 is a whole one, which a decoder can begin with. Not every channel marks them as such.

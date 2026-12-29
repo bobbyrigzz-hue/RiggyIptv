@@ -31,12 +31,12 @@ jobs:
           uname -m; sw_vers; sysctl -n machdep.cpu.brand_string
           for f in apple/Tests/probe/*.swift; do
             n=$(basename $f .swift); echo "== $n on the Mac"
-            swiftc -O "$f" -o /tmp/$n && (/tmp/$n & p=$!; (sleep 150; kill $p 2>/dev/null) & wait $p) || true
+            swiftc -O "$f" -o /tmp/$n && (/tmp/$n & p=$!; (sleep 240; kill $p 2>/dev/null) & wait $p) || true
           done
           xcrun simctl list devices available | grep iPhone | tail -3
           d=$(xcrun simctl list devices available | grep iPhone | tail -1 | sed 's/.*(\([0-9A-F-]*\)) (.*/\1/'); echo "simulator $d"
           xcrun simctl boot $d && xcrun simctl bootstatus $d > /dev/null
           for f in apple/Tests/probe/*.swift; do
             n=$(basename $f .swift); echo "== $n in the simulator"
-            swiftc -O -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target $(uname -m)-apple-ios17.0-simulator "$f" -o /tmp/sim-$n && (xcrun simctl spawn $d /tmp/sim-$n & p=$!; (sleep 200; kill $p 2>/dev/null) & wait $p) || true
+            swiftc -O -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target $(uname -m)-apple-ios17.0-simulator "$f" -o /tmp/sim-$n && (xcrun simctl spawn $d /tmp/sim-$n & p=$!; (sleep 240; kill $p 2>/dev/null) & wait $p) || true
           done

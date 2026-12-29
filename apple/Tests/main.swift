@@ -1030,7 +1030,7 @@ do {
         }
     }
     check([0x05, 0x65, 0, 0].withUnsafeBufferPointer { !WholePicture.h264($0.baseAddress!, count: 4) } && [0, 0, 1, 0x41].withUnsafeBufferPointer { !WholePicture.h264($0.baseAddress!, count: 4) }, "too short to be a picture")
-    check(PictureRule.ahead(bytes: 24_900_000) == 12 && PictureRule.ahead(bytes: 12_400_000) == 25 && PictureRule.ahead(bytes: 1_400_000) == 224 && PictureRule.ahead(bytes: 0) == 240, "so many pictures ahead")
+    check(PictureRule.ahead(bytes: 24_900_000) == 12 && PictureRule.ahead(bytes: 12_400_000) == 16 && PictureRule.ahead(bytes: 1_400_000) == 224 && PictureRule.ahead(bytes: 0) == 240, "so many pictures ahead")
 
     // How fast it comes in.
     func flow(_ pace: Double, _ rate: Double, parts: Double = 0, secs: Double = 40) -> Flow {
