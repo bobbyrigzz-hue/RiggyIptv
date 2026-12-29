@@ -1,0 +1,53 @@
+# Checks an iPhone app that check-ios.yml has built already ("[run: 123]" in the commit message says which run, "[sets: test]" what),
+# on every kind of older Mac at once: the first that is free does it. Its log goes to the branch shots-<mac>-<set>.
+name: Check a built RiggyIPTV on iPhone
+on:
+  push:
+    branches: [riggy-2-race]
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: race-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-26-intel, macos-15-intel] }
+    name: check (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@v4
+      - id: what
+        run: |
+          m=$(git log -1 --format=%B)
+          echo "run=$(printf '%s' "$m" | sed -n 's/.*\[run: \([0-9]*\)\].*/\1/p' | head -1)" >> "$GITHUB_OUTPUT"
+          echo "sets=$(printf '%s' "$m" | sed -n 's/.*\[sets: \([a-z ,]*\)\].*/\1/p' | head -1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with: { name: media, path: /tmp/media, run-id: "${{ steps.what.outputs.run }}", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { name: app, path: /tmp, run-id: "${{ steps.what.outputs.run }}", github-token: "${{ github.token }}" }
+      - name: Run
+        env: { SETS: "${{ steps.what.outputs.sets }}", TOKEN: "${{ github.token }}", OS: "${{ matrix.os }}" }
+        run: |
+          if [ "$(xcodebuild -version | sed -n 's/^Xcode \([0-9]*\).*/\1/p')" -lt 26 ]; then sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"; fi
+          xcodebuild -version; sw_vers
+          mkdir -p /tmp/pics /tmp/shots; (set +e; cd /tmp/pics; git init -q; git config user.name check; git config user.email check@localhost
+          while sleep 40; do
+            cp /tmp/shots/*.txt . 2>/dev/null; tail -c 200000 /tmp/run.log > run.log 2>/dev/null
+            git add -A; git commit -qm "$(date)" && git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" "HEAD:refs/heads/shots-$OS-$(echo "$SETS" | tr ', ' '--')"
+          done) > /dev/null 2>&1 &
+          tar -xzf /tmp/app.tgz -C /tmp; cp -r apple/Screenshots/art /tmp/media/art
+          nohup python3 apple/Tests/engine/mock_provider.py 8799 /tmp/media > /tmp/mock.log 2>&1 &
+          sleep 2
+          python3 apple/Tests/engine/run_ios.py /tmp/RiggyIPTV.app http://127.0.0.1:8799 /tmp/shots $(echo "$SETS" | tr ',' ' ') 2>&1 | tee /tmp/run.log; s=${PIPESTATUS[0]}; sleep 45; exit $s
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-${{ matrix.os }}
+          path: |
+            /tmp/shots
+            /tmp/mock.log
+            /tmp/run.log

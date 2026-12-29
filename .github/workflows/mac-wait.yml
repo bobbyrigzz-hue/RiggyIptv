@@ -2,7 +2,7 @@
 name: Wait for a free Mac
 on:
   push:
-    branches: [riggy-2-check, riggy-2-testflight]
+    branches: [riggy-2-check, riggy-2-testflight, riggy-2-race]
 permissions:
   contents: read
   actions: write
@@ -16,7 +16,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       R: ${{ github.repository }}
-      FILE: ${{ github.ref_name == 'riggy-2-testflight' && 'build-ios.yml' || 'check-ios.yml' }}
+      FILE: ${{ github.ref_name == 'riggy-2-testflight' && 'build-ios.yml' || github.ref_name == 'riggy-2-race' && 'race-ios.yml' || 'check-ios.yml' }}
     steps:
       - run: |
           sleep 60
