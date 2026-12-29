@@ -980,6 +980,13 @@ do {
     check(got.type == "xtream" && got.name == p.name && got.server == p.source && got.username == "me" && got.password == p.password && got.epgUrl == p.epgUrl, "a playlist arrives as it was")
     p = Playlist(id: "2", name: "List", type: .m3uUrl, source: "https://a/b.m3u?x=1&y=2"); eq((try? Pairing.parsePlaylist(try Pairing.decrypt(tv, message: try Pairing.message(p, for: a!))))?.url, p.source, "a link too")
     p = Playlist(id: "3", name: "File", type: .m3uFile, source: "x.m3u"); check((try? Pairing.message(p, for: a!)) == nil, "a file stays here")
+    // Favourites come along, as many as fit
+    p = Playlist(id: "5", name: "TV", type: .xtream, source: "http://a", username: "u", password: "p")
+    let hearts = (0..<900).map { i in Favourite(ref: MediaRef(playlistId: i % 50 == 0 ? "other" : "5", kind: i % 3 == 0 ? .movie : .live, id: "\(100_000 + i)"), title: "T\(i)", addedAt: i) }
+    let few = try! Pairing.parsePlaylist(try! Pairing.decrypt(tv, message: try! Pairing.message(p, for: a!, favourites: Array(hearts.prefix(10)))))
+    check(few.favourites == [.live: ["100001", "100002", "100004", "100005", "100007", "100008"], .movie: ["100003", "100006", "100009"]], "favourites arrive in their order, without those of another playlist")
+    let full = try! Pairing.message(p, for: a!, favourites: hearts), many = try! Pairing.parsePlaylist(try! Pairing.decrypt(tv, message: full))
+    check(full.count <= 4000 && many.favourites.values.reduce(0) { $0 + $1.count } > 200 && many.username == "u", "as many as there's room for: \(many.favourites.values.reduce(0) { $0 + $1.count })")
     p = Playlist(id: "4", name: "Long", type: .m3uUrl, source: "https://a/" + String(repeating: "x", count: 4000)); check((try? Pairing.message(p, for: a!)) == nil, "and so does what's too long for the relay")
 }
 #endif

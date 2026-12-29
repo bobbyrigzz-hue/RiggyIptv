@@ -45,6 +45,7 @@ enum Details {
     static func megabits(bytes: Int, seconds: Double) -> String {
         guard seconds > 0, bytes >= 0 else { return "" }
         let m = Double(bytes) * 8 / seconds / 1_000_000
+        if m < 0.05 { return "nothing just now" }
         return m < 9.95 ? String(format: "%.1f Mbit/s", m) : "\(Int(m.rounded())) Mbit/s"
     }
 

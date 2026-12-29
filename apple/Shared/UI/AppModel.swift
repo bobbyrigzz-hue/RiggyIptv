@@ -109,11 +109,13 @@ final class AppModel: ObservableObject {
     @Published var history: [WatchEntry] = []
     @Published var favourites: [Favourite] = [] { didSet { favouriteKeys = Set(favourites.map(\.ref.key)) } }
     private(set) var favouriteKeys: Set<String> = []
+    /// Favourites that came with a playlist from another phone, until the lists they're in are here: ids, by playlist and kind.
+    private var comingFavourites: [String: [String]] = [:]
 
     /// Full catalogues from the provider.
-    @Published var live: Load<LiveLibrary> = .idle { didSet { changed(.live); placeChannels(); openPendingChannel() } }
-    @Published var movies: Load<VodLibrary> = .idle { didSet { changed(.movie) } }
-    @Published var series: Load<SeriesLibrary> = .idle { didSet { changed(.series) } }
+    @Published var live: Load<LiveLibrary> = .idle { didSet { changed(.live); placeChannels(); openPendingChannel(); bring(.live) } }
+    @Published var movies: Load<VodLibrary> = .idle { didSet { changed(.movie); bring(.movie) } }
+    @Published var series: Load<SeriesLibrary> = .idle { didSet { changed(.series); bring(.series) } }
     /// Where each channel is in the list, to find one by its key at once.
     private var channelPlaces: [String: Int] = [:]
     private var placing: Task<Void, Never>?
@@ -212,6 +214,7 @@ final class AppModel: ObservableObject {
         history = repo.loadHistory()
         favourites = saved
         favouriteKeys = Set(saved.map(\.ref.key))
+        comingFavourites = repo.loadComing()
         let (id, since) = repo.loadOrCreatePairing()
         pairing = id
         pairingSince = since
@@ -359,7 +362,8 @@ final class AppModel: ObservableObject {
     }
 
     private func upsert(_ p: Playlist, activate: Bool) {
-        if let i = playlists.firstIndex(where: { $0.id == p.id }) { playlists[i] = p } else { playlists.append(p) }
+        // Its guide stays where it was moved to.
+        if let i = playlists.firstIndex(where: { $0.id == p.id }) { let moved = playlists[i].guideMinutes; playlists[i] = p; playlists[i].guideMinutes = moved } else { playlists.append(p) }
         repo.savePlaylists(playlists)
         if activate || activePlaylist == nil {
             settings.activePlaylistId = p.id
@@ -851,13 +855,21 @@ final class AppModel: ObservableObject {
                 built.id = existing.id
                 built.addedAt = existing.addedAt
             }
-            let first = activePlaylist == nil
+            let first = activePlaylist == nil, along = r.favourites.values.reduce(0) { $0 + $1.count }
+            if along > 0 {
+                for (kind, ids) in r.favourites { comingFavourites["\(built.id)|\(kind.rawValue)"] = ids }
+                repo.saveComing(comingFavourites)
+            }
+            let with = along == 0 ? "" : along == 1 ? ", with its favourite" : ", with its \(along) favourites"
             upsert(built, activate: first)
             if first {
                 section = .home
-                show("Added \(built.name) from your phone")
+                show("Added \(built.name) from your phone\(with)")
+            } else if built.id == settings.activePlaylistId {
+                bring(.live); bring(.movie); bring(.series)
+                show("\(built.name) came from your phone again\(with).")
             } else {
-                show("Added \(built.name) from your phone. Choose it in Playlists to use it.")
+                show("Added \(built.name) from your phone\(with). Choose it in Playlists to use it.")
             }
         } catch {
             show("A playlist sent from a phone couldn't be added: \(message(error, secrets: [r.password, r.username]))", error: true)
@@ -865,9 +877,31 @@ final class AppModel: ObservableObject {
     }
 
     /// Sends a playlist to a TV. Returns what went wrong, or nil when it's on its way.
-    func send(_ p: Playlist, to tv: Pairing.Television) async -> String? {
-        do { try await PairingRelay.send(try Pairing.message(p, for: tv), to: tv.topic); return nil }
+    func send(_ p: Playlist, to tv: Pairing.Television, favourites along: Bool = false) async -> String? {
+        do { try await PairingRelay.send(try Pairing.message(p, for: tv, favourites: along ? favourites(in: p) : []), to: tv.topic); return nil }
         catch { return message(error, secrets: secrets(p)) }
+    }
+    /// The ones that another device can find in its own lists.
+    func favourites(in p: Playlist) -> [Favourite] { favourites.filter { $0.ref.playlistId == p.id && [.live, .movie, .series].contains($0.ref.kind) } }
+
+    /// What was a favourite on the phone that a playlist came from is one here too, as soon as the list it's in has come.
+    private func bring(_ kind: ContentKind) {
+        guard !comingFavourites.isEmpty, let p = activePlaylist, let wanted = comingFavourites["\(p.id)|\(kind.rawValue)"] else { return }
+        let set = Set(wanted)
+        var here: [String: Favourite] = [:]
+        switch kind {
+        case .live: for c in live.value?.channels ?? [] where set.contains(c.ref.id) { here[c.ref.id] = Favourite(ref: c.ref, title: c.name, image: c.logo, group: c.group, addedAt: 0) }
+        case .movie: for m in movies.value?.movies ?? [] where set.contains(m.ref.id) { here[m.ref.id] = Favourite(ref: m.ref, title: m.name, image: m.poster, group: m.group, addedAt: 0) }
+        case .series: for s in series.value?.series ?? [] where set.contains(s.ref.id) { here[s.ref.id] = Favourite(ref: s.ref, title: s.name, image: s.poster, group: s.group, addedAt: 0) }
+        default: return
+        }
+        // Nothing has come yet.
+        guard kind == .live ? live.value != nil : kind == .movie ? movies.value != nil : series.value != nil else { return }
+        comingFavourites["\(p.id)|\(kind.rawValue)"] = nil
+        repo.saveComing(comingFavourites)
+        let now = nowMs()
+        let fresh = wanted.enumerated().compactMap { i, id -> Favourite? in var f = here[id]; f?.addedAt = now + i; return f }.filter { !isFavourite($0.ref) }
+        if !fresh.isEmpty { favourites += fresh; repo.saveFavourites(favourites) }
     }
 
     /// A link that was opened from somewhere else: the code of a TV.
@@ -906,7 +940,7 @@ final class AppModel: ObservableObject {
     func eraseEverything() {
         player = nil
         repo.eraseEverything()
-        playlists = []; history = []; favourites = []; settings = AppSettings()
+        playlists = []; history = []; favourites = []; comingFavourites = [:]; settings = AppSettings()
         clearCatalogues()
         pairing = Pairing.generate()
         pairingSince = ""

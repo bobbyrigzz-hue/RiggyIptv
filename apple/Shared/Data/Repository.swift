@@ -31,6 +31,9 @@ final class Repository {
     func loadHistory() -> [WatchEntry] { load("history", []) }
     func loadFavourites() -> [Favourite] { load("favourites", []) }
     func loadSettings() -> AppSettings { load("settings", AppSettings()) }
+    /// Favourites that came with a playlist from another phone and wait for its lists: their ids, by playlist and kind.
+    func loadComing() -> [String: [String]] { load("coming", [:]) }
+    func saveComing(_ v: [String: [String]]) { save("coming", v) }
     func savePlaylists(_ v: [Playlist]) { save("playlists", v) }
     func saveHistory(_ v: [WatchEntry]) { save("history", v) }
     func saveFavourites(_ v: [Favourite]) { save("favourites", v) }

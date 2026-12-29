@@ -22,6 +22,8 @@ struct RemotePlaylist {
     var password = ""
     var url = ""
     var epgUrl = ""
+    /// The ids of what's a favourite on the phone it comes from.
+    var favourites: [ContentKind: [String]] = [:]
 }
 
 enum Pairing {
@@ -63,17 +65,23 @@ enum Pairing {
         return Television(topic: topic, publicKey: key, code: deviceCode(for: topic))
     }
 
-    /// What's sent to it: a playlist as the phone page sends it. One that was added from a file is only on this device.
-    static func message(_ p: Playlist, for tv: Television) throws -> String {
-        var o: [String: Any] = ["name": p.name, "epg": p.epgUrl]
+    /// What's sent to it: a playlist as the phone page sends it, and the ids of its favourites, as many as there's room for.
+    /// One that was added from a file is only on this device.
+    static func message(_ p: Playlist, for tv: Television, favourites: [Favourite] = []) throws -> String {
+        var o: [String: Any] = ["name": p.name, "epg": p.epgUrl], along = favourites.filter { $0.ref.playlistId == p.id }
         switch p.type {
         case .xtream: o["type"] = "xtream"; o["server"] = p.source; o["username"] = p.username; o["password"] = p.password
         case .m3uUrl: o["type"] = "m3u"; o["url"] = p.source
         case .m3uFile: throw UserFacingError("This playlist was added from a file, so it can't be sent. Add its link on the TV instead.")
         }
-        let m = try encrypt(for: tv.publicKey, plaintext: jsonString(o))
-        if m.count > 4000 { throw UserFacingError("This playlist's link is too long to send.") }
-        return m
+        while true {
+            func ids(_ k: ContentKind) -> String { along.filter { $0.ref.kind == k && !$0.ref.id.contains(",") }.map(\.ref.id).joined(separator: ",") }
+            if !along.isEmpty { o["fav"] = ["live": ids(.live), "movie": ids(.movie), "series": ids(.series)] } else { o["fav"] = nil }
+            let m = try encrypt(for: tv.publicKey, plaintext: jsonString(o))
+            if m.count <= 4000 { return m }
+            if along.isEmpty { throw UserFacingError("This playlist's link is too long to send.") }
+            along.removeLast(max(1, along.count / 6))
+        }
     }
 
     private static func symmetricKey(_ secret: SharedSecret) -> SymmetricKey {
@@ -116,13 +124,18 @@ enum Pairing {
         let o = try J.parse(json)
         let type = o["type"].str.lowercased()
         guard type == "xtream" || type == "m3u" else { throw UserFacingError("The phone sent an unknown playlist type.") }
-        let r = RemotePlaylist(type: type, name: o["name"].str.trimmed.take(60), server: o["server"].str.trimmed,
+        var r = RemotePlaylist(type: type, name: o["name"].str.trimmed.take(60), server: o["server"].str.trimmed,
                                username: o["username"].str.trimmed, password: o["password"].str,
                                url: o["url"].str.trimmed, epgUrl: o["epg"].str.trimmed)
         if type == "xtream" && (r.server.isBlank || r.username.isBlank || r.password.isBlank) {
             throw UserFacingError("The phone sent an Xtream playlist without a server, username or password.")
         }
         if type == "m3u" && !XtreamUrls.hasScheme(r.url) { throw UserFacingError("The phone sent an invalid playlist link.") }
+        for (name, kind) in [("live", ContentKind.live), ("movie", .movie), ("series", .series)] {
+            var seen = Set<String>()
+            let ids = o["fav"][name].str.components(separatedBy: ",").map(\.trimmed).filter { !$0.isEmpty && seen.insert($0).inserted }.prefix(2_000)
+            if !ids.isEmpty { r.favourites[kind] = Array(ids) }
+        }
         return r
     }
 

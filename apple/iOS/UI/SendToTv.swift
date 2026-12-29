@@ -12,7 +12,7 @@ struct SendPanel: View {
                 IconPlate(icon: "tv")
                 Text("Send to your TV").font(.wide(16, .bold)).foregroundColor(.white).accessibilityAddTraits(.isHeader)
             }
-            Text("Is RiggyIPTV on your TV too? Open Playlists there, choose “Add from phone”, and scan the code it shows. There's nothing to type with the remote.")
+            Text("Is RiggyIPTV on your TV too? Open Playlists there, choose “Add from phone”, and scan the code it shows. There's nothing to type with the remote, and your favourites come along.")
                 .font(.system(size: 14)).foregroundColor(Theme.dim).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
             Button { Knock.light(); model.sending = AppModel.Sending() } label: { Label("Scan the TV's code", systemImage: "qrcode.viewfinder") }.buttonStyle(PillButtonStyle(primary: true))
         }
@@ -26,6 +26,7 @@ struct SendSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State var tv: Pairing.Television?
     @State private var chosen = ""
+    @State private var along = true
     @State private var busy = false
     @State private var error: String?
     @State private var sent: String?
@@ -63,6 +64,15 @@ struct SendSheet: View {
                         }
                     }
                     .lacquer(20)
+                    if let p = model.playlists.first(where: { $0.id == chosen }), case let n = model.favourites(in: p).count, n > 0 {
+                        HStack(spacing: 14) {
+                            Image(systemName: "heart.fill").font(.system(size: 17)).foregroundColor(along ? Theme.accentBright : Theme.dim)
+                            Text(n == 1 ? "Your favourite comes along" : "Your \(n) favourites come along").font(.system(size: 16)).foregroundColor(.white)
+                            Spacer(minLength: 6)
+                            Toggle("", isOn: $along).labelsHidden().tint(Theme.accent).accessibilityLabel("Favourites come along")
+                        }
+                        .padding(.horizontal, 17).frame(minHeight: 56).lacquer(20)
+                    }
                     if let error {
                         HStack(alignment: .top, spacing: 11) { Image(systemName: "exclamationmark.triangle.fill").foregroundColor(Theme.amber); Text(error).foregroundColor(.white).fixedSize(horizontal: false, vertical: true) }.font(.system(size: 15))
                     }
@@ -113,7 +123,7 @@ struct SendSheet: View {
         guard let p = model.playlists.first(where: { $0.id == chosen }) else { return }
         busy = true; error = nil
         Task {
-            let wrong = await model.send(p, to: tv)
+            let wrong = await model.send(p, to: tv, favourites: along)
             busy = false
             if let wrong { Knock.failed(); withAnimation { error = wrong } } else { Knock.done(); withAnimation(.easeOut(duration: 0.25)) { sent = p.name } }
         }

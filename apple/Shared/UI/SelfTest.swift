@@ -325,13 +325,18 @@ enum SelfTest {
         // A playlist for the TV, all the way through the relay: this device stands in for the TV
         if let p = model.activePlaylist, let tv = Pairing.television(model.pairingLink) {
             check(tv.code == model.pairing.deviceCode, "the TV's code is shown")
-            if let wrong = await model.send(p, to: tv) { note("      the relay can't be reached from here: \(wrong)") } else {
+            if model.favourites(in: p).isEmpty { model.toggleFavourite(chans[2]); model.toggleFavourite(films[1]) }
+            if let wrong = await model.send(p, to: tv, favourites: true) { note("      the relay can't be reached from here: \(wrong)") } else {
                 var got: RemotePlaylist?
                 for _ in 0..<10 where got == nil {
                     await sleep(1.5)
                     got = (try? await PairingRelay.poll(topic: tv.topic, since: "10m"))?.compactMap { try? Pairing.parsePlaylist(Pairing.decrypt(model.pairing, message: $0.text)) }.last
                 }
                 check(got?.name == p.name && got?.server == p.source && got?.username == p.username && got?.password == p.password, "a playlist arrives at the TV as it was")
+                check(got?.favourites[.live] == [chans[2].ref.id] && got?.favourites[.movie] == [films[1].ref.id], "and its favourites (\(got?.favourites ?? [:]))")
+                // The same one arrives here: it's known already, and brings what isn't a favourite any more
+                model.toggleFavourite(chans[2]); model.checkPhonePlaylists(force: true)
+                check(await until(25) { model.isFavourite(chans[2].ref) } != nil && model.playlists.count == 1, "favourites come along: \(model.toast?.text ?? "-")")
             }
             model.opened(URL(string: "riggyiptv://tv" + model.pairingLink[model.pairingLink.firstIndex(of: "#")!...])!)
             check(model.sending?.tv == tv, "a link to a TV opens the page for sending")
