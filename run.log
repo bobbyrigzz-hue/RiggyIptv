@@ -51,3 +51,32 @@ ok    MP4 film starts (6.0 s, clock +1499 ms)
 FAIL  the sound of MP4 film: 6.1 s, 1 holes, at most 0.130, 2.50 % that isn't the tone   [pos 3698 len 900000 playing true buffering false alt true engine playing error - ]
 ok    MKV film starts (2.8 s, clock +1499 ms)
 FAIL  the sound of MKV film: 6.1 s, 1 holes, at most 0.144, 2.51 % that isn't the tone   [pos 3862 len 900023 playing true buffering false alt true engine playing error - ]
+      slow: provider said busy 54 times so far, 32 connections
+ok    next film straight away starts (6.1 s, clock +2000 ms)
+ok    MKV film again (3.0 s, clock +2001 ms)
+ok    film length known (900023)
+ok    forward 30 (2.0 s, clock +1500 ms)
+ok    forward 30 landed (2327 → 33982)
+ok    back 10 (0.8 s, clock +1501 ms)
+ok    back 10 landed (33982 → 25985)
+ok    four quick skips (2.7 s, clock +1500 ms)
+ok    four quick skips landed (25985 → 147786)
+ok    drag to 80% (1.4 s, clock +1503 ms)
+ok    drag landed (721536)
+ok    drag near the end (1.4 s, clock +1487 ms)
+ok    drag back to the start (0.8 s, clock +1911 ms)
+ok    subtitles listed
+ok    subtitles show
+ok    film on a connection that keeps dropping (1.0 s, clock +1499 ms)
+ok    still no error
+      slow: provider said busy 67 times so far, 41 connections
+ok    catch-up starts (4.1 s, clock +1501 ms)
+ok    catch-up length known
+ok    catch-up forward (2.2 s, clock +1500 ms)
+ok    catch-up forward landed (62145)
+ok    catch-up drag to the middle (2.2 s, clock +1501 ms)
+ok    catch-up drag landed (1802500 of 3600000)
+ok    catch-up back (2.3 s, clock +1495 ms)
+ok    live after catch-up (2.6 s, clock +1514 ms)
+ok    start over (3.8 s, clock +1501 ms)
+ok    shows it's behind live
