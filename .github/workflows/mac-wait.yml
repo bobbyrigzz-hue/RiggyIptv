@@ -2,7 +2,7 @@
 name: Wait for a free Mac
 on:
   push:
-    branches: [riggy-2-check, riggy-2-check-arm, riggy-2-try, riggy-2-testflight, riggy-2-race]
+    branches: [riggy-2-check, riggy-2-check-arm, riggy-2-try, riggy-2-testflight, riggy-2-race, riggy-2-one]
 permissions:
   contents: read
   actions: write
@@ -16,7 +16,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       R: ${{ github.repository }}
-      FILE: ${{ github.ref_name == 'riggy-2-testflight' && 'build-ios.yml' || github.ref_name == 'riggy-2-race' && 'race-ios.yml' || 'check-ios.yml' }}
+      FILE: ${{ github.ref_name == 'riggy-2-testflight' && 'build-ios.yml' || github.ref_name == 'riggy-2-race' && 'race-ios.yml' || github.ref_name == 'riggy-2-one' && 'one-ios.yml' || 'check-ios.yml' }}
     steps:
       - run: |
           sleep 60
@@ -24,7 +24,7 @@ jobs:
           echo "run $id"
           for i in $(seq 1 300); do
             s=$(gh api "repos/$R/actions/runs/$id" -q '.status+" "+(.conclusion//"")')
-            # For TestFlight every kind of Mac is asked for, and one is enough.
+            # For TestFlight, and for the check on one Mac, every kind is asked for, and one is enough.
             if [ "$(gh api "repos/$R/actions/runs/$id/artifacts" -q '[.artifacts[]|select(.name=="mac")]|length')" != 0 ]; then echo "a Mac has it"; exit 0; fi
             if [[ "$s" == completed* ]]; then
               # A Mac job that never started has no steps.
