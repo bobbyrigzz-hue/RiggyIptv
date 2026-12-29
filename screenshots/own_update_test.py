@@ -28,7 +28,7 @@ class Page(BaseHTTPRequestHandler):
         if not body: return
         try:
             # Slow enough to be seen coming, and cut off in the middle once.
-            for i in range(0, len(b) // 2 if mode == "cut" else len(b), 1 << 19): self.wfile.write(b[i:i + (1 << 19)]); time.sleep(.6 if mode == "slow" else .12)
+            for i in range(0, len(b) // 2 if mode == "cut" else len(b), 1 << 19): self.wfile.write(b[i:i + (1 << 19)]); time.sleep(2.5 if mode == "slow" else .12)
         except OSError: pass
         if mode == "cut": self.close_connection = True
 
@@ -145,20 +145,19 @@ tap("Try again", 8, True); time.sleep(3); shot("coming"); tap("Stop", 8, True); 
 mode = "good"
 
 tap("Update now", 8, True)
-end, seen, opened = time.time() + 150, [], False
+end, seen, opened = time.time() + 240, [], False
 while time.time() < end:
     w = words(); low = w.lower()
-    if not seen or seen[-1] != w: seen.append(w); shot("step"); say("      now:", w[:260])
+    if not seen or seen[-1] != w: seen.append(w); shot("step"); say("      now:", w[:90], "…", w[-170:])
     if version() != was and ("app installed" in low or "open" in low): opened = tap("Open", 3, True); break
     if "unknown apps from this source" in low or "install unknown apps" in low and "settings" in low and "cancel" in low: tap("Settings", 2, True); time.sleep(3)
     elif "do you want to" in low or "want to update" in low or "existing application" in low or "want to install" in low: (tap("Install", 1, True) or tap("Update", 1, True)); time.sleep(4)
-    elif PKG not in sh("dumpsys window | grep mCurrentFocus") and "riggyiptv" in low and "cancel" not in low and "install" not in low[:40]:
-        # The list, or the page, where this app is allowed to.
-        if sh(f"cmd appops get {PKG} REQUEST_INSTALL_PACKAGES").find("allow") < 0: tap("RiggyIPTV", 1) if not there("Allow from this source") else tap("Allow from this source", 1); time.sleep(2)
-        else: key(4); time.sleep(2)
-    elif "allow from this source" in low:
-        if sh(f"cmd appops get {PKG} REQUEST_INSTALL_PACKAGES").find("allow") < 0: tap("Allow from this source", 1); time.sleep(2)
-        else: key(4); time.sleep(2)
+    elif "allow from this source" in low or "install unknown apps" in low:
+        # The page where this app is allowed to, with a switch: and then back to Android's question.
+        if ": allow" in sh(f"cmd appops get {PKG} REQUEST_INSTALL_PACKAGES"): key(4)
+        elif not tap("Allow from this source", 1) and not tap("RiggyIPTV", 1, True): key(23)
+        time.sleep(2)
+        say("      may it:", sh(f"cmd appops get {PKG} REQUEST_INSTALL_PACKAGES").replace("\n", " "))
     time.sleep(1.5)
 ok("the new one is on", version() == NAME, version()); shot("done")
 if not opened: begin()
