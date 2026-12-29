@@ -358,7 +358,7 @@ private final class Session {
     /// When the clock starts, stops and goes on.
     private var _rule: ClockRule
     /// How far the pictures have been read, whether the phone has room for more of either, and where parts of them are missing.
-    private var _readTo = 0.0, _fullVideo = false, _fullAudio = false
+    private var _readTo = 0.0, _fullVideo = false, _fullAudio = false, _usualStep = 0.04
     private var _gapsVideo: [(from: Double, to: Double)] = [], _gapsAudio: [(from: Double, to: Double)] = []
     /// Very small copies of the picture, now and then, while something wants its light.
     private var _spots: [(t: Double, rgb: [UInt8])] = []
@@ -965,7 +965,10 @@ private final class Session {
         layer.enqueue(sb)
         let w = CVPixelBufferGetWidth(pb), h = CVPixelBufferGetHeight(pb)
         locked {
-            if _firstVideo == nil { _firstVideo = t } else if t - _lastVideo > 0.5 { note(&_gapsVideo, _lastVideo, t) }
+            // Some channels have a picture only now and then: that's no gap.
+            let step = t - _lastVideo
+            if _firstVideo == nil { _firstVideo = t; _usualStep = 0.04 } else if step > max(0.5, 5 * _usualStep) { note(&_gapsVideo, _lastVideo, t) }
+            if step > 0 { _usualStep += (min(step, 3 * _usualStep) - _usualStep) * 0.2 }
             _lastVideo = t
             _sawVideo = true
             _pictures += 1
@@ -1114,11 +1117,12 @@ private final class Session {
         if audio.status == .failed || (before && full) { audio.flush() }
         if !before { audio.enqueue(sb) }
         #if DEBUG
-        if !before { SoundTap.shared.add(s, now: clockStarted ? synchronizer?.currentTime().seconds : nil) }
+        if before { SoundTap.shared.fresh() } else { SoundTap.shared.add(s, now: clockStarted ? synchronizer?.currentTime().seconds : nil) }
         #endif
+        let now = synchronizer?.currentTime().seconds
         locked {
             if _firstAudio == nil { _firstAudio = from } else if from - _lastAudio > 0.3 { note(&_gapsAudio, _lastAudio, from) }
-            _rule.came(from: from, to: to)
+            _rule.came(from: from, to: to, now: _clockStarted && !_paused ? now : nil)
             _lastAudio = to
             if !before { _soundPlayed += n }
         }

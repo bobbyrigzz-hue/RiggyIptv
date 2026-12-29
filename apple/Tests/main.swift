@@ -794,7 +794,7 @@ do {
             var heard = min(got - m.lag, m.soundTo); for g in m.gaps where heard > g.0 && heard < g.1 { heard = g.0 }
             if got > 0 { if v.first == nil { v.first = 0 }; v.full = seenTo > limit; v.last = max(v.last, min(seenTo, limit)) ; v.waiting = seenTo > limit }
             let from = m.soundFrom ?? -m.lag
-            if got > 0, heard > from { if s.first == nil { s.first = from; s.last = from }; if heard > s.last { r.came(from: s.last, to: heard) }; s.last = max(s.last, heard) }
+            if got > 0, heard > from { if s.first == nil { s.first = from; s.last = from }; if heard > s.last { r.came(from: s.last, to: heard, now: running ? now : nil) }; s.last = max(s.last, heard) }
             for g in m.lost { if seenTo > g.0 { v.last = max(v.last, min(g.1, g.0)); if seenTo >= g.1 { v.gaps = [(g.0, g.1)] } }; if heard >= g.1 { s.gaps = [(g.0, g.1)] } }
             let end = got >= m.length; v.ended = end; s.ended = end
             if !old, running, let to = r.leap(at: now, picture: v, sound: s) { seen.leapt += to - now; now = to }
@@ -831,6 +831,9 @@ do {
         print("  hiccups, sound \(lag) s after: \(told(now)); before: \(told(before))")
         check(now.missing < 0.05 && now.stops <= 3 && now.stood < 9, "hiccups with the sound \(lag) s after: \(told(now))")
     }
+    // Very far apart: the pictures wait for it, more than once if need be, and then it's all there.
+    let far = play(Mux(lag: 7, burst: 1)); print("  sound 7 s after the picture: \(told(far))")
+    check(far.stops <= 4 && far.missing < 6 && far.stood < 14, "a channel whose sound comes seven seconds after the picture: \(told(far))")
     // A part is lost on its way: it goes on with what comes after, and doesn't stand still for as long as that would have lasted.
     let lost = play(Mux(lag: 0.5, burst: 6, gaps: [(20, 25)], lost: [(20, 25)])); check(abs(lost.leapt - 5) < 0.1 && lost.stops == 0 && lost.missing < 0.02, "five seconds that were lost: \(told(lost)), leapt \(lost.leapt) s")
     // The sound isn't there: from the start, for a part, and from somewhere on.

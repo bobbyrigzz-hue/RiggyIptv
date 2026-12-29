@@ -31,6 +31,8 @@ struct ClockRule {
     /// The pictures come and the sound doesn't: it isn't waited for until it comes again.
     private(set) var silent = false
     private var back = 0.0, backUntil = 0.0
+    /// How much sound came after its time, one piece after another.
+    private var late = 0.0
 
     init(live: Bool = false) { self.live = live }
 
@@ -57,6 +59,8 @@ struct ClockRule {
     /// Whether it has to stop at `now`, because what comes next hasn't arrived. `read` is how far the pictures have been read.
     func runsDry(at now: Double, picture v: Side, sound s: Side, read: Double) -> Bool {
         if s.exists, !silent, s.first != nil, !s.ended {
+            // All of it comes too late to be heard: the pictures have to wait for it once.
+            if late > 0.8 { return true }
             guard !s.waiting, now > s.last - 0.1 else { return false }
             // Where the pictures were read far beyond this place, there just isn't any sound here.
             return !v.exists || read - now < 4
@@ -66,6 +70,7 @@ struct ClockRule {
 
     /// Whether there's enough again to go on from `at`, where it stopped.
     mutating func goesOn(from at: Double, picture v: Side, sound s: Side, waited: Double, end: Bool) -> Bool {
+        late = 0
         if end { return true }
         let pictures = v.exists && v.first != nil ? v.ahead(of: at) : nil
         let sound = s.exists && s.first != nil && !silent ? s.ahead(of: at) : nil
@@ -87,8 +92,10 @@ struct ClockRule {
         return ends.count == both.count ? ends.min() : nil
     }
 
-    /// A piece of sound has arrived. One that comes back has to do so for a while before it's waited for again.
-    mutating func came(from: Double, to: Double) {
+    /// A piece of sound has arrived; `now` is where the clock is, if it's running.
+    mutating func came(from: Double, to: Double, now: Double?) {
+        if let now, to < now { late += to - from } else { late = 0 }
+        // One that comes back has to do so for a while before it's waited for again.
         guard silent else { return }
         if abs(from - backUntil) > 0.5 { back = 0 }
         back += to - from; backUntil = to
