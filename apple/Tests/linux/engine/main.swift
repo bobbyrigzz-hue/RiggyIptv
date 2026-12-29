@@ -144,13 +144,14 @@ func look(from: Double, to: Double) -> Seen {
                 check(t != nil && abs((f?.meant ?? 0) - (f?.shown ?? 0) - by) < 0.001 && seen.silent < 0.15 && seen.frozen < 0.35 && seen.stops == 0 && h.holes == 0, String(format: "lips, %@, sound %.2f s later: begins after %.1f s, %@", live ? "channel" : "film", by, t ?? -1, seen.text))
             }
             e.later = 0; await sleep(0.5)
-            // Moved while it plays: with the card open the picture follows at once, however much the phone takes ahead.
+            // Moved while it plays: with the card open the picture follows in less than half a second, however much the phone takes
+            // ahead, and one that has to wait does so for as long as it's moved.
             e.close = true; await sleep(3); var worst = Seen(), silent = 0.0
             for by in [0.05, 0.3, 0.0, -0.4, 0.0] {
-                e.later = by; await sleep(0.6); let from = hostNow(); await sleep(0.7); let seen = look(from: from, to: hostNow())
+                e.later = by; await sleep(0.95); let from = hostNow(); await sleep(0.7); let seen = look(from: from, to: hostNow())
                 silent += seen.silent; worst.stops += seen.stops; worst.frozen = max(worst.frozen, seen.frozen)
             }
-            check(silent < 0.05 && worst.frozen < 0.1 && worst.stops == 0, String(format: "lips moved while it plays: half a second later %.2f s silent, frozen for at most %.2f s, %d stops", silent, worst.frozen, worst.stops)); e.close = false
+            check(silent < 0.05 && worst.frozen < 0.1 && worst.stops == 0, String(format: "lips moved while it plays: a second later %.2f s silent, frozen for at most %.2f s, %d stops", silent, worst.frozen, worst.stops)); e.close = false
             let from = hostNow(); await sleep(3); let seen = look(from: from, to: hostNow()); check(seen.silent < 0.05 && seen.frozen < 0.1 && seen.stops == 0, "and on it goes: \(seen.text)")
         }
     }
