@@ -63,6 +63,7 @@ struct PlayItem: Identifiable, Equatable {
     var airedFrom: Int = 0
     var id: String { ref.key }
     var isLive: Bool { ref.kind == .live }
+    var soundKey: String { ref.soundKey(parent: parentId) }
 }
 
 /// What the player is asked to show: a list (channels in a group, episodes of a series) and where to start.
@@ -897,6 +898,8 @@ final class AppModel: ObservableObject {
     func setAutoplayNext(_ v: Bool) { settings.autoplayNext = v; repo.saveSettings(settings) }
     func setEvenSound(_ v: Bool) { settings.evenSound = v; repo.saveSettings(settings) }
     func setOpenLast(_ v: Bool) { settings.openLast = v; repo.saveSettings(settings) }
+    /// The sound of one channel or film, or of everything, so many milliseconds later (or sooner).
+    func moveLips(_ item: PlayItem?, by ms: Int) { settings.moveLips(item?.soundKey, by: ms); repo.saveSettings(settings) }
     func clearHistory() { history = []; repo.saveHistory(history); show("Watch history cleared") }
     func clearFavourites() { favourites = []; repo.saveFavourites(favourites); show("Favourites cleared") }
 

@@ -48,7 +48,7 @@ struct DetailsCard: View {
                     if let last = came.last, f.bytes < last.bytes { came = [] }
                     came.append((Date(), f.bytes)); if came.count > 11 { came.removeFirst() }
                     add("Picture", Details.picture(width: f.width, height: f.height, interlaced: f.interlaced, perSecond: f.perSecond, codec: f.picture))
-                    add("Sound", Details.sound(codec: f.sound, channels: f.channels, hz: f.hz) + (f.louder.map { ", " + Details.evened($0) } ?? ""))
+                    add("Sound", Details.sound(codec: f.sound, channels: f.channels, hz: f.hz) + (f.louder.map { ", " + Details.evened($0) } ?? "") + (c.soundLater == 0 ? "" : ", " + AppSettings.lipsText(c.soundLater)))
                     add("Sent as", Details.sentAs(f.format))
                     if came.count > 2 { add("Coming in at", Details.megabits(bytes: came[came.count - 1].bytes - came[0].bytes, seconds: came[came.count - 1].at.timeIntervalSince(came[0].at))) }
                     let left = Int(f.inStore); add("In store", left == 1 ? "1 second" : "\(left) seconds")
@@ -61,6 +61,43 @@ struct DetailsCard: View {
             if c.rate != 1 { add("Speed", "\(c.rate.formatted())×") }
             rows = out
             try? await Task.sleep(nanoseconds: 1_000_000_000)
+        }
+    }
+}
+
+/// The sound a little sooner or later, until words and lips are together. Each press is heard and seen a moment later.
+struct LipsCard: View {
+    @EnvironmentObject var model: AppModel
+    @ObservedObject var c: PlayerController
+    let done: () -> Void
+    @State private var everything = false
+
+    init(c: PlayerController, done: @escaping () -> Void) { self.c = c; self.done = done }
+
+    var body: some View {
+        let sum = c.soundLater
+        VStack(spacing: 14) {
+            HStack(spacing: 12) {
+                RoundGlass(icon: "minus", label: "Sound 50 milliseconds sooner", size: 50) { c.moveSound(by: -50, everything: everything) }
+                Text("Sound " + AppSettings.lipsText(sum)).font(.wide(17, .bold)).monospacedDigit().foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity)
+                RoundGlass(icon: "plus", label: "Sound 50 milliseconds later", size: 50) { c.moveSound(by: 50, everything: everything) }
+            }
+            Text("You hear it before the lips move: tap +. After they've moved: tap −.").font(.system(size: 13.5)).foregroundColor(Theme.muted).multilineTextAlignment(.center)
+            Segments(options: [(false, only), (true, "For everything")], chosen: everything) { everything = $0 }
+            Button("Done", action: done).buttonStyle(PillButtonStyle(primary: true))
+        }
+        .padding(18)
+        .frame(maxWidth: 420)
+        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Theme.hex(0x0D0809, 0.86)))
+        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(Theme.metal, lineWidth: 0.9))
+        .padding(.horizontal, 16)
+    }
+
+    private var only: String {
+        switch c.current?.ref.kind ?? .live {
+        case .movie: return "Only this film"
+        case .episode, .series: return "Only this series"
+        default: return "Only this channel"
         }
     }
 }

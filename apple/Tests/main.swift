@@ -935,6 +935,18 @@ eq(Details.megabits(bytes: 5_000_000, seconds: 8), "5.0 Mbit/s", "how fast"); eq
 check(Details.megabits(bytes: 1, seconds: 0) == "" && Details.evened(1) == "as it is" && Details.evened(1.6) == "4 dB louder" && Details.evened(0.5) == "6 dB quieter" && Details.evened(0) == "as it is", "louder and quieter")
 check(Details.sentAs("mov,mp4,m4a,3gp,3g2,mj2") == "MP4" && Details.sentAs("matroska,webm") == "MKV" && Details.sentAs("hls") == "HLS, in short parts" && Details.sentAs("mpegts") == "MPEG-TS" && Details.sentAs("avi") == "AVI" && Details.sentAs("") == "", "how it's packed")
 
+// Words and lips
+do {
+    var s = AppSettings(); s.moveLips(nil, by: 150); s.moveLips("p|live|7", by: -50)
+    check(s.lips(of: "p|live|7") == 100 && s.lips(of: "x") == 150, "for one and for everything")
+    check((try? JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s))) == s, "kept"); check((try? JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))) == AppSettings(), "older settings open")
+    s.moveLips("p|live|7", by: 50); check(s.lipsOf.isEmpty, "nothing isn't kept"); s.moveLips(nil, by: 99_999); eq(s.lips, 3_000, "at most three seconds")
+    for i in 0..<400 { s.moveLips("c\(i)", by: 50) }; check(s.lipsOf.count == 300 && s.lipsOf["c399"] == 50, "not more than a few hundred")
+    eq(MediaRef(playlistId: "p", kind: .catchup, id: "7|2026-01-01:20-00|60").soundKey(parent: ""), "p|live|7", "a recording is like its channel")
+    eq(MediaRef(playlistId: "p", kind: .episode, id: "9").soundKey(parent: "p|series|3"), "p|series|3", "episodes are like each other"); eq(MediaRef(playlistId: "p", kind: .movie, id: "9").soundKey(parent: ""), "p|movie|9", "a film")
+    check(AppSettings.lipsText(150) == "150 ms later" && AppSettings.lipsText(-50) == "50 ms sooner" && AppSettings.lipsText(0) == "as it comes", "in words")
+}
+
 // A guide that is an hour off
 do {
     let hour = 3_600_000, now = 1_766_840_400_000, file = tmp.appendingPathComponent("shifted.guide"), w = try! GuideWriter(file)

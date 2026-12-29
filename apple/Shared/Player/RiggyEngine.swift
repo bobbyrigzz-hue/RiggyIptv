@@ -55,6 +55,8 @@ final class RiggyEngine {
         var bytes = 0, inStore = 0.0
         /// What the sound is played with, while loud and quiet are evened out.
         var louder: Float?
+        /// When the last picture is shown, and when that would have been if the sound weren't moved.
+        var shown = 0.0, meant = 0.0
     }
 
     let view = RiggyVideoView()
@@ -104,6 +106,7 @@ final class RiggyEngine {
         s.rate = wantedRate
         s.wantsSpots = !lit.isEmpty
         s.evens = evens
+        s.later = later
         session = s
         Self.last = s
         Self.showing = self
@@ -154,6 +157,8 @@ final class RiggyEngine {
 
     /// Loud and quiet are played equally loud (see Evener).
     var evens = false { didSet { if evens != oldValue { session?.evens = evens } } }
+    /// By how many seconds the sound is to be later than the picture; sooner when it's less than 0.
+    var later = 0.0 { didSet { if later != oldValue { session?.later = later } } }
     /// What the next stream is remembered by, for how loud it is.
     var soundKey = ""
     var facts: Facts? {
@@ -403,6 +408,9 @@ private final class Session {
     var soundLine: (breaks: Int, seconds: Double) { locked { (_soundBreaks, Double(_soundPlayed) / Double(outRate)) } }
     private var _evens = false
     var evens: Bool { get { locked { _evens } } set { locked { _evens = newValue } } }
+    /// It's the pictures that are moved: the sound would break.
+    private var _later = 0.0
+    var later: Double { get { locked { _later } } set { locked { _later = newValue } } }
     private var _facts = RiggyEngine.Facts()
     /// For counting how many pictures there are in a second.
     private var _countedFrom = -100.0, _counted = 0
@@ -601,7 +609,7 @@ private final class Session {
                     }
                     if si == vIndex {
                         vq.push(pkt)
-                        if let st = stream(si), let t = seconds(pkt.pointee.dts != NOPTS ? pkt.pointee.dts : pkt.pointee.pts, st) { locked { _readTo = max(_readTo, t) } }
+                        if let st = stream(si), let t = seconds(pkt.pointee.dts != NOPTS ? pkt.pointee.dts : pkt.pointee.pts, st) { locked { _readTo = max(_readTo, t - _later) } }
                     } else { aq.push(pkt) }
                 }
             } else if let d = textDecoders[si] {
@@ -945,7 +953,8 @@ private final class Session {
                 guard let t = seconds(pts, st) else { continue }
                 if let d = locked({ _dropBefore }), t < d - 0.05 { continue }
                 guard let pb = pixelBuffer(frame, &sws, &pool, &poolSize) else { continue }
-                enqueueVideo(pb, at: t, serial: serial)
+                let moved = locked { () -> Double in _facts.meant = t; _facts.shown = t - _later; return t - _later }
+                enqueueVideo(pb, at: moved, serial: serial)
             }
         }
 
@@ -1329,5 +1338,6 @@ final class RiggyEngine {
     var facts: Facts? { nil }
     var evens = false
     var soundKey = ""
+    var later = 0.0
 }
 #endif

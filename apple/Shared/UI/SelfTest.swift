@@ -189,6 +189,14 @@ enum SelfTest {
         check(!c.subtitleTracks.isEmpty, "subtitles listed")
         if let s = c.subtitleTracks.first { c.selectSubtitle(s.id) }
         check(await until(9) { c.riggy.subtitleText.contains("Hello") } != nil, "subtitles show")
+        // Words and lips: the pictures are moved, the sound stays whole
+        SoundTap.shared.listen(true)
+        c.moveSound(by: 400, everything: false); await moving("the sound later than the picture"); await sleep(2)
+        if let f = c.riggy.facts { check(abs(f.meant - f.shown - 0.4) < 0.001 && c.soundLater == 400 && model.settings.lips == 0 && model.repo.loadSettings().lipsOf.count == 1, "the sound is 400 ms later, only for this film (\(f.meant - f.shown))") }
+        c.moveSound(by: -400, everything: false); c.moveSound(by: -250, everything: true); await moving("and sooner"); await sleep(2)
+        if let f = c.riggy.facts { check(abs(f.meant - f.shown + 0.25) < 0.001 && model.settings.lipsOf.isEmpty && model.settings.lips == -250, "250 ms sooner for everything (\(f.meant - f.shown))") }
+        check(SoundTap.shared.heard(tone: 660).holes == 0, "the sound doesn't break"); SoundTap.shared.listen(false)
+        c.moveSound(by: 250, everything: true); await moving("as it comes again")
         await set("drop=6000000")
         c.seek(toFraction: 0.5); await moving("film on a connection that keeps dropping")
         await sleep(8); check(c.error == nil, "still no error")

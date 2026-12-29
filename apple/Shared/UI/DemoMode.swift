@@ -147,6 +147,7 @@ struct DemoScreenRunner: ViewModifier {
             for _ in 0..<80 where model.seasons[s.id]?.value == nil { await Self.rest(0.25) }
             await Self.rest(2)
         case "player", "channels", "playerup": watch(scenic)
+        case "lips": watch(scenic); await Self.rest(9); NotificationCenter.default.post(name: .demoTap, object: "lips")
         case "details": watch(scenic); model.setEvenSound(true); await Self.rest(9); NotificationCenter.default.post(name: .demoTap, object: "details")
         case "sending": model.section = .playlists; model.sending = AppModel.Sending(tv: Pairing.television(model.pairingLink))
         // A channel the provider doesn't have (any more).

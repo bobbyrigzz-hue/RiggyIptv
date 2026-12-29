@@ -322,6 +322,9 @@ struct AppSettings: Codable, Equatable {
     var evenSound: Bool = false
     /// The app opens with the channel that was on last.
     var openLast: Bool = false
+    /// By how many milliseconds the sound is later than the picture, for everything and for some channels and films besides.
+    var lips: Int = 0
+    var lipsOf: [String: Int] = [:]
     /// Categories the user hid, as "playlistId|kind|group".
     var hiddenGroups: [String] = []
     /// Categories behind the parental PIN, as "playlistId|kind|group".
@@ -347,10 +350,36 @@ extension AppSettings {
         roomLight = try c.decodeIfPresent(Bool.self, forKey: .roomLight) ?? roomLight
         evenSound = try c.decodeIfPresent(Bool.self, forKey: .evenSound) ?? evenSound
         openLast = try c.decodeIfPresent(Bool.self, forKey: .openLast) ?? openLast
+        lips = try c.decodeIfPresent(Int.self, forKey: .lips) ?? 0
+        lipsOf = try c.decodeIfPresent([String: Int].self, forKey: .lipsOf) ?? [:]
         hiddenGroups = try c.decodeIfPresent([String].self, forKey: .hiddenGroups) ?? []
         lockedGroups = try c.decodeIfPresent([String].self, forKey: .lockedGroups) ?? []
         lockAdult = try c.decodeIfPresent(Bool.self, forKey: .lockAdult) ?? lockAdult
         pinHash = try c.decodeIfPresent(String.self, forKey: .pinHash) ?? ""
+    }
+}
+
+extension AppSettings {
+    /// All in all for one channel or film.
+    func lips(of key: String) -> Int { lips + (lipsOf[key] ?? 0) }
+    /// Moves the sound of one channel or film, or of everything when there's no key.
+    mutating func moveLips(_ key: String?, by ms: Int) {
+        func kept(_ v: Int) -> Int { min(3_000, max(-3_000, v)) }
+        guard let key else { lips = kept(lips + ms); return }
+        let to = kept((lipsOf[key] ?? 0) + ms)
+        if lipsOf[key] == nil, lipsOf.count >= 300, let one = lipsOf.keys.first { lipsOf[one] = nil }
+        lipsOf[key] = to == 0 ? nil : to
+    }
+    /// "150 ms later"
+    static func lipsText(_ ms: Int) -> String { ms == 0 ? "as it comes" : "\(abs(ms)) ms " + (ms > 0 ? "later" : "sooner") }
+}
+
+extension MediaRef {
+    /// What the loudness of its sound and how far that is from the picture are remembered by: a recording is like its channel,
+    /// and episodes are like each other.
+    func soundKey(parent: String) -> String {
+        if kind == .catchup { return MediaRef(playlistId: playlistId, kind: .live, id: id.components(separatedBy: "|")[0]).key }
+        return parent.isBlank ? key : parent
     }
 }
 

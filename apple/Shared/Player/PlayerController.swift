@@ -388,6 +388,14 @@ final class PlayerController: ObservableObject {
         notice = on ? "Loud and quiet are evened out" : "Volume as the channel sends it"
     }
 
+    /// By how much the sound of what's playing is moved, all in all, in milliseconds.
+    var soundLater: Int { current.flatMap { model?.settings.lips(of: $0.soundKey) } ?? 0 }
+    func moveSound(by ms: Int, everything: Bool) {
+        guard let item = current, let model else { return }
+        model.moveLips(everything ? nil : item, by: ms)
+        riggy.later = Double(soundLater) / 1000
+    }
+
     func setSleep(at date: Date?) {
         sleepAt = date
         if let date {
@@ -680,8 +688,9 @@ final class PlayerController: ObservableObject {
         }
         #endif
         if kind == .riggy {
-            riggy.soundKey = item.ref.key
+            riggy.soundKey = item.soundKey
             riggy.evens = model?.settings.evenSound ?? false
+            riggy.later = Double(model?.settings.lips(of: item.soundKey) ?? 0) / 1000
         }
         alt.open(url, userAgent: item.ref.userAgent.ifBlank(Http.userAgent), referrer: item.ref.referrer, live: item.isLive)
         if rate != 1 { alt.rate = rate }

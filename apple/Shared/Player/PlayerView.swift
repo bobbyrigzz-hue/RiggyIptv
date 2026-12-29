@@ -127,6 +127,8 @@ struct PlayerView: View {
     @State private var scrub: Double?
     /// The figures of what's playing are shown.
     @State private var details = false
+    /// Words and lips are being brought together.
+    @State private var lips = false
 
     var body: some View {
         GeometryReader { g in
@@ -164,10 +166,11 @@ struct PlayerView: View {
         }
         #if DEBUG
         .onReceive(NotificationCenter.default.publisher(for: .demoTap)) { n in
-            if n.object as? String == "details" { details = true } else { showChannels = true; controlsVisible = false }
+            if n.object as? String == "details" { details = true } else if n.object as? String == "lips" { c.moveSound(by: 150, everything: false); lips = true; controlsVisible = false } else { showChannels = true; controlsVisible = false }
         }
         #endif
         .onChange(of: c.current?.id) { _ in
+            lips = false
             guard c.isLive, !mini, !controlsVisible else { return }
             zaps += 1
             let now = zaps
@@ -335,7 +338,7 @@ struct PlayerView: View {
             if let s = c.upNextSeconds, c.error == nil, !mini { upNextCard(s) }
 
             #if os(iOS)
-            if zapped, c.isLive, !mini, !controlsVisible, !showChannels, c.error == nil {
+            if zapped, c.isLive, !mini, !controlsVisible, !showChannels, !lips, c.error == nil {
                 ClassicInfoBar(channel: channel, title: c.current?.title ?? "", wide: false)
                     .frame(maxWidth: 560).padding(.horizontal, 16).padding(.bottom, 18)
                     .frame(maxHeight: .infinity, alignment: .bottom)
@@ -343,6 +346,11 @@ struct PlayerView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             if details, !mini, c.error == nil, !showChannels { figures.transition(.opacity) }
+            if lips, !mini, c.error == nil, !showChannels, !controlsVisible {
+                LipsCard(c: c) { withAnimation(.easeOut(duration: 0.2)) { lips = false } }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom).padding(.bottom, 22)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
             if showChannels {
                 ChannelPanel(c: c) { withAnimation(.easeOut(duration: 0.2)) { showChannels = false } }
                     .transition(.move(edge: .leading))
@@ -684,6 +692,11 @@ struct PlayerView: View {
             if c.canEven {
                 Section("Volume") {
                     Button { c.setEven(!model.settings.evenSound) } label: { checkLabel("Even out loud and quiet", model.settings.evenSound) }
+                }
+                if c.videoSize != .zero {
+                    Button { withAnimation(.easeOut(duration: 0.25)) { lips = true }; hideControls() } label: {
+                        Label(c.soundLater == 0 ? "Lip sync" : "Lip sync: \(AppSettings.lipsText(c.soundLater))", systemImage: "arrow.left.and.right")
+                    }
                 }
             }
         } label: {
