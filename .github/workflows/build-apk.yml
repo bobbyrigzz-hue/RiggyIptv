@@ -118,6 +118,23 @@ jobs:
         working-directory: ${{ env.PROJECT_DIR }}
         run: ./gradlew --no-daemon --stacktrace assembleRelease
 
+      # The same app for app stores, which bring new versions themselves: without "Update now". It's in the run's downloads only,
+      # not in the release, so that nobody takes it for the one that updates itself.
+      - name: Build the one for app stores
+        if: steps.signing.outputs.signed == 'true' && (github.ref_name == github.event.repository.default_branch || github.ref_name == 'fire-store')
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          ./gradlew --no-daemon --stacktrace assembleStore
+          version=$(grep -m1 'val appVersionName' app/build.gradle.kts | sed -E 's/.*"(.*)".*/\1/')
+          mkdir -p "$GITHUB_WORKSPACE/dist-store"
+          cp app/build/outputs/apk/store/app-store.apk "$GITHUB_WORKSPACE/dist-store/RiggyIPTV-${version}-for-app-stores.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$GITHUB_WORKSPACE/dist-store/RiggyIPTV-${version}-for-app-stores.apk"
+
+      - name: Upload the one for app stores
+        if: steps.signing.outputs.signed == 'true' && (github.ref_name == github.event.repository.default_branch || github.ref_name == 'fire-store')
+        uses: actions/upload-artifact@v4
+        with: { name: RiggyIPTV-for-app-stores, path: dist-store/, if-no-files-found: error, compression-level: 0 }
+
       - name: Collect APKs
         id: collect
         shell: bash
