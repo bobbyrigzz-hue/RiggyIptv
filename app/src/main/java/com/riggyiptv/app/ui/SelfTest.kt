@@ -3,6 +3,7 @@ package com.riggyiptv.app.ui
 import android.util.Log
 import com.riggyiptv.app.core.LiveLibrary
 import com.riggyiptv.app.core.Programme
+import com.riggyiptv.app.core.WatchEntry
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -247,6 +248,8 @@ object SelfTest {
             check(until(30_000) { pb.index == 1 }, "and begins by itself"); moving("the next episode"); check(pb.upNext == null, "nothing about the one after it yet")
             pb.seekBy(pb.ui.durationMs - 14_000 - pb.ui.positionMs); moving("near the end of that"); check(until(6_000) { pb.upNext != null }, "told of again"); pb.stay()
             delay(1_500); check(pb.upNext == null && pb.index == 1, "not now, somebody said"); check(until(30_000) { !pb.isOpen }, "so it ends there")
+            vm.playEntry(WatchEntry(eps[1].ref, eps[1].title, "${x.name}, S1 E2", x.poster, parentId = x.ref.key)); moving("an episode from Continue watching")
+            check(until(20_000) { pb.queue.size == eps.size } && pb.index == 1 && pb.nextEpisode?.ref?.key == eps[2].ref.key, "the others are around it (${pb.queue.size} of ${eps.size})"); moving("and it goes on")
             vm.setAutoplayNext(false); vm.playEpisode(x, all, eps[0]); moving("an episode with the setting off"); pb.seekBy(pb.ui.durationMs - 8_000 - pb.ui.positionMs); delay(3_000); check(pb.upNext == null, "nothing is told"); check(until(30_000) { !pb.isOpen }, "and it ends there too")
             vm.setAutoplayNext(true)
         }

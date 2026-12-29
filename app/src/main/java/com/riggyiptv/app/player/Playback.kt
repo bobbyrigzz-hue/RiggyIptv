@@ -178,6 +178,15 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
     private var stays = false
     val nextEpisode: PlayItem? get() = if (current?.ref?.kind == ContentKind.EPISODE) queue.getOrNull(index + 1) else null
 
+    /** An episode that was opened by itself gets the others of its series around it. */
+    fun surround(all: List<PlayItem>) {
+        val now = current ?: return
+        val at = all.indexOfFirst { it.ref.key == now.ref.key }
+        if (queue.size != 1 || at < 0 || all.size < 2) return
+        queue = all
+        index = at
+    }
+
     /** Somebody wants to see the end of this one. */
     fun stay() { stays = true; upNext = null }
 

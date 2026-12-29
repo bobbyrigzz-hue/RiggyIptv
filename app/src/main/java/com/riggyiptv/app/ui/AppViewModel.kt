@@ -75,6 +75,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 enum class Section(val label: String) {
     HOME("Home"), LIVE("Live TV"), GUIDE("TV Guide"), CATCHUP("Catch-up"), MOVIES("Movies"), SERIES("Series"),
@@ -1698,12 +1699,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         openPlayer(listOf(item), 0, resumePositionFor(item))
     }
 
-    fun playEpisode(s: Series, all: List<Season>, ep: Episode) {
-        val items = all.flatMap { season ->
-            season.episodes.map { e ->
-                PlayItem(e.ref, e.title, "${Tidy.film(s.name).title}, S${season.number} E${e.number}", e.image.ifBlank { s.poster }, parentId = s.ref.key)
-            }
+    private fun episodes(s: Series, all: List<Season>): List<PlayItem> = all.flatMap { season ->
+        season.episodes.map { e ->
+            PlayItem(e.ref, e.title, "${Tidy.film(s.name).title}, S${season.number} E${e.number}", e.image.ifBlank { s.poster }, parentId = s.ref.key)
         }
+    }
+
+    /** An episode opened by itself ("Continue watching") gets the others of its series, so that it goes on with the next one. */
+    private fun findEpisodes(item: PlayItem) {
+        val p = playlists.firstOrNull { it.id == item.ref.playlistId } ?: return
+        val id = item.parentId.split('|').drop(2).joinToString("|").ifBlank { return }
+        viewModelScope.launch {
+            // The picture comes first.
+            withTimeoutOrNull(12_000L) { while (!playback.ui.playing) delay(250) }
+            val s = wholeSeries?.series?.firstOrNull { it.ref.key == item.parentId }
+                ?: Series(MediaRef(p.id, ContentKind.SERIES, id), item.subtitle.substringBeforeLast(", S").ifBlank { item.title }, "", item.image)
+            val all = (seasons[item.parentId] as? Load.Ready)?.data ?: runCatching { repo.seasons(p, s) }.getOrNull()?.let { (list, more) ->
+                if (list.isNotEmpty()) { seasons[item.parentId] = Load.Ready(list); about[item.parentId] = more }
+                list
+            }.orEmpty()
+            if (playback.current?.ref?.key == item.ref.key) playback.surround(episodes(s, all))
+        }
+    }
+
+    fun playEpisode(s: Series, all: List<Season>, ep: Episode) {
+        val items = episodes(s, all)
         val idx = items.indexOfFirst { it.ref.key == ep.ref.key }.coerceAtLeast(0)
         openPlayer(items, idx, resumePositionFor(items[idx]))
     }
@@ -1719,6 +1739,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         }
         val item = PlayItem(entry.ref, entry.title, entry.subtitle, entry.image, entry.parentId)
         openPlayer(listOf(item), 0, resumePositionFor(item))
+        if (entry.ref.kind == ContentKind.EPISODE) findEpisodes(item)
     }
 
     fun playFavourite(f: Favourite) {
