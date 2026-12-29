@@ -677,5 +677,106 @@ do {
     for t in [Int.max, Int.min, 9_000_000_000_000_000, -1, 0] { _ = (XtreamParser.ending(t, now: 1_700_000_000_000), XtreamParser.formatDate(t)) }
 }
 
+// Sound: one unbroken line, whatever the times in the stream are
+do {
+    struct SplitMix { var state: UInt64; mutating func next() -> UInt64 { state &+= 0x9E37_79B9_7F4A_7C15; var z = state; z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9; z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB; return z ^ (z >> 31) } }
+    let R = 48_000.0
+    func tone(_ hz: Double, _ from: Int, _ n: Int, _ loud: Float = 0.5) -> [Float] { (0..<n).flatMap { i -> [Float] in let v = Float(sin(2 * .pi * hz * Double(from + i) / R)) * loud; return [v, v] } }
+    /// What's heard when it's all played at the places it's given: the sound, how often it wasn't joined to what was before, and the last place.
+    func heard(_ s: [SoundLine.Stretch]) -> (all: [Float], holes: Int, over: Int) {
+        var out: [Float] = [], holes = 0, over = 0, end = s.first?.start ?? 0
+        for x in s { if x.start > end { holes += 1; out += [Float](repeating: 0, count: 2 * min(x.start - end, 480_000)) } else if x.start < end { over += 1 }; out += x.samples; end = x.end }
+        return (out, holes, over)
+    }
+    /// The sharpest corner in it. A click is one, a tone hasn't any.
+    func corner(_ a: [Float], skip: Int = 400) -> Float { var m: Float = 0; var i = 2 * skip; while i + 4 < a.count - 2 * skip { m = max(m, abs(a[i] - 2 * a[i + 2] + a[i + 4])); i += 2 }; return m }
+    func play(_ line: inout SoundLine, _ pieces: Int, size: Int = 1024, from: Int = 0, hz: Double = 440, loud: Float = 0.5, at: (Int) -> Double?) -> [SoundLine.Stretch] {
+        var out: [SoundLine.Stretch] = []
+        for i in 0..<pieces { guard let t = at(i) else { continue }; let x = tone(hz, from + i * size, size, loud); out += x.withUnsafeBufferPointer { line.add($0.baseAddress!, count: size, at: t) } }
+        return out
+    }
+    let calm = corner(tone(440, 0, 48_000))
+
+    // A film in an MKV: every time is rounded to a thousandth of a second.
+    func mkv(_ i: Int) -> Double { (Double(i) * 1024 / R * 1000).rounded() / 1000 }
+    var wrong = 0; for i in 1..<2_800 where Int((mkv(i) * R).rounded()) != Int((mkv(i - 1) * R).rounded()) + 1024 { wrong += 1 }
+    check(wrong > 2_000, "as it was: \(wrong) of 2800 pieces in a minute didn't follow the one before")
+    var a = SoundLine(); var got = heard(play(&a, 2_800, at: mkv) + a.finish())
+    eq(got.holes, 0, "a film: no holes"); eq(got.over, 0, "a film: nothing twice"); eq(a.breaks, 0, "a film: one line"); eq(a.nudges, 0, "a film: nothing to put right")
+    eq(got.all.count, 2 * 2_800 * 1024, "a film: every sample is there")
+    let want = tone(440, 0, 2_800 * 1024)
+    check(zip(got.all, want).enumerated().allSatisfy { i, x in i < 400 || i > 2 * 2_800 * 1024 - 400 || x.0 == x.1 }, "a film: the sound is exactly what was in it")
+
+    // Times that wander by up to 8 ms either way.
+    var dice = SplitMix(state: 7)
+    var b = SoundLine(); got = heard(play(&b, 3_000, at: { Double($0) * 1024 / R + Double(Int(dice.next() % 16_001) - 8_000) / 1e6 }) + b.finish())
+    check(got.holes == 0 && got.over == 0 && b.breaks == 0 && corner(got.all) < calm * 1.05, "times that wander: \(got.holes) holes, corner \(corner(got.all)) of \(calm)")
+
+    // A clock that's a little fast, for an hour: the sound follows the picture and nobody hears it.
+    for ppm in [100.0, -100, 900, -900] {
+        var c = SoundLine(), far = 0.0, holes = 0, end: Int?, sharp: Float = 0
+        for i in 0..<(ppm.magnitude > 500 ? 20_000 : 168_750) {
+            let t = Double(i) * 1024 / R * (1 + ppm / 1e6)
+            let x = tone(440, i * 1024, 1024)
+            for s in x.withUnsafeBufferPointer({ c.add($0.baseAddress!, count: 1024, at: t) }) { if let e = end, e != s.start { holes += 1 }; end = s.end; if i % 7 == 0 { sharp = max(sharp, corner(s.samples, skip: i < 50 ? 200 : 0)) } }
+            if let e = end { far = max(far, abs(t * R - Double(e)) / R) }
+        }
+        check(holes == 0 && c.breaks == 0 && far < 0.13 && c.nudges > 0 && sharp < calm * 1.1, "a clock that's off by \(ppm) ppm: \(holes) holes, at most \(Int(far * 1000)) ms, \(c.nudges) samples put right, corner \(sharp) of \(calm)")
+    }
+    // How it sounds while it's put right: a high tone too.
+    for hz in [100.0, 1_000, 6_000, 12_000] {
+        var c = SoundLine(); let s = heard(play(&c, 900, hz: hz, at: { Double($0) * 1024 / R * (1 + ($0 > 60 ? 0.0009 : 0)) }) + c.finish())
+        var most: Float = 0, sum = 0.0; for i in stride(from: 40_000, to: s.all.count - 40_000, by: 2) { most = max(most, abs(s.all[i])); sum += Double(s.all[i] * s.all[i]) }
+        let level = (sum / Double((s.all.count - 80_000) / 2)).squareRoot() / (0.5 / 2.0.squareRoot())
+        check(c.nudges > 100 && most < 0.503 && abs(level - 1) < 0.004, "\(Int(hz)) Hz while it's put right: \(c.nudges) samples, peak \(most), level \(level)")
+    }
+
+    // One piece got lost on the way: that isn't worth a hole.
+    var d = SoundLine(); got = heard(play(&d, 2_000, at: { $0 == 500 ? nil : Double($0) * 1024 / R }) + d.finish())
+    check(got.holes == 0 && d.breaks == 0 && d.nudges > 400, "a piece that got lost: \(got.holes) holes, \(d.nudges) samples put right")
+    // A second of it is missing: then there's a hole of a second, and no click on either side.
+    var e = SoundLine(); let hole = play(&e, 1_000, at: { $0 >= 500 && $0 < 547 ? nil : Double($0) * 1024 / R }) + e.finish(); got = heard(hole)
+    check(got.holes == 1 && got.over == 0 && e.breaks == 1 && corner(got.all) < 0.02, "a second that's missing: \(got.holes) hole, corner \(corner(got.all))")
+    eq(hole.first { $0.start >= 547 * 1024 }?.start, 547 * 1024, "after it, the sound is in its place again")
+    // The same comes again: it isn't heard twice.
+    var f = SoundLine(); let twice = play(&f, 500, at: { Double($0) * 1024 / R }) + play(&f, 400, from: 450 * 1024, at: { Double($0 + 450) * 1024 / R }) + f.finish(); got = heard(twice)
+    check(got.over == 0 && got.holes == 0 && twice.last!.end == 850 * 1024 && corner(got.all) < 0.02, "a second time: \(got.over) over one another, \(got.holes) holes, ends at \(twice.last!.end), corner \(corner(got.all))")
+    // Another place in the film.
+    f.reset(); let after = play(&f, 100, at: { 10 + Double($0) * 1024 / R }) + f.finish()
+    eq(after.first?.start, 480_000, "after a skip back it begins where it was skipped to")
+
+    // Surround sound that is too loud together: never above what there's room for, and still a clean tone.
+    for loud in [0.3, 0.97, 1.4, 2.4] as [Float] {
+        var g = SoundLine(); let s = heard(play(&g, 600, hz: 100, loud: loud, at: { Double($0) * 1024 / R }) + g.finish()).all
+        let top = s.map(abs).max()!
+        // What isn't the tone itself: the rest after taking the best fitting one out, over the last quarter.
+        var c = 0.0, d = 0.0, p = 0.0, n = 0; let from = 480 * 960, to = 480 * 1_200
+        for i in from..<to { let v = Double(s[2 * i]), w = 2 * .pi * 100 * Double(i) / R; c += v * cos(w); d += v * sin(w); p += v * v; n += 1 }
+        let rest = (max(0, p - 2 * (c * c + d * d) / Double(n)) / p).squareRoot()
+        check(top <= 0.981 && rest < 0.006 && (loud > 0.98 || abs(top - loud) < 0.001), "as loud as \(loud): at most \(top), \((rest * 100_000).rounded() / 1000) % that isn't the tone")
+    }
+    // A bang in quiet speech: the speech before it is as it was, and back to that soon after.
+    var h = SoundLine(); let bang = heard(play(&h, 100, loud: 0.1, at: { Double($0) * 1024 / R }) + play(&h, 10, from: 102_400, loud: 2.2, at: { Double($0 + 100) * 1024 / R }) + play(&h, 300, from: 112_640, loud: 0.1, at: { Double($0 + 110) * 1024 / R }) + h.finish()).all
+    func loudest(_ from: Int, _ n: Int) -> Float { bang[(2 * from)..<(2 * (from + n))].map(abs).max()! }
+    check(loudest(0, 102_400) <= 0.98 && abs(loudest(50_000, 40_000) - 0.1) < 0.001 && loudest(102_400, 10_240) < 0.981 && abs(loudest(112_640 + 72_000, 40_000) - 0.1) < 0.002, "a bang: \(loudest(50_000, 40_000)) before, \(loudest(102_400, 10_240)) in it, \(loudest(112_640 + 72_000, 40_000)) soon after")
+
+    // Anything at all: nothing stops it, and nothing is ever heard over something else.
+    var x = SoundLine(), last = Int.min, bad = 0, total = 0
+    for i in 0..<60_000 {
+        let n = [1, 2, 7, 480, 1024, 1115, 1536, 2048, 9_000][Int(dice.next() % 9)]
+        let w = Int(dice.next() % 40), t = w < 5 ? [Double.nan, .infinity, -1e300, Double(dice.next() % 100), -3][w] : Double(max(last, 0)) / R + Double(Int(dice.next() % 5_000) - 2_000) / 1e5
+        var v = [Float](repeating: 0.2, count: 2 * n); if dice.next() % 9 == 0 { v[Int(dice.next() % UInt64(2 * n))] = [.nan, .infinity, -.infinity, 1e30, 3][Int(dice.next() % 5)] }
+        for s in v.withUnsafeBufferPointer({ x.add($0.baseAddress!, count: n, at: t) }) + (dice.next() % 500 == 0 ? x.finish() : []) {
+            if s.start < last || s.samples.isEmpty || s.samples.contains(where: { !(abs($0) <= 0.981) }) { bad += 1 }; last = s.end; total += s.samples.count
+        }
+        if dice.next() % 3_000 == 0 { x.reset(); last = Int.min }
+    }
+    check(bad == 0 && total > 10_000_000, "any sound at any time: \(bad) bad of \(total)")
+
+    let began = Date(); var y = SoundLine(); let piece = tone(300, 0, 1024, 1.2)
+    for i in 0..<84_375 { _ = piece.withUnsafeBufferPointer { y.add($0.baseAddress!, count: 1024, at: Double(i) * 1024 / R) } }
+    print("half an hour of sound: \(Int(Date().timeIntervalSince(began) * 1000)) ms")
+}
+
 print("\(passes) checks passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)
