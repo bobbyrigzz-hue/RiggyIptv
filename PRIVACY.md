@@ -51,6 +51,9 @@ nothing about you is collected by RiggyIPTV or sent to its developer.
 - **Internet connections** go only to the addresses in the playlists you add (your provider, its TV
   guide, logos and posters), to YouTube if you tap a trailer, and to the ntfy.sh relay for "Add from
   your phone" as described above.
+- **Send to your TV:** the app can send a playlist, with your favourites from it, to RiggyIPTV on your
+  TV or another device. It's encrypted on your phone for that one device and passes through the same
+  relay. The camera is used only to read the code that the other screen shows; no picture is kept or sent.
 - **VPN:** the app only checks whether a VPN connection is active, to show you a VPN indicator.
 - **AirPlay and picture in picture** are handled by iOS.
 
