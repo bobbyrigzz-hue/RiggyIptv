@@ -40,3 +40,14 @@ ok    a channel in AC-3 sound (2.3 s, clock +1500 ms)
 FAIL  the sound of a channel in AC-3 sound: 6.0 s, 1 holes, at most 0.089, 0.01 % that isn't the tone   [pos 4119 len 0 playing true buffering false alt true engine playing error - ]
 ok    a channel in E-AC-3 sound (2.8 s, clock +2001 ms)
 FAIL  the sound of a channel in E-AC-3 sound: 6.1 s, 1 holes, at most 0.088, 0.01 % that isn't the tone   [pos 3879 len 0 playing true buffering false alt true engine playing error - ]
+ok    a channel in surround sound as loud as it can be (2.5 s, clock +1499 ms)
+FAIL  the sound of a channel in surround sound as loud as it can be: 6.0 s, 1 holes, at most 0.980, 0.03 % that isn't the tone   [pos 3737 len 0 playing true buffering false alt true engine playing error - ]
+ok    an ordinary channel after that (2.6 s, clock +1518 ms)
+ok    a channel with drops starts (2.8 s, clock +2001 ms)
+ok    dropping channel never shows an error
+ok    dropping channel still plays (0.8 s, clock +1500 ms)
+      slow: provider said busy 48 times so far, 28 connections
+ok    MP4 film starts (6.0 s, clock +1499 ms)
+FAIL  the sound of MP4 film: 6.1 s, 1 holes, at most 0.130, 2.50 % that isn't the tone   [pos 3698 len 900000 playing true buffering false alt true engine playing error - ]
+ok    MKV film starts (2.8 s, clock +1499 ms)
+FAIL  the sound of MKV film: 6.1 s, 1 holes, at most 0.144, 2.51 % that isn't the tone   [pos 3862 len 900023 playing true buffering false alt true engine playing error - ]
