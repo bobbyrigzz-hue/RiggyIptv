@@ -114,6 +114,8 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: .riggyOpenChannel)) { _ in openReminderChannel() }
         .onAppear { openReminderChannel() }
         .modifier(Shortcuts())
+        .onOpenURL { model.opened($0) }
+        .sheet(item: $model.sending) { SendSheet(tv: $0.tv).environmentObject(model) }
         .onChange(of: model.player != nil && !model.playerMini) { LivingPictureView.covered = $0 }
         #endif
     }

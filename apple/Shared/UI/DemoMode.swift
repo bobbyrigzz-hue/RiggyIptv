@@ -84,11 +84,11 @@ struct DemoScreenRunner: ViewModifier {
 
     #if os(iOS)
     /// Moves the longest page on the screen down by most of a screen, for a second picture of it.
-    @MainActor private static func scrollDown() {
+    @MainActor private static func scrollDown(_ by: CGFloat = 0.9) {
         func all(_ v: UIView) -> [UIScrollView] { v.subviews.flatMap(all) + ((v as? UIScrollView).map { [$0] } ?? []) }
         guard let w = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.windows.first,
               let s = all(w).filter({ $0.bounds.width > 200 && $0.contentSize.height > $0.bounds.height + 40 }).max(by: { $0.contentSize.height < $1.contentSize.height }) else { return }
-        s.setContentOffset(CGPoint(x: s.contentOffset.x, y: min(s.contentSize.height - s.bounds.height + s.adjustedContentInset.bottom, s.contentOffset.y + s.bounds.height * 0.9)), animated: false)
+        s.setContentOffset(CGPoint(x: s.contentOffset.x, y: min(s.contentSize.height - s.bounds.height + s.adjustedContentInset.bottom, s.contentOffset.y + s.bounds.height * by)), animated: false)
     }
     #endif
 
@@ -131,8 +131,9 @@ struct DemoScreenRunner: ViewModifier {
             model.section = .live
             await Self.rest(1)
             if let first { model.channelPage = .init(channel: first, catchup: screen == "recordings") }
-        case "settings", "settings2": model.section = .settings
-        case "playlists": model.section = .playlists
+        case "settings", "settings2", "settings3": model.section = .settings
+        case "playlists", "playlists2": model.section = .playlists
+        case "scanning": model.section = .playlists; model.sending = AppModel.Sending()
         case "addplaylist": model.section = .playlists; form = true
         // How it looks to someone who has just installed it.
         case "welcome": model.playlists = []; model.section = .playlists
@@ -146,6 +147,8 @@ struct DemoScreenRunner: ViewModifier {
             for _ in 0..<80 where model.seasons[s.id]?.value == nil { await Self.rest(0.25) }
             await Self.rest(2)
         case "player", "channels", "playerup": watch(scenic)
+        case "details": watch(scenic); model.setEvenSound(true); await Self.rest(9); NotificationCenter.default.post(name: .demoTap, object: "details")
+        case "sending": model.section = .playlists; model.sending = AppModel.Sending(tv: Pairing.television(model.pairingLink))
         // A channel the provider doesn't have (any more).
         case "error": if var c = first { c.ref.id = "99"; c.name = "Skyline Weather"; watch(c) }
         case "filmplayer": if let m = model.movies.value?.movies.first { model.playMovie(m) }
@@ -153,6 +156,7 @@ struct DemoScreenRunner: ViewModifier {
         }
         #if os(iOS)
         if screen.hasSuffix("2") && screen != "movie2" { await Self.rest(2.5); Self.scrollDown() }
+        if screen == "settings3" { await Self.rest(2.5); Self.scrollDown(0.62) }
         if screen == "channels" { await Self.rest(8); NotificationCenter.default.post(name: .demoTap, object: nil) }
         #endif
     }
@@ -187,7 +191,7 @@ struct DemoScreenRunner: ViewModifier {
                     if names.count > 1 {
                         // Away from the last one.
                         if model.player != nil { model.closePlayer() }
-                        model.channelPage = nil; movie = nil; show = nil; form = false; model.toast = nil; model.section = .home
+                        model.sending = nil; model.channelPage = nil; movie = nil; show = nil; form = false; model.toast = nil; model.section = .home
                     }
                     #if os(iOS)
                     // On iPhone the player is shown sideways, as people watch it.

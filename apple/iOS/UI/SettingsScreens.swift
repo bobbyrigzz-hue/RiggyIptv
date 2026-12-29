@@ -185,6 +185,15 @@ struct SettingsScreen: View {
                 Toggle("", isOn: Binding(get: { model.settings.autoplayNext }, set: { model.setAutoplayNext($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Play the next episode")
             }
             RowLine()
+            SettingRow(icon: "speaker.wave.2", title: "Even volume", detail: "Loud and quiet channels, films and adverts play equally loud") {
+                Toggle("", isOn: Binding(get: { model.settings.evenSound }, set: { model.setEvenSound($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Even volume")
+            }
+            RowLine()
+            SettingRow(icon: "tv", title: "Open with the last channel", detail: "Like a television: what was on last is on again") {
+                Toggle("", isOn: Binding(get: { model.settings.openLast }, set: { model.setOpenLast($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Open with the last channel")
+            }
+            RowLine()
+            guideTimes
             VStack(alignment: .leading, spacing: 0) {
                 SettingRow(icon: "play.tv", title: "Player", detail: "Ours changes channel quickest and has picture in picture. Try Standard only if something won't play.") { EmptyView() }
                 Segments(options: [(PlayerEngine.riggy, "RiggyIPTV"), (.standard, "Standard")], chosen: model.settings.playerEngine == .standard ? .standard : .riggy) { model.setPlayerEngine($0) }
@@ -197,6 +206,37 @@ struct SettingsScreen: View {
                     .padding(.horizontal, 15).padding(.bottom, 15)
             }
         }
+    }
+
+    /// The whole guide earlier or later, for providers whose times are wrong.
+    @ViewBuilder private var guideTimes: some View {
+        if let p = model.activePlaylist {
+            let shift = p.guideShift, example = model.guideExample
+            VStack(alignment: .leading, spacing: 0) {
+                SettingRow(icon: "calendar.badge.clock", title: "TV guide times",
+                           detail: example.map { "\($0.channel) now: \($0.now.title), \(Fmt.clock($0.now.start, use24h: model.settings.use24h)) to \(Fmt.clock($0.now.stop, use24h: model.settings.use24h)). Not what's on? Move the guide." }
+                               ?? "If the guide says everything too early or too late, move it here.") { EmptyView() }
+                HStack(spacing: 10) {
+                    step("minus", "Half an hour earlier") { model.moveGuide(to: shift - 30) }.disabled(shift <= -720)
+                    Text(Fmt.shift(shift)).font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.7)
+                        .frame(maxWidth: .infinity, minHeight: 42)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.hex(0x090708)))
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white.opacity(0.10), lineWidth: 0.8))
+                    step("plus", "Half an hour later") { model.moveGuide(to: shift + 30) }.disabled(shift >= 720)
+                }
+                .padding(.horizontal, 15).padding(.bottom, 15)
+            }
+            RowLine()
+        }
+    }
+
+    private func step(_ icon: String, _ label: String, _ act: @escaping () -> Void) -> some View {
+        Button { Knock.chosen(); act() } label: {
+            Image(systemName: icon).font(.system(size: 15, weight: .bold)).foregroundColor(.white).frame(width: 54, height: 42)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.panel2)).overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.metal, lineWidth: 0.8))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(CardButtonStyle()).accessibilityLabel(label)
     }
 
     // MARK: what's kept
@@ -220,7 +260,7 @@ struct SettingsScreen: View {
         VStack(alignment: .leading, spacing: 9) {
             Text("Privacy").font(.wide(15, .bold)).foregroundColor(.white).accessibilityAddTraits(.isHeader)
             Text("There's no account, no analytics, no ads and no tracking. Playlists, logins, favourites and history stay on this device, encrypted with a key kept in the Keychain.")
-            Text("RiggyIPTV connects only to your provider, the TV guide address you use and, for “Add from your phone”, the ntfy.sh relay, which only ever sees encrypted messages.")
+            Text("RiggyIPTV connects only to your provider, the TV guide address you use and, for “Add from another phone” and “Send to your TV”, the ntfy.sh relay, which only ever sees encrypted messages.")
             Text("RiggyIPTV doesn't provide any channels or content.")
         }
         .font(.system(size: 13.5)).foregroundColor(Theme.dim).lineSpacing(2.5).fixedSize(horizontal: false, vertical: true)
@@ -380,6 +420,7 @@ struct PlaylistsScreen: View {
                         .overlay { if !model.playlists.isEmpty { RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(Theme.metal, lineWidth: 0.8) } }
                 }
                 .buttonStyle(CardButtonStyle())
+                if !model.playlists.isEmpty { SendPanel() }
                 PhonePanel()
                 Text("Your logins are stored encrypted, on this device only. RiggyIPTV doesn't provide any channels or content: use playlists from a provider you have the rights to watch.")
                     .font(.system(size: 13)).foregroundColor(Theme.dim).lineSpacing(2).padding(.horizontal, 4)

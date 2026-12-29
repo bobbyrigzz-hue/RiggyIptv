@@ -71,6 +71,8 @@ struct SoundLine {
         if on, start == nil { loud = evener?.factor ?? 1 }
     }
     var evens: Bool { evener != nil }
+    /// What it's played with right now.
+    var factor: Float { evener?.factor ?? 1 }
     /// What it's played with, once that's known well enough to be remembered.
     var evened: Float? { evener.flatMap { $0.knows ? $0.factor : nil } }
 

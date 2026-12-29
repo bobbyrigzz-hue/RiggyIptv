@@ -43,6 +43,19 @@ final class RiggyVideoView: UIView {
 final class RiggyEngine {
     enum State: Equatable { case idle, opening, playing, ended, failed(String) }
     struct Track: Equatable { let id: Int; let name: String; let selected: Bool }
+    /// What is known about the stream that's playing.
+    struct Facts: Equatable {
+        /// How it's packed, as FFmpeg calls it.
+        var format = ""
+        var width = 0, height = 0, interlaced = false, perSecond = 0.0, picture = ""
+        /// The phone's own hardware makes the pictures.
+        var byPhone = false
+        var sound = "", channels = 0, hz = 0
+        /// All that has come in so far, and how many seconds of it haven't been played yet.
+        var bytes = 0, inStore = 0.0
+        /// What the sound is played with, while loud and quiet are evened out.
+        var louder: Float?
+    }
 
     let view = RiggyVideoView()
     private let audioRenderer = AVSampleBufferAudioRenderer()
@@ -86,10 +99,11 @@ final class RiggyEngine {
         audioRenderer.flush()
         paused = false
         chosenSubtitle = nil
-        let s = Session(url: url.absoluteString, userAgent: userAgent, referrer: referrer, live: live, previous: previous,
+        let s = Session(url: url.absoluteString, userAgent: userAgent, referrer: referrer, live: live, called: soundKey, previous: previous,
                         layer: view.displayLayer, audio: audioRenderer, synchronizer: synchronizer)
         s.rate = wantedRate
         s.wantsSpots = !lit.isEmpty
+        s.evens = evens
         session = s
         Self.last = s
         Self.showing = self
@@ -137,6 +151,16 @@ final class RiggyEngine {
     }
     var lastError: String { if case .failed(let m) = state { return m }; return "" }
     var soundLine: (breaks: Int, seconds: Double) { session?.soundLine ?? (0, 0) }
+
+    /// Loud and quiet are played equally loud (see Evener).
+    var evens = false { didSet { if evens != oldValue { session?.evens = evens } } }
+    /// What the next stream is remembered by, for how loud it is.
+    var soundKey = ""
+    var facts: Facts? {
+        guard let s = session, s.state == .playing else { return nil }
+        let t = synchronizer.currentTime()
+        return s.facts(at: s.clockStarted && t.isValid && !t.isIndefinite ? t.seconds : nil)
+    }
 
     var rate: Float {
         get { wantedRate }
@@ -310,11 +334,25 @@ private final class PacketQueue {
     }
 }
 
+/// What channels and films were played with, so that they're right at once when they come on again.
+private enum Loudness {
+    private static let lock = NSLock()
+    private static var known: [String: Float] = [:], order: [String] = []
+    static func of(_ key: String) -> Float? { lock.lock(); defer { lock.unlock() }; return known[key] }
+    static func keep(_ key: String, _ factor: Float) {
+        lock.lock(); defer { lock.unlock() }
+        if known.updateValue(factor, forKey: key) == nil { order.append(key) }
+        if order.count > 400 { known[order.removeFirst()] = nil }
+    }
+}
+
 private final class Session {
     let url: String
     let userAgent: String
     let referrer: String
     let live: Bool
+    /// What it's remembered by.
+    let called: String
     private weak var layer: AVSampleBufferDisplayLayer?
     private weak var audio: AVSampleBufferAudioRenderer?
     private weak var synchronizer: AVSampleBufferRenderSynchronizer?
@@ -354,6 +392,18 @@ private final class Session {
     /// How often the sound had to begin anew in this stream, and how much of it was handed to the phone; the tests look at it.
     private var _soundBreaks = 0, _soundPlayed = 0
     var soundLine: (breaks: Int, seconds: Double) { locked { (_soundBreaks, Double(_soundPlayed) / Double(outRate)) } }
+    private var _evens = false
+    var evens: Bool { get { locked { _evens } } set { locked { _evens = newValue } } }
+    private var _facts = RiggyEngine.Facts()
+    /// For counting how many pictures there are in a second.
+    private var _countedFrom = -100.0, _counted = 0
+    func facts(at now: Double?) -> RiggyEngine.Facts {
+        locked {
+            var f = _facts
+            if let now { f.inStore = max(0, max(_readTo, _lastVideo, _lastAudio) - now) }
+            return f
+        }
+    }
     private var _startWait = Date()
     /// When the clock starts, stops and goes on.
     private var _rule: ClockRule
@@ -395,12 +445,13 @@ private final class Session {
         set { locked { _rate = newValue } }
     }
 
-    init(url: String, userAgent: String, referrer: String, live: Bool, previous: Session?,
+    init(url: String, userAgent: String, referrer: String, live: Bool, called: String, previous: Session?,
          layer: AVSampleBufferDisplayLayer, audio: AVSampleBufferAudioRenderer, synchronizer: AVSampleBufferRenderSynchronizer) {
         self.url = url
         self.userAgent = userAgent
         self.referrer = referrer
         self.live = live
+        self.called = called
         _rule = ClockRule(live: live)
         self.previous = previous
         self.layer = layer
@@ -532,7 +583,8 @@ private final class Session {
                 if !abort.isSet { setState(.failed(networkError(ffError(r)))) }
                 return
             }
-            let si = pkt.pointee.stream_index
+            let si = pkt.pointee.stream_index, size = Int(pkt.pointee.size)
+            locked { _facts.bytes += size }
             if si == vIndex || si == aIndex {
                 if !live || smooth(pkt, si) {
                     if base == nil, pkt.pointee.pts != NOPTS, let st = stream(si) {
@@ -701,6 +753,10 @@ private final class Session {
             let w = Int(st.pointee.codecpar.pointee.width), h = Int(st.pointee.codecpar.pointee.height)
             if w > 0 && h > 0 { locked { _videoSize = CGSize(width: w, height: h) } }
         }
+        let packed = fmt.pointee.iformat.map { String(cString: $0.pointee.name) } ?? ""
+        let codec = stream(vIndex).map { String(cString: avcodec_get_name($0.pointee.codecpar.pointee.codec_id)) } ?? ""
+        let pace = stream(vIndex).map { $0.pointee.avg_frame_rate }.flatMap { $0.den > 0 && $0.num > 0 ? Double($0.num) / Double($0.den) : nil } ?? 0
+        locked { _facts.format = packed; _facts.picture = codec; _facts.perSecond = pace < 121 ? pace : 0 }
         refreshAudioTracks()
         findSubtitles()
     }
@@ -867,11 +923,15 @@ private final class Session {
         guard let vctx = ctx, let frame = framePtr else { return }
         var serial = vq.serial
         var flushedAtEnd = false
+        var kind = (byPhone: false, interlaced: false), told = false
 
         func emit() {
             while !abort.isSet {
                 if avcodec_receive_frame(vctx, frame) < 0 { return }
                 defer { av_frame_unref(frame) }
+                // 8: AV_FRAME_FLAG_INTERLACED
+                let k = (byPhone: frame.pointee.format == AV_PIX_FMT_VIDEOTOOLBOX.rawValue, interlaced: frame.pointee.flags & 8 != 0)
+                if !told || k != kind { told = true; kind = k; locked { _facts.byPhone = k.byPhone; _facts.interlaced = k.interlaced } }
                 let pts = frame.pointee.best_effort_timestamp != NOPTS ? frame.pointee.best_effort_timestamp : frame.pointee.pts
                 guard let t = seconds(pts, st) else { continue }
                 if let d = locked({ _dropBefore }), t < d - 0.05 { continue }
@@ -969,10 +1029,13 @@ private final class Session {
             let step = t - _lastVideo
             if _firstVideo == nil { _firstVideo = t; _usualStep = 0.04 } else if step > max(0.5, 5 * _usualStep) { note(&_gapsVideo, _lastVideo, t) }
             if step > 0 { _usualStep += (min(step, 3 * _usualStep) - _usualStep) * 0.2 }
+            _counted += 1
+            if t - _countedFrom > 4 || t < _countedFrom { _countedFrom = t; _counted = 0 } else if t - _countedFrom >= 2 { _facts.perSecond = Double(_counted) / (t - _countedFrom); _countedFrom = t; _counted = 0 }
             _lastVideo = t
             _sawVideo = true
             _pictures += 1
             if _videoSize.width != CGFloat(w) || _videoSize.height != CGFloat(h) { _videoSize = CGSize(width: w, height: h) }
+            _facts.width = w; _facts.height = h
         }
         maybeStartClock(force: false)
     }
@@ -992,6 +1055,7 @@ private final class Session {
             if ctx != nil { avcodec_free_context(&ctx) }
             swr_free(&swr)
             av_frame_free(&framePtr)
+            if let f = line.evened { Loudness.keep(called, f) }
         }
         guard let frame = framePtr else { return }
         var serial = aq.serial
@@ -1008,7 +1072,8 @@ private final class Session {
                 if let d = locked({ _dropBefore }), t < d - 0.05 { continue }
                 for s in convert(frame, at: t, swr: &swr, line: &line) { enqueueAudio(s, serial: serial) }
             }
-            locked { _soundBreaks = line.breaks }
+            let shape = soundShape, louder = line.evens ? line.factor : nil
+            locked { _soundBreaks = line.breaks; _facts.hz = Int(shape.0); _facts.channels = Int(shape.2); _facts.louder = louder }
         }
 
         while !abort.isSet {
@@ -1018,8 +1083,14 @@ private final class Session {
                 swr_free(&swr)
                 line.reset()
                 current = wanted
-                if let st = stream(wanted) { ctx = openCodec(st, hardware: false, hw: &noHw) }
+                if let st = stream(wanted) {
+                    ctx = openCodec(st, hardware: false, hw: &noHw)
+                    let codec = String(cString: avcodec_get_name(st.pointee.codecpar.pointee.codec_id))
+                    locked { _facts.sound = codec }
+                }
             }
+            let even = evens
+            if even != line.evens { line.even(even, remembered: even ? Loudness.of(called) : nil) }
             guard let (pkt, s) = aq.pop() else {
                 checkUnderrun()
                 if aq.isDrained {
@@ -1245,5 +1316,9 @@ final class RiggyEngine {
     var subtitleTracks: [Track] { [] }
     func selectAudio(id: Int) {}
     func selectSubtitle(id: Int?) {}
+    struct Facts: Equatable {}
+    var facts: Facts? { nil }
+    var evens = false
+    var soundKey = ""
 }
 #endif

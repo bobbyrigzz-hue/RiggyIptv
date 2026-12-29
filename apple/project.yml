@@ -66,6 +66,10 @@ targets:
             UIApplicationShortcutItemIconSymbolName: magnifyingglass
         ITSAppUsesNonExemptEncryption: false
         NSLocalNetworkUsageDescription: RiggyIPTV connects to TV servers on your local network when your playlist uses one.
+        NSCameraUsageDescription: To scan the code that RiggyIPTV shows on your TV, when you send a playlist there.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.riggyiptv.app
+            CFBundleURLSchemes: [riggyiptv]
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
         RiggyPairingPageURL: $(RIGGY_PAIRING_URL)

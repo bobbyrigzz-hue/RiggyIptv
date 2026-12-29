@@ -249,6 +249,26 @@ extension AppModel {
         }
     }
 
+    /// The guide was moved: what was asked for goes along, or falls away when that would be over already.
+    func moveReminders(_ p: Playlist, minutes: Int) {
+        let mine = "remind|\(p.id)|"
+        guard reminders.contains(where: { $0.hasPrefix(mine) }) else { return }
+        let use24h = settings.use24h
+        Task {
+            let center = UNUserNotificationCenter.current()
+            for r in await center.pendingNotificationRequests() where r.identifier.hasPrefix(mine) {
+                guard let start = r.identifier.components(separatedBy: "|").last?.whole, let c = r.content.mutableCopy() as? UNMutableNotificationContent else { continue }
+                let to = start + minutes * 60_000, name = c.body.components(separatedBy: " on ").dropFirst().joined(separator: " on ")
+                center.removePendingNotificationRequests(withIdentifiers: [r.identifier])
+                guard to > nowMs() else { continue }
+                c.body = "Starts at \(Fmt.clock(to, use24h: use24h)) on \(name)"
+                let id = r.identifier.components(separatedBy: "|").dropLast().joined(separator: "|") + "|\(to)"
+                try? await center.add(UNNotificationRequest(identifier: id, content: c, trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(5, Double(to - 5 * 60_000 - nowMs()) / 1000), repeats: false)))
+            }
+            refreshReminders()
+        }
+    }
+
     func refreshReminders() {
         Task {
             let pending = await UNUserNotificationCenter.current().pendingNotificationRequests()
@@ -257,6 +277,7 @@ extension AppModel {
     }
     #else
     func toggleReminder(_ ch: Channel, _ p: Programme) {}
+    func moveReminders(_ p: Playlist, minutes: Int) {}
     func refreshReminders() {}
     #endif
 }

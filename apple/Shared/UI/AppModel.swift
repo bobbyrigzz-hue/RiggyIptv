@@ -183,6 +183,9 @@ final class AppModel: ObservableObject {
 
     @Published var pairing: PairingIdentity
     @Published var phoneStatus = ""
+    /// A playlist is being sent to a TV: first its code is scanned, unless a link has brought it.
+    struct Sending: Identifiable { let id = UUID(); var tv: Pairing.Television? }
+    @Published var sending: Sending?
     @Published var vpn: VpnState = .unknown
     @Published var busy = false
 
@@ -347,6 +350,7 @@ final class AppModel: ObservableObject {
         for t in catalogueTasks.values { t.cancel() }
         catalogueTasks.removeAll()
         epgTask?.cancel()
+        guideMove?.cancel()
         fetchingEpg = false
         live = .idle; movies = .idle; series = .idle; epg = .idle
         epgMatch = [:]; seasons = [:]; catchupLists = [:]; movieInfo = [:]
@@ -615,10 +619,11 @@ final class AppModel: ObservableObject {
 
     /// The guide: the last one opens at once as long as it still says what's on, and a newer one then replaces it without
     /// anybody noticing.
-    func ensureEpg(force: Bool = false) {
+    /// `anew`: a newer one is fetched whatever there is, and that stays until it's here.
+    func ensureEpg(force: Bool = false, anew: Bool = false) {
         guard let p = activePlaylist, let lib = live.value else { return }
         let showing = epg.value
-        if !force, epg.isLoading || fetchingEpg || showing.map({ nowMs() - $0.madeAt < Self.newEnough }) == true { return }
+        if !force, !anew, epg.isLoading || fetchingEpg || showing.map({ nowMs() - $0.madeAt < Self.newEnough }) == true { return }
         if showing == nil || force { epg = .loading }
         epgTask?.cancel()
         fetchingEpg = true
@@ -669,6 +674,41 @@ final class AppModel: ObservableObject {
             self.epgMatch = m
             self.epgStamp += 1
         }
+    }
+
+    /// Some providers' guides say everything an hour early or late: all of it is moved, recordings and reminders too.
+    func moveGuide(to minutes: Int) {
+        guard let i = playlists.firstIndex(where: { $0.id == settings.activePlaylistId }) else { return }
+        let to = max(-720, min(720, minutes)), by = to - playlists[i].guideShift
+        guard by != 0 else { return }
+        playlists[i].guideMinutes = to == 0 ? nil : to
+        repo.savePlaylists(playlists)
+        let p = playlists[i], repo = self.repo
+        catchupLists = [:]
+        moveReminders(p, minutes: by)
+        guard epg.value != nil else { ensureEpg(force: true); return }
+        epgTask?.cancel(); fetchingEpg = false
+        guideMove?.cancel()
+        guideMove = Task { [weak self] in
+            // The one that's here shows it at once. It was cut to what's near, so a new one follows when nobody moves it any more.
+            let moved = await Task.detached(priority: .userInitiated) { repo.savedGuide(p) }.value
+            guard let self, !Task.isCancelled else { return }
+            if let moved { self.epg = .ready(moved); self.epgStamp += 1 }
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            guard !Task.isCancelled, self.activePlaylist?.id == p.id else { return }
+            self.ensureEpg(anew: true)
+        }
+    }
+    private var guideMove: Task<Void, Never>?
+
+    /// A channel and what the guide says is on, to see whether it's right: the one that was watched last, or the first that has one.
+    var guideExample: (channel: String, now: Programme)? {
+        guard epg.value != nil, let list = live.value?.channels else { return nil }
+        let last = visibleHistory.filter { $0.ref.kind == .live }.sorted { $0.updatedAt > $1.updatedAt }.prefix(5).compactMap { channel(for: $0.ref) }
+        for c in last + list.prefix(400) where epgMatch[c.id] != nil {
+            if let now = nowNext(c).0, !isRestricted(c.ref) { return (shownName(c), now) }
+        }
+        return nil
     }
 
     func programmes(for ch: Channel) -> [Programme] {
@@ -823,6 +863,15 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Sends a playlist to a TV. Returns what went wrong, or nil when it's on its way.
+    func send(_ p: Playlist, to tv: Pairing.Television) async -> String? {
+        do { try await PairingRelay.send(try Pairing.message(p, for: tv), to: tv.topic); return nil }
+        catch { return message(error, secrets: secrets(p)) }
+    }
+
+    /// A link that was opened from somewhere else: the code of a TV.
+    func opened(_ url: URL) { if let tv = Pairing.television(url.absoluteString) { sending = Sending(tv: tv) } }
+
     /// Makes a new QR code / link; the old one stops working.
     func resetPhoneLink() {
         pairing = Pairing.generate()
@@ -846,6 +895,8 @@ final class AppModel: ObservableObject {
     func setTidyNames(_ v: Bool) { settings.tidyNames = v; repo.saveSettings(settings) }
     func setRoomLight(_ v: Bool) { settings.roomLight = v; repo.saveSettings(settings) }
     func setAutoplayNext(_ v: Bool) { settings.autoplayNext = v; repo.saveSettings(settings) }
+    func setEvenSound(_ v: Bool) { settings.evenSound = v; repo.saveSettings(settings) }
+    func setOpenLast(_ v: Bool) { settings.openLast = v; repo.saveSettings(settings) }
     func clearHistory() { history = []; repo.saveHistory(history); show("Watch history cleared") }
     func clearFavourites() { favourites = []; repo.saveFavourites(favourites); show("Favourites cleared") }
 
@@ -975,15 +1026,41 @@ final class AppModel: ObservableObject {
         open([it], index: 0, startAt: resumePosition(it))
     }
 
-    func playEpisode(_ s: Series, all: [Season], _ ep: Episode) {
-        let items = all.flatMap { season in
+    private func items(_ s: Series, _ all: [Season]) -> [PlayItem] {
+        all.flatMap { season in
             season.episodes.map { e in
                 PlayItem(ref: e.ref, title: e.title, subtitle: "\(shownFilm(s.name)), S\(season.number) E\(e.number)",
                          image: e.image.ifBlank(s.poster), parentId: s.id)
             }
         }
+    }
+
+    /// All the episodes of the series that one belongs to, for one that was opened by itself.
+    func episodes(around item: PlayItem) async -> [PlayItem]? {
+        guard item.ref.kind == .episode, !item.parentId.isEmpty, let p = playlists.first(where: { $0.id == item.ref.playlistId }) else { return nil }
+        if p.id == activePlaylist?.id {
+            ensureSeries()
+            for _ in 0..<120 where series.isLoading { try? await Task.sleep(nanoseconds: 250_000_000) }
+        }
+        let id = item.parentId.components(separatedBy: "|").dropFirst(2).joined(separator: "|")
+        guard !Task.isCancelled, !id.isEmpty else { return nil }
+        let s = series.value?.series.first { $0.id == item.parentId }
+            ?? Series(ref: MediaRef(playlistId: p.id, kind: .series, id: id), name: item.subtitle.components(separatedBy: ", S").dropLast().joined(separator: ", S").ifBlank(item.title), group: "", poster: item.image)
+        if let all = seasons[s.id]?.value { return items(s, all) }
+        guard let (all, extras) = try? await repo.seriesInfo(p, s), !all.isEmpty else { return nil }
+        seasons[s.id] = .ready(all); seriesExtras[s.id] = extras
+        return items(s, all)
+    }
+
+    func playEpisode(_ s: Series, all: [Season], _ ep: Episode) {
+        let items = self.items(s, all)
         let idx = items.firstIndex { $0.ref.key == ep.ref.key } ?? 0
         open(items, index: idx, startAt: items.isEmpty ? 0 : resumePosition(items[idx]))
+    }
+
+    /// The channel that was on last, if the playlist still has it.
+    var lastWatchedChannel: WatchEntry? {
+        visibleHistory.filter { $0.ref.kind == .live && $0.ref.playlistId == settings.activePlaylistId }.max { $0.updatedAt < $1.updatedAt }.flatMap { channel(for: $0.ref) == nil ? nil : $0 }
     }
 
     func playEntry(_ e: WatchEntry) {
@@ -1088,6 +1165,13 @@ enum Fmt {
             f = DateFormatter(); f.dateFormat = pattern; formatters[pattern] = f
         }
         return f.string(from: Date(timeIntervalSince1970: Double(ms) / 1000))
+    }
+
+    /// "1 h 30 min later": by how much the guide is moved.
+    static func shift(_ minutes: Int) -> String {
+        if minutes == 0 { return "As your provider sends it" }
+        let m = abs(minutes)
+        return [m >= 60 ? "\(m / 60) h" : "", m % 60 > 0 ? "\(m % 60) min" : ""].filter { !$0.isEmpty }.joined(separator: " ") + (minutes > 0 ? " later" : " earlier")
     }
 
     static func duration(_ ms: Int) -> String {

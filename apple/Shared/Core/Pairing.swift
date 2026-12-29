@@ -49,7 +49,7 @@ enum Pairing {
     }
 
     /// The TV that a link is for: "riggyiptv://tv#t=…&k=…&d=…", from the page that its QR code opens, or that page's own address.
-    struct Television: Equatable { var topic: String; var publicKey: Data; var code: String }
+    struct Television: Identifiable, Equatable { var topic: String; var publicKey: Data; var code: String; var id: String { topic } }
     static func television(_ link: String) -> Television? {
         guard let from = link.firstIndex(where: { $0 == "#" || $0 == "?" }) else { return nil }
         var v: [String: String] = [:]

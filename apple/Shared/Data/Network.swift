@@ -16,6 +16,19 @@ enum PairingRelay {
     }
 }
 
+extension PairingRelay {
+    /// Leaves an encrypted playlist where that TV looks for it.
+    static func send(_ message: String, to topic: String) async throws {
+        guard let u = URL(string: "https://ntfy.sh/\(topic)") else { return }
+        var r = URLRequest(url: u)
+        r.httpMethod = "POST"; r.timeoutInterval = 25; r.httpBody = Data(message.utf8)
+        let code: Int
+        do { code = (try await Http.session.data(for: r).1 as? HTTPURLResponse)?.statusCode ?? 0 } catch { throw Http.friendly(error) }
+        if code == 429 { throw UserFacingError("Too many tries. Wait a minute, then try again.") }
+        if !(200..<300).contains(code) { throw UserFacingError("It couldn't be sent (\(code)). Try again in a minute.") }
+    }
+}
+
 enum VpnState {
     case active, none, unknown
 

@@ -125,6 +125,8 @@ struct PlayerView: View {
     @State private var zaps = 0
     /// Where the viewer is dragging the progress bar to, until they let go.
     @State private var scrub: Double?
+    /// The figures of what's playing are shown.
+    @State private var details = false
 
     var body: some View {
         GeometryReader { g in
@@ -150,6 +152,7 @@ struct PlayerView: View {
         }
         .accessibilityAddTraits(mini ? [] : .isModal)
         .modifier(TellsNowPlaying(c: c))
+        .task(id: c.current?.id) { await c.findEpisodes() }
         .sheet(isPresented: $showKeypad) {
             let near = model.liveChannelsForPanel(channel?.group)
             ClassicKeypad(find: { model.channel(numbered: $0, in: near) }) { ch in
@@ -160,7 +163,9 @@ struct PlayerView: View {
             }
         }
         #if DEBUG
-        .onReceive(NotificationCenter.default.publisher(for: .demoTap)) { _ in showChannels = true; controlsVisible = false }
+        .onReceive(NotificationCenter.default.publisher(for: .demoTap)) { n in
+            if n.object as? String == "details" { details = true } else { showChannels = true; controlsVisible = false }
+        }
         #endif
         .onChange(of: c.current?.id) { _ in
             guard c.isLive, !mini, !controlsVisible else { return }
@@ -337,6 +342,7 @@ struct PlayerView: View {
                     .allowsHitTesting(false)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
+            if details, !mini, c.error == nil, !showChannels { figures.transition(.opacity) }
             if showChannels {
                 ChannelPanel(c: c) { withAnimation(.easeOut(duration: 0.2)) { showChannels = false } }
                     .transition(.move(edge: .leading))
@@ -370,6 +376,10 @@ struct PlayerView: View {
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             #endif
             c.onSleep = { close() }
+            #if os(iOS)
+            // Back to where it was opened from.
+            c.onFinished = { close() }
+            #endif
             c.start()
             scheduleHide()
         }
@@ -396,6 +406,17 @@ struct PlayerView: View {
     // MARK: controls (iPhone and iPad)
 
     #if os(iOS)
+    private var figures: some View {
+        GeometryReader { g in
+            // Held sideways there's no room for it beside the buttons.
+            if g.size.height > 560 || !controlsVisible {
+                DetailsCard(c: c) { withAnimation(.easeOut(duration: 0.2)) { details = false } }
+                    .padding(.leading, 16).padding(.top, controlsVisible ? 66 : 12)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+        }
+    }
+
     private var channel: Channel? { c.isLive ? c.current.flatMap { model.channel(for: $0.ref) } : nil }
 
     private var phoneControls: some View {
@@ -660,6 +681,11 @@ struct PlayerView: View {
                 }
                 if c.subtitleTracks.isEmpty { Text("None in this stream") }
             }
+            if c.canEven {
+                Section("Volume") {
+                    Button { c.setEven(!model.settings.evenSound) } label: { checkLabel("Even out loud and quiet", model.settings.evenSound) }
+                }
+            }
         } label: {
             topIcon("captions.bubble")
         }
@@ -694,6 +720,7 @@ struct PlayerView: View {
                     }
                 }
             } label: { Label("Sleep timer", systemImage: "moon.zzz") }
+            Button { withAnimation(.easeOut(duration: 0.2)) { details.toggle() }; if details { hideControls() } } label: { Label(details ? "Hide details" : "Details", systemImage: "info.circle") }
         } label: {
             topIcon("ellipsis")
         }

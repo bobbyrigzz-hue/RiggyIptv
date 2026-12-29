@@ -84,6 +84,8 @@ final class PlayerController: ObservableObject {
     @Published private(set) var behindLive = false
     /// Called when the sleep timer stops playback.
     var onSleep: (() -> Void)?
+    /// Called when a film, a recording or the last episode has come to its end.
+    var onFinished: (() -> Void)?
 
     private var upNextCancelled = false
     private var reconnects = 0
@@ -234,6 +236,18 @@ final class PlayerController: ObservableObject {
         load()
     }
 
+    /// An episode that was opened by itself ("Continue watching") gets the others of its series around it, so that it goes on
+    /// with the next one.
+    func findEpisodes() async {
+        guard let item = current, item.ref.kind == .episode, items.count == 1, !item.parentId.isEmpty, let model else { return }
+        // The picture comes first.
+        for _ in 0..<40 where !playing && error == nil { try? await Task.sleep(nanoseconds: 250_000_000); if Task.isCancelled { return } }
+        guard let all = await model.episodes(around: item), !Task.isCancelled, items.count == 1, current?.ref.key == item.ref.key,
+              let i = all.firstIndex(where: { $0.ref.key == item.ref.key }), all.count > 1 else { return }
+        items = all
+        index = i
+    }
+
     func next() {
         if index + 1 < items.count { go(to: index + 1) } else if isLive && items.count > 1 { go(to: 0) }
         if isLive { notice = current?.title }
@@ -364,6 +378,14 @@ final class PlayerController: ObservableObject {
             vlc.rate = r
         }
         notice = r == 1 ? "Normal speed" : "Speed \(r.formatted())×"
+    }
+
+    /// Whether loud and quiet can be evened out: only our own engine has the sound in its hands.
+    var canEven: Bool { usingAlt && altKind == .riggy }
+    func setEven(_ on: Bool) {
+        model?.setEvenSound(on)
+        riggy.evens = on
+        notice = on ? "Loud and quiet are evened out" : "Volume as the channel sends it"
     }
 
     func setSleep(at date: Date?) {
@@ -657,6 +679,10 @@ final class PlayerController: ObservableObject {
             }
         }
         #endif
+        if kind == .riggy {
+            riggy.soundKey = item.ref.key
+            riggy.evens = model?.settings.evenSound ?? false
+        }
         alt.open(url, userAgent: item.ref.userAgent.ifBlank(Http.userAgent), referrer: item.ref.referrer, live: item.isLive)
         if rate != 1 { alt.rate = rate }
     }
@@ -997,6 +1023,7 @@ final class PlayerController: ObservableObject {
             tryNextCandidate()
         } else {
             playing = false
+            onFinished?()
         }
     }
 }

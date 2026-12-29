@@ -1,0 +1,66 @@
+import SwiftUI
+
+/// What's playing, in figures: how it's sent, how fast it comes in, how much of it is in store. It stays until it's put away.
+struct DetailsCard: View {
+    @ObservedObject var c: PlayerController
+    let close: () -> Void
+    @State private var rows: [Row] = []
+    private struct Row: Identifiable { let id: String; let value: String }
+
+    init(c: PlayerController, close: @escaping () -> Void) { self.c = c; self.close = close }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(rows) { r in
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(r.id).foregroundColor(Theme.dim).frame(width: 82, alignment: .leading)
+                    Text(r.value).fontWeight(.medium).foregroundColor(.white).fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .font(.system(size: 13)).monospacedDigit()
+        .padding(.leading, 15).padding(.trailing, 40).padding(.vertical, 12)
+        .frame(maxWidth: 340, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.hex(0x0D0809, 0.80)))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.metal, lineWidth: 0.8))
+        .allowsHitTesting(false)
+        .overlay(alignment: .topTrailing) {
+            Button(action: close) {
+                Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).foregroundColor(Theme.muted).frame(width: 40, height: 40).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).accessibilityLabel("Hide details")
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .opacity(rows.isEmpty ? 0 : 1)
+        .task(id: c.current?.id) { await watch() }
+    }
+
+    /// Reads it once a second.
+    private func watch() async {
+        var came: [(at: Date, bytes: Int)] = []
+        while !Task.isCancelled {
+            var out: [Row] = []
+            func add(_ name: String, _ value: String) { if !value.isEmpty { out.append(Row(id: name, value: value)) } }
+            if c.canEven {
+                if let f = c.riggy.facts {
+                    // Opened anew: counted from nothing again.
+                    if let last = came.last, f.bytes < last.bytes { came = [] }
+                    came.append((Date(), f.bytes)); if came.count > 11 { came.removeFirst() }
+                    add("Picture", Details.picture(width: f.width, height: f.height, interlaced: f.interlaced, perSecond: f.perSecond, codec: f.picture))
+                    add("Sound", Details.sound(codec: f.sound, channels: f.channels, hz: f.hz) + (f.louder.map { ", " + Details.evened($0) } ?? ""))
+                    add("Sent as", Details.sentAs(f.format))
+                    if came.count > 2 { add("Coming in at", Details.megabits(bytes: came[came.count - 1].bytes - came[0].bytes, seconds: came[came.count - 1].at.timeIntervalSince(came[0].at))) }
+                    let left = Int(f.inStore); add("In store", left == 1 ? "1 second" : "\(left) seconds")
+                    if !f.picture.isEmpty { add("Made by", f.byPhone ? "This \(UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone")'s video chip" : "The app itself") }
+                }
+            } else {
+                add("Picture", Details.picture(width: Int(c.videoSize.width), height: Int(c.videoSize.height), interlaced: false, perSecond: 0, codec: ""))
+                add("Player", c.usingAV ? "Apple's" : "Standard")
+            }
+            if c.rate != 1 { add("Speed", "\(c.rate.formatted())×") }
+            rows = out
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+        }
+    }
+}

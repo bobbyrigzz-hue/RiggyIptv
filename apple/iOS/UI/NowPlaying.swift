@@ -124,13 +124,26 @@ struct Shortcuts: ViewModifier {
     @EnvironmentObject var model: AppModel
     func body(content: Content) -> some View {
         content
-            .onAppear(perform: go)
+            .onAppear {
+                if !Self.begun {
+                    Self.begun = true
+                    // Like a television: it opens with what was on.
+                    if SceneDelegate.waiting == nil, AppDelegate.pendingChannelKey == nil, model.settings.openLast { SceneDelegate.waiting = "channel" }
+                }
+                go()
+            }
             .onReceive(NotificationCenter.default.publisher(for: SceneDelegate.went)) { _ in go() }
             .onChange(of: model.live.value?.channels.count) { _ in go() }
+            .onChange(of: model.opening == nil) { _ in go() }
     }
+    private static var begun = false
     private func go() {
         guard let t = SceneDelegate.waiting, model.activePlaylist != nil else { return }
         switch t {
+        case "channel":
+            // Not behind the opening, which is to stay smooth; and not when something else has been chosen by then.
+            guard model.opening == nil, model.live.value != nil else { return }
+            if model.player == nil, model.section == .home, let last = model.lastWatchedChannel { model.playEntry(last) }
         case "live": model.section = .live
         case "search": model.section = .search
         default:
