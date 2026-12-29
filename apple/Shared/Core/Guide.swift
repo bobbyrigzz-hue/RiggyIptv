@@ -136,8 +136,11 @@ final class EpgData: @unchecked Sendable {
 
     var isEmpty: Bool { numbers.isEmpty }
 
+    /// All of it is so many milliseconds later than the file says.
+    private let shift: Int
+
     /// Nothing when there is none, or when it's damaged.
-    init?(_ url: URL) {
+    init?(_ url: URL, shift: Int = 0) {
         guard let d = try? NSData(contentsOf: url, options: .alwaysMapped), d.length >= guideHead else { return nil }
         let p = d.bytes, size = d.length
         func n(_ i: Int) -> Int { Int(p.loadUnaligned(fromByteOffset: i * 4, as: Int32.self)) }
@@ -145,7 +148,8 @@ final class EpgData: @unchecked Sendable {
         guard p.loadUnaligned(as: Int32.self) == guideMagic, channels >= 0, rows >= 0, channelsAt >= guideHead,
               rowsAt == channelsAt + channels * guideRow, rowsAt + rows * guideRow == size else { return nil }
         file = d; self.p = p
-        key = Int32(truncatingIfNeeded: n(1)); madeAt = n(2) * 1000; until = n(7) * 1000; programmeCount = rows
+        key = Int32(truncatingIfNeeded: n(1)); madeAt = n(2) * 1000; until = n(7) * 1000 + shift; programmeCount = rows
+        self.shift = shift
         self.channels = channels; self.channelsAt = channelsAt; self.rowsAt = rowsAt
         warning = Self.text(p, Int32(truncatingIfNeeded: n(8)), channelsAt)
         var all: [String: Int] = [:]
@@ -169,13 +173,15 @@ final class EpgData: @unchecked Sendable {
     private func text(_ at: Int32) -> String { Self.text(p, at, channelsAt) }
     private func cell(_ channel: Int, _ i: Int) -> Int32 { p.loadUnaligned(fromByteOffset: channelsAt + channel * guideRow + i * 4, as: Int32.self) }
     private func row(_ r: Int, _ i: Int) -> Int32 { p.loadUnaligned(fromByteOffset: rowsAt + r * guideRow + i * 4, as: Int32.self) }
+    /// When a programme begins (0) or ends (1).
+    private func time(_ r: Int, _ i: Int) -> Int { Int(row(r, i)) * 1000 + shift }
     private func range(_ channel: Int) -> Range<Int> {
         guard channel >= 0, channel < channels else { return 0..<0 }
         let first = Int(cell(channel, 2))
         return first..<(first + Int(cell(channel, 3)))
     }
     private func programme(_ r: Int, _ id: String) -> Programme {
-        Programme(channelId: id, start: Int(row(r, 0)) * 1000, stop: Int(row(r, 1)) * 1000, title: text(row(r, 2)), description: text(row(r, 3)))
+        Programme(channelId: id, start: time(r, 0), stop: time(r, 1), title: text(row(r, 2)), description: text(row(r, 3)))
     }
 
     /// The number of a channel that has programmes.
@@ -186,7 +192,7 @@ final class EpgData: @unchecked Sendable {
     /// When the first programme of a channel begins and its last one ends.
     func span(_ channel: Int) -> (from: Int, to: Int)? {
         let rows = range(channel)
-        return rows.isEmpty ? nil : (Int(row(rows.lowerBound, 0)) * 1000, Int(row(rows.upperBound - 1, 1)) * 1000)
+        return rows.isEmpty ? nil : (time(rows.lowerBound, 0), time(rows.upperBound - 1, 1))
     }
 
     /// Everything on a channel, by time.
@@ -204,7 +210,7 @@ final class EpgData: @unchecked Sendable {
     /// The first programme of a channel that ends after `t`.
     private func after(_ t: Int, _ rows: Range<Int>) -> Int {
         var lo = rows.lowerBound, hi = rows.upperBound
-        while lo < hi { let mid = (lo + hi) / 2; if Int(row(mid, 1)) * 1000 > t { hi = mid } else { lo = mid + 1 } }
+        while lo < hi { let mid = (lo + hi) / 2; if time(mid, 1) > t { hi = mid } else { lo = mid + 1 } }
         return lo
     }
 
@@ -221,7 +227,7 @@ final class EpgData: @unchecked Sendable {
     func find(_ channel: Int, from: Int, to: Int, known: inout [Int32: Bool], _ fits: (String) -> Bool) -> [Programme] {
         let rows = range(channel)
         var out: [Programme] = [], i = after(from, rows)
-        while i < rows.upperBound, Int(row(i, 0)) * 1000 < to {
+        while i < rows.upperBound, time(i, 0) < to {
             let t = row(i, 2)
             let ok: Bool
             if let k = known[t] { ok = k } else { ok = fits(text(t)); known[t] = ok }

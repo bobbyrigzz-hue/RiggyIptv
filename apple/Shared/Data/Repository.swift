@@ -328,7 +328,7 @@ final class Repository {
 
     /// The guide as it was last received, as long as it still says what's on.
     func savedGuide(_ p: Playlist) -> EpgData? {
-        guard let g = EpgData(guideFile(p.id)), g.key == guideKey(p), g.until > nowMs() + 2 * 3_600_000 else { return nil }
+        guard let g = EpgData(guideFile(p.id), shift: p.guideShift * 60_000), g.key == guideKey(p), g.until > nowMs() + 2 * 3_600_000 else { return nil }
         return g
     }
 
@@ -343,12 +343,12 @@ final class Repository {
         let now = nowMs(), part = guides().appendingPathComponent("\(p.id).\(UUID().uuidString).part"), writer = try GuideWriter(part)
         do {
             let source = try Unpacked(file)
-            let reader = XmltvReader(now: now, keepBeforeMs: keepBefore, into: writer, wanted: EpgMatcher.wantedPredicate(channels), isActive: isActive)
+            let reader = XmltvReader(now: now - p.guideShift * 60_000, keepBeforeMs: keepBefore, into: writer, wanted: EpgMatcher.wantedPredicate(channels), isActive: isActive)
             let warning = try reader.read(source.next)
             try writer.finish(madeAt: now, key: guideKey(p), warning: warning)
         } catch { writer.drop(); throw error }
         // The last one may be open; whoever reads it goes on reading it.
-        guard rename(part.path, guideFile(p.id).path) == 0, let g = EpgData(guideFile(p.id)) else {
+        guard rename(part.path, guideFile(p.id).path) == 0, let g = EpgData(guideFile(p.id), shift: p.guideShift * 60_000) else {
             try? FileManager.default.removeItem(at: part)
             throw UserFacingError("The TV guide couldn't be saved. There may be no room left on this device.")
         }
@@ -359,7 +359,7 @@ final class Repository {
     func catchupListings(_ p: Playlist, _ ch: Channel) async throws -> [Programme] {
         _ = try await auth(p)
         let j = try J.parse(try await Http.data(account(p).apiUrl("get_simple_data_table", extra: "&stream_id=\(ch.ref.id)")))
-        return XtreamParser.parseEpgTable(j, channelId: ch.epgId.ifBlank(ch.ref.id))
+        return XtreamParser.parseEpgTable(j, channelId: ch.epgId.ifBlank(ch.ref.id)).map { $0.moved(p.guideShift) }
     }
 
     func serverTimezone(_ p: Playlist) -> String { cachedAuth(p.id)?.serverTimezone ?? "" }

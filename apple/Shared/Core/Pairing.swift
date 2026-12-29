@@ -48,6 +48,34 @@ enum Pairing {
         "\(pageUrl)#t=\(id.topic)&k=\(Base64Url.encode(id.publicKeyRaw))&d=\(id.deviceCode)"
     }
 
+    /// The TV that a link is for: "riggyiptv://tv#t=…&k=…&d=…", from the page that its QR code opens, or that page's own address.
+    struct Television: Equatable { var topic: String; var publicKey: Data; var code: String }
+    static func television(_ link: String) -> Television? {
+        guard let from = link.firstIndex(where: { $0 == "#" || $0 == "?" }) else { return nil }
+        var v: [String: String] = [:]
+        for part in link[link.index(after: from)...].split(separator: "&") {
+            let kv = part.split(separator: "=", maxSplits: 1).map(String.init)
+            if kv.count == 2 { v[kv[0]] = kv[1].removingPercentEncoding ?? kv[1] }
+        }
+        guard let topic = v["t"], topic.count == 35, topic.hasPrefix("rgy"), topic.dropFirst(3).allSatisfy({ "0123456789abcdef".contains($0) }),
+              let key = v["k"].flatMap(Base64Url.decode), key.count == 65, key.first == 4, (try? P256.KeyAgreement.PublicKey(x963Representation: key)) != nil else { return nil }
+        // What's shown is worked out from where it goes, whatever the link says.
+        return Television(topic: topic, publicKey: key, code: deviceCode(for: topic))
+    }
+
+    /// What's sent to it: a playlist as the phone page sends it. One that was added from a file is only on this device.
+    static func message(_ p: Playlist, for tv: Television) throws -> String {
+        var o: [String: Any] = ["name": p.name, "epg": p.epgUrl]
+        switch p.type {
+        case .xtream: o["type"] = "xtream"; o["server"] = p.source; o["username"] = p.username; o["password"] = p.password
+        case .m3uUrl: o["type"] = "m3u"; o["url"] = p.source
+        case .m3uFile: throw UserFacingError("This playlist was added from a file, so it can't be sent. Add its link on the TV instead.")
+        }
+        let m = try encrypt(for: tv.publicKey, plaintext: jsonString(o))
+        if m.count > 4000 { throw UserFacingError("This playlist's link is too long to send.") }
+        return m
+    }
+
     private static func symmetricKey(_ secret: SharedSecret) -> SymmetricKey {
         secret.hkdfDerivedSymmetricKey(using: SHA256.self, salt: Data(count: 32), sharedInfo: Data(info.utf8), outputByteCount: 32)
     }

@@ -10,6 +10,8 @@ import Foundation
 /// Surround sound mixed down for two ears can also get louder than there's room for. It's turned down for that moment instead of
 /// being cut off, which is heard as rattling.
 ///
+/// With `evens` on, loud and quiet channels are also made equally loud (see Evener).
+///
 /// Everything is in samples, 48,000 a second, as pairs of left and right. Used from the sound thread only.
 struct SoundLine {
     /// A stretch of sound that's ready: where it begins on the line, and what's in it.
@@ -46,6 +48,9 @@ struct SoundLine {
     private var lean = 0.0
     private var turn = 0
     private var gain: Float = 1
+    /// The other factor, for making it equally loud; and what works that out.
+    private var loud: Float = 1
+    private var evener: Evener?
     /// How often the line had to begin anew, for the tests.
     private(set) var breaks = 0
     /// How many times it was put right by a sample, for the tests.
@@ -53,8 +58,21 @@ struct SoundLine {
 
     private var end: Int? { start.map { $0 + (ready.count + raw.count) / 2 } }
 
-    /// Forgets everything, for another place in the film or another sound track.
-    mutating func reset() { let b = breaks, n = nudges; self = SoundLine(); breaks = b; nudges = n }
+    /// Forgets everything, for another place in the film or another sound track. It's as loud there as here.
+    mutating func reset() {
+        let b = breaks, n = nudges, e = evener
+        self = SoundLine(); breaks = b; nudges = n
+        if let e { even(true, remembered: e.knows ? e.factor : nil) }
+    }
+
+    /// Makes it equally loud from now on, or leaves it as it is. `remembered`: what this channel was played with before.
+    mutating func even(_ on: Bool, remembered: Float? = nil) {
+        evener = on ? Evener(remembered: remembered) : nil
+        if on, start == nil { loud = evener?.factor ?? 1 }
+    }
+    var evens: Bool { evener != nil }
+    /// What it's played with, once that's known well enough to be remembered.
+    var evened: Float? { evener.flatMap { $0.knows ? $0.factor : nil } }
 
     /// The next piece, and when the stream says it's to be heard. Returns what's ready.
     mutating func add(_ p: UnsafePointer<Float>, count: Int, at time: Double) -> [Stretch] {
@@ -165,21 +183,26 @@ struct SoundLine {
         fadeIn -= min(fadeIn, n)
         let have = ready.count / 2
         ready.withUnsafeMutableBufferPointer { a in
-            func room(_ i: Int) -> Float {
+            func peak(_ i: Int) -> Float {
                 var top: Float = 0
                 for k in (2 * i)..<(2 * min(i + Self.step, have)) { top = max(top, abs(a[k])) }
-                return top > Self.ceiling ? Self.ceiling / top : 1
+                return top
             }
-            var i = 0, here = room(0)
-            gain = min(gain, here)
+            func room(_ top: Float) -> Float { top > Self.ceiling ? Self.ceiling / top : 1 }
+            var i = 0, here = peak(0)
+            gain = min(gain, room(here * loud))
             while i < n {
-                let k = min(Self.step, n - i), next = i + k < have ? room(i + k) : 1
+                let k = min(Self.step, n - i), next = i + k < have ? peak(i + k) : 0
+                let louder = evener?.listen(UnsafePointer(a.baseAddress! + 2 * i), frames: k) ?? 1
                 // It's down before the loud part begins, and comes back slowly.
-                let to = min(1, gain * Self.back, here, next)
-                if gain != 1 || to != 1 {
-                    for j in 0..<k { let g = gain + (to - gain) * Float(j) / Float(k); a[2 * (i + j)] *= g; a[2 * (i + j) + 1] *= g }
+                let to = min(1, gain * Self.back, room(max(here, next) * max(loud, louder)))
+                if gain != 1 || to != 1 || loud != 1 || louder != 1 {
+                    for j in 0..<k {
+                        let p = Float(j) / Float(k), g = (gain + (to - gain) * p) * (loud + (louder - loud) * p)
+                        a[2 * (i + j)] = max(-1, min(1, a[2 * (i + j)] * g)); a[2 * (i + j) + 1] = max(-1, min(1, a[2 * (i + j) + 1] * g))
+                    }
                 }
-                gain = to; here = next; i += k
+                gain = to; loud = louder; here = next; i += k
             }
         }
         let s = Stretch(start: from, samples: Array(ready[0..<(2 * n)]))

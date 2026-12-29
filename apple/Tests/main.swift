@@ -876,5 +876,91 @@ do {
     check(two.place(9, of: 1, lasts: 0.02).map { abs($0 - 506) < 1e-9 } == true, "five seconds that were lost stay where they were")
 }
 
+// Loud and quiet channels, equally loud
+do {
+    struct Dice { var state: UInt64; mutating func next() -> Double { state &+= 0x9E37_79B9_7F4A_7C15; var z = state; z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9; z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB; return Double((z ^ (z >> 31)) >> 11) / 9_007_199_254_740_992 } }
+    /// Something like speech: noise in syllables, with a pause now and then.
+    func speech(_ seconds: Double, _ loudness: Double, seed: UInt64 = 1) -> [Float] {
+        var d = Dice(state: seed), low = 0.0, out: [Float] = []
+        let n = Int(seconds * 48_000); out.reserveCapacity(2 * n)
+        for i in 0..<n {
+            let t = Double(i) / 48_000, noise = d.next() + d.next() + d.next() - 1.5
+            low += (2 * noise - low) * 0.15
+            let syllable = 0.35 + 0.65 * abs(sin(2 * Double.pi * 2.2 * t)), pause = t.truncatingRemainder(dividingBy: 5) > 4.4 ? 0.01 : 1.0
+            let v = Float(low * syllable * pause * loudness); out.append(v); out.append(v)
+        }
+        return out
+    }
+    func lufs(_ a: ArraySlice<Float>) -> Double { var m = Evener(); let b = Array(a); b.withUnsafeBufferPointer { p in var i = 0; while i + 240 <= b.count / 2 { _ = m.listen(p.baseAddress! + 2 * i, frames: 240); i += 240 } }; return m.loudness }
+    func through(_ a: [Float], _ line: inout SoundLine) -> [Float] {
+        var out: [Float] = []; out.reserveCapacity(a.count)
+        a.withUnsafeBufferPointer { p in var i = 0; while i < a.count / 2 { let n = min(1024, a.count / 2 - i); for s in line.add(p.baseAddress! + 2 * i, count: n, at: Double(i) / 48_000) { out += s.samples }; i += n } }
+        for s in line.finish() { out += s.samples }
+        return out
+    }
+    let tone = (0..<(48_000 * 8)).map { Float(sin(2 * Double.pi * 997 * Double($0 / 2) / 48_000) * 0.1) }
+    let said = lufs(tone[...]); check(abs(said + 20) < 0.1, "a tone of -20 dB on both sides is -20 LUFS (\(said))")
+    for loudness in [0.05, 0.12, 0.3, 0.8, 1.6] {
+        let a = speech(25, loudness); var line = SoundLine(); line.even(true)
+        let out = through(a, &line), before = lufs(a[(2 * 48_000 * 8)...]), after = lufs(out[(2 * 48_000 * 12)...])
+        let wanted = before + min(Evener.most, max(Evener.least, Evener.target - before)), top = out.map { abs($0) }.max() ?? 9
+        check(out.count == a.count && abs(after - wanted) < 1.5 && top <= 1, String(format: "speech at %.1f LUFS comes out at %.1f, at most %.2f", before, after, top))
+        if loudness == 0.8 {
+            // On again: right at once. After a skip: as before.
+            let known = line.evened; check(known != nil, "that's worth remembering")
+            var again = SoundLine(); again.even(true, remembered: known); let first = lufs(through(speech(3, loudness, seed: 7), &again)[...]); check(abs(first - Evener.target) < 2, String(format: "the same channel again begins at %.1f", first))
+            line.reset(); check(line.evens, "a skip leaves it on"); let skipped = lufs(through(speech(3, loudness, seed: 8), &line)[...]); check(abs(skipped - Evener.target) < 2, String(format: "after a skip it's at %.1f", skipped))
+        }
+    }
+    var line = SoundLine(); line.even(true)
+    let out = through(speech(15, 0.12) + speech(12, 1.2, seed: 5) + speech(30, 0.12, seed: 6), &line)
+    func at(_ from: Double, _ to: Double) -> Double { lufs(out[(2 * Int(from * 48_000))..<(2 * Int(to * 48_000))]) }
+    let film = at(8, 15), advert = at(17, 27), after = at(45, 57)
+    check(abs(film - advert) < 3 && abs(film - after) < 2, String(format: "a film %.1f, a loud advert %.1f, the film again %.1f", film, advert, after))
+    // Off: every sample as it was. Turned on and off in the middle: no corner that a tone hasn't.
+    var plain = SoundLine(); let quiet = speech(4, 0.2), same = through(quiet, &plain); check(zip(quiet, same).dropFirst(400).dropLast(400).allSatisfy { $0 == $1 }, "without it nothing is changed")
+    var third = SoundLine(), joined: [Float] = []; let hum = (0..<(48_000 * 24)).map { Float(sin(2 * Double.pi * 300 * Double($0 / 2) / 48_000) * 0.02) }
+    hum.withUnsafeBufferPointer { p in for k in 0..<(hum.count / 2048) { if k == 200 { third.even(true) }; if k == 480 { third.even(false) }; for s in third.add(p.baseAddress! + 2048 * k, count: 1024, at: Double(k * 1024) / 48_000) { joined += s.samples } } }
+    var corner: Float = 0, most: Float = 0; var i = 800; while i + 4 < joined.count { corner = max(corner, abs(joined[i] - 2 * joined[i + 2] + joined[i + 4])); most = max(most, abs(joined[i])); i += 2 }
+    let step = 2 * Double.pi * 300 / 48_000, own = Double(most) * step * step; check(Double(corner) < own + 0.0006 && most > 0.04, "turning it on and off can't be heard: \(corner), the tone's own is \(own)")
+}
+
+// A guide that is an hour off
+do {
+    let hour = 3_600_000, now = 1_766_840_400_000, file = tmp.appendingPathComponent("shifted.guide"), w = try! GuideWriter(file)
+    let c = w.channel("a")
+    for k in -3..<6 { Array("Hour \(k)".utf8).withUnsafeBufferPointer { w.add(c, from: now + k * hour, to: now + (k + 1) * hour, title: $0, words: UnsafeBufferPointer(rebasing: $0[0..<0])) } }
+    try! w.finish(madeAt: now, key: 1, warning: "")
+    for minutes in [0, 60, -90, 720] {
+        let by = minutes * 60_000, g = EpgData(file, shift: by)!, n = g.number("a")!, l = g.list(n)
+        check(g.until == now + 6 * hour + by && l.map(\.start) == (-3..<6).map { now + $0 * hour + by } && l.map(\.stop) == (-2..<7).map { now + $0 * hour + by }, "a guide moved by \(minutes) minutes")
+        check(g.nowNext(n, now: now + 2 * hour + by + 1).0?.title == "Hour 2" && g.span(n)?.from == now - 3 * hour + by, "what's on in it")
+        var known: [Int32: Bool] = [:]; let found = g.find(n, from: now + by, to: now + 9 * hour + by, known: &known) { $0 == "Hour 2" }
+        check(found.map(\.start) == [now + 2 * hour + by], "found in it")
+    }
+    let p = Programme(channelId: "a", start: now, stop: now + hour, title: "News", hasArchive: true, serverStart: "2026-12-31:23-30")
+    eq(p.moved(90).serverStart, "2027-01-01:01-00", "the provider's own clock goes with it"); check(p.moved(0) == p && p.moved(-60).start == now - hour && p.moved(-60).stop == now, "and the times")
+    // Playlists that were saved before there was such a thing.
+    let old = #"{"id":"p","name":"TV","type":"xtream","source":"http://a","username":"u","password":"p","epgUrl":"","addedAt":1,"expiresAt":0,"advertisedEpgUrl":""}"#
+    let read = try? JSONDecoder().decode(Playlist.self, from: Data(old.utf8)); check(read?.guideShift == 0, "an old playlist opens")
+    var moved = read!; moved.guideMinutes = -30; check((try? JSONDecoder().decode(Playlist.self, from: JSONEncoder().encode(moved)))?.guideShift == -30, "and keeps what it's moved by")
+}
+
+#if canImport(CryptoKit)
+// From this phone to the TV
+do {
+    let tv = Pairing.generate(), page = Pairing.link(pageUrl: "https://x.github.io/add/", tv), own = "riggyiptv://tv" + page[page.firstIndex(of: "#")!...]
+    let a = Pairing.television(page), b = Pairing.television(own); check(a == b && a?.topic == tv.topic && a?.code == tv.deviceCode && a?.publicKey == tv.publicKeyRaw, "the TV in a link")
+    for bad in ["", "riggyiptv://tv", "riggyiptv://tv#t=rgy123&k=abc", own.replacingOccurrences(of: "t=rgy", with: "t=xyz"), String(own.replacingOccurrences(of: "k=", with: "k=AAAA"))] { check(Pairing.television(bad) == nil, "no TV in \(bad.prefix(40))") }
+    eq(Pairing.television(own.replacingOccurrences(of: "d=RIG", with: "d=FAKE"))?.code, tv.deviceCode, "a link can't pretend to be another TV")
+    var p = Playlist(id: "1", name: "Θάλασσα TV", type: .xtream, source: "http://a.example:8080", username: "me", password: "s\"e/c&r=t", epgUrl: "http://g/x.xml")
+    let got = try! Pairing.parsePlaylist(try! Pairing.decrypt(tv, message: try! Pairing.message(p, for: a!)))
+    check(got.type == "xtream" && got.name == p.name && got.server == p.source && got.username == "me" && got.password == p.password && got.epgUrl == p.epgUrl, "a playlist arrives as it was")
+    p = Playlist(id: "2", name: "List", type: .m3uUrl, source: "https://a/b.m3u?x=1&y=2"); eq((try? Pairing.parsePlaylist(try Pairing.decrypt(tv, message: try Pairing.message(p, for: a!))))?.url, p.source, "a link too")
+    p = Playlist(id: "3", name: "File", type: .m3uFile, source: "x.m3u"); check((try? Pairing.message(p, for: a!)) == nil, "a file stays here")
+    p = Playlist(id: "4", name: "Long", type: .m3uUrl, source: "https://a/" + String(repeating: "x", count: 4000)); check((try? Pairing.message(p, for: a!)) == nil, "and so does what's too long for the relay")
+}
+#endif
+
 print("\(passes) checks passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

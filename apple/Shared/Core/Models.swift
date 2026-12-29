@@ -60,6 +60,9 @@ struct Playlist: Codable, Identifiable, Equatable {
     var expiresAt: Int = 0
     /// Guide address advertised inside an M3U header (url-tvg / x-tvg-url).
     var advertisedEpgUrl: String = ""
+    /// So many minutes later than the provider's guide says is when programmes really are; less than 0 for earlier.
+    var guideMinutes: Int?
+    var guideShift: Int { min(720, max(-720, guideMinutes ?? 0)) }
 
     var isInsecureHttp: Bool { type != .m3uFile && source.trimmed.hasPrefixCI("http://") }
 }
@@ -262,6 +265,14 @@ struct Programme: Identifiable, Hashable {
     var serverStart: String = ""
 
     var id: String { "\(channelId)|\(start)" }
+    /// The same programme so many minutes later, by the provider's own clock too, which recordings are asked for with.
+    func moved(_ minutes: Int) -> Programme {
+        if minutes == 0 { return self }
+        var p = self
+        p.start += minutes * 60_000; p.stop += minutes * 60_000
+        if !serverStart.isEmpty { p.serverStart = Catchup.moveStart(serverStart, minutes: minutes) }
+        return p
+    }
     func isOn(at t: Int) -> Bool { t >= start && t < stop }
     /// How far through it is, 0...1.
     func progress(at t: Int) -> Double {
@@ -307,6 +318,10 @@ struct AppSettings: Codable, Equatable {
     var tidyNames: Bool = true
     /// The picture that's playing lights the page around it.
     var roomLight: Bool = true
+    /// Loud and quiet channels are played equally loud (see Evener).
+    var evenSound: Bool = false
+    /// The app opens with the channel that was on last.
+    var openLast: Bool = false
     /// Categories the user hid, as "playlistId|kind|group".
     var hiddenGroups: [String] = []
     /// Categories behind the parental PIN, as "playlistId|kind|group".
@@ -330,6 +345,8 @@ extension AppSettings {
         autoplayNext = try c.decodeIfPresent(Bool.self, forKey: .autoplayNext) ?? autoplayNext
         tidyNames = try c.decodeIfPresent(Bool.self, forKey: .tidyNames) ?? tidyNames
         roomLight = try c.decodeIfPresent(Bool.self, forKey: .roomLight) ?? roomLight
+        evenSound = try c.decodeIfPresent(Bool.self, forKey: .evenSound) ?? evenSound
+        openLast = try c.decodeIfPresent(Bool.self, forKey: .openLast) ?? openLast
         hiddenGroups = try c.decodeIfPresent([String].self, forKey: .hiddenGroups) ?? []
         lockedGroups = try c.decodeIfPresent([String].self, forKey: .lockedGroups) ?? []
         lockAdult = try c.decodeIfPresent(Bool.self, forKey: .lockAdult) ?? lockAdult
