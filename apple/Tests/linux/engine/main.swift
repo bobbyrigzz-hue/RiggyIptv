@@ -210,16 +210,22 @@ func look(from: Double, to: Double) -> Seen {
     e.stop(); await sleep(0.5)
 }
 
-Task { @MainActor in
+/// Loudspeakers that take a little or a lot ahead.
+@MainActor func everything() async {
     if only == "monkey" {
-        let seed = CommandLine.arguments.count > 3 ? UInt64(CommandLine.arguments[3]) ?? 1 : 1, secs = CommandLine.arguments.count > 4 ? Double(CommandLine.arguments[4]) ?? 60 : 60
-        await monkey(seed, secs); print("failed: \(fails)"); exit(fails == 0 ? 0 : 1)
+        let a = CommandLine.arguments
+        await monkey(a.count > 3 ? UInt64(a[3]) ?? 1 : 1, a.count > 4 ? Double(a[4]) ?? 60 : 60)
+        return
     }
-    // Loudspeakers that take a little or a lot ahead.
-    for (sound, pictures) in only.isEmpty ? [(1.5, 30)] : [(0.4, 10), (1.5, 30), (4.0, 60)] {
-        AVSampleBufferAudioRenderer.room = sound; AVSampleBufferDisplayLayer.room = pictures
-        print("== the phone takes \(sound) s of sound and \(pictures) pictures ahead"); await all()
+    var rooms: [(sound: Double, pictures: Int)] = [(1.5, 30)]
+    if !only.isEmpty { rooms.insert((0.4, 10), at: 0); rooms.append((4.0, 60)) }
+    for r in rooms {
+        AVSampleBufferAudioRenderer.room = r.sound; AVSampleBufferDisplayLayer.room = r.pictures
+        print("== the phone takes \(r.sound) s of sound and \(r.pictures) pictures ahead"); await all()
     }
+}
+Task { @MainActor in
+    await everything()
     print("failed: \(fails)"); exit(fails == 0 ? 0 : 1)
 }
 RunLoop.main.run()
