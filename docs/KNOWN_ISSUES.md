@@ -1,11 +1,8 @@
-# Known issues and unfinished features (1.0.0)
+# Known issues and limits
 
-## Must be confirmed before calling it a public release
+Up to date for version 2.5.0.
 
-- **Limited device testing so far.** It runs on the owner's Fire TV; remote navigation, playback and
-  memory use still need the full QA plan in TESTING_REPORT.md, including catch-up with real providers.
-
-## Limitations by design
+## Limits by design
 
 - **Fire TV models with Vega OS** (Fire TV Stick 4K Select, Fire TV Stick HD 2026) can't run Android
   apps, so RiggyIPTV can't be installed on them.
@@ -17,6 +14,9 @@
   but still work.
 - **Plain HTTP** must be allowed because most IPTV providers don't offer HTTPS. HTTPS is tried first
   when a server address has no `http://`/`https://`, and HTTP playlists are labelled "not encrypted".
+- **Reminders** are told while the app is open. A TV doesn't start an app by itself for this.
+- **Catch-up** reaches as far back as the provider keeps recordings (Xtream Codes), or as far as the
+  TV guide goes (M3U).
 
 ## Add from phone
 
@@ -25,33 +25,25 @@
   the remote still does). The relay can be swapped for a self-hosted ntfy server in `PairingRelay`.
 - The phone page needs GitHub Pages switched on for the repository (Settings → Pages → main, /docs).
 
-## Not implemented yet
+## Update now
 
-- Recording, and catch-up for M3U playlists further back than the TV guide covers (M3U catch-up lists
-  come from the XMLTV guide, kept for up to 7 days). Xtream catch-up uses the provider's own list.
-  Catch-up times use the provider's time zone (from the server); if a provider reports the wrong
-  zone, programmes may start an hour off.
-- Programme reminders.
-- Audio-track and subtitle selection in the player (the default tracks play).
-- Parental controls / PIN lock.
-- Catalogue caching between app launches. Live channels reload from the provider each time the app
-  starts; movies and series load the first time those sections are opened.
-- Reordering playlists or channels, and hiding categories.
+- The first time, Android asks to allow RiggyIPTV to install apps (Settings there → turn on
+  RiggyIPTV → Back). On Android 6 and 7 one switch, "Unknown sources", is for all apps.
+- A TV needs about 60 MB of free space for an update.
+
+## Not in the app
+
+- Recording to the TV.
 - External players (VLC/MX Player hand-off).
-- In-app update check. Updates are installed by downloading the same link again in Downloader.
-- Multiple guide sources per playlist (one XMLTV address per playlist).
-- Translations (English only).
+- Several guide sources per playlist (one XMLTV address per playlist).
+- Languages other than English.
+- Your own order for channels and playlists.
 
-## Things to watch during device testing
+## Things that depend on the TV
 
-- **Very large catalogues** (100,000+ VOD items) on 1 GB TV sticks. Catalogues are streamed rather than
-  loaded whole, and the manifest requests a large heap, but memory use hasn't been measured on a device.
-- **Very large XMLTV guides**: only channels in the playlist and programmes from 3 hours ago to 36
-  hours ahead are kept, with a cap of 120,000 programmes. Parsing time on a Fire TV Stick is unmeasured.
-- **Text input on Fire TV**: Compose text fields should open the Fire TV keyboard with OK and let the
-  D-pad move away. Confirm this on the device.
+- **MPEG-2 and some 4K HEVC channels** need a decoder that not every stick has. The app says so when
+  a picture can't be shown.
 - **M3U file import on Fire TV**: many Fire TV models have no system file picker. The app falls back to
   any installed file manager and otherwise explains that the playlist link should be used instead.
-- **Channel-number display** uses the provider's `num` field for Xtream and list order for M3U.
-- **Release build shrinking (R8)** is on. If the signed release crashes but the debug build works,
+- **Release build shrinking (R8)** is on. If the signed release misbehaves but the debug build works,
   report it; the fix is a keep rule in `app/proguard-rules.pro`.

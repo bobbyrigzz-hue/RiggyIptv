@@ -1,9 +1,12 @@
 package com.riggyiptv.app.ui
 
 import android.util.Log
+import com.riggyiptv.app.core.ContentKind
 import com.riggyiptv.app.core.LiveLibrary
+import com.riggyiptv.app.core.MediaRef
 import com.riggyiptv.app.core.Programme
 import com.riggyiptv.app.core.WatchEntry
+import com.riggyiptv.app.player.PlayItem
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -243,6 +246,26 @@ object SelfTest {
             delay(1_000); val before = ahead(); vm.moveSound(600, false); delay(2_500); val later = ahead(); vm.moveSound(-900, false); delay(3_000); val sooner = ahead()
             check(later - before in 400..800 && sooner - before in -500..-100, "the sound 600 ms later and then 300 ms sooner than the picture (${later - before}, ${sooner - before})")
             check(vm.soundMoved == -300 && vm.settings.lips == 0, "only for this one"); vm.moveSound(300, false); delay(1_500); check(vm.settings.lipsOf.isEmpty(), "and nothing is left of it"); moving("the film goes on")
+        }
+        // Several languages: the sound that was chosen counts for the next film too, and subtitles for the same film and the next episode
+        run {
+            fun film(id: String) = films[0].copy(ref = films[0].ref.copy(id = id, ext = "mkv"), name = "Languages $id")
+            fun sound() = pb.audioTracks.firstOrNull { it.selected }?.language
+            fun words() = pb.subtitleTracks.firstOrNull { it.selected }
+            fun said() = pb.player().currentCues.cues.joinToString { it.text.toString() }
+            suspend fun wordsOff() { while (words() != null) { pb.nextSubtitle(); delay(500) } }
+            vm.closePlayer(); vm.playMovie(film("901")); moving("a film in two languages"); check(sound() == "en" && words() == null && pb.subtitleTracks.size == 3, "it begins as it's sent (${sound()}, ${pb.subtitleTracks.map { it.label }})")
+            pb.nextAudio(); delay(1_200); check(sound() == "el" && vm.settings.soundIn == "el", "in the other one (${sound()})"); moving("in the other one")
+            vm.closePlayer(); vm.playMovie(film("902")); moving("the next film"); check(sound() == "el" && words() == null, "it begins in that too, without subtitles (${sound()})")
+            repeat(2) { pb.nextSubtitle(); delay(600) }; check(words()?.name == "SDH", "the second subtitles (${words()?.label})"); check(until(5_000) { said().startsWith("[a tone]") }, "they show (${said()})")
+            vm.closePlayer(); vm.playMovie(film("901")); moving("another film"); check(words() == null, "that one has none on")
+            vm.closePlayer(); vm.playMovie(film("902")); moving("the one with subtitles again"); check(until(5_000) { words()?.name == "SDH" && said().startsWith("[a tone]") }, "they're on again (${words()?.label}, ${said()})"); wordsOff()
+            val eps = listOf("951", "952").map { PlayItem(MediaRef(films[0].ref.playlistId, ContentKind.EPISODE, it, ext = "mkv"), "Episode $it", parentId = "${films[0].ref.playlistId}|SERIES|77") }
+            pb.open(eps, 0, 0L); moving("an episode"); check(words() == null && sound() == "el", "subtitles off (${sound()})"); repeat(3) { pb.nextSubtitle(); delay(500) }; check(words()?.language == "el", "Greek ones (${words()?.label})")
+            pb.step(1); moving("the next episode"); check(until(5_000) { words()?.language == "el" && said().startsWith("Γειά") }, "has them too (${words()?.label}, ${said()})")
+            wordsOff(); vm.forgetSound(); check(vm.settings.subtitlesOf.isEmpty() && vm.settings.soundIn.isEmpty(), "and nothing is left of it")
+            vm.closePlayer(); vm.playMovie(film("901")); moving("a film as it's sent"); check(sound() == "en", "in its own language (${sound()})")
+            vm.closePlayer(); vm.playMovie(films[0]); moving("an ordinary film")
         }
         // It ends, and the page it came from is there again
         pb.seekBy(pb.ui.durationMs - 6_000 - pb.ui.positionMs); check(until(30_000) { !pb.isOpen }, "when a film is over the player closes")

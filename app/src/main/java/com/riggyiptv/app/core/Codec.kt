@@ -66,7 +66,8 @@ object Codec {
 
     fun settingsToJson(s: AppSettings): String = jsonOf(
         "active" to s.activePlaylistId, "liveFormat" to s.liveFormat.name, "use24h" to s.use24h, "layout" to s.layout.name,
-        "look" to LOOK, "pace" to s.matchPace, "sound" to s.plainSound, "even" to s.evenSound, "next" to s.autoplayNext, "openLast" to s.openLast, "news" to s.newsRead, "lips" to s.lips, "lipsOf" to JsonValue.Obj(s.lipsOf.mapValues { (_, v) -> JsonValue.Num(v.toString()) }), "picture" to s.picture.name, "weather" to s.weather, "town" to s.town
+        "look" to LOOK, "pace" to s.matchPace, "sound" to s.plainSound, "even" to s.evenSound, "next" to s.autoplayNext, "openLast" to s.openLast, "news" to s.newsRead, "lips" to s.lips, "lipsOf" to JsonValue.Obj(s.lipsOf.mapValues { (_, v) -> JsonValue.Num(v.toString()) }), "picture" to s.picture.name, "weather" to s.weather, "town" to s.town,
+        "soundIn" to s.soundIn, "subs" to JsonValue.Obj(s.subtitlesOf.mapValues { (_, v) -> JsonValue.Str(v) }), "words" to s.words.name, "boxed" to s.wordsBoxed
     ).toJson()
 
     /** Goes up when the app gets a new home, which everyone then sees once; Settings still has the other layout. */
@@ -86,6 +87,10 @@ object Codec {
             newsRead = o["news"].str(),
             lips = o["lips"].int(),
             lipsOf = o["lipsOf"].entries().mapValues { (_, v) -> v.int() }.filterValues { it != 0 },
+            soundIn = o["soundIn"].str(),
+            subtitlesOf = o["subs"].entries().mapValues { (_, v) -> v.str() },
+            words = runCatching { WordSize.valueOf(o["words"].str()) }.getOrDefault(WordSize.NORMAL),
+            wordsBoxed = o["boxed"].bool(false),
             picture = runCatching { PictureSize.valueOf(o["picture"].str()) }.getOrDefault(PictureSize.WHOLE),
             layout = if (o["look"].int() < LOOK) AppLayout.CLASSIC else runCatching { AppLayout.valueOf(o["layout"].str()) }.getOrDefault(AppLayout.CLASSIC),
             weather = o["weather"].bool(true),

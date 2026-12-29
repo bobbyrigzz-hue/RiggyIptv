@@ -10,7 +10,16 @@
 3. Upload the new `RiggyIPTV-source.zip` (same file name) to the repository, or push the change.
 4. Wait for the green tick in **Actions**. The new APK is published to **Releases** and the fixed
    link `…/releases/latest/download/RiggyIPTV.apk` now gives the new version.
-5. On each Fire TV: Downloader → same link → **Install** → **Install update**. Saved playlists stay.
+5. On each Fire TV with 2.5.0 or newer: the app says within a day that there's a new version.
+   Settings → **Update now** → **Install**. The first time, Android asks to allow RiggyIPTV to install
+   apps. Older versions: Downloader → same link → **Install** → **Install update**. Saved playlists stay
+   either way.
+
+## For an app store
+
+App stores bring updates themselves and don't want an app to install anything. Build the version for
+them with `./gradlew assembleStore`: the same app without "Update now" and without the permission
+`REQUEST_INSTALL_PACKAGES`.
 
 ## Rules that keep updates working
 

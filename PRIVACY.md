@@ -26,7 +26,8 @@ Meteorological Institute, and keeps no record of who asked. If our server can't 
 institute itself in the same way. Whoever answers sees your IP address, as any web host does.
 
 **Newer versions.** If you installed the Android or Fire TV app from a file (for example with
-Downloader), it looks on GitHub once a day whether there's a newer version. Nothing about you or your
+Downloader), it looks on GitHub once a day whether there's a newer version, and gets it from there when
+you choose "Update now". Android then asks whether it may be installed. Nothing about you or your
 device is sent; GitHub sees your IP address, as any web host does. Versions from an app store don't
 do this.
 

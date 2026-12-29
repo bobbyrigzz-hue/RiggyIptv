@@ -167,6 +167,15 @@ enum class AppLayout(val label: String) { CLASSIC("Classic box"), MODERN("Modern
 /** How a picture is shown that isn't as wide as the TV, or wider. */
 enum class PictureSize(val label: String) { WHOLE("whole picture"), FILLED("fills the screen, edges cut off"), STRETCHED("stretched to fill the screen") }
 
+/** How large subtitles are. */
+enum class WordSize(val label: String, val times: Float) { SMALL("Small", 0.8f), NORMAL("Normal", 1f), LARGE("Large", 1.3f), LARGEST("Very large", 1.65f) }
+
+/** Subtitles that were turned on: their language ("en"; nothing when it isn't said) and what they're called, if there's more to say. */
+data class SubtitleChoice(val language: String = "", val name: String = "") {
+    fun saved() = "$language|$name"
+    companion object { fun load(s: String) = SubtitleChoice(s.substringBefore('|'), s.substringAfter('|', "")) }
+}
+
 data class AppSettings(
     val activePlaylistId: String = "",
     val liveFormat: LiveFormat = LiveFormat.AUTO,
@@ -190,15 +199,32 @@ data class AppSettings(
     /** By how many milliseconds the sound is later than the picture, for everything and for some channels and films besides. */
     val lips: Int = 0,
     val lipsOf: Map<String, Int> = emptyMap(),
+    /** The language the sound was put to last, and which subtitles are on for which films, series and channels ([SubtitleChoice]). */
+    val soundIn: String = "",
+    val subtitlesOf: Map<String, String> = emptyMap(),
+    val words: WordSize = WordSize.NORMAL,
+    /** Subtitles have a dark box behind them, not only a black line around them. */
+    val wordsBoxed: Boolean = false,
     val picture: PictureSize = PictureSize.WHOLE
 )
+
+/** "el" is "Greek"; what isn't known stays as it is. */
+fun languageName(code: String): String = runCatching { java.util.Locale.forLanguageTag(code).getDisplayLanguage(java.util.Locale.ENGLISH) }.getOrNull().orEmpty().ifBlank { code }
+
+/** Something that's remembered for each of the last few hundred. */
+private fun <T> Map<String, T>.remembering(key: String, v: T?): Map<String, T> {
+    val rest = this - key
+    if (v == null) return rest
+    return (if (rest.size >= 300) rest.entries.drop(rest.size - 299).associate { it.key to it.value } else rest) + (key to v)
+}
+
+/** Subtitles are on for this one from now on, or off again. */
+fun AppSettings.withSubtitles(key: String, to: SubtitleChoice?): AppSettings = copy(subtitlesOf = subtitlesOf.remembering(key, to?.saved()))
 
 /** The sound for one channel or for everything, moved to [to] ms after the picture. Only the last few hundred are kept. */
 fun AppSettings.withLips(key: String?, to: Int): AppSettings {
     val ms = to.coerceIn(-MOST_LIPS, MOST_LIPS)
-    if (key == null) return copy(lips = ms)
-    val rest = lipsOf - key
-    return copy(lipsOf = if (ms == 0) rest else (if (rest.size >= 300) rest.entries.drop(rest.size - 299).associate { it.key to it.value } else rest) + (key to ms))
+    return if (key == null) copy(lips = ms) else copy(lipsOf = lipsOf.remembering(key, ms.takeIf { it != 0 }))
 }
 const val MOST_LIPS = 3_000
 

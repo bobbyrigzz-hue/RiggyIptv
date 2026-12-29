@@ -1,6 +1,10 @@
 package com.riggyiptv.app.player
 
+import android.content.Context
+import android.graphics.Color as Colour
+import android.graphics.Typeface
 import android.view.ViewGroup
+import android.view.accessibility.CaptioningManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -30,8 +34,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.SubtitleView
 import com.riggyiptv.app.core.PictureSize
+import com.riggyiptv.app.core.WordSize
 
 /**
  * Where the picture goes while it doesn't fill the screen. The page that has a place for it says where that is;
@@ -58,7 +65,7 @@ fun Modifier.pictureHere(place: PicturePlace, round: Dp = 0.dp): Modifier = onGl
  * which stopped everything for up to two seconds and could end the stream.
  */
 @Composable
-fun Picture(pb: Playback, place: PicturePlace, full: Boolean, size: PictureSize, onTap: () -> Unit) {
+fun Picture(pb: Playback, place: PicturePlace, full: Boolean, size: PictureSize, words: WordSize, boxed: Boolean, onTap: () -> Unit) {
     val open = pb.isOpen
     val small = Modifier.layout { m, c ->
         val r = if (!open) IntRect(c.maxWidth - 4, c.maxHeight - 4, c.maxWidth, c.maxHeight)
@@ -89,6 +96,7 @@ fun Picture(pb: Playback, place: PicturePlace, full: Boolean, size: PictureSize,
                     PictureSize.STRETCHED -> AspectRatioFrameLayout.RESIZE_MODE_FILL
                 }
                 if (it.resizeMode != fit) it.resizeMode = fit
+                it.subtitleView?.let { v -> write(v, words, boxed) }
             },
             onRelease = { it.player = null },
             modifier = small.graphicsLayer { clip = open && !full && place.round > 0.dp; shape = RoundedCornerShape(place.round) }
@@ -102,4 +110,14 @@ fun Picture(pb: Playback, place: PicturePlace, full: Boolean, size: PictureSize,
             else if (ui.buffering) CircularProgressIndicator(color = Color.White, strokeWidth = 2.5.dp, modifier = Modifier.size(34.dp))
         }
     }
+}
+
+/** Subtitles as they were chosen in Settings. Whoever has set them for the whole TV sees them that way, only larger or smaller. */
+private fun write(v: SubtitleView, words: WordSize, boxed: Boolean) {
+    val all = v.context.getSystemService(Context.CAPTIONING_SERVICE) as? CaptioningManager
+    val own = all?.isEnabled == true
+    v.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * words.times * (if (own) all!!.fontScale else 1f))
+    v.setApplyEmbeddedFontSizes(words == WordSize.NORMAL)
+    if (own) v.setUserDefaultStyle()
+    else v.setStyle(CaptionStyleCompat(Colour.WHITE, if (boxed) 0xB8000000.toInt() else Colour.TRANSPARENT, Colour.TRANSPARENT, if (boxed) CaptionStyleCompat.EDGE_TYPE_NONE else CaptionStyleCompat.EDGE_TYPE_OUTLINE, Colour.BLACK, Typeface.create("sans-serif-medium", Typeface.NORMAL)))
 }

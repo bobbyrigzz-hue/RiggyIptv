@@ -40,6 +40,8 @@ import com.riggyiptv.app.core.ContentKind
 import com.riggyiptv.app.core.Errors
 import com.riggyiptv.app.core.MediaRef
 import com.riggyiptv.app.core.PaceMeter
+import com.riggyiptv.app.core.SubtitleChoice
+import com.riggyiptv.app.core.languageName
 import com.riggyiptv.app.core.soundKey
 import com.riggyiptv.app.data.Http
 import com.riggyiptv.app.data.Trouble
@@ -74,8 +76,16 @@ data class PlayerUi(
     val blind: String? = null
 )
 
-/** A sound or subtitle track. */
-data class TrackChoice(val label: String, val selected: Boolean, val apply: () -> Unit)
+/** A sound or subtitle track; [language] is "en", or nothing when it isn't said, and [name] what it's called besides. */
+data class TrackChoice(val label: String, val language: String, val name: String, val selected: Boolean, val apply: () -> Unit)
+
+/** Which language the sound is wanted in, and which subtitles for what, as they were chosen before. */
+interface Languages {
+    val sound: String
+    fun subtitles(key: String): SubtitleChoice?
+    fun chooseSound(language: String)
+    fun chooseSubtitles(key: String, to: SubtitleChoice?)
+}
 
 /**
  * Owns the single ExoPlayer instance. Handles retries for network failures, an automatic
@@ -321,6 +331,10 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
             val picture = lacking(C.TRACK_TYPE_VIDEO)
             ui = ui.copy(blind = picture?.let { "This TV can't show this $what's picture${called(it)}. " + if (what == "channel") "Many channels are there more than once: try it in HD or FHD." else "Your provider may have it in another quality." })
             if (picture == null) lacking(C.TRACK_TYPE_AUDIO)?.let { flash("This TV can't play this $what's sound${called(it)}.", 8_000L) }
+            // Of several subtitles in one language, the ones that were chosen.
+            val wanted = current?.let { languages?.subtitles(soundKey(it.ref, it.parentId)) } ?: return
+            val all = subtitleTracks
+            if (all.any { it.selected && it.name != wanted.name }) all.firstOrNull { it.language == wanted.language && it.name == wanted.name }?.apply?.invoke()
         }
 
         override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -458,6 +472,7 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         EvenSound.playing = soundKey(item.ref, item.parentId)
         lips()
         val p = player()
+        speak(p, item)
         if (p.playbackParameters.speed != speed) p.setPlaybackSpeed(speed)
         ui = ui.copy(error = null, buffering = true)
         try {
@@ -743,14 +758,30 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
 
     // ---------- sound and subtitles ----------
 
+    var languages: Languages? = null
+    private var spokenFor = ""
+
+    /** What was chosen before counts from the first moment: changed later, the film would have to be asked for once more. */
+    private fun speak(p: ExoPlayer, item: PlayItem) {
+        val wanted = languages?.subtitles(soundKey(item.ref, item.parentId))
+        val b = p.trackSelectionParameters.buildUpon()
+        if (spokenFor != item.ref.key) { spokenFor = item.ref.key; b.clearOverrides() }
+        b.setPreferredAudioLanguage(languages?.sound?.ifBlank { null })
+        // Subtitles stay off until someone turns them on.
+        b.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, wanted == null)
+        b.setPreferredTextLanguage(wanted?.language?.ifBlank { null }).setSelectUndeterminedTextLanguage(wanted?.language == "")
+        val to = b.build()
+        if (to != p.trackSelectionParameters) p.trackSelectionParameters = to
+    }
+
     private fun tracksOf(type: Int): List<TrackChoice> {
         val p = exo ?: return emptyList()
         val off = p.trackSelectionParameters.disabledTrackTypes.contains(type)
         return p.currentTracks.groups.filter { it.type == type && it.isSupported }.flatMap { g ->
             (0 until g.length).map { i ->
                 val f = g.getTrackFormat(i)
-                val lang = f.language?.takeIf { it.isNotBlank() && it != "und" }?.let { java.util.Locale.forLanguageTag(it).displayLanguage.ifBlank { it } }
-                TrackChoice(listOfNotNull(lang, f.label).distinct().joinToString(" · "), !off && g.isTrackSelected(i)) {
+                val lang = f.language?.takeIf { it.isNotBlank() && it != "und" }
+                TrackChoice(listOfNotNull(lang?.let(::languageName), f.label).distinct().joinToString(" · "), lang.orEmpty(), f.label.orEmpty(), !off && g.isTrackSelected(i)) {
                     p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
                         .setTrackTypeDisabled(type, false).setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, i)).build()
                 }
@@ -766,6 +797,7 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         if (t.size < 2) return
         val n = t[(t.indexOfFirst { it.selected } + 1).mod(t.size)]
         n.apply()
+        if (n.language.isNotEmpty()) languages?.chooseSound(n.language)
         flash("Sound: ${n.label}")
     }
 
@@ -775,6 +807,7 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         val n = t.getOrNull(t.indexOfFirst { it.selected } + 1)
         if (n == null) exo?.let { p -> p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build() }
         else n.apply()
+        current?.let { languages?.chooseSubtitles(soundKey(it.ref, it.parentId), n?.let { s -> SubtitleChoice(s.language, s.name) }) }
         flash(if (n == null) "Subtitles off" else "Subtitles: ${n.label}")
     }
 

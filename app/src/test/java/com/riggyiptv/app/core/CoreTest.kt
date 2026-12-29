@@ -438,6 +438,18 @@ class SafetyAndCodecTest {
         assertEquals(listOf("150 ms later", "50 ms sooner", "as it comes"), listOf(lipsText(150), lipsText(-50), lipsText(0)))
     }
 
+    @Test fun languages() {
+        var s = AppSettings(soundIn = "el", words = WordSize.LARGE, wordsBoxed = true).withSubtitles("p|SERIES|3", SubtitleChoice("en", "SDH | loud")).withSubtitles("p|MOVIE|9", SubtitleChoice())
+        assertEquals(s, Codec.settingsFromJson(Codec.settingsToJson(s)))
+        assertEquals(SubtitleChoice("en", "SDH | loud"), SubtitleChoice.load(s.subtitlesOf.getValue("p|SERIES|3")))
+        assertEquals("on, though nobody says in which language", SubtitleChoice("", ""), SubtitleChoice.load(s.subtitlesOf.getValue("p|MOVIE|9")))
+        assertEquals("off again", setOf("p|SERIES|3"), s.withSubtitles("p|MOVIE|9", null).subtitlesOf.keys)
+        for (i in 0 until 400) s = s.withSubtitles("c$i", SubtitleChoice("en"))
+        assertEquals(300, s.subtitlesOf.size); assertTrue("c399" in s.subtitlesOf && "c10" !in s.subtitlesOf)
+        assertEquals(listOf("Greek", "English", "Portuguese", "qqx"), listOf("el", "en", "pt-BR", "qqx").map(::languageName))
+        assertEquals(WordSize.NORMAL, Codec.settingsFromJson("""{"words":"HUGE"}""").words)
+    }
+
     @Test fun libraryHelpers() {
         val a = WatchEntry(MediaRef("p", ContentKind.LIVE, "1"), "A")
         val b = WatchEntry(MediaRef("p", ContentKind.LIVE, "2"), "B")

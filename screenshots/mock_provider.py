@@ -141,6 +141,8 @@ class H(BaseHTTPRequestHandler):
         f = os.path.join(media, "movie." + ext)
         # A film with DTS sound, on its own and as it is on discs.
         if "/movie/" in p and "/900." in p: f = os.path.join(media, "dts." + ext)
+        # Films and episodes in several languages.
+        if re.search(r"/9[05][12]\.mkv$", p): f = os.path.join(media, "words.mkv")
         size = os.path.getsize(f); a = 0
         r = re.match(r"bytes=(\d+)-", self.headers.get("Range", ""))
         if r: a = int(r.group(1))

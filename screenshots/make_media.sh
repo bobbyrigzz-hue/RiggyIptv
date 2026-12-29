@@ -10,6 +10,12 @@ printf '1\n00:00:02,000 --> 00:00:08,000\nHello from the subtitles\n\n2\n00:05:0
 # The MP4 keeps its index at the end of the file, as many providers' films do.
 [ -f movie.mp4 ] || $FF -f lavfi -i testsrc2=s=1280x720:r=25 -f lavfi -i sine=550 -t 900 $V -c:a aac movie.mp4
 [ -f movie.mkv ] || $FF -f lavfi -i testsrc2=s=1280x720:r=25 -f lavfi -i sine=660 -i s.srt -t 900 $V -c:a aac -c:s srt movie.mkv
+# A film with sound in two languages, and three subtitles in two.
+printf '1\n00:00:00,500 --> 00:01:50,000\nHello from the subtitles\n' > en.srt
+printf '1\n00:00:00,500 --> 00:01:50,000\n[a tone] Hello from the subtitles\n' > sdh.srt
+printf '1\n00:00:00,500 --> 00:01:50,000\nΓειά σου από τους υπότιτλους\n' > el.srt
+[ -f words.mkv ] || $FF -f lavfi -i testsrc2=s=1280x720:r=25 -f lavfi -i sine=440 -f lavfi -i sine=660 -i en.srt -i sdh.srt -i el.srt -t 120 -map 0:v -map 1:a -map 2:a -map 3 -map 4 -map 5 $V -c:a aac -c:s srt \
+  -metadata:s:a:0 language=eng -metadata:s:a:1 language=ell -metadata:s:s:0 language=eng -metadata:s:s:1 language=eng -metadata:s:s:1 title=SDH -metadata:s:s:2 language=ell words.mkv
 # The other kinds of picture and sound that channels come in (20 seconds each).
 T="-f lavfi -i testsrc2=s=1280x720:r=25 -f lavfi -i sine=440 -t 20"
 [ -f hevc.ts ] || $FF $T -c:v libx265 -preset ultrafast -pix_fmt yuv420p -x265-params log-level=error:keyint=50 -c:a aac -b:a 96k -f mpegts hevc.ts

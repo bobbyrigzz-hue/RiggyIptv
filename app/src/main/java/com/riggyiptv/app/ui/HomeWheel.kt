@@ -318,7 +318,7 @@ private fun searchRows(vm: AppViewModel): List<HomeRow> =
 private fun settingsRows(vm: AppViewModel): List<HomeRow> = listOfNotNull(
     vm.newer?.let { v ->
         HomeRow("newer", "Update to ${v.name}", icon = Icons.Outlined.FileDownload, red = true) {
-            vm.go(Section.SETTINGS, focusContent = true); vm.focus.request("settings:newer")
+            vm.go(Section.SETTINGS, focusContent = true); vm.settingsPart = NEWER; vm.focus.request("settings:newer")
             if (vm.coming == AppViewModel.Coming.No) vm.update()
         }
     },

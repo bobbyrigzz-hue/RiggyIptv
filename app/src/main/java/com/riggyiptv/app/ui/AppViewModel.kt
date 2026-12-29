@@ -40,16 +40,19 @@ import com.riggyiptv.app.core.Reminders
 import com.riggyiptv.app.core.Season
 import com.riggyiptv.app.core.Series
 import com.riggyiptv.app.core.SeriesLibrary
+import com.riggyiptv.app.core.SubtitleChoice
 import com.riggyiptv.app.core.Tidy
 import com.riggyiptv.app.core.Town
 import com.riggyiptv.app.core.UserFacingException
 import com.riggyiptv.app.core.VodLibrary
 import com.riggyiptv.app.core.WatchEntry
 import com.riggyiptv.app.core.Weather
+import com.riggyiptv.app.core.WordSize
 import com.riggyiptv.app.core.XtreamParser
 import com.riggyiptv.app.core.XtreamUrls
 import com.riggyiptv.app.core.soundKey
 import com.riggyiptv.app.core.withLips
+import com.riggyiptv.app.core.withSubtitles
 import com.riggyiptv.app.core.shelved
 import com.riggyiptv.app.core.tally
 import com.riggyiptv.app.core.without
@@ -64,6 +67,7 @@ import com.riggyiptv.app.data.Repository
 import com.riggyiptv.app.data.Update
 import com.riggyiptv.app.data.VpnMonitor
 import com.riggyiptv.app.data.WeatherSource
+import com.riggyiptv.app.player.Languages
 import com.riggyiptv.app.player.PlayItem
 import com.riggyiptv.app.player.Playback
 import kotlinx.coroutines.CancellationException
@@ -328,6 +332,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         playback.evenSound = settings.evenSound
         playback.autoplay = settings.autoplayNext
         playback.laterBy = { key -> settings.lips + (settings.lipsOf[key] ?: 0) }
+        playback.languages = object : Languages {
+            override val sound get() = settings.soundIn
+            override fun subtitles(key: String) = settings.subtitlesOf[key]?.let(SubtitleChoice::load)
+            override fun chooseSound(language: String) = speak(settings.copy(soundIn = language))
+            override fun chooseSubtitles(key: String, to: SubtitleChoice?) = speak(settings.withSubtitles(key, to))
+        }
         history = repo.loadHistory()
         recentSearches = repo.loadSearches()
         reminders = repo.loadReminders()
@@ -503,6 +513,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         // A page starts with all it has, not with what was looked for last time.
         if (screen != Screen.Top(section)) { movieSearch.look(""); seriesSearch.look("") }
         stack = listOf(Screen.Top(section))
+        if (section == Section.SETTINGS) settingsPart = null
         // These open at their top, where the remote is put.
         when (section) { Section.FAVOURITES -> "favourites"; Section.RECENT -> "recent"; Section.SEARCH -> "search"; Section.PLAYLISTS -> "playlists"; else -> null }?.let(::forgetPlace)
         if (focusContent) focus.request("first:${section.name}")
@@ -1539,6 +1550,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     /** The channel that was on last, if it's still there and not hidden. */
     private fun lastOn(): WatchEntry? = history.firstOrNull { it.ref.kind == ContentKind.LIVE && it.ref.playlistId == activePlaylist?.id }?.takeIf { channelByRef(it.ref) != null }
 
+    /** Which line of the menu in Settings the remote is on; nothing for the first. */
+    var settingsPart by mutableStateOf<String?>(null)
+
     /** Something to tell after an update. Those who have just begun with the app know nothing else. */
     val hasNews: Boolean get() = settings.newsRead != NEWS && playlists.isNotEmpty()
     fun newsRead() {
@@ -1602,6 +1616,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             if (activePlaylist?.id == p.id) loadEpg(p, channels)
         }
     }
+
+    private fun speak(s: AppSettings) { settings = s; persist { repo.saveSettings(settings) } }
+    /** Sound in several languages begins with the first one again, as it's sent. */
+    fun forgetSound() = speak(settings.copy(soundIn = ""))
+    fun setWords(v: WordSize) = speak(settings.copy(words = v))
+    fun setWordsBoxed(v: Boolean) = speak(settings.copy(wordsBoxed = v))
 
     fun setPlainSound(v: Boolean) {
         settings = settings.copy(plainSound = v)
@@ -1901,7 +1921,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         const val NEWEST = "★ Newest"
         private const val PLAYER_SLOT = "player"
         /** Goes up when a version has something to tell. */
-        const val NEWS = "2.4"
+        const val NEWS = "2.5"
         /** A guide is moved by half a day at most. */
         const val MOST_SHIFT = 12 * 60
         /** Lists and guides younger than this aren't fetched again by themselves. */
