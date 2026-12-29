@@ -80,3 +80,17 @@ ok    catch-up back (2.3 s, clock +1495 ms)
 ok    live after catch-up (2.6 s, clock +1514 ms)
 ok    start over (3.8 s, clock +1501 ms)
 ok    shows it's behind live
+ok    go live (2.7 s, clock +1501 ms)
+ok    download waits while watching
+ok    watching isn't disturbed by the download (0.8 s, clock +1500 ms)
+ok    download finishes ( {NSURLErrorDomain -1 })
+ok    download plays offline (2.1 s, clock +2000 ms)
+ok    skip in a download (0.8 s, clock +1499 ms)
+ok    the films are in the app
+ok    classic box: the page has a place for the picture
+ok    classic box: a channel plays beside the list (1.8 s, clock +2197 ms)
+ok    classic box: and fills the screen (0.8 s, clock +1514 ms)
+ok    classic box: a channel is found by its number
+ok    classic box: a wrong number finds nothing
+ok    classic box: the choice is kept
+ok    back in the modern layout (1.2 s, clock +1435 ms)
