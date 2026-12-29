@@ -1,2 +1,8 @@
 iOS 26.5 ['test', 'perf'] 
 iPhone 17 Pro Max
+calm after 485 s, load 106
+engine: riggy
+ok    lists are saved
+ok    saved lists open the same as the provider's
+ok    saved categories match
+ok    a capital H in the address is put right
