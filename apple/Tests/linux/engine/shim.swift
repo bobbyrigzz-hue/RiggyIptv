@@ -55,6 +55,9 @@ func CVPixelBufferGetBaseAddressOfPlane(_ b: CVPixelBuffer, _ i: Int) -> UnsafeM
 func CVPixelBufferGetBytesPerRowOfPlane(_ b: CVPixelBuffer, _ i: Int) -> Int { b.stride }
 func CVPixelBufferGetWidth(_ b: CVPixelBuffer) -> Int { b.width }
 func CVPixelBufferGetHeight(_ b: CVPixelBuffer) -> Int { b.height }
+func CVPixelBufferGetDataSize(_ b: CVPixelBuffer) -> Int { b.width * b.height * 3 / 2 }
+func os_proc_available_memory() -> Int { 1 << 30 }
+final class AVAudioSession { static let one = AVAudioSession(); static func sharedInstance() -> AVAudioSession { one }; nonisolated(unsafe) static var delay = 0.01; var outputLatency: Double { Self.delay } }
 enum Spots { static func read(_ b: CVPixelBuffer) -> [UInt8]? { nil } }
 
 final class CMFormat {}

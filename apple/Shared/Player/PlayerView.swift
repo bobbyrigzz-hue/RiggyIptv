@@ -321,6 +321,16 @@ struct PlayerView: View {
                             .background(Capsule().fill(Color.black.opacity(0.6)))
                         #endif
                     }
+                    #if os(iOS)
+                    if !mini, !c.reconnecting, !c.providerBusy, let slow = c.tooSlow {
+                        VStack(spacing: 3) {
+                            Text("Coming in too slowly").font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
+                            Text(slow).font(.system(size: 13)).monospacedDigit().foregroundColor(Theme.muted)
+                        }
+                        .padding(.horizontal, 20).padding(.vertical, 11).glass(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .accessibilityElement(children: .combine)
+                    }
+                    #endif
                 }
                 .allowsHitTesting(false)
             }

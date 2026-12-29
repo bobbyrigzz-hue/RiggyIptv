@@ -13,14 +13,16 @@ Usage: mock_provider.py PORT MEDIA_DIR      (MEDIA_DIR has live.ts, movie.mp4, m
 list of categories, 2 with a line for each, 3 only when asked for the package, 4 not at all (everything gets the whole list).
 "down=1": the provider answers nothing but errors.
 "hold=5": every ten seconds a channel stands still for five, and what was missed then comes at once.
+"parts=8&uneven=2": a channel comes in parts of eight seconds, each up to two seconds later than it should, as 4K often does.
+"line=0.8": no more comes through than eight tenths of what the channel needs. "lose=0.002": so many of its packets never come.
 GET /_stats  -> {"connections":…, "refused":…, "overlaps":…}     GET /_set?linger=1.5&drop=0
 """
-import base64, datetime, json, os, re, secrets, sys, threading, time
+import base64, datetime, json, os, random, re, secrets, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 port, media = int(sys.argv[1]), sys.argv[2]
-cfg = {"linger": 1.0, "drop": 0, "livedrop": 0, "limit": 1, "big": 0, "vip": 0, "down": 0, "hold": 0}
+cfg = {"linger": 1.0, "drop": 0, "livedrop": 0, "limit": 1, "big": 0, "vip": 0, "down": 0, "hold": 0, "parts": 0, "uneven": 0, "line": 0, "lose": 0}
 lock = threading.Lock()
 active, released, tokens = 0, 0.0, {}
 stats = {"connections": 0, "refused": 0, "log": []}
@@ -82,21 +84,31 @@ class H(BaseHTTPRequestHandler):
         if "/live/" in p:
             sid = int(re.search(r"/(\d+)\.\w+$", p).group(1))
             if sid == 99: self.send_response(404); self.end_headers(); return
-            kind = {21: "hevc", 22: "hevc10", 23: "mpeg2", 24: "ac3", 25: "eac3", 26: "surround", 27: "late", 28: "lost", 29: "loop", 30: "heaac", 31: "heaac2"}.get(sid)
-            data = open(os.path.join(media, (kind or "live") + ".ts"), "rb").read(); secs = {None: 60, "late": 60, "lost": 16, "loop": 6}.get(kind, 20)
+            kind = {21: "hevc", 22: "hevc10", 23: "mpeg2", 24: "ac3", 25: "eac3", 26: "surround", 27: "late", 28: "lost", 29: "loop", 30: "heaac", 31: "heaac2", 32: "uhd", 33: "large"}.get(sid)
+            data = open(os.path.join(media, (kind or "live") + ".ts"), "rb").read(); secs = {None: 60, "late": 60, "lost": 16, "loop": 6, "uhd": 40}.get(kind, 20)
             # For the pictures of the app: a coast at sunset instead of coloured bars.
             coast = os.path.join(media, "art", "coast.ts"); scenic = "/live/demo/" in p and not kind and os.path.exists(coast)
             if scenic: data = open(coast, "rb").read(); secs = 20
             self.send_response(200); self.send_header("Content-Type", "video/mp2t"); self.send_header("Connection", "close"); self.end_headers()
             rate = len(data) / secs; began = time.time(); sent = 0; burst = rate * (0.2 if kind == "late" else 3)
             off = 0 if scenic or kind else int(began % secs * rate) // TS * TS
+            # In the middle of it there's always some of its sound as well.
+            if kind == "uhd": off = int(5.3 * rate) // TS * TS
+            r, whole, ready, line, last = random.Random(sid), 0, 0.0, 0.0, began
+            if cfg["parts"]: burst = rate
             while True:
                 if cfg["livedrop"] and time.time() - began > cfg["livedrop"]: return
                 if cfg["hold"] and (time.time() - began) % 10 > 10 - cfg["hold"]: time.sleep(0.03); continue
-                due = (time.time() - began) * rate + burst - sent
+                now = time.time(); due = (now - began) * rate + burst - sent
+                if cfg["parts"]:
+                    while now - began >= ready: whole += 1; ready = whole * cfg["parts"] + cfg["uneven"] * r.random()
+                    due = burst + (whole - 1) * cfg["parts"] * rate - sent
+                if cfg["line"]: line = min(line + (now - last) * rate * cfg["line"], rate); last = now; due = min(due, line)
                 if due < TS * 50: time.sleep(0.03); continue
-                n = min(int(due) // TS * TS, len(data) - off)
-                self.wfile.write(data[off:off + n]); sent += n; off = (off + n) % len(data)
+                n = min(int(due) // TS * TS, len(data) - off, 1 << 20)
+                out = data[off:off + n]
+                if cfg["lose"] and sent > rate * 2: out = b"".join(out[i:i + TS] for i in range(0, n, TS) if r.random() >= cfg["lose"])
+                self.wfile.write(out); sent += n; line -= n; off = (off + n) % len(data)
         if "/timeshift/" in p:
             m = re.search(r"/timeshift/[^/]+/[^/]+/(\d+)/(\d{4}-\d\d-\d\d):(\d\d)-(\d\d)/(\d+)\.(\w+)$", p)
             if not m or m.group(6) != "ts": self.send_response(404); self.end_headers(); return

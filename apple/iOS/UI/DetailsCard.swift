@@ -54,10 +54,14 @@ struct DetailsCard: View {
                     if c.soundLater != 0 { sound.append(AppSettings.lipsText(c.soundLater)) }
                     add("Sound", sound.filter { !$0.isEmpty }.joined(separator: ", "))
                     add("Sent as", Details.sentAs(f.format))
-                    if came.count > 2, let a = came.first, let b = came.last { add("Coming in at", Details.megabits(bytes: b.bytes - a.bytes, seconds: b.at.timeIntervalSince(a.at))) }
+                    if f.slow { add("Coming in at", Details.tooSlow(comes: f.comes, needs: f.needs)) }
+                    else if came.count > 2, let a = came.first, let b = came.last { add("Coming in at", Details.megabits(bytes: b.bytes - a.bytes, seconds: b.at.timeIntervalSince(a.at))) }
                     let left = Int(f.inStore), device = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
                     add("In store", left == 1 ? "1 second" : "\(left) seconds")
-                    if !f.picture.isEmpty { add("Made by", f.byPhone ? "The \(device)'s video chip" : "The app itself") }
+                    if !f.picture.isEmpty { add("Made by", (f.byPhone ? "The \(device)'s video chip" : "The app itself") + (f.each > 0.0005 ? ", \(Int((f.each * 1000).rounded(.up)))\u{00A0}ms each" : "")) }
+                    if f.stops > 0 { add("Had to wait", f.stops == 1 ? "Once in the last 90 seconds" : "\(f.stops) times in the last 90 seconds") }
+                    add("Damaged", Details.damaged(sound: f.damagedSound, pictures: f.damagedPictures))
+                    if f.skipped > 0 { add("Left out", "\(f.skipped) \(f.skipped == 1 ? "picture" : "pictures")") }
                 }
             } else {
                 add("Picture", Details.picture(width: Int(c.videoSize.width), height: Int(c.videoSize.height), interlaced: false, perSecond: 0, codec: ""))

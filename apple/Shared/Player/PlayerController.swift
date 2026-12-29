@@ -76,6 +76,8 @@ final class PlayerController: ObservableObject {
     @Published private(set) var reconnecting = false
     /// The provider says the account is still in use: the engine keeps trying.
     @Published private(set) var providerBusy = false
+    /// It has to wait again and again because the stream comes in too slowly: how much of what it needs, in words.
+    @Published private(set) var tooSlow: String?
     /// Catch-up: how far into the programme the current stream starts.
     private var baseMs = 0
     private var lastLoadAt = Date.distantPast
@@ -610,6 +612,7 @@ final class PlayerController: ObservableObject {
         positionMs = pendingSeekMs
         durationMs = model.catchupLength(item)
         providerBusy = false
+        tooSlow = nil
         busySince = nil
         startedReported = false
         retriedThisCandidate = false
@@ -775,6 +778,8 @@ final class PlayerController: ObservableObject {
             if riggy.waitingForProvider { if busySince == nil { busySince = Date() } } else { busySince = nil }
             let busy = busySince.map { Date().timeIntervalSince($0) > 1.5 } ?? false
             if busy != providerBusy { providerBusy = busy }
+            let slow = startedReported && buffering ? riggy.tooSlow.map { Details.tooSlow(comes: $0.comes, needs: $0.needs) } : nil
+            if slow != tooSlow { tooSlow = slow }
             if riggy.takeSeekFailure() { notice = "This video can't be skipped" }
         }
 

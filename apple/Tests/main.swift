@@ -677,9 +677,9 @@ do {
     for t in [Int.max, Int.min, 9_000_000_000_000_000, -1, 0] { _ = (XtreamParser.ending(t, now: 1_700_000_000_000), XtreamParser.formatDate(t)) }
 }
 
+struct SplitMix { var state: UInt64; mutating func next() -> UInt64 { state &+= 0x9E37_79B9_7F4A_7C15; var z = state; z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9; z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB; return z ^ (z >> 31) } }
 // Sound: one unbroken line, whatever the times in the stream are
 do {
-    struct SplitMix { var state: UInt64; mutating func next() -> UInt64 { state &+= 0x9E37_79B9_7F4A_7C15; var z = state; z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9; z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB; return z ^ (z >> 31) } }
     let R = 48_000.0
     func tone(_ hz: Double, _ from: Int, _ n: Int, _ loud: Float = 0.5) -> [Float] { (0..<n).flatMap { i -> [Float] in let v = Float(sin(2 * .pi * hz * Double(from + i) / R)) * loud; return [v, v] } }
     /// What's heard when it's all played at the places it's given: the sound, how often it wasn't joined to what was before, and the last place.
@@ -750,6 +750,27 @@ do {
     // The same comes again: it isn't heard twice.
     var f = SoundLine(); let twice = play(&f, 500, at: { Double($0) * 1024 / R }) + play(&f, 400, from: 450 * 1024, at: { Double($0 + 450) * 1024 / R }) + f.finish(); got = heard(twice)
     check(got.over == 0 && got.holes == 0 && twice.last!.end == 850 * 1024 && corner(got.all) < 0.02, "a second time: \(got.over) over one another, \(got.holes) holes, ends at \(twice.last!.end), corner \(corner(got.all))")
+    // Pieces that came damaged are left out: the hole is filled, nothing clicks, and what follows is in its place at once.
+    for (lost, size) in [(500..<501, 1536), (500..<503, 1024), (500..<504, 1024), (500..<501, 256), (500..<501, 100)] {
+        var w = SoundLine(), parts: [SoundLine.Stretch] = []
+        for i in 0..<1_000 {
+            if lost.contains(i) { w.broken(); continue }
+            parts += tone(440, i * size, size).withUnsafeBufferPointer { w.add($0.baseAddress!, count: size, at: Double(i * size) / R) }
+        }
+        parts += w.finish(); got = heard(parts)
+        let all = got.all.count / 2, places = got.all.map(abs).max()!, gone = lost.count * size
+        // How long it's really quiet: the filling dies away, and the next piece rises.
+        var quiet = 0, longest = 0; for i in max(0, lost.lowerBound * size - 200)..<min(all, lost.upperBound * size + 700) { if abs(got.all[2 * i]) < 0.01 { quiet += 1; longest = max(longest, quiet) } else { quiet = 0 } }
+        check(got.holes == 0 && got.over == 0 && w.breaks == 0 && w.nudges == 0 && (gone > 240 ? all == 1_000 * size && w.filled == 1 : w.filled == 0) && corner(got.all) < 0.02 && places <= 0.501 && longest < gone / 2 + 500, "\(lost.count) damaged of \(size): \(got.holes) holes, corner \(corner(got.all)), \(all) samples, quiet for \(longest)")
+    }
+    // Two in a row, and then again and again: every tenth piece.
+    var often = SoundLine(), many: [SoundLine.Stretch] = []
+    for i in 0..<2_000 { if i % 10 == 3 || i % 10 == 4 { often.broken() } else { many += tone(440, i * 1536, 1536).withUnsafeBufferPointer { often.add($0.baseAddress!, count: 1536, at: Double(i) * 1536 / R) } } }
+    got = heard(many + often.finish()); check(got.holes == 0 && got.over == 0 && often.filled == 200 && corner(got.all) < 0.02, "damaged all the time: \(often.filled) filled, corner \(corner(got.all))")
+    var judge = SoundLine(); _ = play(&judge, 100, loud: 0.1, at: { Double($0) * 1024 / R })
+    func absurd(_ loud: Float) -> Bool { tone(700, 0, 1024, loud).withUnsafeBufferPointer { judge.absurd($0.baseAddress!, count: 1024) } }
+    check(!absurd(0.1) && !absurd(0.16) && absurd(0.25) && absurd(1.4) && absurd(.nan) && SoundLine().absurd([0.1, 0.1], count: 1), "a damaged piece that's far too loud is known")
+
     // Another place in the film.
     f.reset(); let after = play(&f, 100, at: { 10 + Double($0) * 1024 / R }) + f.finish()
     eq(after.first?.start, 480_000, "after a skip back it begins where it was skipped to")
@@ -789,41 +810,48 @@ do {
 
 // The clock that picture and sound share, with channels and films as they arrive
 do {
-    struct Mux { var wobble = 0.0, lag = 0.0, burst = 0.0, speed = 8.0, live = true, soundFrom: Double? = nil, soundTo = 1e9, picturesTo = 1e9, room = 1.0, fps = 25.0; var holes: [(Double, Double)] = []; var gaps: [(Double, Double)] = []; var lost: [(Double, Double)] = []; var length = 1e9 }
-    struct Seen { var began = -1.0, stops = 0, missing = 0.0, stood = 0.0, played = 0.0, at = 0.0, leapt = 0.0 }
+    struct Mux { var wobble = 0.0, lag = 0.0, burst = 0.0, speed = 8.0, live = true, soundFrom: Double? = nil, soundTo = 1e9, picturesTo = 1e9, room = 1.0, fps = 25.0; var holes: [(Double, Double)] = []; var gaps: [(Double, Double)] = []; var lost: [(Double, Double)] = []; var length = 1e9
+        /// It comes in parts so long, each ready so much later than it should be at the most; `pace`: it's sent slower than it plays.
+        var parts = 0.0, uneven = 0.0, pace = 1.0, head: Double? = nil
+    }
+    struct Seen { var began = -1.0, stops = 0, missing = 0.0, stood = 0.0, played = 0.0, at = 0.0, leapt = 0.0, times: [Double] = [], runs: [Double] = [] }
     /// Plays a minute of it, looking a hundred times a second. `old`: as it was decided before.
     func play(_ m: Mux, _ long: Double = 60, old: Bool = false) -> Seen {
-        var r = ClockRule(live: m.live), seen = Seen(), now = 0.0, running = false, dry: Double? = nil, waitFrom = 0.0, got = 0.0, t = 0.0
+        var r = ClockRule(live: m.live, head: m.head), seen = Seen(), now = 0.0, running = false, dry: Double? = nil, waitFrom = 0.0, got = 0.0, t = 0.0, since = 0.0, lateBy = SplitMix(state: 7), whole = 0.0, nextAt = 0.0
         var v = ClockRule.Side(exists: true), s = ClockRule.Side(exists: true)
         while t < long {
             t += 0.01
             // What's in a picture varies, and so does how long it takes to come.
-            let sent = m.burst + t - m.wobble * (1 - cos(t * .pi)) / 2
+            var sent = m.burst + t * m.pace - m.wobble * (1 - cos(t * .pi)) / 2
+            if m.parts > 0 {
+                while t >= nextAt { whole += 1; nextAt = whole * m.parts + m.uneven * Double(lateBy.next() % 1_000) / 1_000 }
+                sent = m.burst + (whole - 1) * m.parts
+            }
             if !m.holes.contains(where: { t >= $0.0 && t < $0.1 }) { got = min(m.length, got + (got < sent ? min(0.01 * m.speed, sent - got) : 0)) }
             // Pictures come one at a time; the sound for them comes later in the stream, and may be missing for a part.
             let seenTo = min(m.picturesTo, (got * m.fps).rounded(.down) / m.fps), limit = (running ? now : (v.first ?? 0)) + m.room
             var heard = min(got - m.lag, m.soundTo); for g in m.gaps where heard > g.0 && heard < g.1 { heard = g.0 }
             if got > 0 { if v.first == nil { v.first = 0 }; v.full = seenTo > limit; v.last = max(v.last, min(seenTo, limit)) ; v.waiting = seenTo > limit }
             let from = m.soundFrom ?? -m.lag
-            if got > 0, heard > from { if s.first == nil { s.first = from; s.last = from }; if heard > s.last { r.came(from: s.last, to: heard, now: running ? now : nil) }; s.last = max(s.last, heard) }
+            if got > 0, heard > from { if s.first == nil { s.first = from; s.last = from }; if heard > s.last { r.soundCame(at: heard, read: seenTo); r.came(from: m.gaps.first { s.last >= $0.0 && s.last < $0.1 && heard >= $0.1 }?.1 ?? s.last, to: heard, now: running ? now : nil) }; s.last = max(s.last, heard) }
             for g in m.lost { if seenTo > g.0 { v.last = max(v.last, min(g.1, g.0)); if seenTo >= g.1 { v.gaps = [(g.0, g.1)] } }; if heard >= g.1 { s.gaps = [(g.0, g.1)] } }
             let end = got >= m.length; v.ended = end; s.ended = end; v.read = seenTo; s.read = s.first == nil ? 0 : heard
             if !old, running, let to = r.leap(at: now, picture: v, sound: s) { seen.leapt += to - now; now = to }
             if running {
                 now += 0.01; seen.played += 0.01
                 if now > s.last + 0.001, now < m.length - 0.05, now > from, now < m.soundTo, !m.gaps.contains(where: { now >= $0.0 && now <= $0.1 }) { seen.missing += 0.01 }
-                if old ? (now > max(v.last, s.last) - 0.03 && !end) : r.runsDry(at: now, picture: v, sound: s, read: seenTo) { running = false; dry = now; waitFrom = t; seen.stops += 1 }
+                if old ? (now > max(v.last, s.last) - 0.03 && !end) : r.runsDry(at: now, picture: v, sound: s, read: seenTo) { running = false; dry = now; waitFrom = t; seen.stops += 1; seen.times.append(t); seen.runs.append(t - since); r.stopped(at: t) }
             } else {
                 let w = t - waitFrom
                 if let d = dry {
                     seen.stood += 0.01
-                    if old ? (max(v.last, s.last) - d > 1.2 || (w > 5 && max(v.last, s.last) - d > 0.2)) : r.goesOn(from: d, picture: v, sound: s, waited: w, end: end) { running = true; dry = nil }
+                    if old ? (max(v.last, s.last) - d > 1.2 || (w > 5 && max(v.last, s.last) - d > 0.2)) : r.goesOn(from: d, picture: v, sound: s, waited: w, end: end) { running = true; dry = nil; since = t }
                 } else if old {
                     guard v.first != nil || s.first != nil, (v.first != nil && s.first != nil) || w > 4 else { continue }
                     let a = [v.first, s.first].compactMap { $0 }.max()!
                     if max(v.last, s.last) - a < (m.live ? 0.4 : 0.25), w < 2 { continue }
                     running = true; now = a; seen.began = t; seen.at = a
-                } else if let a = r.start(picture: v, sound: s, read: seenTo, waited: w, end: end) { running = true; now = a; seen.began = t; seen.at = a }
+                } else if let a = r.start(picture: v, sound: s, read: seenTo, waited: w, end: end) { running = true; now = a; seen.began = t; seen.at = a; since = t }
             }
         }
         return seen
@@ -844,6 +872,18 @@ do {
         let m = Mux(lag: lag, burst: 1.5, holes: [(10, 12.5), (30, 31), (40, 44)]), now = play(m), before = play(m, old: true)
         print("  hiccups, sound \(lag) s after: \(told(now)); before: \(told(before))")
         check(now.missing < 0.05 && now.stops <= 3 && now.stood < 9, "hiccups with the sound \(lag) s after: \(told(now))")
+    }
+    // Very large pictures: they come in parts of many seconds, never quite in time, and the phone has room for only a few of them.
+    for (parts, uneven, burst) in [(10.0, 2.0, 1.0), (6, 1.5, 3), (10, 4, 6), (4, 1, 0.5)] {
+        let m = Mux(lag: 1.2, burst: burst, speed: 3, room: 0.24, fps: 50, parts: parts, uneven: uneven, head: 2.5), now = play(m, 600), before = play(m, 600, old: true)
+        print("  4K in parts of \(parts) s, up to \(uneven) s late: \(told(now)), at \(now.times.map { Int($0) }); before: \(before.stops) stops, the last at \(Int(before.times.last ?? 0))")
+        check(now.stops <= 6 && now.missing < 0.05 && now.stood < 22 && (now.times.last ?? 0) < 240, "4K in parts of \(parts) s: \(told(now)), at \(now.times.map { Int($0) })")
+    }
+    // A line that's too slow for it: nothing helps, but it stops seldom, and then plays for a while.
+    for pace in [0.9, 0.7, 0.4] {
+        let m = Mux(lag: 0.8, burst: 3, speed: 3, room: 0.24, fps: 50, pace: pace, head: 2.5), now = play(m, 300), before = play(m, 300, old: true)
+        print("  a line with \(pace) of what's needed: \(told(now)), played \(Int(now.played)) s; before: \(before.stops) stops, played \(Int(before.played)) s")
+        check(now.runs.dropFirst(4).allSatisfy { $0 > 4 } && now.stops <= before.stops / 2 + 1 && now.played > 300 * pace - 30 && now.missing < 0.1, "a line with \(pace) of what's needed: \(told(now)), it played for \(now.runs.map { Int($0) }) s")
     }
     // Very far apart: the pictures wait for it, more than once if need be, and then it's all there.
     let far = play(Mux(lag: 7, burst: 1)); print("  sound 7 s after the picture: \(told(far))")
@@ -895,6 +935,114 @@ do {
     check(two.place(495, of: 0, lasts: 0.04) == nil && two.place(500, of: 0, lasts: 0.04) == nil && two.place(500.04, of: 0, lasts: 0.04) == 500.04, "what was here before a new connection isn't played again")
     check(two.place(490, of: 0, lasts: 0.04).map { abs($0 - 500.08) < 1e-9 } == true, "but later on a time that jumps back a little is a new beginning")
     check(two.place(9, of: 1, lasts: 0.02).map { abs($0 - 506) < 1e-9 } == true, "five seconds that were lost stay where they were")
+}
+
+// Dolby sound that came whole, and that didn't
+do {
+    let pieces = [("AC-3, 48 kHz", "C3fjgwBAL4QpAk0Tx/JEhS+fOk0J89hvs6VLrfUqaky/spBB+EIA3FmisDmCoNEoZIB2TCexxbG6sKZfmrnSMkA1OwWshan6XCTXlIbSmSAIr9BDO+kEjAFoWAUm7JANyVruhKKu0LX/6Vu2RkgHH0Z5LKjvihVc91O8UyAA15c="),
+        ("AC-3, 44.1 kHz", "C3cP/UFAL4QpAsCJx/OFeE/ccHzlPDSqqTmQgrvntYy/tPAks+icEa/Jw8CfuS//9Q3MQAETO/+LjV/4kNYANEIAy1DQDTs79ncbF2dcBsRW/wFQ4MQBPyjUhfpoSGzSDfI1P6o21QCWeQ524PHnadycsvcQLm1VQB3wunDn56cQA47MsOf2K2vA75c="),
+        ("AC-3, 32 kHz", "C3cWB4BAL4QpA4CFk/PcKnESvlNODYrKIjjfWe0qdcy/uRDsA7dP0mEdA8eGDvZXTp9j5vLQhnYoJrlEAFftI7+We7wKPeiH5arFvlBr5D2ZBEhIwFAOwIuBBjoYH3I4edFrtNkXPmHs1IOwk2RiQAV9UXPVV2SDwp0vtl9tN2MGc0SZEawJkHUA7A29gO6j0+sMkL01sEeza+hKz6BF2g3UxABXxPj7R2lgajmgGu/y9C6wWpQ4mjER1yqAAHmS"),
+        ("E-AC-3", "C3cAPzKHwAAABhgBJonj+SJCl8+dJoT57DfZ0qXW+pU1IQbwhAG4s0VgcwVBolE8jsjCexxbG6sKZfmrnXLUNT2C1kLU/S4Sa8pDaDOIRP9BDO+kEjAFoWAUnCxjcytd0JRV2ha//St2zLaOO0Z5LKjvihVc91O8Ds4AAAAAttc=")]
+    func whole(_ d: [UInt8]) -> Bool? { d.withUnsafeBufferPointer { Dolby.whole($0.baseAddress!, count: d.count) } }
+    var dice = SplitMix(state: 9)
+    for (name, text) in pieces {
+        let d = [UInt8](Data(base64Encoded: text)!)
+        check(whole(d) == true && whole(d + d) == true && whole(d + [0, 0, 0]) == true, "\(name): it's whole, and two of them")
+        var missed = 0
+        for _ in 0..<300 {
+            var x = d; let i = 2 + Int(dice.next() % UInt64(d.count - 2)); x[i] ^= UInt8(1 + dice.next() % 255); if whole(x) != false { missed += 1 }
+            x = d + d; x.removeSubrange(40..<(40 + 60)); if whole(x) != false { missed += 1 }
+        }
+        check(missed <= 1 && whole(Array(d.dropLast(5))) == false && whole([UInt8](repeating: 7, count: 90)) == nil && whole([0x0B]) == nil, "\(name): every damaged one is noticed (\(missed) weren't)")
+    }
+    var usual = Dolby(), lying = Dolby(), hit = Dolby()
+    check((0..<500).allSatisfy { usual.plays($0 % 9 != 5) == ($0 % 9 != 5) } && usual.counts, "one damaged now and then isn't played")
+    check((0..<500).allSatisfy { _ in lying.plays(false) } && !lying.counts && lying.plays(nil), "a channel whose sums are all wrong is played")
+    _ = hit.plays(true); let out = (0..<200).filter { _ in !hit.plays(false) }.count; check(out > 8 && out < 25 && hit.plays(false) && (0..<12).allSatisfy { _ in hit.plays(true) } && !hit.plays(false), "from somewhere on they're all wrong: \(out) weren't played")
+}
+
+// Pictures that come damaged, and more of them than the phone can make
+do {
+    /// A decoder: it needs a key picture first, gives up over a damaged one, and takes so long for each. `fake`: like FFmpeg's with the
+    /// phone's, which begins anew when it's given something it can't use.
+    struct Channel { var fps = 50.0, gop = 50, every = 0, cost = 0.008, spare = 0.5, store = 5.0, phoneAfter = 0.0, never = false, known = true, large = true, from = 0, long = 40.0 }
+    struct Told { var shown = 0, worst = 0.0, renewed = 0, skipped = 0, behind = 0.0, soft = 0 }
+    func play(_ c: Channel, care: Bool = true) -> Told {
+        var r = PictureRule(known: c.known, large: c.large), t = 0.0, told = Told(), whole = false, last = 0.0, byPhone = c.phoneAfter == 0 && !c.never, hands = 1.0
+        if care { r.begins(at: 0) }
+        for n in c.from..<Int(c.long * c.fps) {
+            let at = Double(n - c.from) / c.fps, key = n % c.gop == 0, broken = c.every > 0 && n % c.every == c.every / 2, needed = n % 2 == 0
+            // It has come in so long before its time; the phone takes no more than a quarter of a second ahead.
+            t = max(t, at - 0.25)
+            let step = care ? r.next(key: key, behind: t - at, clock: t) : .make
+            switch step {
+            case .skip: continue
+            case .renew(let by): t += 0.03; whole = false; byPhone = by && !c.never && t > c.phoneAfter; if !by { hands = 3 }
+            case .sparing: if !needed && !key { continue }
+            case .make: break
+            }
+            if key { whole = true }
+            if (broken && byPhone) || !whole {
+                // The phone's decoder begins anew each time, and that takes a while.
+                t += byPhone ? 0.03 : 0.01; whole = false
+                if care { r.failed(byPhone ? .picture : .data, clock: t) }
+                continue
+            }
+            t += byPhone ? c.cost : 0.05 / hands
+            if !byPhone { told.soft += 1 }
+            if care { r.came(byPhone: byPhone, clock: t) }
+            told.worst = max(told.worst, at - last); last = at
+            if t < at + 0.1 { told.shown += 1 }
+            told.behind = max(0, t - at)
+        }
+        told.renewed = r.renewed; told.skipped = r.skipped
+        return told
+    }
+    let fine = play(Channel()); check(fine.shown > 1_990 && fine.skipped == 0 && fine.renewed == 0, "a 4K channel as it should be: \(fine)")
+    let begins = play(Channel(from: 13)); check(begins.shown > 1_930 && begins.skipped == 0 && begins.renewed == 0, "it begins with the first key picture: \(begins)")
+    let hurt = play(Channel(every: 170)), before = play(Channel(every: 170), care: false)
+    print("  damaged now and then: \(hurt); before: \(before)")
+    check(hurt.worst < 1.05 && hurt.renewed == 0 && hurt.shown > 1_300 && hurt.behind < 0.05, "4K with a damaged picture now and then: \(hurt)")
+    let long = play(Channel(gop: 500, every: 900, long: 60)), wild = play(Channel(gop: 500, every: 900, long: 60), care: false)
+    print("  key pictures ten seconds apart, damaged now and then: \(long); before: \(wild)")
+    check(long.renewed <= 1 && long.behind < 0.05, "key pictures ten seconds apart: \(long)")
+    // The phone's decoder isn't free for the first seconds, or never.
+    let taken = play(Channel(phoneAfter: 3)), left = play(Channel(phoneAfter: 3), care: false)
+    print("  its decoder is taken for three seconds: \(taken); before: \(left)")
+    check(taken.renewed >= 1 && taken.renewed <= 4 && taken.shown > 1_600 && taken.behind < 0.05, "the phone's decoder is free after three seconds: \(taken)")
+    let none = play(Channel(never: true)), poor = play(Channel(never: true), care: false)
+    print("  a kind its decoder can't make: \(none); before: \(poor)")
+    check(none.renewed == 4 && none.behind < 0.2 && none.worst < 2.2 && poor.behind > 20, "4K that the phone's decoder can't make: \(none)")
+    // Just too slow for all of them: it saves on those that nothing needs.
+    let tight = play(Channel(cost: 0.024)), late = play(Channel(cost: 0.024), care: false)
+    print("  a phone that's a little too slow: \(tight); before: \(late)")
+    check(tight.behind < 0.15 && tight.worst < 0.2 && tight.shown > 1_200 && late.behind > 5, "a phone that's a little too slow: \(tight)")
+    let small = play(Channel(fps: 25, cost: 0.004, never: true, large: false)); check(small.renewed <= 1 && small.shown > 900, "a small picture is made by FFmpeg: \(small)")
+    let other = play(Channel(fps: 25, never: true, known: false, large: false)); check(other.renewed == 0, "a kind that the phone doesn't know: \(other)")
+    // An HD channel that's damaged again and again is better off with FFmpeg's decoder, which makes something of nearly everything.
+    let rough = play(Channel(fps: 25, gop: 50, every: 60, large: false)); check(rough.renewed == 1 && rough.soft > 700 && rough.worst < 2.1, "an HD channel that's damaged again and again: \(rough)")
+    let seldom = play(Channel(fps: 25, gop: 50, every: 510, large: false, long: 80)); check(seldom.renewed == 0 && seldom.soft == 0, "one that's damaged now and then stays with the phone's: \(seldom)")
+    // Whole pictures in H.264, whether they're marked or not: IDR, I (7 and 2), P (5 and 0), B (6 and 1).
+    for (slice, whole) in [([0x65, 0x88, 0x84, 0x26], true), ([0x41, 0x88, 0xBB, 0x02], true), ([0x61, 0xB0, 0x11, 0x22], true), ([0x41, 0x98, 0x23, 0x6C], false), ([0x41, 0xC0, 0x23, 0x6C], false), ([0x01, 0x9C, 0x23, 0x6C], false), ([0x01, 0xA0, 0x23, 0x6C], false)] as [([UInt8], Bool)] {
+        for before in [[], [0, 0, 0, 1, 9, 0x10], [0, 0, 1, 9, 0xF0, 0, 0, 1, 0x67, 0x64, 0, 0x0A, 0xAC, 0, 0, 1, 0x68, 0xEB, 0, 0, 1, 6, 5, 0xFF, 7]] as [[UInt8]] {
+            let d = before + [0, 0, 1] + slice + [UInt8](repeating: 0x55, count: 20)
+            check(d.withUnsafeBufferPointer { WholePicture.h264($0.baseAddress!, count: d.count) } == whole, "a picture that begins with \(slice)")
+        }
+    }
+    check([0x05, 0x65, 0, 0].withUnsafeBufferPointer { !WholePicture.h264($0.baseAddress!, count: 4) } && [0, 0, 1, 0x41].withUnsafeBufferPointer { !WholePicture.h264($0.baseAddress!, count: 4) }, "too short to be a picture")
+    check(PictureRule.ahead(bytes: 24_900_000) == 12 && PictureRule.ahead(bytes: 12_400_000) == 25 && PictureRule.ahead(bytes: 1_400_000) == 224 && PictureRule.ahead(bytes: 0) == 240, "so many pictures ahead")
+
+    // How fast it comes in.
+    func flow(_ pace: Double, _ rate: Double, parts: Double = 0, secs: Double = 40) -> Flow {
+        var f = Flow(), t = 0.0, at = 0.0
+        while t < secs { t += 0.05; let to = parts > 0 ? (t / parts).rounded(.down) * parts * pace : t * pace; if to > at { f.came(Int((to - at) * rate / 8), at: to, clock: t); at = to } }
+        return f
+    }
+    let ok = flow(1, 25e6).speeds(clock: 40)!, bad = flow(0.7, 25e6)
+    check(abs(ok.needs - 25e6) < 5e5 && abs(ok.comes - 25e6) < 8e5 && !flow(1, 25e6).slow(clock: 40), "a line that's fast enough: \(ok)")
+    let told = bad.speeds(clock: 40)!; check(bad.slow(clock: 40) && abs(told.needs - 25e6) < 5e5 && abs(told.comes - 17.5e6) < 8e5, "one that isn't: \(told)")
+    check(!flow(1, 25e6, parts: 4).slow(clock: 40) && Flow().speeds(clock: 3) == nil && !flow(0.7, 25e6, secs: 5).slow(clock: 5), "parts of four seconds, and too early to tell")
+    var jump = flow(1, 25e6); jump.came(1_000, at: 5, clock: 40.1); check(jump.speeds(clock: 41) == nil, "another place begins anew"); jump.rested(); check(jump.speeds(clock: 60) == nil, "nothing was wanted")
 }
 
 // Loud and quiet channels, equally loud
@@ -954,6 +1102,8 @@ eq(Details.sound(codec: "ac3", channels: 6, hz: 48_000), "Dolby Digital 5.1, 48 
 eq(Details.sound(codec: "aac", channels: 2, hz: 44_100), "AAC stereo, 44.1 kHz", "and stereo")
 eq(Details.megabits(bytes: 5_000_000, seconds: 8), "5.0 Mbit/s", "how fast"); eq(Details.megabits(bytes: 25_000_000, seconds: 8), "25 Mbit/s", "and faster")
 check(Details.megabits(bytes: 1, seconds: 0) == "" && Details.evened(1) == "as it is" && Details.evened(1.6) == "4 dB louder" && Details.evened(0.5) == "6 dB quieter" && Details.evened(0) == "as it is", "louder and quieter")
+check(Details.tooSlow(comes: 14.2e6, needs: 26.4e6) == "14 of the 26 Mbit/s it needs" && Details.tooSlow(comes: 2.06e6, needs: 4.4e6) == "2.1 of the 4.4 Mbit/s it needs" && Details.tooSlow(comes: 1, needs: 0) == "", "how much too slow")
+check(Details.damaged(sound: 0, pictures: 0) == "" && Details.damaged(sound: 1, pictures: 0) == "1 piece of sound" && Details.damaged(sound: 12, pictures: 1) == "12 pieces of sound, 1 picture", "what came damaged")
 check(Details.sentAs("mov,mp4,m4a,3gp,3g2,mj2") == "MP4" && Details.sentAs("matroska,webm") == "MKV" && Details.sentAs("hls") == "HLS, in short parts" && Details.sentAs("mpegts") == "MPEG-TS" && Details.sentAs("avi") == "AVI" && Details.sentAs("") == "", "how it's packed")
 
 // Words and lips

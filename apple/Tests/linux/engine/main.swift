@@ -15,13 +15,17 @@ func set(_ q: String) { _ = try? Data(contentsOf: URL(string: base + "/_set?" + 
 
 /// What would have been seen and heard between two moments.
 struct Seen {
-    var ran = 0.0, stops = 0, silent = 0.0, frozen = 0.0, went = 0.0
+    /// `frozen`: the longest time without a picture that came in time; `still`: without any other than the one before, however late.
+    var ran = 0.0, stops = 0, silent = 0.0, frozen = 0.0, went = 0.0, still = 0.0
+    /// When it was silent, for finding out why.
+    var when: [(Double, Double, Double)] = []
     var text: String { String(format: "ran %.1f s, %d stops, %.2f s silent, frozen for at most %.2f s", ran, stops, silent, frozen) }
 }
 func look(from: Double, to: Double) -> Seen {
     guard let clock = AVSampleBufferRenderSynchronizer.last, let sound = AVSampleBufferAudioRenderer.last, let screen = RiggyVideoViewShown.last else { return Seen() }
     let s = sound.given.sorted { $0.at < $1.at }, v = screen.given.sorted { $0.at < $1.at }
-    var out = Seen(), i = 0, k = 0, last = -Double.infinity
+    var out = Seen(), i = 0, k = 0, last = -Double.infinity, shown = -Double.infinity, changed = from
+    let comes = screen.given.sorted { $0.came < $1.came }; var c = 0
     let turns = clock.turns + [(to, 0, 0)]
     for n in 0..<(turns.count - 1) {
         let t = turns[n], end = min(to, turns[n + 1].host)
@@ -33,9 +37,13 @@ func look(from: Double, to: Double) -> Seen {
         while h < end {
             let m = t.media + (h - t.host) * Double(t.rate)
             while i < s.count, s[i].at + s[i].lasts <= m { i += 1 }
-            if !(i < s.count && s[i].at <= m + 0.0005 && s[i].came <= h + 0.002) { out.silent += 0.005 }
+            if !(i < s.count && s[i].at <= m + 0.0005 && s[i].came <= h + 0.002) { out.silent += 0.005; if let l = out.when.last, h - l.1 < 0.03 { out.when[out.when.count - 1].1 = h } else { out.when.append((h, h, m)) } }
             while k < v.count, v[k].at <= m { if v[k].came <= h + 0.02 { last = v[k].at }; k += 1 }
             if last > -.infinity { out.frozen = max(out.frozen, m - last) }
+            // What's on the screen: the latest whose time has come, from the moment it was handed over.
+            while c < comes.count, comes[c].came <= h { if comes[c].at <= m, comes[c].at > shown { shown = comes[c].at; changed = h }; c += 1 }
+            if last > shown { shown = last; changed = h }
+            out.still = max(out.still, h - changed)
             h += 0.005
         }
     }
@@ -68,6 +76,7 @@ func look(from: Double, to: Double) -> Seen {
 }
 
 @MainActor func all() async {
+    if ProcessInfo.processInfo.environment["DIARY"] != nil { let t = hostNow(); RiggyEngine.diary = { print(String(format: "      %7.2f %@", hostNow() - t, $0)) } }
     set("linger=1&drop=0&livedrop=0&limit=1&hold=0")
     let e = RiggyEngine()
     // This one begins where the minute is, and at the end of the minute it begins again: its tone breaks off there.
@@ -101,7 +110,10 @@ func look(from: Double, to: Double) -> Seen {
         set("livedrop=5"); open(e, "/live/u/p/4.ts", live: true); _ = await until(20) { e.isPlaying }
         let from = hostNow(); await sleep(22); let seen = look(from: from, to: hostNow()); set("livedrop=0")
         check(e.state == .playing && seen.ran > 14, "a channel that drops every five seconds: \(seen.text), \(e.state)")
+        if seen.silent > 0.5 { for w in seen.when { print(String(format: "      silent %.2f to %.2f, the clock at %.2f", w.0 - from, w.1 - from, w.2)) }; for t in AVSampleBufferRenderSynchronizer.last?.turns ?? [] { print(String(format: "      turn %.2f: %.2f x %.1f", t.host - from, t.media, t.rate)) }
+            var l = 0.0; for g in AVSampleBufferAudioRenderer.last?.given ?? [] { if abs(g.at - l) > 0.03 { print(String(format: "      sound jumps from %.2f to %.2f, given at %.2f", l, g.at, g.came - from)) }; l = g.at + g.lasts } }
     }
+    await heavy(e)
     // Films
     await watch(e, "MP4 film", "/movie/u/p/100.mp4", live: false, tone: 550)
     await watch(e, "MKV film", "/movie/u/p/101.mkv", live: false, tone: 660)
@@ -171,6 +183,48 @@ func look(from: Double, to: Double) -> Seen {
     }
     e.stop()
 }
+/// Channels like those in 4K: many more bytes, their pictures far ahead of their sound, sent in parts that take a while, over a line
+/// that's hardly fast enough or not at all, damaged on their way, and on a phone that can't keep up.
+@MainActor func heavy(_ e: RiggyEngine) async {
+    func plain() { set("parts=0&uneven=0&line=0&lose=0&hold=0&livedrop=0") }
+    plain()
+    // The full title of a test is asked for, not "4K" in all of them.
+    await watch(e, "4K", "/live/u/p/32.ts", secs: 10)
+    if wanted("4K, large pictures") {
+        await watch(e, "4K, large pictures", "/live/u/p/33.ts", secs: 14)
+        // There's no phone's decoder here: it's asked for, and then FFmpeg's makes them with more than one hand.
+        if let f = e.facts { check(f.width == 3840 && !f.byPhone && f.renewed == 4 && f.damagedPictures == 0, "4K, large pictures: the decoder was asked for \(f.renewed) times, \(f.skipped) left out, \(Int(f.each * 1000)) ms for each") }
+    }
+    if wanted("4K in parts") {
+        for (parts, uneven) in [(8, 2), (5, 3)] {
+            set("parts=\(parts)&uneven=\(uneven)&line=3"); open(e, "/live/u/p/32.ts", live: true); let t = await until(25) { e.isPlaying }
+            let from = hostNow(); await sleep(70); let seen = look(from: from, to: hostNow()), late = look(from: hostNow() - 25, to: hostNow()); plain()
+            check(t != nil && seen.stops <= 5 && seen.silent < 0.1 && seen.frozen < 0.3 && late.stops == 0, String(format: "4K in parts of %d s, up to %d s late: begins after %.1f s, %@; %d stops in the last 25 s", parts, uneven, t ?? -1, seen.text, late.stops))
+        }
+    }
+    if wanted("4K over a thin line") {
+        set("line=0.8"); SoundTap.shared.listen(true, long: true); open(e, "/live/u/p/32.ts", live: true); let t = await until(25) { e.isPlaying }
+        let from = hostNow(); await sleep(75); let seen = look(from: from, to: hostNow()), says = e.tooSlow, h = SoundTap.shared.heard(tone: 440); SoundTap.shared.listen(false); plain()
+        check(t != nil && seen.stops >= 2 && seen.stops <= 6 && seen.silent < 0.1 && seen.frozen < 0.3 && h.holes == 0, String(format: "4K over a line with 0.8 of what it needs: %@, %d holes", seen.text, h.holes))
+        check(says.map { abs($0.comes / $0.needs - 0.8) < 0.06 && abs($0.needs - 18.8e6) < 2e6 } == true, "and it says so: \(String(describing: says))")
+    }
+    // Damaged on its way: one packet in five hundred never comes. What's left of a piece of sound isn't played, or it's a loud beep.
+    for (id, kind) in [(24, "AC-3"), (25, "E-AC-3"), (23, "MPEG-2 with MP2 sound"), (3, "AAC")] {
+        guard wanted("damaged \(kind)") else { continue }
+        set("lose=0.004"); SoundTap.shared.listen(true, long: true); open(e, "/live/u/p/\(id).ts", live: true); _ = await until(25) { e.isPlaying }
+        let from = hostNow(); await sleep(14); let seen = look(from: from, to: hostNow()), h = SoundTap.shared.heard(tone: 440), f = e.facts; SoundTap.shared.listen(false); plain()
+        check(h.top < 0.2 && h.holes <= 5 && seen.stops <= 1 && seen.silent < 0.9 && (f?.damagedSound ?? 0) > 1, String(format: "damaged %@: at most %.3f loud, %d holes, %d pieces damaged, %@", kind, h.top, h.holes, f?.damagedSound ?? -1, seen.text))
+    }
+    // A phone that takes longer for a picture than there is: the sound goes on all the same, and the picture as well as it can.
+    if wanted("a slow phone") {
+        for (toll, still) in [(0.026, 0.1), (0.09, 2.2)] where ProcessInfo.processInfo.environment["TOLL"].map { Double($0) == toll } ?? true {
+            RiggyEngine.toll = toll; SoundTap.shared.listen(true, long: true); open(e, "/live/u/p/32.ts", live: true); let t = await until(25) { e.isPlaying }
+            let from = hostNow(); await sleep(30); let seen = look(from: from, to: hostNow()), h = SoundTap.shared.heard(tone: 440), f = e.facts; SoundTap.shared.listen(false); RiggyEngine.toll = 0
+            check(t != nil && seen.stops == 0 && seen.silent < 0.1 && h.holes == 0 && seen.still < still, String(format: "a slow phone, %.0f ms for each of fifty a second: %@, the same picture for at most %.2f s, %d left out", toll * 1000, seen.text, seen.still, f?.skipped ?? -1))
+        }
+    }
+}
+
 /// "monkey SEED SECONDS": everything that can be done with it, in any order and at any moment. Afterwards it still has to play.
 @MainActor func monkey(_ seed: UInt64, _ secs: Double) async {
     var x = seed &* 0x9E37_79B9_7F4A_7C15 | 1
@@ -217,8 +271,9 @@ func look(from: Double, to: Double) -> Seen {
         await monkey(a.count > 3 ? UInt64(a[3]) ?? 1 : 1, a.count > 4 ? Double(a[4]) ?? 60 : 60)
         return
     }
-    var rooms: [(sound: Double, pictures: Int)] = [(1.5, 30)]
-    if !only.isEmpty { rooms.insert((0.4, 10), at: 0); rooms.append((4.0, 60)) }
+    // As it is with a real one: a little over a second of sound. It says that it has enough after six pictures, and takes more all the same.
+    var rooms: [(sound: Double, pictures: Int)] = [(1.4, 6)]
+    if !only.isEmpty, ProcessInfo.processInfo.environment["ONCE"] == nil { rooms.insert((0.4, 3), at: 0); rooms.append((4.0, 60)) }
     for r in rooms {
         AVSampleBufferAudioRenderer.room = r.sound; AVSampleBufferDisplayLayer.room = r.pictures
         print("== the phone takes \(r.sound) s of sound and \(r.pictures) pictures ahead"); await all()

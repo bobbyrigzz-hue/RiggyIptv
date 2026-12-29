@@ -49,6 +49,18 @@ enum Details {
         return m < 9.95 ? String(format: "%.1f Mbit/s", m) : "\(Int(m.rounded())) Mbit/s"
     }
 
+    private static func whole(_ bits: Double) -> String { bits < 9.95e6 ? String(format: "%.1f", bits / 1e6) : "\(Int((bits / 1e6).rounded()))" }
+    /// "14 of the 26 Mbit/s it needs", for one that comes in too slowly.
+    static func tooSlow(comes: Double, needs: Double) -> String {
+        guard needs > 0, comes >= 0, needs.isFinite, comes.isFinite else { return "" }
+        return "\(whole(min(comes, needs))) of the \(whole(needs)) Mbit/s it needs"
+    }
+
+    /// "12 pieces of sound, 1 picture"
+    static func damaged(sound: Int, pictures: Int) -> String {
+        [sound > 0 ? "\(sound) \(sound == 1 ? "piece" : "pieces") of sound" : "", pictures > 0 ? "\(pictures) \(pictures == 1 ? "picture" : "pictures")" : ""].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
     /// "4 dB louder"
     static func evened(_ factor: Float) -> String {
         guard factor > 0, factor.isFinite else { return "as it is" }

@@ -1,0 +1,14 @@
+#!/bin/sh
+# Channels like those in 4K, for run.sh: heavy.sh MEDIA_DIR. One with as many bytes and pictures, though the pictures are small, and one
+# whose pictures really are that large. The sound comes over a second after its picture.
+set -e
+R="$(cd "$(dirname "$0")" && pwd)/../../engine/remux.py"; cd "$1"; FF="ffmpeg -v error -y"
+if [ ! -f uhd.ts ]; then
+  $FF -f lavfi -i testsrc2=s=640x360:r=50 -f lavfi -i "sine=440:r=48000,pan=5.1|c0=c0|c1=c0|c2=c0|c3=0*c0|c4=0*c0|c5=0*c0" -t 40 -c:v libx264 -preset ultrafast -bf 2 -b_strategy 0 -pix_fmt yuv420p -g 100 \
+    -b:v 18M -minrate 18M -maxrate 18M -bufsize 9M -x264-params nal-hrd=cbr:filler=1:scenecut=0 -c:a eac3 -b:a 384k -f mpegts u.ts
+  python3 "$R" u.ts uhd.ts late=1.2; rm u.ts
+fi
+if [ ! -f large.ts ]; then
+  $FF -f lavfi -i testsrc2=s=3840x2160:r=25 -f lavfi -i sine=440:r=48000 -t 20 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 50 -b:v 12M -maxrate 12M -bufsize 6M -c:a eac3 -b:a 192k -f mpegts l.ts
+  python3 "$R" l.ts large.ts late=0.9; rm l.ts
+fi

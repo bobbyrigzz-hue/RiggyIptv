@@ -3,9 +3,9 @@
 # Needs Swift, and FFmpeg 6 with its headers (libavformat-dev, libswresample-dev, libswscale-dev).
 set -e; export PATH="$PATH:/opt/swift/usr/bin"
 HERE="$(cd "$(dirname "$0")" && pwd)"; A="$HERE/../../.."; D=${ENGINE_BUILD:-$(mktemp -d)}; mkdir -p "$D/s"; rm -f "$D"/s/*
-cp "$A"/Shared/Core/{SoundLine,ClockRule,Evener,Details,Languages}.swift "$HERE/shim.swift" "$HERE/main.swift" "$D/s/"
+cp "$A"/Shared/Core/{SoundLine,ClockRule,PictureRule,Dolby,Evener,Details,Languages}.swift "$HERE/shim.swift" "$HERE/main.swift" "$D/s/"
 # This FFmpeg keeps its scaler to itself, and has its settings as plain numbers.
-sed -e '1s/.*/#if true/' -e '/^import \(UIKit\|AV\|CoreMedia\|CoreVideo\|Lib\)/d' -e 's/^import Foundation$/import Foundation\n#if canImport(FoundationNetworking)\nimport FoundationNetworking\n#endif\nimport CFF/' \
+sed -e '1s/.*/#if true/' -e '/^import os$/d' -e '/^import \(UIKit\|AV\|CoreMedia\|CoreVideo\|Lib\)/d' -e 's/^import Foundation$/import Foundation\n#if canImport(FoundationNetworking)\nimport FoundationNetworking\n#endif\nimport CFF/' \
     -e 's/UnsafeMutablePointer<SwsContext>/OpaquePointer/g' -e 's/Int32(SWS_BILINEAR.rawValue)/SWS_BILINEAR/' -e 's/attrs as CFDictionary/attrs/' \
     -e 's/UnsafeRawPointer(frame.pointee.extended_data).assumingMemoryBound/UnsafeMutableRawPointer(frame.pointee.extended_data!).assumingMemoryBound/' "$A/Shared/Player/RiggyEngine.swift" > "$D/s/RiggyEngine.swift"
 # ENGINE_SANITIZE=thread (or address): two threads at the same thing (or memory that isn't its own) is told.
@@ -14,4 +14,4 @@ clang -O2 $C -c "$A/iOS/Engine/riggy_io.c" -o "$D/riggy_io.o"; clang -O2 $C -c "
 swiftc -O $S -DDEBUG -swift-version 5 -I "$HERE" -Xcc -I"$A/iOS/Engine" "$D"/s/*.swift "$D/riggy_io.o" "$D/cut.o" -lm -o "$D/engine" > "$D/build.log" 2>&1 || { grep -A4 "error:" "$D/build.log" || tail -20 "$D/build.log"; exit 1; }
 [ -n "$1" ] || exit 0
 python3 "$A/Tests/engine/mock_provider.py" 8799 "$1" > "$D/provider.log" 2>&1 & P=$!; trap "kill $P" EXIT; sleep 1.5
-"$D/engine" http://127.0.0.1:8799 $2 $3 $4
+"$D/engine" http://127.0.0.1:8799 "${@:2}"

@@ -12,10 +12,22 @@ import Foundation
 ///
 /// With `evens` on, loud and quiet channels are also made equally loud (see Evener).
 ///
+/// A piece that came damaged is left out (see `broken`): decoded all the same it can be a beep ten times as loud as what's on. The
+/// hole, about a thirtieth of a second, is filled with what was heard last, dying away.
+///
 /// Everything is in samples, 48,000 a second, as pairs of left and right. Used from the sound thread only.
 struct SoundLine {
     /// A stretch of sound that's ready: where it begins on the line, and what's in it.
-    struct Stretch { let start: Int; let samples: [Float]; var end: Int { start + samples.count / 2 } }
+    struct Stretch {
+        let start: Int; let samples: [Float]
+        var end: Int { start + samples.count / 2 }
+        /// The same, but it begins softly: what should come before it wasn't heard.
+        var rising: Stretch {
+            var s = samples; let n = min(SoundLine.fade, s.count / 2)
+            for i in 0..<n { let g = Float(i) / Float(n); s[2 * i] *= g; s[2 * i + 1] *= g }
+            return Stretch(start: start, samples: s)
+        }
+    }
 
     static let rate = 48_000
     /// So much is handed on at once: a twentieth of a second.
@@ -33,6 +45,8 @@ struct SoundLine {
     private static let ceiling: Float = 0.98
     /// How much louder it may get again with each step.
     private static let back: Float = 1.004
+    /// What a hole is filled with is quiet after this long, and what comes after it is as loud as it should be after this.
+    private static let dying = 1_920, rising = 240
 
     /// What's still to be put on the line while that is being put right, and the few samples that were before it.
     private var raw: [Float] = []
@@ -51,10 +65,15 @@ struct SoundLine {
     /// The other factor, for making it equally loud; and what works that out.
     private var loud: Float = 1
     private var evener: Evener?
+    /// The last that was put on the line, for filling a hole; and that there's one before the next piece.
+    private var recent: [Float] = []
+    private var hole = false
     /// How often the line had to begin anew, for the tests.
     private(set) var breaks = 0
     /// How many times it was put right by a sample, for the tests.
     private(set) var nudges = 0
+    /// How many holes were filled.
+    private(set) var filled = 0
 
     private var end: Int? { start.map { $0 + (ready.count + raw.count) / 2 } }
     /// When a piece that doesn't say when it's to be heard is: right after the one before.
@@ -62,8 +81,8 @@ struct SoundLine {
 
     /// Forgets everything, for another place in the film or another sound track. It's as loud there as here.
     mutating func reset() {
-        let b = breaks, n = nudges, e = evener
-        self = SoundLine(); breaks = b; nudges = n
+        let b = breaks, n = nudges, f = filled, e = evener
+        self = SoundLine(); breaks = b; nudges = n; filled = f
         if let e { even(true, remembered: e.knows ? e.factor : nil) }
     }
 
@@ -78,8 +97,19 @@ struct SoundLine {
     /// What it's played with, once that's known well enough to be remembered.
     var evened: Float? { evener.flatMap { $0.knows ? $0.factor : nil } }
 
-    /// The next piece, and when the stream says it's to be heard. Returns what's ready.
-    mutating func add(_ p: UnsafePointer<Float>, count: Int, at time: Double) -> [Stretch] {
+    /// A piece is missing here, or it came damaged and was left out. What follows is joined to what was before it without a click.
+    mutating func broken() { if start != nil { hole = true } }
+
+    /// Whether a piece is so much louder than what was just heard that it can't be right, when it's known to have come damaged.
+    func absurd(_ p: UnsafePointer<Float>, count: Int) -> Bool {
+        guard count > 0, recent.count >= 2 * Self.rising else { return true }
+        func strength(_ n: Int, _ v: (Int) -> Float) -> Float { var s: Float = 0; for i in 0..<n { let x = v(i); s += x * x }; return (s / Float(n)).squareRoot() }
+        let now = strength(2 * count) { p[$0] }, before = recent.withUnsafeBufferPointer { r in strength(r.count) { r[$0] } }
+        return !(now < max(0.02, 1.8 * before))
+    }
+
+    /// The next piece, and when the stream says it's to be heard. Returns what's ready. `doubtful`: something may be missing before it.
+    mutating func add(_ p: UnsafePointer<Float>, count: Int, at time: Double, doubtful: Bool = false) -> [Stretch] {
         guard count > 0, time.isFinite, abs(time) < 1e8 else { return [] }
         let said = Int((time * Double(Self.rate)).rounded())
         var from = 0, out: [Stretch] = []
@@ -88,6 +118,9 @@ struct SoundLine {
             if abs(off) > Self.torn {
                 out = finish()
                 breaks += 1
+            } else if hole || doubtful, off > Self.rising {
+                hole = true
+                fill(off)
             } else {
                 lean += (Double(off) - lean) * 0.03
                 if turn == 0 { if abs(lean) > Self.far { turn = lean < 0 ? 1 : -1 } } else if lean * Double(turn) > -Self.near { turn = 0 }
@@ -100,9 +133,15 @@ struct SoundLine {
             start = said + from
             lean = 0; turn = 0; gain = 1; fadeIn = Self.fade
             past = [Float](repeating: 0, count: 2 * Self.around)
+            hole = false
         }
+        let rises = hole ? min(Self.rising, count - from) : 0
+        if hole { hole = false; if !quietEnd { fadeOut() } }
         // A piece that arrived damaged can say anything.
+        let first = raw.count
         for i in (2 * from)..<(2 * count) { let v = p[i]; raw.append(v > 4 ? 4 : v < -4 ? -4 : v == v ? v : 0) }
+        for i in 0..<rises { let g = Float(i) / Float(rises); raw[first + 2 * i] *= g; raw[first + 2 * i + 1] *= g }
+        remember(raw[first...])
         move()
         while ready.count / 2 >= Self.whole + Self.step { out.append(hand(Self.whole)) }
         return out
@@ -117,6 +156,42 @@ struct SoundLine {
         let out = n > 0 ? [hand(n)] : []
         start = nil; raw = []; ready = []
         return out
+    }
+
+    // MARK: holes
+
+    /// So much of the last that was put on the line is kept.
+    private mutating func remember(_ s: ArraySlice<Float>) {
+        recent.append(contentsOf: s)
+        if recent.count > 2 * Self.dying { recent.removeFirst(recent.count - 2 * Self.dying) }
+        quietEnd = false
+    }
+
+    /// Fills `n` samples with what was heard last, played backwards so that it begins where that ended, and dying away.
+    private mutating func fill(_ n: Int) {
+        let have = recent.count / 2, m = min(n, Self.dying), l = have > 0 ? recent[2 * have - 2] : 0, r = have > 0 ? recent[2 * have - 1] : 0
+        raw.reserveCapacity(raw.count + 2 * n)
+        for i in 0..<n {
+            guard i < m, i + 1 < have else { raw.append(0); raw.append(0); continue }
+            let c = Float(cos(Double.pi / 2 * Double(i) / Double(m))), g = c * c, k = 2 * (have - 2 - i)
+            // For the first moment it goes on the way it was going, so that there's no corner.
+            let t = i < 96 ? 1 - Float(i) / 96 : 0, on = 2 * t * t
+            raw.append((recent[k] + on * (l - recent[k])) * g); raw.append((recent[k + 1] + on * (r - recent[k + 1])) * g)
+        }
+        filled += 1
+        quietEnd = true
+        // The next hole isn't filled with this one's filling.
+        recent = []
+    }
+    /// The line ends in silence just now.
+    private var quietEnd = false
+
+    /// Nothing is missing by the times, but what comes next doesn't belong to what was before: that dies away first.
+    private mutating func fadeOut() {
+        let n = min(Self.fade, raw.count / 2)
+        if n > 0 { for i in 0..<n { let g = Float(n - 1 - i) / Float(n), k = 2 * (raw.count / 2 - n + i); raw[k] *= g; raw[k + 1] *= g }; return }
+        let r = min(Self.fade, ready.count / 2)
+        for i in 0..<r { let g = Float(r - 1 - i) / Float(r), k = 2 * (ready.count / 2 - r + i); ready[k] *= g; ready[k + 1] *= g }
     }
 
     // MARK: onto the line

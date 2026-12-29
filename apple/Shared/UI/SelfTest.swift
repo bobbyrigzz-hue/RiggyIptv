@@ -1,6 +1,14 @@
 #if DEBUG && os(iOS)
 import SwiftUI
 
+/// What the engine says it does, from whichever thread.
+private final class Said: @unchecked Sendable {
+    private let lock = NSLock(), from = Date()
+    private var lines: [String] = []
+    var all: [String] { lock.lock(); defer { lock.unlock() }; return lines }
+    func add(_ s: String) { lock.lock(); if lines.count < 400 { lines.append(String(format: "%.2f ", Date().timeIntervalSince(from)) + s) }; lock.unlock() }
+}
+
 /// Drives the real app against the pretend provider (Tests/engine/mock_provider.py), the way a person would,
 /// and writes what happened to Documents/selftest.txt. Only in Debug builds. Launch argument: -selfTest URL
 @MainActor
@@ -116,6 +124,7 @@ enum SelfTest {
             var c = chans[0]; c.ref.id = "\(id)"; c.name = kind
             SoundTap.shared.listen(true)
             model.playChannel(c, context: [c]); await moving("a channel in \(kind)")
+            if let f = player?.riggy.facts { note(String(format: "      made by %@, %.0f ms each", f.byPhone ? "the phone" : "the app", f.each * 1000)) }
             await sound("a channel in \(kind)", 440)
         }
         // Channels as they really come: the sound much later than its picture and nothing in store, a part lost on its way, a loop.
@@ -132,6 +141,20 @@ enum SelfTest {
             check(h.seconds > real - 1 && holes && h.late < 0.3 && abs(far) < 1.6,
                   "a channel \(kind): \(String(format: "%.1f s went by in %.1f s, %.1f s of sound, %d holes, %.2f s too late", went, real, h.seconds, h.holes, h.late))")
         }
+        // Damaged on their way, as channels in 4K often are: they go on, and nothing that's left of a piece of sound becomes a beep.
+        await set("lose=0.004")
+        for (id, kind) in [(21, "HEVC"), (22, "HEVC with ten bits"), (25, "E-AC-3 sound")] {
+            var c = chans[0]; c.ref.id = "\(id)"; c.name = kind
+            let said = Said(); RiggyEngine.diary = { said.add($0) }
+            SoundTap.shared.listen(true, long: true)
+            model.playChannel(c, context: [c]); await moving("a damaged channel in \(kind)")
+            let a = player?.riggy.facts?.shown ?? 0; await sleep(20)
+            let f = player?.riggy.facts ?? .init(), h = SoundTap.shared.heard(tone: 440), went = f.shown - a
+            SoundTap.shared.listen(false); RiggyEngine.diary = nil
+            check(player?.error == nil && h.top < 0.25 && f.damagedSound > 1 && went > 14 && went < 25, "a damaged channel in \(kind): \(String(format: "%.1f s of pictures went by in 20, made by %@, %d damaged, %d left out, %d new decoders, %d pieces of sound damaged, at most %.3f loud", went, f.byPhone ? "the phone" : "the app", f.damagedPictures, f.skipped, f.renewed, f.damagedSound, h.top))")
+            for l in said.all.prefix(40) { note("      " + l) }
+        }
+        await set("lose=0")
         // Loud and quiet evened out, while it plays and when it comes on again
         SoundTap.shared.listen(true, long: true)
         model.playChannel(chans[0], context: chans); await moving("a channel as loud as it's sent"); await sleep(4)

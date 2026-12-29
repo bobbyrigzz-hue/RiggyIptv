@@ -6,6 +6,10 @@ import Foundation
 /// A channel sends the sound of a picture later than the picture itself, often by a second. A clock that starts as soon as
 /// there's a little of either starts too early for the sound: every piece of it comes a moment after it should have been heard
 /// and is left out, or it comes just in time, and not any more after the next hiccup.
+///
+/// Very large pictures come in parts of many seconds each, and a part takes seconds to arrive. What was enough for the last
+/// pause between two of them isn't always enough for the next. So with every stop that follows soon after another it stands
+/// still a little longer and gathers more, until the longest pause is covered: a few stops at the most instead of one every time.
 struct ClockRule {
     struct Side {
         /// The stream has it at all.
@@ -25,26 +29,46 @@ struct ClockRule {
         /// How far it has come in, decoded or not.
         var read = 0.0
 
-        /// How much there is from a place on.
+        /// How much there is from a place on, ready to be seen or heard.
         func ahead(of at: Double) -> Double { full && last > at ? .infinity : last - at }
         /// How much has come in from a place on.
         func store(from at: Double) -> Double { max(read, last) - at }
     }
 
     var live = false
+    /// How much is to have come in before it begins. One that comes no faster than it plays isn't waited for longer than that.
+    var head: Double
+    /// So long before the sound ends it has to stop: headphones without a wire are handed theirs early.
+    var edge = 0.1
     /// The pictures come and the sound doesn't: it isn't waited for until it comes again.
     private(set) var silent = false
     private var back = 0.0, backUntil = 0.0
-    /// Since when it could have started, but with next to nothing in store.
-    private var thin: Double?
-    /// How much sound came after its time, one piece after another.
+    /// Since when both are there; and since when it could have started, but with next to nothing in store.
+    private var both: Double?, thin: Double?
+    /// How much sound came after its time lately.
     private var late = 0.0
+    /// How much further the pictures have come in than the sound, as a rule.
+    private(set) var lead = 0.0
+    /// When it had to stop in the last minute and a half.
+    private var stops: [Double] = []
+    /// How much is to have come in before it goes on, and how long it stands still at least.
+    private(set) var cushion = 1.2, pause = 0.0
 
-    init(live: Bool = false) { self.live = live }
+    static func head(live: Bool) -> Double { live ? 1.2 : 0 }
+    init(live: Bool = false, head: Double? = nil) { self.live = live; self.head = head ?? Self.head(live: live) }
 
-    /// Where to start, or nil to wait for more. `waited` is how long it has done that, `end` that nothing more will come, and
-    /// `read` how far the pictures have been read.
-    mutating func start(picture v: Side, sound s: Side, read: Double, waited: Double, end: Bool) -> Double? {
+    /// For another place in the film: what was learnt about how it comes in stays.
+    func anew() -> ClockRule { var r = ClockRule(live: live, head: head); r.edge = edge; r.stops = stops; r.lead = lead; return r }
+
+    /// A piece of sound has come in, when the pictures had come in up to `read`.
+    mutating func soundCame(at: Double, read: Double) {
+        let by = min(8, max(0, read - at))
+        lead = by > lead ? by : lead + (by - lead) * 0.002
+    }
+
+    /// Where to start, or nil to wait for more. `waited` is how long it has done that, `end` that nothing more will come, `brim`
+    /// that there's no room for more, and `read` how far the pictures have been read.
+    mutating func start(picture v: Side, sound s: Side, read: Double, waited: Double, end: Bool, brim: Bool = false) -> Double? {
         let firsts = [v.exists ? v.first : nil, s.exists ? s.first : nil].compactMap { $0 }
         guard let latest = firsts.max(), let earliest = firsts.min() else { return nil }
         guard (!v.exists || v.first != nil) && (!s.exists || s.first != nil) else {
@@ -57,46 +81,61 @@ struct ClockRule {
         let at = !live && latest - earliest > 3 ? earliest : latest
         // The phone has no room for all the sound before a film's first picture: it's heard until that comes.
         if !live, s.exists, let first = s.first, s.full, s.last <= at { return first }
-        if end || waited > 5 { return at }
+        if both == nil { both = waited }
+        let since = waited - (both ?? waited)
+        if end || since > 5 + head { return at }
         let need = live ? 0.4 : 0.25
-        guard !s.exists || s.ahead(of: at) >= need else { return nil }
+        guard !s.exists || s.ahead(of: at) >= need || since > 5 else { return nil }
         // Most channels send a few seconds at once when they're opened. One that doesn't would stop at its first hiccup: it
         // waits until there's a little more, once.
-        let store = min(v.exists ? v.store(from: at) : .infinity, s.exists ? s.store(from: at) : .infinity)
-        if live, store < 1.2 {
+        let store = brim ? .infinity : min(v.exists ? v.store(from: at) : .infinity, s.exists ? s.store(from: at) : .infinity)
+        if store < head {
             if thin == nil { thin = waited }
-            if let since = thin, waited - since < 1.2 { return nil }
+            if let thin, waited - thin < head { return nil }
         }
         // Some have very few pictures: a radio station with a slide now and then.
-        return !v.exists || v.ahead(of: at) >= need || waited > 1.5 ? at : nil
+        return !v.exists || v.ahead(of: at) >= need || since > 1.5 ? at : nil
     }
 
     /// Whether it has to stop at `now`, because what comes next hasn't arrived. `read` is how far the pictures have been read.
     func runsDry(at now: Double, picture v: Side, sound s: Side, read: Double) -> Bool {
         if s.exists, !silent, s.first != nil, !s.ended {
-            // All of it comes too late to be heard: the pictures have to wait for it once.
-            if late > 0.8 { return true }
-            guard !s.waiting, now > s.last - 0.1 else { return false }
+            // Too much of it comes too late to be heard: the pictures have to wait for it once.
+            if late > 0.6 { return true }
+            guard !s.waiting, now > s.last - edge else { return false }
             // Where the pictures were read far beyond this place, there just isn't any sound here.
-            return !v.exists || read - now < 4
+            return !v.exists || read - now < max(4, lead + 2)
         }
         return v.exists && v.first != nil && !v.ended && !v.waiting && now > v.last - 0.03
     }
 
-    /// Whether there's enough again to go on from `at`, where it stopped.
-    mutating func goesOn(from at: Double, picture v: Side, sound s: Side, waited: Double, end: Bool) -> Bool {
+    /// It stops. `clock` is any clock that runs on.
+    mutating func stopped(at clock: Double) {
+        stops.removeAll { clock - $0 > 90 || $0 > clock }
+        stops.append(clock)
+        let n = min(stops.count, 4) - 1
+        cushion = [1.2, 2.5, 5, 8][n]; pause = [0, 1, 2.5, 4][n]
+    }
+    /// How often it stopped in the last minute and a half.
+    func stopped(since clock: Double) -> Int { stops.lazy.filter { clock - $0 <= 90 }.count }
+
+    /// Whether there's enough again to go on from `at`, where it stopped. `brim`: there's no room for more to come in.
+    mutating func goesOn(from at: Double, picture v: Side, sound s: Side, waited: Double, end: Bool, brim: Bool = false) -> Bool {
         late = 0
         if end { return true }
-        let pictures = v.exists && v.first != nil ? v.ahead(of: at) : nil
-        let sound = s.exists && s.first != nil && !silent ? s.ahead(of: at) : nil
-        let both = [pictures, sound].compactMap { $0 }
-        guard let least = both.min(), let most = both.max() else { return false }
-        if least > 1.2 || (waited > 5 && least > 0.2) { return true }
-        // The pictures are here and the sound isn't.
-        if let p = pictures, let q = sound, p > 1.2, q < 0.2, waited > 3 { silent = true; back = 0; return true }
-        // The sound is here, and pictures are few.
-        if let q = sound, q > 1.2, waited > 2 { return true }
-        return waited > 8 && most > 0.2
+        let p = v.exists && v.first != nil ? v : nil, q = s.exists && s.first != nil && !silent ? s : nil
+        let sides = [p, q].compactMap { $0 }
+        guard !sides.isEmpty, waited >= pause else { return false }
+        // It counts what has come in: of very large pictures only a few can be ready at a time.
+        let ready = sides.map { $0.ahead(of: at) }, store = brim ? .infinity : sides.map { $0.store(from: at) }.min() ?? 0
+        if (ready.min() ?? 0) > 0.3, store > cushion { return true }
+        // The pictures are here and the sound isn't, though it should have come with them.
+        if let p, let q, p.store(from: at) > lead + 1.2, q.store(from: at) < 0.2, waited > 3 { silent = true; back = 0; return true }
+        // The sound is here, and pictures are few, or take the phone longer.
+        if let q, q.ahead(of: at) > 0.3, brim || q.store(from: at) > cushion, waited > 2 { return true }
+        // It comes in too slowly for that: as soon as it's worth it.
+        if waited > min(15, 3 * cushion + 2), (q ?? p)?.ahead(of: at) ?? 0 > 0.3, store > max(0.6, cushion / 4) { return true }
+        return waited > 25 && (ready.max() ?? 0) > 0.3
     }
 
     /// A channel that lost a few seconds on its way: where to go on, when there's neither picture nor sound at `now`.
@@ -107,15 +146,17 @@ struct ClockRule {
         return ends.count == both.count ? ends.min() : nil
     }
 
-    /// A piece of sound has arrived; `now` is where the clock is, if it's running.
+    /// A piece of sound has arrived; `now` is where the clock is, if it's running. One that begins before that is left out.
     mutating func came(from: Double, to: Double, now: Double?) {
-        if let now, to < now { late += to - from } else { late = 0 }
+        if let now, from < now - Self.slack { late += to - from } else { late = max(0, late - (to - from) * 0.1) }
         // One that comes back has to do so for a while before it's waited for again.
         guard silent else { return }
         if abs(from - backUntil) > 0.5 { back = 0 }
         back += to - from; backUntil = to
         if back > 1 { silent = false }
     }
+    /// So much too late is still in time.
+    static let slack = 0.005
 }
 
 /// Keeps the times of a channel running on when its provider starts it anew or plays it in a loop. The times in the stream jump

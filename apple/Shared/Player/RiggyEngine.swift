@@ -10,6 +10,7 @@ import Libavcodec
 import Libavutil
 import Libswresample
 import Libswscale
+import os
 
 // MARK: - The view
 
@@ -54,12 +55,23 @@ final class RiggyEngine {
         var sound = "", channels = 0, hz = 0
         /// All that has come in so far, and how many seconds of it haven't been played yet.
         var bytes = 0, inStore = 0.0
+        /// In bits a second: what the stream needs and what comes in, as far as that's known; and that it comes in too slowly.
+        var needs = 0.0, comes = 0.0, slow = false
+        /// How often it had to stop lately, what of its sound and how many of its pictures came damaged, how many pictures were left
+        /// out, how often the decoder was made anew, and how long one picture takes it, in seconds.
+        var stops = 0, damagedSound = 0, damagedPictures = 0, skipped = 0, renewed = 0, each = 0.0
         /// What the sound is played with, while loud and quiet are evened out.
         var louder: Float?
         /// When the last picture is shown, and when that would have been if the sound weren't moved.
         var shown = 0.0, meant = 0.0
     }
 
+    #if DEBUG
+    /// For the tests: a phone that takes so long for every picture.
+    nonisolated(unsafe) static var toll = 0.0
+    /// And what it does, for finding out why.
+    nonisolated(unsafe) static var diary: ((String) -> Void)?
+    #endif
     let view = RiggyVideoView()
     private let audioRenderer = AVSampleBufferAudioRenderer()
     private let synchronizer = AVSampleBufferRenderSynchronizer()
@@ -168,6 +180,8 @@ final class RiggyEngine {
     var soundKey = ""
     /// The language the next stream's sound begins in, if it has it: "en".
     var speaks = ""
+    /// It has to wait again and again because the stream comes in too slowly: what it needs and what comes in, in bits a second.
+    var tooSlow: (needs: Double, comes: Double)? { session?.tooSlow }
     var facts: Facts? {
         guard let s = session, s.state == .playing else { return nil }
         let t = synchronizer.currentTime()
@@ -291,6 +305,13 @@ final class SoundTap: @unchecked Sendable {
 private let AVERROR_EOF_VALUE: Int32 = -Int32(bitPattern: UInt32(0x45) | UInt32(0x4F) << 8 | UInt32(0x46) << 16 | UInt32(0x20) << 24)
 private let AVERROR_EAGAIN_VALUE: Int32 = -EAGAIN
 private let AVERROR_EIO_VALUE: Int32 = -EIO
+/// The phone's decoder made nothing of a picture ("UNKN"), and there's no picture where one should be, or no decoder ("EXT ").
+private let AVERROR_UNKNOWN_VALUE: Int32 = -Int32(bitPattern: UInt32(0x55) | UInt32(0x4E) << 8 | UInt32(0x4B) << 16 | UInt32(0x4E) << 24)
+private let AVERROR_EXTERNAL_VALUE: Int32 = -Int32(bitPattern: UInt32(0x45) | UInt32(0x58) << 8 | UInt32(0x54) << 16 | UInt32(0x20) << 24)
+/// Our own mark on a packet: some that belong before it never came.
+private let HOLE_BEFORE: Int32 = 1 << 24
+/// Any clock that runs on, in seconds.
+private func ticking() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1e9 }
 private let NOPTS = Int64(bitPattern: 0x8000000000000000)
 private let TIME_BASE: Int64 = 1_000_000
 
@@ -367,6 +388,25 @@ private enum Loudness {
     }
 }
 
+/// How often channels had to stop in the last ten minutes: where that happens, the next one begins with more in store.
+private enum Experience {
+    private static let lock = NSLock()
+    private static var stops: [(clock: Double, large: Bool)] = []
+    static func stopped(large: Bool) { lock.lock(); stops.append((ticking(), large)); if stops.count > 60 { stops.removeFirst(30) }; lock.unlock() }
+    /// How much is to have come in before a stream begins. Very large pictures come in larger parts, and with longer pauses.
+    static func head(live: Bool, large: Bool) -> Double {
+        lock.lock(); let now = ticking(), n = stops.lazy.filter { now - $0.clock < 600 && $0.large == large }.count; lock.unlock()
+        let usual = large ? (live ? 2.5 : 1.5) : ClockRule.head(live: live)
+        return usual * (1 + 0.35 * Double(min(n, 3)))
+    }
+}
+
+/// How long it takes from the phone to the ear: headphones without a wire take a moment.
+private enum SoundDelay { static var now: Double { let s = AVAudioSession.sharedInstance().outputLatency; return s.isFinite ? max(0, s) : 0 } }
+
+/// How much of a stream may be kept in memory before it's played: more on a phone that has the room, for channels in 4K.
+private let mostInStore: Int = min(120 << 20, max(40 << 20, os_proc_available_memory() / 12))
+
 private final class Session {
     let url: String
     let userAgent: String
@@ -426,12 +466,23 @@ private final class Session {
         return t > now + 0.4
     }
     private var _facts = RiggyEngine.Facts()
+    private var _flow = Flow()
+    /// How many pictures didn't even go to the decoder.
+    private var _leftOut = 0
+    /// There's no room for more: it waits until some of it is played.
+    private var _brim = false
+    var tooSlow: (needs: Double, comes: Double)? {
+        locked { let now = ticking(); return _rule.stopped(since: now) >= 2 && _flow.slow(clock: now) ? _flow.speeds(clock: now) : nil }
+    }
     /// For counting how many pictures there are in a second.
     private var _countedFrom = -100.0, _counted = 0
     func facts(at now: Double?) -> RiggyEngine.Facts {
         locked {
-            var f = _facts
+            var f = _facts; let clock = ticking()
             if let now { f.inStore = max(0, max(_readTo, _lastVideo, _lastAudio) - now) }
+            f.skipped += _leftOut
+            if let s = _flow.speeds(clock: clock) { f.needs = s.needs; f.comes = s.comes; f.slow = _flow.slow(clock: clock) }
+            f.stops = _rule.stopped(since: clock)
             return f
         }
     }
@@ -491,6 +542,11 @@ private final class Session {
     }
 
     private func locked<T>(_ f: () -> T) -> T { lock.lock(); defer { lock.unlock() }; return f() }
+    private func note(_ s: @autoclosure () -> String) {
+        #if DEBUG
+        if let d = RiggyEngine.diary { d(s()) }
+        #endif
+    }
 
     func start() {
         let t = Thread { [self] in self.run() }
@@ -597,7 +653,9 @@ private final class Session {
                 continue
             }
             // Read well ahead (up to about 40 seconds), so short network hiccups are never noticed.
-            if vq.count > 1000 || aq.count > 2500 || vq.bytes + aq.bytes > 40 << 20 { Thread.sleep(forTimeInterval: 0.02); continue }
+            let kept = vq.bytes + aq.bytes, full = vq.count > 2000 || aq.count > 2500 || kept > mostInStore
+            locked { _brim = full || (_brim && kept > mostInStore / 10 * 9); if full { _flow.rested() } }
+            if full { Thread.sleep(forTimeInterval: 0.02); continue }
             let r = av_read_frame(fmt, pkt)
             if r == AVERROR_EAGAIN_VALUE { Thread.sleep(forTimeInterval: 0.01); continue }
             if r < 0 {
@@ -620,19 +678,25 @@ private final class Session {
                         base = Double(pkt.pointee.pts) * Double(st.pointee.time_base.num) / Double(st.pointee.time_base.den)
                     }
                     if si == vIndex {
+                        let t = stream(si).flatMap { seconds(pkt.pointee.dts != NOPTS ? pkt.pointee.dts : pkt.pointee.pts, $0) }
                         vq.push(pkt)
-                        if let st = stream(si), let t = seconds(pkt.pointee.dts != NOPTS ? pkt.pointee.dts : pkt.pointee.pts, st) { locked { _readTo = max(_readTo, t - _later) } }
+                        if let t { locked { _readTo = max(_readTo, t - _later) } }
                     } else {
+                        if newLine { newLine = false; pkt.pointee.flags |= HOLE_BEFORE }
                         aq.push(pkt)
-                        if let st = stream(si), let t = seconds(pkt.pointee.pts != NOPTS ? pkt.pointee.pts : pkt.pointee.dts, st) { locked { _readSound = max(_readSound, t) } }
+                        if let st = stream(si), let t = seconds(pkt.pointee.pts != NOPTS ? pkt.pointee.pts : pkt.pointee.dts, st) { locked { _readSound = max(_readSound, t); _rule.soundCame(at: t, read: _readTo) } }
                     }
                 }
             } else if let d = textDecoders[si] {
                 readSubtitle(pkt, d)
             }
+            locked { _flow.came(size, at: vIndex >= 0 ? _readTo : _readSound, clock: ticking()) }
             av_packet_unref(pkt)
         }
     }
+
+    /// What was being received when the connection broke came only in part; and some of the sound may be missing after that.
+    private var torn: Set<Int32> = [], newLine = false
 
     private var networkBroke: Bool { _io.map { riggy_io_last_error($0) != 0 } ?? false }
     private func networkError(_ fallback: String) -> String {
@@ -652,9 +716,11 @@ private final class Session {
         let raw = pkt.pointee.dts != NOPTS ? pkt.pointee.dts : pkt.pointee.pts
         guard raw != NOPTS else { return true }
         let tb = Double(st.pointee.time_base.num) / Double(st.pointee.time_base.den)
-        if let io = _io { let n = riggy_io_reopened(io); if n != reopened { reopened = n; times.reconnected() } }
+        if let io = _io { let n = riggy_io_reopened(io); if n != reopened { reopened = n; times.reconnected(); torn = [vIndex, aIndex]; newLine = true } }
+        // The connection broke in the middle of this one. The new connection brings it again, and whole.
+        if torn.remove(si) != nil { note(String(format: "%@ at %.2f was torn", si == vIndex ? "picture" : "sound", Double(raw) * tb - (base ?? 0))); return false }
         let there = Double(raw) * tb
-        guard let t = times.place(there, of: si, lasts: pkt.pointee.duration > 0 ? Double(pkt.pointee.duration) * tb : 0.04) else { return false }
+        guard let t = times.place(there, of: si, lasts: pkt.pointee.duration > 0 ? Double(pkt.pointee.duration) * tb : 0.04) else { note(String(format: "%@ at %.2f was here", si == vIndex ? "picture" : "sound", there - (base ?? 0))); return false }
         let ticks = Int64(((t - there) / tb).rounded())
         if ticks != 0 {
             if pkt.pointee.pts != NOPTS { pkt.pointee.pts += ticks }
@@ -779,6 +845,8 @@ private final class Session {
         aIndex = av_find_best_stream(fmt, AVMEDIA_TYPE_AUDIO, -1, vIndex, nil, 0)
         if vIndex < 0 { vIndex = -1 }
         if aIndex < 0 { aIndex = -1 }
+        // The first moment of a channel in 4K has a lot of picture, and maybe nothing of its sound yet. That it has one is known.
+        if aIndex < 0, let i = (0..<Int32(fmt.pointee.nb_streams)).first(where: { i in stream(i).map { $0.pointee.codecpar.pointee.codec_type == AVMEDIA_TYPE_AUDIO && $0.pointee.codecpar.pointee.codec_id != AV_CODEC_ID_NONE } ?? false }) { aIndex = i }
         if let i = spoken(speaks) { aIndex = i }
         // Radio stations often carry a still cover picture: that isn't video.
         if let st = stream(vIndex), st.pointee.disposition & AV_DISPOSITION_ATTACHED_PIC != 0 { vIndex = -1 }
@@ -790,9 +858,17 @@ private final class Session {
         let codec = stream(vIndex).map { String(cString: avcodec_get_name($0.pointee.codecpar.pointee.codec_id)) } ?? ""
         var pace = 0.0
         if let r = stream(vIndex)?.pointee.avg_frame_rate, r.den > 0, r.num > 0 { pace = Double(r.num) / Double(r.den) }
-        locked { _facts.format = packed; _facts.picture = codec; _facts.perSecond = pace < 121 ? pace : 0 }
+        let size = stream(vIndex).map { Int($0.pointee.codecpar.pointee.width) * Int($0.pointee.codecpar.pointee.height) } ?? 0
+        locked { _facts.format = packed; _facts.picture = codec; _facts.perSecond = pace < 121 ? pace : 0; knowsSize(size); _rule.edge = 0.1 + min(0.4, SoundDelay.now) }
         refreshAudioTracks()
         findSubtitles()
+    }
+
+    /// Pictures of 4K: they come in larger parts, and only the phone's own decoder makes them in time. Under `lock`.
+    private var _large = false
+    private func knowsSize(_ pixels: Int) {
+        let large = pixels > 1920 * 1200
+        if large != _large || !_clockStarted { _large = large; _rule.head = Experience.head(live: live, large: large) }
     }
 
     var speaks = ""
@@ -892,7 +968,7 @@ private final class Session {
             _resumeAt = nil
             _firstVideo = nil; _firstAudio = nil
             _lastVideo = 0; _lastAudio = 0
-            _rule = ClockRule(live: live); _readTo = 0; _readSound = 0; _gapsVideo = []; _gapsAudio = []
+            _rule = _rule.anew(); _readTo = 0; _readSound = 0; _gapsVideo = []; _gapsAudio = []
             _dropBefore = target
             _startWait = Date()
         }
@@ -929,13 +1005,14 @@ private final class Session {
         threadsCond.unlock()
     }
 
-    private func openCodec(_ st: UnsafeMutablePointer<AVStream>, hardware: Bool, hw: inout UnsafeMutablePointer<AVBufferRef>?) -> UnsafeMutablePointer<AVCodecContext>? {
-        guard let par = st.pointee.codecpar, let codec = avcodec_find_decoder(par.pointee.codec_id),
+    /// `hands`: how many threads it may use; 0 is as many as it likes.
+    private func openCodec(_ st: UnsafeMutablePointer<AVStream>, hardware: Bool, hands: Int32 = 0, named: String? = nil, hw: inout UnsafeMutablePointer<AVBufferRef>?) -> UnsafeMutablePointer<AVCodecContext>? {
+        guard let par = st.pointee.codecpar, let codec = named.map({ avcodec_find_decoder_by_name($0) }) ?? avcodec_find_decoder(par.pointee.codec_id),
               let ctx = avcodec_alloc_context3(codec) else { return nil }
         var c: UnsafeMutablePointer<AVCodecContext>? = ctx
         if avcodec_parameters_to_context(ctx, par) < 0 { avcodec_free_context(&c); return nil }
         ctx.pointee.pkt_timebase = st.pointee.time_base
-        ctx.pointee.thread_count = 0
+        ctx.pointee.thread_count = hands
         if hardware {
             // The phone's hardware decoder for H.264 / HEVC (8 and 10-bit); FFmpeg's own decoder takes
             // over by itself for anything the hardware can't do (MPEG-2, for example).
@@ -955,10 +1032,23 @@ private final class Session {
         return t - (base ?? t)
     }
 
+    /// Where the clock is, or stands and waits; nil before it was started.
+    private func place() -> Double? {
+        let (runs, held) = locked { (_clockStarted, _resumeAt) }
+        guard runs else { return held }
+        guard let t = synchronizer?.currentTime(), t.isValid, !t.isIndefinite else { return nil }
+        return t.seconds
+    }
+
     private func videoLoop() {
-        guard let st = stream(vIndex) else { return }
+        guard let st = stream(vIndex), let par = st.pointee.codecpar else { return }
+        // These two the phone's own decoder makes, one after another. For the others FFmpeg's take as many hands as there are.
+        let known = par.pointee.codec_id == AV_CODEC_ID_H264 || par.pointee.codec_id == AV_CODEC_ID_HEVC
+        // Channels don't always say which pictures are whole.
+        let unmarked = live && par.pointee.codec_id == AV_CODEC_ID_H264
+        var rule = PictureRule(known: known, large: Int(par.pointee.width) * Int(par.pointee.height) > 1920 * 1200)
         var hw: UnsafeMutablePointer<AVBufferRef>?
-        var ctx = openCodec(st, hardware: true, hw: &hw)
+        var ctx = openCodec(st, hardware: true, hands: known ? 1 : 0, hw: &hw)
         var sws: UnsafeMutablePointer<SwsContext>?
         var pool: CVPixelBufferPool?
         var poolSize = (0, 0)
@@ -969,23 +1059,40 @@ private final class Session {
             if let s = sws { sws_freeContext(s) }
             av_frame_free(&framePtr)
         }
-        guard let vctx = ctx, let frame = framePtr else { return }
+        guard ctx != nil, let frame = framePtr else { return }
         var serial = vq.serial
         var flushedAtEnd = false
-        var kind = (byPhone: false, interlaced: false), told = false
+        var kind = (byPhone: false, interlaced: false), told = false, lastShown = 0.0, each = 0.0, counted = -1.0
+        if live { rule.begins(at: ticking()) }
+        #if DEBUG
+        var before = PictureRule.Step.make
+        #endif
 
+        func trouble(_ e: Int32) {
+            rule.failed(e == AVERROR_UNKNOWN_VALUE ? .picture : e == AVERROR_EXTERNAL_VALUE ? .decoder : .data, clock: ticking())
+        }
+        /// Everything that has come out of the decoder.
         func emit() {
-            while !abort.isSet {
-                if avcodec_receive_frame(vctx, frame) < 0 { return }
+            var wrong = 0
+            while !abort.isSet, let vctx = ctx {
+                let e = avcodec_receive_frame(vctx, frame)
+                if e == AVERROR_EAGAIN_VALUE || e == AVERROR_EOF_VALUE { return }
+                if e < 0 { trouble(e); wrong += 1; if wrong > 8 { return }; continue }
                 defer { av_frame_unref(frame) }
                 // 8: AV_FRAME_FLAG_INTERLACED
                 let k = (byPhone: frame.pointee.format == AV_PIX_FMT_VIDEOTOOLBOX.rawValue, interlaced: frame.pointee.flags & 8 != 0)
                 if !told || k != kind { told = true; kind = k; locked { _facts.byPhone = k.byPhone; _facts.interlaced = k.interlaced } }
+                rule.large = Int(frame.pointee.width) * Int(frame.pointee.height) > 1920 * 1200
+                let clock = ticking()
+                rule.came(byPhone: k.byPhone, clock: clock)
                 let pts = frame.pointee.best_effort_timestamp != NOPTS ? frame.pointee.best_effort_timestamp : frame.pointee.pts
                 guard let t = seconds(pts, st) else { continue }
                 if let d = locked({ _dropBefore }), t < d - 0.05 { continue }
-                guard let pb = pixelBuffer(frame, &sws, &pool, &poolSize) else { continue }
                 let moved = locked { () -> Double in _facts.meant = t; _facts.shown = t - _later; return t - _later }
+                // Its time is over: now and then one all the same, so that something moves.
+                if clock - lastShown < 0.2, clockStarted, let now = place(), moved < now - 0.1 { locked { _facts.skipped += 1 }; continue }
+                guard let pb = pixelBuffer(frame, &sws, &pool, &poolSize) else { continue }
+                lastShown = ticking()
                 enqueueVideo(pb, at: moved, serial: serial)
             }
         }
@@ -993,17 +1100,50 @@ private final class Session {
         while !abort.isSet {
             guard let (pkt, s) = vq.pop() else {
                 checkUnderrun()
-                if vq.isDrained && !flushedAtEnd {
+                if vq.isDrained && !flushedAtEnd, let vctx = ctx {
                     flushedAtEnd = true
                     avcodec_send_packet(vctx, nil); emit(); avcodec_flush_buffers(vctx)
                     maybeStartClock(force: aIndex < 0 || aq.isDrained)
                 }
                 continue
             }
-            if s != serial { serial = s; avcodec_flush_buffers(vctx); flushedAtEnd = false }
             var p: UnsafeMutablePointer<AVPacket>? = pkt
-            if avcodec_send_packet(vctx, pkt) >= 0 { emit() }
-            av_packet_free(&p)
+            defer { av_packet_free(&p) }
+            if s != serial { serial = s; if let ctx { avcodec_flush_buffers(ctx) }; flushedAtEnd = false; ahead = []; rule.elsewhere() }
+            // 1: AV_PKT_FLAG_KEY
+            let key = pkt.pointee.flags & 1 != 0 || (unmarked && pkt.pointee.data.map { WholePicture.h264($0, count: Int(pkt.pointee.size)) } == true), clock = ticking()
+            let t = seconds(pkt.pointee.pts != NOPTS ? pkt.pointee.pts : pkt.pointee.dts, st)
+            var behind = -1.0
+            if let t, let now = place() { behind = now - (t - later) }
+            // A film begins again at a key picture before the place that was asked for: all up to there is made as fast as it goes.
+            if let t, let d = locked({ _dropBefore }), t < d { behind = -1 }
+            let step = rule.next(key: key, behind: behind, clock: clock)
+            #if DEBUG
+            if step != before { before = step; note(String(format: "%@ at %.2f, %.2f behind%@", "\(step)", t ?? 0, behind, key ? ", a key" : "")) }
+            #endif
+            if clock - counted > 0.5 { counted = clock; let (a, b, c) = (rule.damaged, rule.skipped, rule.renewed), one = each; locked { _facts.damagedPictures = a; _leftOut = b; _facts.renewed = c; _facts.each = one } }
+            switch step {
+            case .skip: continue
+            case .renew(let byPhone):
+                // What it still holds comes out first.
+                if let vctx = ctx { avcodec_send_packet(vctx, nil); emit() }
+                avcodec_free_context(&ctx)
+                let hands = Int32(max(2, ProcessInfo.processInfo.activeProcessorCount - 1))
+                ctx = openCodec(st, hardware: byPhone, hands: byPhone ? 1 : hands, hw: &hw) ?? openCodec(st, hardware: false, hands: hands, hw: &hw)
+            case .make, .sparing: break
+            }
+            guard let vctx = ctx else { return }
+            vctx.pointee.skip_frame = step == .sparing ? AVDISCARD_NONREF : AVDISCARD_DEFAULT
+            let from = ticking()
+            let e = avcodec_send_packet(vctx, pkt)
+            #if DEBUG
+            // One that's left out takes no time.
+            if RiggyEngine.toll > 0, step != .sparing || ticking() - from > 0.0001 { Thread.sleep(forTimeInterval: RiggyEngine.toll) }
+            #endif
+            let took = ticking() - from
+            each += (min(took, 0.5) - each) * (each == 0 ? 1 : 0.02)
+            if e < 0, e != AVERROR_EAGAIN_VALUE, e != AVERROR_EOF_VALUE { trouble(e) }
+            emit()
         }
     }
 
@@ -1060,8 +1200,13 @@ private final class Session {
             locked { _spots.append((t, s)); if _spots.count > 30 { _spots.removeFirst(_spots.count - 30) } }
         }
         var full = false
-        while !abort.isSet && vq.serial == serial && (!layer.isReadyForMoreMediaData || early(t)) {
+        let most = PictureRule.ahead(bytes: CVPixelBufferGetDataSize(pb))
+        while !abort.isSet && vq.serial == serial && (crowded(t, most) || early(t)) {
             if layer.status == .failed { layer.flush() }
+            // It will begin where the sound does: those before that won't be seen, and only take up the room.
+            if locked({ !_clockStarted && _resumeAt == nil && _firstAudio.map { a in t <= a && (live || a - (_firstVideo ?? a) <= 3) } == true }) {
+                renderLock.lock(); if vq.serial == serial, !clockStarted { layer.flush(); ahead = [] }; renderLock.unlock()
+            }
             if !full { full = true; locked { _fullVideo = true } }
             tick()
             Thread.sleep(forTimeInterval: 0.005)
@@ -1073,6 +1218,7 @@ private final class Session {
         if abort.isSet || vq.serial != serial { return }
         if layer.status == .failed { layer.flush() }
         layer.enqueue(sb)
+        ahead.append(t)
         let w = CVPixelBufferGetWidth(pb), h = CVPixelBufferGetHeight(pb)
         locked {
             // Some channels have a picture only now and then: that's no gap.
@@ -1086,8 +1232,22 @@ private final class Session {
             _pictures += 1
             if _videoSize.width != CGFloat(w) || _videoSize.height != CGFloat(h) { _videoSize = CGSize(width: w, height: h) }
             _facts.width = w; _facts.height = h
+            knowsSize(w * h)
         }
         maybeStartClock(force: false)
+    }
+
+    /// The pictures that were handed over and haven't been shown yet (picture thread only).
+    private var ahead: [Double] = []
+    /// Half a second of them is enough, and `most` is as many as there's room for: one of 4K takes 25 MB.
+    ///
+    /// The screen itself says that it has enough after five to seven (`isReadyForMoreMediaData`). With fifty in a second that's less
+    /// than a tenth of a second, and a single large picture that takes the decoder longer than that is seen as a jolt. It takes more all the same.
+    private func crowded(_ t: Double, _ most: Int) -> Bool {
+        let now = place()
+        if let now { ahead.removeAll { $0 <= now } }
+        guard ahead.count >= 8 else { return false }
+        return ahead.count >= most || t - (now ?? ahead[0]) > 0.5
     }
 
     private let outRate = Int32(SoundLine.rate)
@@ -1110,6 +1270,12 @@ private final class Session {
         guard let frame = framePtr else { return }
         var serial = aq.serial
         var flushedAtEnd = false
+        /// Some that came just now were damaged on their way: the next few are looked at more closely. And how many were left out.
+        var doubtful = 0, damaged = 0
+        /// Dolby's pieces carry a sum that says whether they're whole.
+        var dolby: Dolby?
+        /// So many in a row that came whole and couldn't be read: then Apple's own decoder may know more.
+        var unread = 0, apple = false
         #if DEBUG
         SoundTap.shared.fresh()
         #endif
@@ -1121,10 +1287,13 @@ private final class Session {
                 // The first few pieces of a channel often don't say when they're to be heard: they come right after one another.
                 let t = seconds(pts, st)
                 if let t, let d = locked({ _dropBefore }), t < d - 0.05 { continue }
-                for s in convert(frame, at: t, swr: &swr, line: &line) { enqueueAudio(s, serial: serial) }
+                // It couldn't be read, and was made up: a hum, mostly.
+                if frame.pointee.decode_error_flags != 0 { line.broken(); damaged += 1; unread += 1; continue }
+                unread = 0
+                for s in convert(frame, at: t, doubtful: doubtful > 0, proven: dolby?.counts ?? false, swr: &swr, line: &line) { enqueueAudio(s, serial: serial) }
             }
             let shape = soundShape, louder = line.evens ? line.factor : nil
-            locked { _soundBreaks = line.breaks; _facts.hz = Int(shape.0); _facts.channels = Int(shape.2); _facts.louder = louder }
+            locked { _soundBreaks = line.breaks; _facts.hz = Int(shape.0); _facts.channels = Int(shape.2); _facts.louder = louder; _facts.damagedSound = max(damaged, line.filled) }
         }
 
         while !abort.isSet {
@@ -1136,7 +1305,8 @@ private final class Session {
                 current = wanted
                 if let st = stream(wanted) {
                     ctx = openCodec(st, hardware: false, hw: &noHw)
-                    let codec = String(cString: avcodec_get_name(st.pointee.codecpar.pointee.codec_id))
+                    let id = st.pointee.codecpar.pointee.codec_id, codec = String(cString: avcodec_get_name(id))
+                    dolby = id == AV_CODEC_ID_AC3 || id == AV_CODEC_ID_EAC3 ? Dolby() : nil; unread = 0; apple = false
                     locked { _facts.sound = codec }
                 }
             }
@@ -1159,12 +1329,23 @@ private final class Session {
             var p: UnsafeMutablePointer<AVPacket>? = pkt
             defer { av_packet_free(&p) }
             guard pkt.pointee.stream_index == current, let actx = ctx, let st = stream(current) else { continue }
-            if avcodec_send_packet(actx, pkt) >= 0 { decoded(actx, st) }
+            // 2: AV_PKT_FLAG_CORRUPT
+            if pkt.pointee.flags & (2 | HOLE_BEFORE) != 0 { doubtful = 4; pkt.pointee.flags &= ~HOLE_BEFORE } else if doubtful > 0 { doubtful -= 1 }
+            // One that isn't whole isn't given to the decoder at all: it would make a loud beep of it.
+            if dolby != nil, let d = pkt.pointee.data, dolby?.plays(Dolby.whole(d, count: Int(pkt.pointee.size))) == false { line.broken(); damaged += 1; continue }
+            if avcodec_send_packet(actx, pkt) >= 0 { decoded(actx, st) } else { line.broken(); damaged += 1; unread += 1; doubtful = max(doubtful, 2) }
+            if unread >= 12, !apple {
+                apple = true
+                let codec = String(cString: avcodec_get_name(st.pointee.codecpar.pointee.codec_id))
+                note("sound: \(unread) in a row weren't read, trying Apple's decoder")
+                if let own = openCodec(st, hardware: false, named: codec + "_at", hw: &noHw) { avcodec_free_context(&ctx); ctx = own; unread = 0 }
+            }
         }
     }
 
     /// A decoded piece as two channels for the phone, put on the line with those before it (see SoundLine).
-    private func convert(_ frame: UnsafeMutablePointer<AVFrame>, at t: Double?, swr: inout OpaquePointer?, line: inout SoundLine) -> [SoundLine.Stretch] {
+    /// `doubtful`: it may have come damaged. `proven`: this piece hasn't, but one before it may be missing.
+    private func convert(_ frame: UnsafeMutablePointer<AVFrame>, at t: Double?, doubtful: Bool, proven: Bool, swr: inout OpaquePointer?, line: inout SoundLine) -> [SoundLine.Stretch] {
         let shape = (frame.pointee.sample_rate, frame.pointee.format, frame.pointee.ch_layout.nb_channels)
         if swr != nil && shape != soundShape { swr_free(&swr) }
         if swr == nil {
@@ -1190,7 +1371,8 @@ private final class Session {
             let made = swr_convert(swr, &out, maxOut, input, frame.pointee.nb_samples)
             guard made > 0, let p = raw.baseAddress?.assumingMemoryBound(to: Float.self) else { return [] }
             guard let at = t.map({ $0 - held }) ?? line.next else { return [] }
-            return line.add(p, count: Int(made), at: at)
+            if doubtful, !proven, line.absurd(p, count: Int(made)) { line.broken(); return [] }
+            return line.add(p, count: Int(made), at: at, doubtful: doubtful)
         }
     }
 
@@ -1205,8 +1387,11 @@ private final class Session {
         return fd
     }()
 
-    private func enqueueAudio(_ s: SoundLine.Stretch, serial: Int) {
+    /// The piece before was left out, so this one begins softly (sound thread only).
+    private var rises = false
+    private func enqueueAudio(_ given: SoundLine.Stretch, serial: Int) {
         guard let soundFormat else { return }
+        let s = rises ? given.rising : given
         let n = s.samples.count / 2, len = n * 8
         var block: CMBlockBuffer?
         CMBlockBufferCreateWithMemoryBlock(allocator: nil, memoryBlock: nil, blockLength: len, blockAllocator: nil,
@@ -1238,16 +1423,19 @@ private final class Session {
         defer { renderLock.unlock() }
         if abort.isSet || aq.serial != serial { return }
         if audio.status == .failed || (before && full) { audio.flush() }
-        if !before { audio.enqueue(sb) }
-        #if DEBUG
-        if before { SoundTap.shared.fresh() } else { SoundTap.shared.add(s, now: clockStarted ? synchronizer?.currentTime().seconds : nil) }
-        #endif
         let now = synchronizer?.currentTime().seconds
+        // Its time has begun already. The rest of it alone would be a buzz, with one such rest after another: it's left out whole.
+        let late = !before && now.map { n in from < n - ClockRule.slack && locked { _clockStarted && !_paused } } == true
+        rises = late
+        if !before && !late { audio.enqueue(sb) }
+        #if DEBUG
+        if before { SoundTap.shared.fresh() } else { SoundTap.shared.add(s, now: clockStarted ? now : nil) }
+        #endif
         locked {
             if _firstAudio == nil { _firstAudio = from } else if from - _lastAudio > 0.3 { note(&_gapsAudio, _lastAudio, from) }
             _rule.came(from: from, to: to, now: _clockStarted && !_paused ? now : nil)
             _lastAudio = to
-            if !before { _soundPlayed += n }
+            if !before && !late { _soundPlayed += n }
         }
         maybeStartClock(force: false)
     }
@@ -1296,9 +1484,9 @@ private final class Session {
             if let at = _resumeAt {
                 // Carrying on after running dry: it gathers a bit more first, so it doesn't stop again.
                 let from = _rule.leap(at: at, picture: v, sound: s) ?? at
-                return _rule.goesOn(from: from, picture: v, sound: s, waited: waited, end: force) ? (from, rate) : nil
+                return _rule.goesOn(from: from, picture: v, sound: s, waited: waited, end: force, brim: _brim) ? (from, rate) : nil
             }
-            return _rule.start(picture: v, sound: s, read: _readTo, waited: waited, end: force).map { ($0, rate) }
+            return _rule.start(picture: v, sound: s, read: _readTo, waited: waited, end: force, brim: _brim).map { ($0, rate) }
         }
         guard let go else { return }
         // The clock is set before anyone may read it, so the old stream's time never shows.
@@ -1332,6 +1520,8 @@ private final class Session {
             // Not a moment later than where the sound ends: it goes on from there.
             _resumeAt = s.exists && s.last < now && s.last > now - 0.3 ? s.last : now
             _startWait = Date()
+            _rule.stopped(at: ticking())
+            Experience.stopped(large: _large)
             return true
         }
         if dry { sync.rate = 0 }
@@ -1370,6 +1560,7 @@ final class RiggyEngine {
     func selectSubtitle(id: Int?) {}
     struct Facts: Equatable {}
     var facts: Facts? { nil }
+    var tooSlow: (needs: Double, comes: Double)? { nil }
     var evens = false
     var soundKey = ""
     var speaks = ""
