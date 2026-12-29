@@ -107,6 +107,7 @@ final class RiggyEngine {
         s.wantsSpots = !lit.isEmpty
         s.evens = evens
         s.later = later
+        s.close = close
         session = s
         Self.last = s
         Self.showing = self
@@ -159,6 +160,8 @@ final class RiggyEngine {
     var evens = false { didSet { if evens != oldValue { session?.evens = evens } } }
     /// By how many seconds the sound is to be later than the picture; sooner when it's less than 0.
     var later = 0.0 { didSet { if later != oldValue { session?.later = later } } }
+    /// Pictures are handed over only just before their time, so that a change of `later` is seen at once.
+    var close = false { didSet { if close != oldValue { session?.close = close } } }
     /// What the next stream is remembered by, for how loud it is.
     var soundKey = ""
     var facts: Facts? {
@@ -411,6 +414,13 @@ private final class Session {
     /// It's the pictures that are moved: the sound would break.
     private var _later = 0.0
     var later: Double { get { locked { _later } } set { locked { _later = newValue } } }
+    private var _close = false
+    var close: Bool { get { locked { _close } } set { locked { _close = newValue } } }
+    /// It's too early for this picture.
+    private func early(_ t: Double) -> Bool {
+        guard locked({ _close && _clockStarted }), let now = synchronizer?.currentTime().seconds else { return false }
+        return t > now + 0.4
+    }
     private var _facts = RiggyEngine.Facts()
     /// For counting how many pictures there are in a second.
     private var _countedFrom = -100.0, _counted = 0
@@ -425,7 +435,7 @@ private final class Session {
     /// When the clock starts, stops and goes on.
     private var _rule: ClockRule
     /// How far the pictures have been read, whether the phone has room for more of either, and where parts of them are missing.
-    private var _readTo = 0.0, _fullVideo = false, _fullAudio = false, _usualStep = 0.04
+    private var _readTo = 0.0, _readSound = 0.0, _fullVideo = false, _fullAudio = false, _usualStep = 0.04
     private var _gapsVideo: [(from: Double, to: Double)] = [], _gapsAudio: [(from: Double, to: Double)] = []
     /// Very small copies of the picture, now and then, while something wants its light.
     private var _spots: [(t: Double, rgb: [UInt8])] = []
@@ -610,7 +620,10 @@ private final class Session {
                     if si == vIndex {
                         vq.push(pkt)
                         if let st = stream(si), let t = seconds(pkt.pointee.dts != NOPTS ? pkt.pointee.dts : pkt.pointee.pts, st) { locked { _readTo = max(_readTo, t - _later) } }
-                    } else { aq.push(pkt) }
+                    } else {
+                        aq.push(pkt)
+                        if let st = stream(si), let t = seconds(pkt.pointee.pts != NOPTS ? pkt.pointee.pts : pkt.pointee.dts, st) { locked { _readSound = max(_readSound, t) } }
+                    }
                 }
             } else if let d = textDecoders[si] {
                 readSubtitle(pkt, d)
@@ -772,7 +785,8 @@ private final class Session {
         }
         let packed = fmt.pointee.iformat.map { String(cString: $0.pointee.name) } ?? ""
         let codec = stream(vIndex).map { String(cString: avcodec_get_name($0.pointee.codecpar.pointee.codec_id)) } ?? ""
-        let pace = stream(vIndex).map { $0.pointee.avg_frame_rate }.flatMap { $0.den > 0 && $0.num > 0 ? Double($0.num) / Double($0.den) : nil } ?? 0
+        var pace = 0.0
+        if let r = stream(vIndex)?.pointee.avg_frame_rate, r.den > 0, r.num > 0 { pace = Double(r.num) / Double(r.den) }
         locked { _facts.format = packed; _facts.picture = codec; _facts.perSecond = pace < 121 ? pace : 0 }
         refreshAudioTracks()
         findSubtitles()
@@ -860,7 +874,7 @@ private final class Session {
             _resumeAt = nil
             _firstVideo = nil; _firstAudio = nil
             _lastVideo = 0; _lastAudio = 0
-            _rule = ClockRule(live: live); _readTo = 0; _gapsVideo = []; _gapsAudio = []
+            _rule = ClockRule(live: live); _readTo = 0; _readSound = 0; _gapsVideo = []; _gapsAudio = []
             _dropBefore = target
             _startWait = Date()
         }
@@ -1028,7 +1042,7 @@ private final class Session {
             locked { _spots.append((t, s)); if _spots.count > 30 { _spots.removeFirst(_spots.count - 30) } }
         }
         var full = false
-        while !layer.isReadyForMoreMediaData && !abort.isSet && vq.serial == serial {
+        while !abort.isSet && vq.serial == serial && (!layer.isReadyForMoreMediaData || early(t)) {
             if layer.status == .failed { layer.flush() }
             if !full { full = true; locked { _fullVideo = true } }
             tick()
@@ -1086,8 +1100,9 @@ private final class Session {
             while !abort.isSet, avcodec_receive_frame(actx, frame) >= 0 {
                 defer { av_frame_unref(frame) }
                 let pts = frame.pointee.best_effort_timestamp != NOPTS ? frame.pointee.best_effort_timestamp : frame.pointee.pts
-                guard let t = seconds(pts, st) else { continue }
-                if let d = locked({ _dropBefore }), t < d - 0.05 { continue }
+                // The first few pieces of a channel often don't say when they're to be heard: they come right after one another.
+                let t = seconds(pts, st)
+                if let t, let d = locked({ _dropBefore }), t < d - 0.05 { continue }
                 for s in convert(frame, at: t, swr: &swr, line: &line) { enqueueAudio(s, serial: serial) }
             }
             let shape = soundShape, louder = line.evens ? line.factor : nil
@@ -1131,7 +1146,7 @@ private final class Session {
     }
 
     /// A decoded piece as two channels for the phone, put on the line with those before it (see SoundLine).
-    private func convert(_ frame: UnsafeMutablePointer<AVFrame>, at t: Double, swr: inout OpaquePointer?, line: inout SoundLine) -> [SoundLine.Stretch] {
+    private func convert(_ frame: UnsafeMutablePointer<AVFrame>, at t: Double?, swr: inout OpaquePointer?, line: inout SoundLine) -> [SoundLine.Stretch] {
         let shape = (frame.pointee.sample_rate, frame.pointee.format, frame.pointee.ch_layout.nb_channels)
         if swr != nil && shape != soundShape { swr_free(&swr) }
         if swr == nil {
@@ -1156,7 +1171,8 @@ private final class Session {
             let input = UnsafeRawPointer(frame.pointee.extended_data).assumingMemoryBound(to: UnsafePointer<UInt8>?.self)
             let made = swr_convert(swr, &out, maxOut, input, frame.pointee.nb_samples)
             guard made > 0, let p = raw.baseAddress?.assumingMemoryBound(to: Float.self) else { return [] }
-            return line.add(p, count: Int(made), at: t - held)
+            guard let at = t.map({ $0 - held }) ?? line.next else { return [] }
+            return line.add(p, count: Int(made), at: at)
         }
     }
 
@@ -1229,8 +1245,8 @@ private final class Session {
     /// Both halves as the clock's rule sees them; under `lock`.
     private func sides() -> (picture: ClockRule.Side, sound: ClockRule.Side) {
         // A picture is there for a moment too; `_lastVideo` is where that begins.
-        (ClockRule.Side(exists: vIndex >= 0, first: _firstVideo, last: _lastVideo + 0.02, waiting: vq.count > 0, full: _fullVideo, ended: vq.isDrained, gaps: _gapsVideo),
-         ClockRule.Side(exists: aIndex >= 0, first: _firstAudio, last: _lastAudio, waiting: aq.count > 0, full: _fullAudio, ended: aq.isDrained, gaps: _gapsAudio))
+        (ClockRule.Side(exists: vIndex >= 0, first: _firstVideo, last: _lastVideo + 0.02, waiting: vq.count > 0, full: _fullVideo, ended: vq.isDrained, gaps: _gapsVideo, read: _readTo),
+         ClockRule.Side(exists: aIndex >= 0, first: _firstAudio, last: _lastAudio, waiting: aq.count > 0, full: _fullAudio, ended: aq.isDrained, gaps: _gapsAudio, read: _readSound))
     }
 
     /// While the phone has no room for more: the clock may have to start, or to leap over a part that's missing.
@@ -1339,5 +1355,6 @@ final class RiggyEngine {
     var evens = false
     var soundKey = ""
     var later = 0.0
+    var close = false
 }
 #endif

@@ -57,6 +57,8 @@ struct SoundLine {
     private(set) var nudges = 0
 
     private var end: Int? { start.map { $0 + (ready.count + raw.count) / 2 } }
+    /// When a piece that doesn't say when it's to be heard is: right after the one before.
+    var next: Double? { end.map { Double($0) / Double(Self.rate) } }
 
     /// Forgets everything, for another place in the film or another sound track. It's as loud there as here.
     mutating func reset() {

@@ -22,15 +22,21 @@ struct ClockRule {
         var ended = false
         /// Where a part of it is missing.
         var gaps: [(from: Double, to: Double)] = []
+        /// How far it has come in, decoded or not.
+        var read = 0.0
 
         /// How much there is from a place on.
         func ahead(of at: Double) -> Double { full && last > at ? .infinity : last - at }
+        /// How much has come in from a place on.
+        func store(from at: Double) -> Double { max(read, last) - at }
     }
 
     var live = false
     /// The pictures come and the sound doesn't: it isn't waited for until it comes again.
     private(set) var silent = false
     private var back = 0.0, backUntil = 0.0
+    /// Since when it could have started, but with next to nothing in store.
+    private var thin: Double?
     /// How much sound came after its time, one piece after another.
     private var late = 0.0
 
@@ -49,9 +55,18 @@ struct ClockRule {
         }
         // Where both have something. In a film where one of them begins much later, that would leave out a part of it.
         let at = !live && latest - earliest > 3 ? earliest : latest
+        // The phone has no room for all the sound before a film's first picture: it's heard until that comes.
+        if !live, s.exists, let first = s.first, s.full, s.last <= at { return first }
         if end || waited > 5 { return at }
         let need = live ? 0.4 : 0.25
         guard !s.exists || s.ahead(of: at) >= need else { return nil }
+        // Most channels send a few seconds at once when they're opened. One that doesn't would stop at its first hiccup: it
+        // waits until there's a little more, once.
+        let store = min(v.exists ? v.store(from: at) : .infinity, s.exists ? s.store(from: at) : .infinity)
+        if live, store < 1.2 {
+            if thin == nil { thin = waited }
+            if let since = thin, waited - since < 1.2 { return nil }
+        }
         // Some have very few pictures: a radio station with a slide now and then.
         return !v.exists || v.ahead(of: at) >= need || waited > 1.5 ? at : nil
     }

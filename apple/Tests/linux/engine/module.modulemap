@@ -1,0 +1,9 @@
+module CFF [system] {
+  header "cff.h"
+  link "avformat"
+  link "avcodec"
+  link "avutil"
+  link "swresample"
+  link "swscale"
+  export *
+}

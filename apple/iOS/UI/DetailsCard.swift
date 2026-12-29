@@ -69,7 +69,7 @@ struct DetailsCard: View {
     }
 }
 
-/// The sound a little sooner or later, until words and lips are together. Each press is heard and seen a moment later.
+/// The sound a little sooner or later, until words and lips are together. While it's open each press is seen at once.
 struct LipsCard: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject var c: PlayerController
@@ -95,6 +95,8 @@ struct LipsCard: View {
         .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Theme.hex(0x0D0809, 0.86)))
         .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(Theme.metal, lineWidth: 0.9))
         .padding(.horizontal, 16)
+        .onAppear { c.riggy.close = true }
+        .onDisappear { c.riggy.close = false }
     }
 
     private var only: String {

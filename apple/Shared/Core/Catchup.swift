@@ -19,7 +19,15 @@ enum Catchup {
 
     /// Whether something is written like the pattern: digits for its noughts, a space or a T for its space.
     private static func written(_ t: [UInt8], as pattern: String) -> Bool {
-        t.count == pattern.utf8.count && zip(t, pattern.utf8).allSatisfy { a, c in c == 48 ? a &- 48 < 10 : c == 32 ? a == 32 || a == 84 : a == c }
+        guard t.count == pattern.utf8.count else { return false }
+        for (a, c) in zip(t, pattern.utf8) {
+            switch c {
+            case 48: if a < 48 || a > 57 { return false }
+            case 32: if a != 32 && a != 84 { return false }
+            default: if a != c { return false }
+            }
+        }
+        return true
     }
     private static func written(_ s: String, as pattern: String) -> Bool { written(Array(s.utf8), as: pattern) }
 

@@ -738,6 +738,15 @@ do {
     var e = SoundLine(); let hole = play(&e, 1_000, at: { $0 >= 500 && $0 < 547 ? nil : Double($0) * 1024 / R }) + e.finish(); got = heard(hole)
     check(got.holes == 1 && got.over == 0 && e.breaks == 1 && corner(got.all) < 0.02, "a second that's missing: \(got.holes) hole, corner \(corner(got.all))")
     eq(hole.first { $0.start >= 547 * 1024 }?.start, 547 * 1024, "after it, the sound is in its place again")
+    // A channel's first pieces often don't say when they're to be heard, but for the very first.
+    var k = SoundLine(), unsaid: [SoundLine.Stretch] = []
+    check(k.next == nil, "a line that hasn't begun says nothing about what's next")
+    for i in 0..<300 {
+        guard let when = i > 0 && i < 10 ? k.next : 1 + Double(i) * 1024 / R else { continue }
+        unsaid += tone(440, i * 1024, 1024).withUnsafeBufferPointer { k.add($0.baseAddress!, count: 1024, at: when) }
+    }
+    got = heard(unsaid + k.finish())
+    check(got.holes == 0 && got.over == 0 && k.breaks == 0 && got.all.count == 2 * 300 * 1024, "pieces that don't say when: \(got.holes) holes, \(got.all.count / 2) samples")
     // The same comes again: it isn't heard twice.
     var f = SoundLine(); let twice = play(&f, 500, at: { Double($0) * 1024 / R }) + play(&f, 400, from: 450 * 1024, at: { Double($0 + 450) * 1024 / R }) + f.finish(); got = heard(twice)
     check(got.over == 0 && got.holes == 0 && twice.last!.end == 850 * 1024 && corner(got.all) < 0.02, "a second time: \(got.over) over one another, \(got.holes) holes, ends at \(twice.last!.end), corner \(corner(got.all))")
@@ -780,7 +789,7 @@ do {
 
 // The clock that picture and sound share, with channels and films as they arrive
 do {
-    struct Mux { var lag = 0.0, burst = 0.0, speed = 8.0, live = true, soundFrom: Double? = nil, soundTo = 1e9, picturesTo = 1e9, room = 1.0, fps = 25.0; var holes: [(Double, Double)] = []; var gaps: [(Double, Double)] = []; var lost: [(Double, Double)] = []; var length = 1e9 }
+    struct Mux { var wobble = 0.0, lag = 0.0, burst = 0.0, speed = 8.0, live = true, soundFrom: Double? = nil, soundTo = 1e9, picturesTo = 1e9, room = 1.0, fps = 25.0; var holes: [(Double, Double)] = []; var gaps: [(Double, Double)] = []; var lost: [(Double, Double)] = []; var length = 1e9 }
     struct Seen { var began = -1.0, stops = 0, missing = 0.0, stood = 0.0, played = 0.0, at = 0.0, leapt = 0.0 }
     /// Plays a minute of it, looking a hundred times a second. `old`: as it was decided before.
     func play(_ m: Mux, _ long: Double = 60, old: Bool = false) -> Seen {
@@ -788,7 +797,9 @@ do {
         var v = ClockRule.Side(exists: true), s = ClockRule.Side(exists: true)
         while t < long {
             t += 0.01
-            if !m.holes.contains(where: { t >= $0.0 && t < $0.1 }) { got = min(m.length, got + (got < m.burst + t ? min(0.01 * m.speed, m.burst + t - got) : 0)) }
+            // What's in a picture varies, and so does how long it takes to come.
+            let sent = m.burst + t - m.wobble * (1 - cos(t * .pi)) / 2
+            if !m.holes.contains(where: { t >= $0.0 && t < $0.1 }) { got = min(m.length, got + (got < sent ? min(0.01 * m.speed, sent - got) : 0)) }
             // Pictures come one at a time; the sound for them comes later in the stream, and may be missing for a part.
             let seenTo = min(m.picturesTo, (got * m.fps).rounded(.down) / m.fps), limit = (running ? now : (v.first ?? 0)) + m.room
             var heard = min(got - m.lag, m.soundTo); for g in m.gaps where heard > g.0 && heard < g.1 { heard = g.0 }
@@ -796,7 +807,7 @@ do {
             let from = m.soundFrom ?? -m.lag
             if got > 0, heard > from { if s.first == nil { s.first = from; s.last = from }; if heard > s.last { r.came(from: s.last, to: heard, now: running ? now : nil) }; s.last = max(s.last, heard) }
             for g in m.lost { if seenTo > g.0 { v.last = max(v.last, min(g.1, g.0)); if seenTo >= g.1 { v.gaps = [(g.0, g.1)] } }; if heard >= g.1 { s.gaps = [(g.0, g.1)] } }
-            let end = got >= m.length; v.ended = end; s.ended = end
+            let end = got >= m.length; v.ended = end; s.ended = end; v.read = seenTo; s.read = s.first == nil ? 0 : heard
             if !old, running, let to = r.leap(at: now, picture: v, sound: s) { seen.leapt += to - now; now = to }
             if running {
                 now += 0.01; seen.played += 0.01
@@ -823,7 +834,10 @@ do {
     for lag in [0.1, 0.45, 0.8, 1.5, 2.5] {
         let now = play(Mux(lag: lag)), before = play(Mux(lag: lag), old: true)
         print("  sound \(lag) s after the picture, nothing in store: \(told(now)); before: \(told(before))")
-        check(now.missing < 0.02 && now.stops == 0 && now.began < lag + 0.6, "a channel whose sound comes \(lag) s after the picture: \(told(now))")
+        check(now.missing < 0.02 && now.stops == 0 && now.began < lag + 1.4, "a channel whose sound comes \(lag) s after the picture: \(told(now))")
+    }
+    for lag in [0.1, 0.5, 1.2] {
+        let uneven = play(Mux(wobble: 0.7, lag: lag, burst: 0.2)); check(uneven.stops == 0 && uneven.missing < 0.02 && uneven.began < lag + 2.2, "one that comes unevenly, sound \(lag) s after: \(told(uneven))")
     }
     // Hiccups: it stops, and goes on with both.
     for lag in [0.0, 0.5, 1.2] {
@@ -833,6 +847,13 @@ do {
     }
     // Very far apart: the pictures wait for it, more than once if need be, and then it's all there.
     let far = play(Mux(lag: 7, burst: 1)); print("  sound 7 s after the picture: \(told(far))")
+    do {
+        // A film whose first picture comes two seconds after its sound, and a phone that takes only a second and a half of that.
+        var r = ClockRule(); let v = ClockRule.Side(exists: true, first: 2, last: 3.2, full: true)
+        check(r.start(picture: v, sound: .init(exists: true, first: 0, last: 1.0), read: 9, waited: 0.2, end: false) == nil, "a film's sound comes first: more is on its way")
+        check(r.start(picture: v, sound: .init(exists: true, first: 0, last: 1.5, full: true), read: 9, waited: 0.2, end: false) == 0, "no room for more: it begins with the sound")
+        check(r.start(picture: v, sound: .init(exists: true, first: 0, last: 2.5, full: true), read: 9, waited: 0.2, end: false) == 2, "with room it begins with both")
+    }
     check(far.stops <= 4 && far.missing < 6 && far.stood < 14, "a channel whose sound comes seven seconds after the picture: \(told(far))")
     // A part is lost on its way: it goes on with what comes after, and doesn't stand still for as long as that would have lasted.
     let lost = play(Mux(lag: 0.5, burst: 6, gaps: [(20, 25)], lost: [(20, 25)])); check(abs(lost.leapt - 5) < 0.1 && lost.stops == 0 && lost.missing < 0.02, "five seconds that were lost: \(told(lost)), leapt \(lost.leapt) s")

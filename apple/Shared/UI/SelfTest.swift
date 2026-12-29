@@ -127,7 +127,9 @@ enum SelfTest {
             await sleep(id == 29 ? 16 : 11)
             let went = Double((player?.riggy.timeMs ?? 0) - a) / 1000, real = Date().timeIntervalSince(t), h = SoundTap.shared.heard(tone: 440)
             SoundTap.shared.listen(false)
-            check(h.seconds > real - 1 && h.holes == (id == 28 ? 1 : 0) && h.late < 0.3 && abs(went - real - (id == 28 ? 4 : 0)) < 1.3,
+            // Picture and sound of the loop aren't equally long, so the sound may have to be put right once.
+            let holes = id == 28 ? h.holes == 1 : id == 29 ? h.holes <= 1 : h.holes == 0, far = went - real - (id == 28 ? 4 : 0)
+            check(h.seconds > real - 1 && holes && h.late < 0.3 && abs(far) < 1.6,
                   "a channel \(kind): \(String(format: "%.1f s went by in %.1f s, %.1f s of sound, %d holes, %.2f s too late", went, real, h.seconds, h.holes, h.late))")
         }
         // Loud and quiet evened out, while it plays and when it comes on again

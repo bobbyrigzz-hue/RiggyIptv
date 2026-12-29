@@ -12,6 +12,7 @@ Usage: mock_provider.py PORT MEDIA_DIR      (MEDIA_DIR has live.ts, movie.mp4, m
 "vip" adds packages made of channels and films that have a category of their own too, and tells it as panels do: 1 with a
 list of categories, 2 with a line for each, 3 only when asked for the package, 4 not at all (everything gets the whole list).
 "down=1": the provider answers nothing but errors.
+"hold=5": every ten seconds a channel stands still for five, and what was missed then comes at once.
 GET /_stats  -> {"connections":…, "refused":…, "overlaps":…}     GET /_set?linger=1.5&drop=0
 """
 import base64, datetime, json, os, re, secrets, sys, threading, time
@@ -19,7 +20,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 port, media = int(sys.argv[1]), sys.argv[2]
-cfg = {"linger": 1.0, "drop": 0, "livedrop": 0, "limit": 1, "big": 0, "vip": 0, "down": 0}
+cfg = {"linger": 1.0, "drop": 0, "livedrop": 0, "limit": 1, "big": 0, "vip": 0, "down": 0, "hold": 0}
 lock = threading.Lock()
 active, released, tokens = 0, 0.0, {}
 stats = {"connections": 0, "refused": 0, "log": []}
@@ -91,6 +92,7 @@ class H(BaseHTTPRequestHandler):
             off = 0 if scenic or kind else int(began % secs * rate) // TS * TS
             while True:
                 if cfg["livedrop"] and time.time() - began > cfg["livedrop"]: return
+                if cfg["hold"] and (time.time() - began) % 10 > 10 - cfg["hold"]: time.sleep(0.03); continue
                 due = (time.time() - began) * rate + burst - sent
                 if due < TS * 50: time.sleep(0.03); continue
                 n = min(int(due) // TS * TS, len(data) - off)
