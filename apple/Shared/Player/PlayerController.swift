@@ -352,9 +352,35 @@ final class PlayerController: ObservableObject {
             vlc.currentAudioTrackIndex = Int32(id)
         }
         currentAudio = id
+        // The next film begins in this language too.
+        let language = usingAlt ? alt.altAudio.first { $0.id == id }?.language : usingAV ? avAudioGroup.flatMap { Self.language($0.options[id]) } : nil
+        if let language, !language.isEmpty { model?.setSoundIn(language) }
+    }
+
+    private static func language(_ o: AVMediaSelectionOption) -> String? { o.extendedLanguageTag.map(Languages.short) }
+
+    /// The subtitles there are, as they're remembered.
+    private var subtitleChoices: [(id: Int, language: String, name: String)] {
+        if usingAlt { return alt.altSubs.map { ($0.id, $0.language, $0.title) } }
+        if usingAV { return avTextGroup?.options.enumerated().map { ($0.offset, Self.language($0.element) ?? "", $0.element.displayName) } ?? [] }
+        return subtitleTracks.map { ($0.id, "", $0.name) }
+    }
+    /// Subtitles are off until somebody turns them on; for that film or series they then stay on.
+    private var subtitlesRecalled = false
+    private func recallSubtitles() {
+        guard !subtitlesRecalled, let item = current, !subtitleChoices.isEmpty else { return }
+        subtitlesRecalled = true
+        if currentSubtitle < 0, let wanted = model?.settings.subtitles(of: item.soundKey), let id = wanted.best(of: subtitleChoices) { show(subtitle: id) }
     }
 
     func selectSubtitle(_ id: Int) {
+        show(subtitle: id)
+        subtitlesRecalled = true
+        guard let item = current else { return }
+        model?.setSubtitles(item.soundKey, id < 0 ? nil : subtitleChoices.first { $0.id == id }.map { SubtitleChoice(language: $0.language, name: $0.name) })
+    }
+
+    private func show(subtitle id: Int) {
         if usingAlt {
             alt.selectSubtitle(id: id < 0 ? nil : id)
         } else if usingAV {
@@ -428,6 +454,7 @@ final class PlayerController: ObservableObject {
         let ca = Int(vlc.currentAudioTrackIndex), cs = Int(vlc.currentVideoSubTitleIndex)
         if ca != currentAudio { currentAudio = ca }
         if cs != currentSubtitle { currentSubtitle = cs }
+        recallSubtitles()
         let size = vlc.videoSize
         if size != videoSize { videoSize = size }
     }
@@ -442,14 +469,20 @@ final class PlayerController: ObservableObject {
             self.avTextGroup = text ?? nil
             self.audioTracks = (audio ?? nil)?.options.enumerated().map { TrackOption(id: $0.offset, name: $0.element.displayName) } ?? []
             self.subtitleTracks = (text ?? nil)?.options.enumerated().map { TrackOption(id: $0.offset, name: $0.element.displayName) } ?? []
-            if let g = audio ?? nil, let sel = item.currentMediaSelection.selectedMediaOption(in: g) {
-                self.currentAudio = g.options.firstIndex(of: sel) ?? -1
+            if let g = audio ?? nil {
+                let sel = item.currentMediaSelection.selectedMediaOption(in: g), wanted = self.model?.settings.soundIn ?? ""
+                self.currentAudio = sel.flatMap { g.options.firstIndex(of: $0) } ?? -1
+                if !wanted.isEmpty, sel.flatMap(Self.language) != wanted, let i = g.options.firstIndex(where: { Self.language($0) == wanted }) {
+                    item.select(g.options[i], in: g)
+                    self.currentAudio = i
+                }
             }
             if let g = text ?? nil, let sel = item.currentMediaSelection.selectedMediaOption(in: g) {
                 self.currentSubtitle = g.options.firstIndex(of: sel) ?? -1
             } else {
                 self.currentSubtitle = -1
             }
+            self.recallSubtitles()
         }
     }
 
@@ -592,6 +625,7 @@ final class PlayerController: ObservableObject {
         subtitleTracks = []
         currentAudio = -1
         currentSubtitle = -1
+        subtitlesRecalled = false
         avAudioGroup = nil
         avTextGroup = nil
         videoSize = .zero
@@ -689,6 +723,7 @@ final class PlayerController: ObservableObject {
         #endif
         if kind == .riggy {
             riggy.soundKey = item.soundKey
+            riggy.speaks = model?.settings.soundIn ?? ""
             riggy.evens = model?.settings.evenSound ?? false
             riggy.later = Double(model?.settings.lips(of: item.soundKey) ?? 0) / 1000
         }
@@ -764,6 +799,7 @@ final class PlayerController: ObservableObject {
             let ca = a.first(where: { $0.selected })?.id ?? -1, cs = s.first(where: { $0.selected })?.id ?? -1
             if ca != currentAudio { currentAudio = ca }
             if cs != currentSubtitle { currentSubtitle = cs }
+            recallSubtitles()
             let size = alt.videoSize
             if size != videoSize { videoSize = size }
         }

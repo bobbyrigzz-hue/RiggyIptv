@@ -108,6 +108,8 @@ class H(BaseHTTPRequestHandler):
             return
         ext = p.rsplit(".", 1)[-1]
         f = os.path.join(media, "movie." + ext)
+        # Films and episodes in several languages.
+        if re.search(r"/9[05][12]\.mkv$", p): f = os.path.join(media, "words.mkv")
         size = os.path.getsize(f); a = 0
         r = re.match(r"bytes=(\d+)-", self.headers.get("Range", ""))
         if r: a = int(r.group(1))

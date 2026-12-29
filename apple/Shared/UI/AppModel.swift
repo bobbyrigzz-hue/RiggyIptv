@@ -931,6 +931,11 @@ final class AppModel: ObservableObject {
     func setRoomLight(_ v: Bool) { settings.roomLight = v; repo.saveSettings(settings) }
     func setAutoplayNext(_ v: Bool) { settings.autoplayNext = v; repo.saveSettings(settings) }
     func setEvenSound(_ v: Bool) { settings.evenSound = v; repo.saveSettings(settings) }
+    /// Films and channels in several languages begin in this one; as they're sent when it's empty.
+    func setSoundIn(_ language: String) { settings.soundIn = language; repo.saveSettings(settings) }
+    func setSubtitles(_ key: String, _ to: SubtitleChoice?) { settings.setSubtitles(key, to); repo.saveSettings(settings) }
+    func setWords(_ v: WordSize) { settings.words = v; repo.saveSettings(settings) }
+    func setWordsBoxed(_ v: Bool) { settings.wordsBoxed = v; repo.saveSettings(settings) }
     func setOpenLast(_ v: Bool) { settings.openLast = v; repo.saveSettings(settings) }
     /// The sound of one channel or film, or of everything, so many milliseconds later (or sooner).
     func moveLips(_ item: PlayItem?, by ms: Int) { settings.moveLips(item?.soundKey, by: ms); repo.saveSettings(settings) }

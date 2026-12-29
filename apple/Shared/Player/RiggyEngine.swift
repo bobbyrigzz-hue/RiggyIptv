@@ -42,7 +42,8 @@ final class RiggyVideoView: UIView {
 @MainActor
 final class RiggyEngine {
     enum State: Equatable { case idle, opening, playing, ended, failed(String) }
-    struct Track: Equatable { let id: Int; let name: String; let selected: Bool }
+    /// `language` is "en", or nothing when the stream doesn't say it, and `title` what it calls it besides.
+    struct Track: Equatable { let id: Int; let name: String; let selected: Bool; var language = "", title = "" }
     /// What is known about the stream that's playing.
     struct Facts: Equatable {
         /// How it's packed, as FFmpeg calls it.
@@ -105,6 +106,7 @@ final class RiggyEngine {
                         layer: view.displayLayer, audio: audioRenderer, synchronizer: synchronizer)
         s.rate = wantedRate
         s.wantsSpots = !lit.isEmpty
+        s.speaks = speaks
         s.evens = evens
         s.later = later
         s.close = close
@@ -164,6 +166,8 @@ final class RiggyEngine {
     var close = false { didSet { if close != oldValue { session?.close = close } } }
     /// What the next stream is remembered by, for how loud it is.
     var soundKey = ""
+    /// The language the next stream's sound begins in, if it has it: "en".
+    var speaks = ""
     var facts: Facts? {
         guard let s = session, s.state == .playing else { return nil }
         let t = synchronizer.currentTime()
@@ -187,7 +191,7 @@ final class RiggyEngine {
     }
 
     var audioTracks: [Track] { session?.audioTracks ?? [] }
-    var subtitleTracks: [Track] { (session?.subtitleTracks ?? []).map { Track(id: $0.id, name: $0.name, selected: $0.id == chosenSubtitle) } }
+    var subtitleTracks: [Track] { (session?.subtitleTracks ?? []).map { Track(id: $0.id, name: $0.name, selected: $0.id == chosenSubtitle, language: $0.language, title: $0.title) } }
     func selectAudio(id: Int) { session?.selectAudio(stream: id) }
     private var chosenSubtitle: Int?
     func selectSubtitle(id: Int?) { chosenSubtitle = id }
@@ -777,6 +781,7 @@ private final class Session {
         aIndex = av_find_best_stream(fmt, AVMEDIA_TYPE_AUDIO, -1, vIndex, nil, 0)
         if vIndex < 0 { vIndex = -1 }
         if aIndex < 0 { aIndex = -1 }
+        if let i = spoken(speaks) { aIndex = i }
         // Radio stations often carry a still cover picture: that isn't video.
         if let st = stream(vIndex), st.pointee.disposition & AV_DISPOSITION_ATTACHED_PIC != 0 { vIndex = -1 }
         if let st = stream(vIndex) {
@@ -792,13 +797,28 @@ private final class Session {
         findSubtitles()
     }
 
-    private func trackName(_ st: UnsafeMutablePointer<AVStream>, _ fallback: String) -> String {
-        func meta(_ k: String) -> String {
-            guard let e = av_dict_get(st.pointee.metadata, k, nil, 0), let v = e.pointee.value else { return "" }
-            return String(cString: v)
+    var speaks = ""
+    /// The sound that's in that language, unless the usual one is. Rather not one that tells the blind what's to be seen, or a commentary.
+    private func spoken(_ language: String) -> Int32? {
+        guard !language.isEmpty, let fmt, let now = stream(aIndex), Languages.short(meta(now, "language")) != language else { return nil }
+        let aside = AV_DISPOSITION_COMMENT | AV_DISPOSITION_VISUAL_IMPAIRED | AV_DISPOSITION_HEARING_IMPAIRED | AV_DISPOSITION_DESCRIPTIONS
+        var second: Int32?
+        for i in 0..<Int32(fmt.pointee.nb_streams) {
+            guard let st = stream(i), st.pointee.codecpar.pointee.codec_type == AVMEDIA_TYPE_AUDIO, Languages.short(meta(st, "language")) == language else { continue }
+            if st.pointee.disposition & aside == 0 { return i }
+            second = second ?? i
         }
-        let code = meta("language"), title = meta("title")
-        let lang = code.isEmpty || code == "und" ? "" : (Locale.current.localizedString(forLanguageCode: code) ?? code.uppercased())
+        return second
+    }
+
+    private func meta(_ st: UnsafeMutablePointer<AVStream>, _ k: String) -> String {
+        guard let e = av_dict_get(st.pointee.metadata, k, nil, 0), let v = e.pointee.value else { return "" }
+        return String(cString: v)
+    }
+
+    private func trackName(_ st: UnsafeMutablePointer<AVStream>, _ fallback: String) -> String {
+        let code = meta(st, "language"), title = meta(st, "title")
+        let short = Languages.short(code), lang = short.isEmpty ? "" : Languages.name(short)
         let name = [lang, title].filter { !$0.isEmpty }.joined(separator: " · ")
         return name.isEmpty ? fallback : name
     }
@@ -810,7 +830,7 @@ private final class Session {
         for i in 0..<Int32(fmt.pointee.nb_streams) {
             guard let st = stream(i), st.pointee.codecpar.pointee.codec_type == AVMEDIA_TYPE_SUBTITLE, let d = riggy_text_open(st) else { continue }
             textDecoders[i] = d
-            list.append(.init(id: Int(i), name: trackName(st, "Subtitles \(list.count + 1)"), selected: false))
+            list.append(.init(id: Int(i), name: trackName(st, "Subtitles \(list.count + 1)"), selected: false, language: Languages.short(meta(st, "language")), title: meta(st, "title")))
         }
         locked { _subtitleTracks = list }
     }
@@ -822,7 +842,7 @@ private final class Session {
         for i in 0..<Int32(fmt.pointee.nb_streams) {
             guard let st = stream(i), st.pointee.codecpar.pointee.codec_type == AVMEDIA_TYPE_AUDIO else { continue }
             n += 1
-            list.append(.init(id: Int(i), name: trackName(st, "Track \(n)"), selected: i == aIndex))
+            list.append(.init(id: Int(i), name: trackName(st, "Track \(n)"), selected: i == aIndex, language: Languages.short(meta(st, "language")), title: meta(st, "title")))
         }
         locked { _audioTracks = list }
     }
@@ -1325,7 +1345,7 @@ import UIKit
 @MainActor
 final class RiggyEngine {
     enum State: Equatable { case idle, opening, playing, ended, failed(String) }
-    struct Track: Equatable { let id: Int; let name: String; let selected: Bool }
+    struct Track: Equatable { let id: Int; let name: String; let selected: Bool; var language = "", title = "" }
     let view = UIView()
     let state: State = .idle
     let lastError = ""
@@ -1354,6 +1374,7 @@ final class RiggyEngine {
     var facts: Facts? { nil }
     var evens = false
     var soundKey = ""
+    var speaks = ""
     var later = 0.0
     var close = false
 }

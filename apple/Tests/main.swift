@@ -968,6 +968,23 @@ do {
     check(AppSettings.lipsText(150) == "150 ms later" && AppSettings.lipsText(-50) == "50 ms sooner" && AppSettings.lipsText(0) == "as it comes", "in words")
 }
 
+// Languages: what the sound was put to, and which subtitles are on
+do {
+    for (code, short) in [("eng", "en"), ("en-GB", "en"), ("EN", "en"), ("gre", "el"), ("ell", "el"), ("ger", "de"), ("deu", "de"), ("fre", "fr"), ("und", ""), ("", ""), ("mul", ""), ("qqx", "qqx"), ("english", ""), ("pt_BR", "pt"), ("chi", "zh"), ("-", "")] {
+        eq(Languages.short(code), short, "the language \(code)")
+    }
+    check(Languages.name("el") == "Greek" && Languages.name("en") == "English" && Languages.name("qqx").count == 3, "in words: \(Languages.name("el")), \(Languages.name("qqx"))")
+    var s = AppSettings(); s.soundIn = "el"; s.words = .largest; s.wordsBoxed = true
+    s.setSubtitles("p|series|3", SubtitleChoice(language: "en", name: "SDH | loud")); s.setSubtitles("p|movie|9", SubtitleChoice())
+    check((try? JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s))) == s, "languages are kept")
+    check(s.subtitles(of: "p|series|3") == SubtitleChoice(language: "en", name: "SDH | loud") && s.subtitles(of: "p|movie|9") == SubtitleChoice() && s.subtitles(of: "x") == nil, "which are on for what")
+    s.setSubtitles("p|movie|9", nil); check(s.subtitles(of: "p|movie|9") == nil, "off again"); for i in 0..<400 { s.setSubtitles("c\(i)", SubtitleChoice(language: "en")) }; check(s.subtitlesOf.count == 300 && s.subtitlesOf["c399"] != nil, "for not more than a few hundred")
+    let all = [(id: 2, language: "en", name: ""), (id: 3, language: "en", name: "SDH"), (id: 4, language: "el", name: "")]
+    eq(SubtitleChoice(language: "en", name: "SDH").best(of: all), 3, "the same ones"); eq(SubtitleChoice(language: "en", name: "Forced").best(of: all), 2, "others in that language")
+    eq(SubtitleChoice(language: "fr").best(of: all), nil, "none in that language"); eq(SubtitleChoice().best(of: all), nil, "nobody said which"); eq(SubtitleChoice().best(of: [all[0]]), 2, "the only ones there are"); eq(SubtitleChoice(name: "English").best(of: [(id: 7, language: "", name: "Greek"), (id: 8, language: "", name: "English")]), 8, "by their name")
+    eq(WordSize.allCases.map(\.label), ["Small", "Normal", "Large", "Very large"], "how large")
+}
+
 // A guide that is an hour off
 do {
     let hour = 3_600_000, now = 1_766_840_400_000, file = tmp.appendingPathComponent("shifted.guide"), w = try! GuideWriter(file)

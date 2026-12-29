@@ -99,6 +99,7 @@ struct SettingsScreen: View {
                 }
                 looks
                 watching
+                speech
                 SettingGroup(title: "Family") {
                     NavigationLink { CategoryManagerView().screenBackground() } label: {
                         SettingRow(icon: "lock.fill", title: "Categories and PIN", detail: "Hide what you don't use, lock what's not for children") { Chevron() }
@@ -204,6 +205,37 @@ struct SettingsScreen: View {
                 SettingRow(icon: "dot.radiowaves.left.and.right", title: "Live stream format", detail: "Try HLS if channels stutter or don't start.") { EmptyView() }
                 Segments(options: LiveFormat.allCases.map { ($0, $0.label) }, chosen: model.settings.liveFormat) { model.setLiveFormat($0) }
                     .padding(.horizontal, 15).padding(.bottom, 15)
+            }
+        }
+    }
+
+    // MARK: subtitles and languages
+
+    private var speech: some View {
+        SettingGroup(title: "Subtitles and language") {
+            SettingRow(icon: "captions.bubble", title: "Subtitles", detail: "Off until you turn them on in the player. For that film or series they then stay on.") { EmptyView() }
+            VStack(spacing: 10) {
+                ZStack {
+                    LinearGradient(colors: [Theme.hex(0x39404D), Theme.hex(0x7C6A5E), Theme.hex(0x2A2426)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    Words(text: "Is anybody there?", size: 21 * model.settings.words.times, boxed: model.settings.wordsBoxed)
+                }
+                .frame(height: 96).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.10), lineWidth: 0.8))
+                .animation(.easeOut(duration: 0.2), value: model.settings.words)
+                Segments(options: WordSize.allCases.map { ($0, $0.label) }, chosen: model.settings.words) { model.setWords($0) }
+                Segments(options: [(false, "Black outline"), (true, "Dark box")], chosen: model.settings.wordsBoxed) { model.setWordsBoxed($0) }
+            }
+            .padding(.horizontal, 15).padding(.bottom, 15)
+            RowLine()
+            if model.settings.soundIn.isEmpty {
+                SettingRow(icon: "waveform", title: "Language", detail: "When a film or channel has several, choose one in the player. The next one then begins in it too.") { EmptyView() }
+            } else {
+                let language = Languages.name(model.settings.soundIn)
+                SettingRow(icon: "waveform", title: "Language: \(language)", detail: "Whatever has several languages begins in \(language).") {
+                    Button("Reset") { Knock.light(); withAnimation(.easeOut(duration: 0.2)) { model.setSoundIn("") } }
+                        .font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.accentBright).buttonStyle(.plain).frame(minWidth: 44, minHeight: 44)
+                        .accessibilityLabel("Begin as it's sent")
+                }
             }
         }
     }

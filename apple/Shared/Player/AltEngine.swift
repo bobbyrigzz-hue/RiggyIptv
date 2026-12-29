@@ -3,7 +3,7 @@ import UIKit
 /// What the player controller needs from the engines other than VLC and Apple's player
 /// (mpv, and RiggyIPTV's own engine), so it can drive either the same way.
 enum AltState: Equatable { case idle, opening, playing, ended, failed }
-struct AltTrack: Equatable { let id: Int; let name: String; let selected: Bool }
+struct AltTrack: Equatable { let id: Int; let name: String; let selected: Bool; var language = "", title = "" }
 
 @MainActor
 protocol AltEngine: AnyObject {
@@ -56,7 +56,7 @@ extension RiggyEngine: AltEngine {
         }
     }
     var recentLog: [String] { [] }
-    var altAudio: [AltTrack] { audioTracks.map { AltTrack(id: $0.id, name: $0.name, selected: $0.selected) } }
-    var altSubs: [AltTrack] { subtitleTracks.map { AltTrack(id: $0.id, name: $0.name, selected: $0.selected) } }
+    var altAudio: [AltTrack] { audioTracks.map { AltTrack(id: $0.id, name: $0.name, selected: $0.selected, language: $0.language, title: $0.title) } }
+    var altSubs: [AltTrack] { subtitleTracks.map { AltTrack(id: $0.id, name: $0.name, selected: $0.selected, language: $0.language, title: $0.title) } }
     func pump() {}
 }

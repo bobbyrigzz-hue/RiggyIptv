@@ -27,4 +27,10 @@ T="-f lavfi -i testsrc2=s=1280x720:r=25 -f lavfi -i sine=440 -t 20"; A="-c:a aac
 [ -f late.ts ] || python3 "$R" live.ts late.ts late=1.2
 [ -f lost.ts ] || python3 "$R" ac3.ts lost.ts lost=8-12 late=0.4
 [ -f loop.ts ] || python3 "$R" ac3.ts loop.ts length=6 late=0.5
+# A film with sound in two languages, and three subtitles in two.
+printf '1\n00:00:00,500 --> 00:01:50,000\nHello from the subtitles\n' > en.srt
+printf '1\n00:00:00,500 --> 00:01:50,000\n[a tone] Hello from the subtitles\n' > sdh.srt
+printf '1\n00:00:00,500 --> 00:01:50,000\nΓειά σου από τους υπότιτλους\n' > el.srt
+[ -f words.mkv ] || $FF -f lavfi -i testsrc2=s=1280x720:r=25 -f lavfi -i sine=440 -f lavfi -i sine=660 -i en.srt -i sdh.srt -i el.srt -t 120 -map 0:v -map 1:a -map 2:a -map 3 -map 4 -map 5 $V -c:a aac -c:s srt \
+  -metadata:s:a:0 language=eng -metadata:s:a:1 language=ell -metadata:s:s:0 language=eng -metadata:s:s:1 language=eng -metadata:s:s:1 title=SDH -metadata:s:s:2 language=ell words.mkv
 ls -la

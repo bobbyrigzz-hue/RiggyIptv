@@ -325,6 +325,12 @@ struct AppSettings: Codable, Equatable {
     /// By how many milliseconds the sound is later than the picture, for everything and for some channels and films besides.
     var lips: Int = 0
     var lipsOf: [String: Int] = [:]
+    /// The language the sound was put to last ("en"), and which subtitles are on for which films and series ("en|Forced").
+    var soundIn: String = ""
+    var subtitlesOf: [String: String] = [:]
+    var words: WordSize = .normal
+    /// Subtitles have a dark box behind them, not only a black line around them.
+    var wordsBoxed: Bool = false
     /// Categories the user hid, as "playlistId|kind|group".
     var hiddenGroups: [String] = []
     /// Categories behind the parental PIN, as "playlistId|kind|group".
@@ -352,6 +358,10 @@ extension AppSettings {
         openLast = try c.decodeIfPresent(Bool.self, forKey: .openLast) ?? openLast
         lips = try c.decodeIfPresent(Int.self, forKey: .lips) ?? 0
         lipsOf = try c.decodeIfPresent([String: Int].self, forKey: .lipsOf) ?? [:]
+        soundIn = try c.decodeIfPresent(String.self, forKey: .soundIn) ?? ""
+        subtitlesOf = try c.decodeIfPresent([String: String].self, forKey: .subtitlesOf) ?? [:]
+        words = (try? c.decodeIfPresent(WordSize.self, forKey: .words)) ?? words
+        wordsBoxed = try c.decodeIfPresent(Bool.self, forKey: .wordsBoxed) ?? wordsBoxed
         hiddenGroups = try c.decodeIfPresent([String].self, forKey: .hiddenGroups) ?? []
         lockedGroups = try c.decodeIfPresent([String].self, forKey: .lockedGroups) ?? []
         lockAdult = try c.decodeIfPresent(Bool.self, forKey: .lockAdult) ?? lockAdult
@@ -369,6 +379,12 @@ extension AppSettings {
         let to = kept((lipsOf[key] ?? 0) + ms)
         if lipsOf[key] == nil, lipsOf.count >= 300, let one = lipsOf.keys.first { lipsOf[one] = nil }
         lipsOf[key] = to == 0 ? nil : to
+    }
+    /// Which subtitles are on for a film or a series; nil when none are.
+    func subtitles(of key: String) -> SubtitleChoice? { subtitlesOf[key].map(SubtitleChoice.init(saved:)) }
+    mutating func setSubtitles(_ key: String, _ to: SubtitleChoice?) {
+        if subtitlesOf[key] == nil, subtitlesOf.count >= 300, let one = subtitlesOf.keys.first { subtitlesOf[one] = nil }
+        subtitlesOf[key] = to?.saved
     }
     /// "150 ms later"
     static func lipsText(_ ms: Int) -> String { ms == 0 ? "as it comes" : "\(abs(ms)) ms " + (ms > 0 ? "later" : "sooner") }

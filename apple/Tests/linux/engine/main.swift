@@ -103,6 +103,18 @@ func look(from: Double, to: Double) -> Seen {
     // Films
     await watch(e, "MP4 film", "/movie/u/p/100.mp4", live: false, tone: 550)
     await watch(e, "MKV film", "/movie/u/p/101.mkv", live: false, tone: 660)
+    if wanted("languages") {
+        for (speaks, tone, first) in [("", 440.0, "en"), ("el", 660, "el"), ("fr", 440, "en")] {
+            e.speaks = speaks; SoundTap.shared.listen(true); open(e, "/movie/u/p/901.mkv", live: false)
+            let t = await until(20) { e.isPlaying }; await sleep(2.5); let h = SoundTap.shared.heard(tone: tone); SoundTap.shared.listen(false)
+            check(t != nil && e.audioTracks.first { $0.selected }?.language == first && h.rest < 0.05 && h.holes == 0, "languages, \(speaks.isEmpty ? "as it's sent" : speaks): \(e.audioTracks.map { $0.name + ($0.selected ? "*" : "") }), \(h.rest) that isn't its tone")
+        }
+        check(e.subtitleTracks.map(\.language) == ["en", "en", "el"] && e.subtitleTracks.map(\.title) == ["", "SDH", ""], "languages of the subtitles: \(e.subtitleTracks.map(\.name))")
+        let all = e.subtitleTracks.map { (id: $0.id, language: $0.language, name: $0.title) }
+        e.selectSubtitle(id: SubtitleChoice(language: "en", name: "SDH").best(of: all)); await sleep(0.3); check(e.subtitleText.hasPrefix("[a tone]"), "the subtitles that were chosen: \(e.subtitleText)")
+        e.selectSubtitle(id: SubtitleChoice(language: "el", name: "Forced").best(of: all)); await sleep(0.3); check(e.subtitleText.hasPrefix("Γειά"), "others in that language: \(e.subtitleText)")
+        e.speaks = ""
+    }
     if wanted("skips") {
         open(e, "/movie/u/p/101.mkv", live: false); _ = await until(20) { e.isPlaying }
         check(abs(e.durationMs - 900_000) < 5_000 && !e.subtitleTracks.isEmpty, "skips: its length is known (\(e.durationMs)), and its subtitles")

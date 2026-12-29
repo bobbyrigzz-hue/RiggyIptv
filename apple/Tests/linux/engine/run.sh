@@ -3,7 +3,7 @@
 # Needs Swift, and FFmpeg 6 with its headers (libavformat-dev, libswresample-dev, libswscale-dev).
 set -e; export PATH="$PATH:/opt/swift/usr/bin"
 HERE="$(cd "$(dirname "$0")" && pwd)"; A="$HERE/../../.."; D=${ENGINE_BUILD:-$(mktemp -d)}; mkdir -p "$D/s"; rm -f "$D"/s/*
-cp "$A"/Shared/Core/{SoundLine,ClockRule,Evener,Details}.swift "$HERE/shim.swift" "$HERE/main.swift" "$D/s/"
+cp "$A"/Shared/Core/{SoundLine,ClockRule,Evener,Details,Languages}.swift "$HERE/shim.swift" "$HERE/main.swift" "$D/s/"
 # This FFmpeg keeps its scaler to itself, and has its settings as plain numbers.
 sed -e '1s/.*/#if true/' -e '/^import \(UIKit\|AV\|CoreMedia\|CoreVideo\|Lib\)/d' -e 's/^import Foundation$/import Foundation\n#if canImport(FoundationNetworking)\nimport FoundationNetworking\n#endif\nimport CFF/' \
     -e 's/UnsafeMutablePointer<SwsContext>/OpaquePointer/g' -e 's/Int32(SWS_BILINEAR.rawValue)/SWS_BILINEAR/' -e 's/attrs as CFDictionary/attrs/' \

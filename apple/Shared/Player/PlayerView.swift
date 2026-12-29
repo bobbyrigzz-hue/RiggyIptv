@@ -559,20 +559,19 @@ struct PlayerView: View {
     /// Subtitles from the RiggyIPTV engine (the other players draw their own).
     @ViewBuilder private var subtitles: some View {
         if c.usingAlt && c.altKind == .riggy && c.currentSubtitle >= 0 && c.error == nil {
-            TimelineView(.periodic(from: .now, by: 0.2)) { _ in
-                let text = c.riggy.subtitleText
-                VStack {
-                    Spacer()
-                    if !text.isEmpty {
-                        Text(text).font(.system(size: mini ? 10 : 20, weight: .semibold)).foregroundColor(.white).multilineTextAlignment(.center)
-                            .shadow(color: .black, radius: 2)
-                            .padding(.horizontal, 11).padding(.vertical, 5)
-                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.black.opacity(0.5)))
-                            .padding(.horizontal, 20)
-                            .padding(.bottom, mini ? 6 : controlsVisible ? 150 : 26)
+            GeometryReader { g in
+                TimelineView(.periodic(from: .now, by: 0.2)) { _ in
+                    let text = c.riggy.subtitleText
+                    VStack {
+                        Spacer(minLength: 0)
+                        if !text.isEmpty {
+                            Words(text: text, size: Words.size(in: g.size, mini: mini) * model.settings.words.times, boxed: model.settings.wordsBoxed)
+                                .padding(.horizontal, mini ? 8 : 20)
+                                .padding(.bottom, mini ? 6 : controlsVisible ? 150 : 26)
+                        }
                     }
+                    .frame(maxWidth: .infinity)
                 }
-                .frame(maxWidth: .infinity)
             }
             .allowsHitTesting(false)
         }
