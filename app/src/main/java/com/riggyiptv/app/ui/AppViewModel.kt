@@ -300,6 +300,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     var wholeSeries by mutableStateOf<SeriesLibrary?>(null, referentialEqualityPolicy()); private set
     /** Hidden categories, by playlist and section. */
     private var hidden by mutableStateOf<Map<String, Set<String>>>(emptyMap())
+    /** Favourites that came with a playlist from a phone, until the lists they're in are here: ids, by playlist and kind. */
+    private var comingFavourites: Map<String, List<String>> = emptyMap()
     private var hideJob: Job? = null
     /** The mark of the PIN that has to be typed before anything hidden can be brought back. */
     var pin by mutableStateOf<String?>(null); private set
@@ -318,6 +320,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     init {
         playlists = repo.loadPlaylists()
         hidden = repo.loadHidden()
+        comingFavourites = repo.loadComing()
         settings = repo.loadSettings()
         if (playlists.isEmpty()) settings = settings.copy(newsRead = NEWS)
         playback.plainSound = settings.plainSound
@@ -441,16 +444,35 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         val out = hiddenOf(p, Section.LIVE)
         val shown = if (out.isEmpty()) all else withContext(Dispatchers.Default) { all.without(out) }
         wholeLive = all; live = Load.Ready(shown)
+        bring(p, ContentKind.LIVE, all.channels, { it.ref.id }) { Favourite(it.ref, it.name, it.logo, it.group) }
     }
     private suspend fun showMovies(p: Playlist, all: VodLibrary) {
         val out = hiddenOf(p, Section.MOVIES)
         val shown = if (out.isEmpty()) all else withContext(Dispatchers.Default) { all.without(out) }
         wholeMovies = all; movies = Load.Ready(shown)
+        bring(p, ContentKind.MOVIE, all.movies, { it.ref.id }) { Favourite(it.ref, it.name, it.poster, it.group) }
     }
     private suspend fun showSeries(p: Playlist, all: SeriesLibrary) {
         val out = hiddenOf(p, Section.SERIES)
         val shown = if (out.isEmpty()) all else withContext(Dispatchers.Default) { all.without(out) }
         wholeSeries = all; series = Load.Ready(shown)
+        bring(p, ContentKind.SERIES, all.series, { it.ref.id }) { Favourite(it.ref, it.name, it.poster, it.group) }
+    }
+
+    /** What was a favourite on the phone that a playlist came from is one here too, as soon as the list it's in has come. */
+    private suspend fun <T> bring(p: Playlist, kind: ContentKind, all: List<T>, id: (T) -> String, make: (T) -> Favourite) {
+        val key = "${p.id}|${kind.name}"
+        val wanted = comingFavourites[key] ?: return
+        val found = withContext(Dispatchers.Default) {
+            val set = wanted.toHashSet(); val here = HashMap<String, T>()
+            for (x in all) { val i = id(x); if (i in set) here.putIfAbsent(i, x) }
+            val now = System.currentTimeMillis()
+            wanted.mapIndexedNotNull { i, w -> here[w]?.let { make(it).copy(addedAt = now + i) } }
+        }
+        comingFavourites = comingFavourites - key
+        val fresh = found.filterNot { isFavourite(it.ref) }
+        if (fresh.isNotEmpty()) { favourites = favourites + fresh; persist { repo.saveFavourites(favourites) } }
+        persist { repo.saveComing(comingFavourites) }
     }
 
     /** Hides categories, or shows them again. The lists follow once the remote rests. */
@@ -756,9 +778,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         favourites = favourites.filterNot { it.ref.playlistId == p.id }
         history = history.filterNot { it.ref.playlistId == p.id }
         hidden = hidden.filterKeys { !it.startsWith("${p.id}|") }
+        comingFavourites = comingFavourites.filterKeys { !it.startsWith("${p.id}|") }
         reminders = reminders.filterNot { it.channel.playlistId == p.id }
         persist {
             repo.saveHidden(hidden)
+            repo.saveComing(comingFavourites)
             repo.saveReminders(reminders)
             repo.savePlaylists(playlists)
             repo.saveFavourites(favourites)
@@ -786,8 +810,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         before = null; seat = null
     }
 
-    private fun upsertPlaylist(p: Playlist, activate: Boolean) {
-        val idx = playlists.indexOfFirst { it.id == p.id }
+    private fun upsertPlaylist(new: Playlist, activate: Boolean) {
+        val idx = playlists.indexOfFirst { it.id == new.id }
+        // Its guide stays where it was moved to.
+        val p = if (idx >= 0) new.copy(guideShift = playlists[idx].guideShift) else new
         playlists = if (idx >= 0) playlists.toMutableList().also { it[idx] = p } else playlists + p
         persist { repo.savePlaylists(playlists) }
         if (activate) {
@@ -802,7 +828,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
 
     fun clearFormError() { formError = null }
 
-    private fun finishForm(p: Playlist, note: String) {
+    private fun finishForm(new: Playlist, note: String) {
+        val p = playlists.firstOrNull { it.id == new.id } ?: new
         draft = Draft()
         // The Classic box's home shows everything the playlist brought.
         val first = if (classic) Section.HOME else Section.LIVE
@@ -1304,15 +1331,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             val existing = playlists.firstOrNull { it.type == built.type && it.source == built.source && it.username == built.username }
             val p = if (existing != null) built.copy(id = existing.id, addedAt = existing.addedAt) else built
             val firstPlaylist = playlists.isEmpty() || activePlaylist == null
+            val along = r.favourites.values.sumOf { it.size }
+            if (along > 0) {
+                comingFavourites = comingFavourites + r.favourites.map { (kind, ids) -> "${p.id}|${kind.name}" to ids }
+                persist { repo.saveComing(comingFavourites) }
+            }
+            val with = if (along == 0) "" else if (along == 1) ", with its favourite" else ", with its $along favourites"
             upsertPlaylist(p, activate = firstPlaylist)
             if (firstPlaylist || screen is Screen.EditPlaylist) {
                 if (!firstPlaylist) {
                     settings = settings.copy(activePlaylistId = p.id)
                     persist { repo.saveSettings(settings) }
                 }
-                finishForm(p, "Added ${p.name} from your phone")
+                finishForm(p, "Added ${p.name} from your phone$with")
             } else {
-                show("Added ${p.name} from your phone. Choose it in Playlists to use it.")
+                // What's in use shows them at once.
+                if (along > 0 && p.id == activePlaylist?.id) { wholeLive?.let { showLive(p, it) }; wholeMovies?.let { showMovies(p, it) }; wholeSeries?.let { showSeries(p, it) } }
+                show(if (p.id == activePlaylist?.id) "${p.name} came from your phone again$with." else "Added ${p.name} from your phone$with. Choose it in Playlists to use it.")
             }
         } catch (e: CancellationException) {
             throw e
@@ -1560,7 +1595,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         historyJob?.cancel()
         clearCatalogues()
         persist { repo.eraseEverything() }
-        playlists = emptyList(); history = emptyList(); favourites = emptyList(); recentSearches = emptyList(); reminders = emptyList(); calling = null; hidden = emptyMap(); pin = null; unlocked = false; settings = AppSettings(); playback.plainSound = false; playback.evenSound = false; playback.autoplay = true
+        playlists = emptyList(); history = emptyList(); favourites = emptyList(); recentSearches = emptyList(); reminders = emptyList(); calling = null; hidden = emptyMap(); comingFavourites = emptyMap(); pin = null; unlocked = false; settings = AppSettings(); playback.plainSound = false; playback.evenSound = false; playback.autoplay = true
         stack = listOf(Screen.Top(Section.HOME))
         focus.request("first:HOME")
         show("All RiggyIPTV data was removed from this device")

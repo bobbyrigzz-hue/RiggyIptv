@@ -43,7 +43,9 @@ data class RemotePlaylist(
     val username: String = "",
     val password: String = "",
     val url: String = "",
-    val epgUrl: String = ""
+    val epgUrl: String = "",
+    /** The ids of what's a favourite on the phone, when it comes from the app there. */
+    val favourites: Map<ContentKind, List<String>> = emptyMap()
 )
 
 object Pairing {
@@ -158,7 +160,9 @@ object Pairing {
             username = o["username"].str().trim(),
             password = o["password"].str(),
             url = o["url"].str().trim(),
-            epgUrl = o["epg"].str().trim()
+            epgUrl = o["epg"].str().trim(),
+            favourites = listOf("live" to ContentKind.LIVE, "movie" to ContentKind.MOVIE, "series" to ContentKind.SERIES)
+                .associate { (name, kind) -> kind to o["fav"][name].str().split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(2_000) }.filterValues { it.isNotEmpty() }
         )
         if (type == "xtream" && (r.server.isBlank() || r.username.isBlank() || r.password.isBlank())) {
             throw UserFacingException("The phone sent an Xtream playlist without a server, username or password.")

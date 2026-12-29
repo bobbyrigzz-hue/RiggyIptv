@@ -623,5 +623,8 @@ class PairingTest {
             try { Pairing.parsePlaylist(bad); fail(bad) } catch (_: UserFacingException) { }
         }
         assertEquals("m3u", Pairing.parsePlaylist("""{"type":"M3U","url":"https://a/b.m3u"}""").type)
+        val along = Pairing.parsePlaylist("""{"type":"m3u","url":"https://a/b.m3u","fav":{"live":"12,7, 12,","movie":"","series":"x9"}}""")
+        assertEquals("favourites from the app on a phone", mapOf(ContentKind.LIVE to listOf("12", "7"), ContentKind.SERIES to listOf("x9")), along.favourites)
+        assertEquals("and none from the page", emptyMap<ContentKind, List<String>>(), Pairing.parsePlaylist("""{"type":"m3u","url":"https://a/b.m3u"}""").favourites)
     }
 }

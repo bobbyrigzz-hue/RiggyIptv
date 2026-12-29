@@ -81,6 +81,9 @@ class Repository(private val context: Context) {
     /** Which categories are hidden, by playlist and section. */
     fun loadHidden(): Map<String, Set<String>> = readSaved(K_HIDDEN, emptyMap()) { t -> JsonValue.parse(t).entries().mapValues { (_, v) -> v.list().mapTo(HashSet()) { it.str() } } }
     fun saveHidden(all: Map<String, Set<String>>) = store.write(K_HIDDEN, JsonValue.Obj(all.mapValues { (_, s) -> JsonValue.Arr(s.map { JsonValue.Str(it) }) }).toJson())
+    /** Favourites that came with a playlist from a phone and wait for its lists: their ids, by playlist and kind. */
+    fun loadComing(): Map<String, List<String>> = readSaved(K_COMING, emptyMap()) { t -> JsonValue.parse(t).entries().mapValues { (_, v) -> v.list().map { it.str() } } }
+    fun saveComing(all: Map<String, List<String>>) = store.write(K_COMING, JsonValue.Obj(all.mapValues { (_, s) -> JsonValue.Arr(s.map { JsonValue.Str(it) }) }).toJson())
     fun loadPin(): String? = store.read(K_PIN)?.takeIf { it.contains(':') }
     fun savePin(sealed: String?) = store.write(K_PIN, sealed.orEmpty())
     fun loadReminders(): List<Reminder> = readSaved(K_REMINDERS, emptyList(), Codec::remindersFromJson)
@@ -496,5 +499,6 @@ class Repository(private val context: Context) {
         private const val K_PIN = "pin"
         private const val K_NEWEST = "newest"
         private const val K_HIDDEN = "hidden"
+        private const val K_COMING = "coming"
     }
 }
