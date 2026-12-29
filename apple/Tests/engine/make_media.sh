@@ -1,7 +1,7 @@
 #!/bin/sh
 # Test pictures with a clock on them, for mock_provider.py: make_media.sh OUT_DIR
 set -e
-R="$(cd "$(dirname "$0")" && pwd)/remux.py"
+HERE="$(cd "$(dirname "$0")" && pwd)"; R="$HERE/remux.py"
 mkdir -p "$1"; cd "$1"
 FF="ffmpeg -v error -y"
 V="-c:v libx264 -preset ultrafast -tune zerolatency -pix_fmt yuv420p -g 50 -b:v 1500k -maxrate 1500k -bufsize 1500k"
@@ -20,6 +20,9 @@ T="-f lavfi -i testsrc2=s=1280x720:r=25 -f lavfi -i sine=440 -t 20"; A="-c:a aac
 [ -f eac3.ts ] || $FF $T $V -c:a eac3 -b:a 192k -f mpegts eac3.ts
 # Six channels that are all as loud as they can be: together they're too much for two.
 [ -f surround.ts ] || $FF -f lavfi -i testsrc2=s=1280x720:r=25 -f lavfi -i "sine=440:r=48000,volume=17dB,pan=5.1|c0=c0|c1=c0|c2=c0|c3=0*c0|c4=c0|c5=c0" -t 20 $V -c:a ac3 -b:a 448k -f mpegts surround.ts
+# Half of all channels have their sound like this: a small core with the highs described beside it, and one that has its second channel described too.
+[ -f heaac.ts ] || $FF -f lavfi -i testsrc2=s=1280x720:r=25 -i "$HERE/samples/he-aac.aac" -t 20 $V -c:a copy -f mpegts heaac.ts
+[ -f heaac2.ts ] || $FF -f lavfi -i testsrc2=s=1280x720:r=25 -i "$HERE/samples/he-aac-v2.aac" -t 20 $V -c:a copy -f mpegts heaac2.ts
 # Channels as they really arrive: the sound later than its picture, four seconds lost on the way, and one that plays in a loop.
 [ -f late.ts ] || python3 "$R" live.ts late.ts late=1.2
 [ -f lost.ts ] || python3 "$R" ac3.ts lost.ts lost=8-12 late=0.4

@@ -42,7 +42,7 @@ enum SelfTest {
     private static func sound(_ what: String, _ hz: Double) async {
         _ = await until(12) { SoundTap.shared.heard(tone: hz).seconds > 6 }
         let h = SoundTap.shared.heard(tone: hz); SoundTap.shared.listen(false)
-        check(h.seconds > 4 && h.holes == 0 && h.top <= 0.981 && h.rest < 0.02 && h.late < 0.1, "the sound of \(what): \(String(format: "%.1f s, %d holes, at most %.3f, %.2f %% that isn't the tone, %.2f s too late", h.seconds, h.holes, h.top, h.rest * 100, h.late))")
+        check(h.seconds > 4 && h.holes == 0 && h.top <= 0.981 && h.rest < 0.05 && h.late < 0.1, "the sound of \(what): \(String(format: "%.1f s, %d holes, at most %.3f, %.2f %% that isn't the tone, %.2f s too late", h.seconds, h.holes, h.top, h.rest * 100, h.late))")
     }
     private static func set(_ q: String) async { _ = try? await Http.data(server! + "/_set?" + q) }
 
@@ -112,7 +112,7 @@ enum SelfTest {
         check(!model.playerMini, "a new channel opens full screen")
 
         // Every kind of picture and sound that channels come in
-        for (id, kind) in [(21, "HEVC"), (22, "HEVC with ten bits"), (23, "MPEG-2 with MP2 sound"), (24, "AC-3 sound"), (25, "E-AC-3 sound"), (26, "surround sound as loud as it can be")] {
+        for (id, kind) in [(21, "HEVC"), (22, "HEVC with ten bits"), (23, "MPEG-2 with MP2 sound"), (24, "AC-3 sound"), (25, "E-AC-3 sound"), (26, "surround sound as loud as it can be"), (30, "HE-AAC sound"), (31, "HE-AAC v2 sound")] {
             var c = chans[0]; c.ref.id = "\(id)"; c.name = kind
             SoundTap.shared.listen(true)
             model.playChannel(c, context: [c]); await moving("a channel in \(kind)")

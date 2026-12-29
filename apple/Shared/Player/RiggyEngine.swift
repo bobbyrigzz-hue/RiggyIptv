@@ -214,6 +214,8 @@ final class SoundTap: @unchecked Sendable {
     private let lock = NSLock()
     private var kept: [SoundLine.Stretch] = [], on = false, late = 0.0
     func listen(_ yes: Bool) { lock.lock(); on = yes; if yes { kept = []; late = 0 }; lock.unlock() }
+    /// Another stream begins: what came before belongs to the last one.
+    func fresh() { lock.lock(); kept = []; late = 0; lock.unlock() }
     /// `now`: where the clock is, if it's running. What comes after its time isn't heard.
     func add(_ s: SoundLine.Stretch, now: Double?) {
         lock.lock(); defer { lock.unlock() }
@@ -224,7 +226,7 @@ final class SoundTap: @unchecked Sendable {
     /// How long it was, how often a piece wasn't joined to the one before, the loudest of it, how much of it isn't the tone, and
     /// how much of it came too late to be heard.
     func heard(tone hz: Double) -> (seconds: Double, holes: Int, top: Float, rest: Double, late: Double) {
-        lock.lock(); let all = kept, late = late; lock.unlock()
+        lock.lock(); let all = kept, after = late; lock.unlock()
         var holes = 0, top: Float = 0, n = 0, rests: [Double] = []
         for (i, s) in all.enumerated() {
             if i > 0, s.start != all[i - 1].end { holes += 1 }
@@ -234,7 +236,7 @@ final class SoundTap: @unchecked Sendable {
             for j in 0..<2_400 { let v = Double(s.samples[2 * j]), w = 2 * .pi * hz * Double(j) / 48_000; c += v * cos(w); d += v * sin(w); p += v * v }
             if p > 0 { rests.append((max(0, p - (c * c + d * d) / 1_200) / p).squareRoot()) }
         }
-        return (Double(n) / 48_000, holes, top, rests.sorted().dropLast(rests.count / 10).last ?? 1, late)
+        return (Double(n) / 48_000, holes, top, rests.sorted().dropLast(rests.count / 10).last ?? 1, after)
     }
 }
 #endif
@@ -991,6 +993,9 @@ private final class Session {
         guard let frame = framePtr else { return }
         var serial = aq.serial
         var flushedAtEnd = false
+        #if DEBUG
+        SoundTap.shared.fresh()
+        #endif
 
         func decoded(_ actx: UnsafeMutablePointer<AVCodecContext>, _ st: UnsafeMutablePointer<AVStream>) {
             while !abort.isSet, avcodec_receive_frame(actx, frame) >= 0 {
@@ -1130,7 +1135,8 @@ private final class Session {
 
     /// Both halves as the clock's rule sees them; under `lock`.
     private func sides() -> (picture: ClockRule.Side, sound: ClockRule.Side) {
-        (ClockRule.Side(exists: vIndex >= 0, first: _firstVideo, last: _lastVideo, waiting: vq.count > 0, full: _fullVideo, ended: vq.isDrained, gaps: _gapsVideo),
+        // A picture is there for a moment too; `_lastVideo` is where that begins.
+        (ClockRule.Side(exists: vIndex >= 0, first: _firstVideo, last: _lastVideo + 0.02, waiting: vq.count > 0, full: _fullVideo, ended: vq.isDrained, gaps: _gapsVideo),
          ClockRule.Side(exists: aIndex >= 0, first: _firstAudio, last: _lastAudio, waiting: aq.count > 0, full: _fullAudio, ended: aq.isDrained, gaps: _gapsAudio))
     }
 

@@ -19,6 +19,7 @@ RiggyIPTV has been redesigned from top to bottom.
 - Catch-up goes back as far as your provider keeps it, up to 90 days
 - Room light: the picture that's playing lights the page around it
 - Lock screen and headphone buttons work while you watch
+- Clearer sound in films, series and channels: no crackle, and surround sound no longer distorts in loud scenes
 - Channel changes and skipping are steadier: the app waits exactly as long as your provider needs, and no longer
 - Channels on https servers play
 - Flick across the small picture to change channel
