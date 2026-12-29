@@ -105,6 +105,7 @@ import com.riggyiptv.app.ui.TvButton
 import com.riggyiptv.app.ui.formatClock
 import com.riggyiptv.app.ui.shownName
 import com.riggyiptv.app.ui.formatDuration
+import com.riggyiptv.app.ui.order
 import kotlinx.coroutines.delay
 
 /** Everything over the picture while it fills the screen. The picture itself is under this (see Picture.kt). */
@@ -473,8 +474,8 @@ private fun held(ev: androidx.compose.ui.input.key.KeyEvent): Long = when (ev.na
 private fun ChannelPanel(vm: AppViewModel, item: PlayItem, onClose: () -> Unit) {
     val lib = (vm.live as? Load.Ready)?.data
     val here = remember(lib, item.ref) { lib?.channels?.firstOrNull { it.ref.same(item.ref) } }
-    var group by remember { mutableStateOf(vm.liveGroup.takeIf { g -> g == AppViewModel.ALL || here?.isIn(g) == true } ?: here?.group ?: AppViewModel.ALL) }
-    val list = remember(lib, group, vm.favouriteKeys) { vm.channelsIn(group) }
+    var group by remember { mutableStateOf(vm.liveGroup.takeIf { g -> g == AppViewModel.ALL || here?.isIn(g) == true || (g == AppViewModel.FAVOURITES && vm.isFavourite(item.ref)) } ?: here?.group ?: AppViewModel.ALL) }
+    val list = remember(lib, group, vm.favourites) { vm.channelsIn(group) }
     val now = System.currentTimeMillis()
     val state = rememberLazyListState()
     val first = remember { group }
@@ -493,7 +494,7 @@ private fun ChannelPanel(vm: AppViewModel, item: PlayItem, onClose: () -> Unit) 
             val roll = remember(group) { Roll() }
             ChannelList(
                 vm, list, roll, "panel:ch", now, item.ref, false, vm.classic, Modifier.width(376.dp).fillMaxHeight().padding(start = 8.dp, top = 4.dp, end = 4.dp),
-                QuickKeys({ i -> val ch = list[i]; if (ch.ref.key != item.ref.key) vm.playChannel(ch, list.filterNot { Names.isHeading(it.name) }); onClose() }, onMenu = { i -> vm.toggleFavourite(list[i]) })
+                QuickKeys({ i -> val ch = list[i]; if (ch.ref.key != item.ref.key) vm.playChannel(ch, list.filterNot { Names.isHeading(it.name) }); onClose() }, onMenu = { i -> vm.toggleFavourite(list[i]) }, onOrder = order(vm, group, list))
             )
             return@Row
         }

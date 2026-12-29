@@ -460,6 +460,13 @@ class SafetyAndCodecTest {
         val fav = Favourite(MediaRef("p", ContentKind.MOVIE, "1"), "F")
         assertEquals(1, Library.toggleFavourite(emptyList(), fav).size)
         assertEquals(0, Library.toggleFavourite(listOf(fav), fav).size)
+        // Channels are put in another order; the film and the other playlist's channel between them stay where they are.
+        fun f(p: String, k: ContentKind, id: String) = Favourite(MediaRef(p, k, id), id)
+        val mixed = listOf(f("p", ContentKind.LIVE, "a"), f("p", ContentKind.MOVIE, "m"), f("p", ContentKind.LIVE, "b"), f("q", ContentKind.LIVE, "a"), f("p", ContentKind.LIVE, "c"))
+        assertEquals(listOf("c", "m", "a", "a", "b"), Library.inOrder(mixed, listOf("p|LIVE|c", "p|LIVE|a", "p|LIVE|b")).map { it.title })
+        assertEquals("one that's gone, and one twice", listOf("b", "m", "a", "a", "c"), Library.inOrder(mixed, listOf("p|LIVE|b", "p|LIVE|x", "p|LIVE|a", "p|LIVE|b")).map { it.title })
+        assertEquals(mixed, Library.inOrder(mixed, emptyList()))
+        assertEquals(setOf("p", "q"), Codec.settingsFromJson(Codec.settingsToJson(AppSettings(ownOrder = setOf("p", "q")))).ownOrder)
         assertTrue(Library.matches("Película Acción HD", "pelicula accion"))
         assertFalse(Library.matches("BBC One", "bbc two"))
         assertEquals(0L, Library.resumePosition(WatchEntry(MediaRef("p", ContentKind.MOVIE, "1"), "m", positionMs = 10_000, durationMs = 100_000)))
@@ -637,6 +644,7 @@ class PairingTest {
         assertEquals("m3u", Pairing.parsePlaylist("""{"type":"M3U","url":"https://a/b.m3u"}""").type)
         val along = Pairing.parsePlaylist("""{"type":"m3u","url":"https://a/b.m3u","fav":{"live":"12,7, 12,","movie":"","series":"x9"}}""")
         assertEquals("favourites from the app on a phone", mapOf(ContentKind.LIVE to listOf("12", "7"), ContentKind.SERIES to listOf("x9")), along.favourites)
+        assertFalse(along.ownOrder); assertTrue("in their own order", Pairing.parsePlaylist("""{"type":"m3u","url":"https://a/b.m3u","order":true,"fav":{"live":"3,1"}}""").ownOrder)
         assertEquals("and none from the page", emptyMap<ContentKind, List<String>>(), Pairing.parsePlaylist("""{"type":"m3u","url":"https://a/b.m3u"}""").favourites)
     }
 }

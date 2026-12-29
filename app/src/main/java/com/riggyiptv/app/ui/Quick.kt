@@ -2,6 +2,7 @@ package com.riggyiptv.app.ui
 
 import android.os.Process
 import android.os.SystemClock
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -86,6 +87,10 @@ class Roll {
     var placed = false
     /** What the line is called, to find it again when the list changes. */
     var key: String? = null
+    /** The line the remote is on was picked up, to be put somewhere else in the list. */
+    var carry by mutableStateOf<Carry?>(null)
+    /** Picks up a line. */
+    fun pickUp(i: Int, count: Int) { if (i in 0 until count) { jump(i); carry = Carry(count, i) } }
 
     /** Whether it has got to where it was going. */
     val still: Boolean get() = move.still
@@ -94,6 +99,22 @@ class Roll {
     fun jump(i: Int) { at = i; placed = true; move.jump(i.toFloat()) }
     /** Lines were added or taken away above it. */
     fun shift(by: Int) { if (by != 0) { at += by; move.shift(by.toFloat()) } }
+}
+
+/** A [line] that is being carried through a list: the others make way for it. The list itself only changes once it's put down. */
+class Carry(count: Int, val line: Int) {
+    private val lines = IntArray(count) { it }
+    private var moves by mutableIntStateOf(0)
+    /** Which line is shown at a place. */
+    fun at(place: Int): Int { moves; return lines.getOrElse(place) { place } }
+    fun move(from: Int, to: Int) {
+        if (to > from) System.arraycopy(lines, from + 1, lines, from, to - from) else System.arraycopy(lines, to, lines, to + 1, from - to)
+        lines[to] = line
+        moves++
+    }
+    val count: Int get() = lines.size
+    /** The new order, or null when it's back where it was. */
+    val order: List<Int>? get() = lines.toList().takeIf { l -> l.indices.any { l[it] != it } }
 }
 
 /** How far down each line is, in dp. Titles between the lines can be lower than those. */
@@ -164,6 +185,8 @@ object Stamps {
 class QuickKeys(
     val onOk: (Int) -> Unit,
     val onMenu: ((Int) -> Unit)? = null,
+    /** The lines have an order of their own: Menu picks one up, up and down carry it, and OK puts it down. Menu again is [onMenu]. */
+    val onOrder: ((List<Int>) -> Unit)? = null,
     /** Nothing: the remote goes to whatever is on that side. */
     val onLeft: (() -> Unit)? = null,
     val onRight: (() -> Unit)? = null,
@@ -212,7 +235,32 @@ fun Quick(
         return true
     }
 
+    fun putDown() {
+        val c = roll.carry ?: return
+        roll.carry = null
+        if (c.count == lines.value.count) c.order?.let { hand.value.onOrder?.invoke(it) }
+    }
+
+    /** While a line is carried the remote does nothing else. */
+    fun carrying(c: Carry, e: KeyEvent): Boolean {
+        val down = e.type == KeyEventType.KeyDown
+        val again = e.nativeKeyEvent.repeatCount
+        fun by(n: Int) { val to = (roll.at + n).coerceIn(0, c.count - 1); if (down && to != roll.at) { c.move(roll.at, to); roll.to(to) } }
+        when (e.key) {
+            Key.DirectionUp -> by(-stride(again))
+            Key.DirectionDown -> by(stride(again))
+            Key.ChannelUp, Key.PageUp -> by(-max(1, seen - 2))
+            Key.ChannelDown, Key.PageDown -> by(max(1, seen - 2))
+            Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.Escape -> if (down && again == 0) { vm.handled = e.nativeKeyEvent.keyCode; putDown() }
+            Key.Menu -> if (down && again == 0) { roll.carry = null; hand.value.onMenu?.invoke(c.line) }
+            Key.DirectionLeft, Key.DirectionRight -> {}
+            else -> return false
+        }
+        return true
+    }
+
     fun press(e: KeyEvent): Boolean {
+        roll.carry?.let { return carrying(it, e) }
         val down = e.type == KeyEventType.KeyDown
         val again = e.nativeKeyEvent.repeatCount
         when (e.key) {
@@ -232,16 +280,22 @@ fun Quick(
                 if (down && again == 0 && roll.at in 0 until lines.value.count) { vm.handled = e.nativeKeyEvent.keyCode; hand.value.onOk(roll.at) }
                 return true
             }
-            Key.Menu -> { val f = hand.value.onMenu ?: return false; if (down && again == 0 && roll.at in 0 until lines.value.count) f(roll.at); return true }
+            Key.Menu -> {
+                val f = hand.value.onMenu ?: return false
+                if (down && again == 0 && roll.at in 0 until lines.value.count) { if (hand.value.onOrder != null) roll.pickUp(roll.at, lines.value.count) else f(roll.at) }
+                return true
+            }
             else -> return false
         }
     }
 
+    // Back only puts it down.
+    BackHandler(roll.carry != null) { putDown() }
     LaunchedEffect(roll) { roll.move.run() }
-    DisposableEffect(roll) { onDispose { vm.anyPace(roll, false) } }
+    DisposableEffect(roll) { onDispose { vm.anyPace(roll, false); roll.carry = null } }
     LaunchedEffect(roll, ready, seen) {
         snapshotFlow { roll.at }.collectLatest { at ->
-            withContext(Ready.thread) { ready.around(at, roll.way, seen) }
+            withContext(Ready.thread) { ready.around(at, roll.way, seen); roll.carry?.let { ready.ready(it.line) } }
             if (ready.missed) { ready.missed = false; ready.fresh++ }
         }
     }
@@ -270,14 +324,24 @@ fun Quick(
             val up = (rule.scroll(at, tall, BELOW) * density).roundToInt()
             var i = rule.at(up / density)
             val y = (rule.top(at) * density).roundToInt() - up
-            if (focused) highlight(y.toFloat(), (rule.line - GAP) * density, false)
+            val high = (rule.line - GAP) * density
+            val carry = roll.carry?.takeIf { it.count == rule.count }
+            if (carry != null && i > 0) i--
+            if (focused && carry == null) highlight(y.toFloat(), high, false)
             while (i < rule.count) {
-                val top = (rule.top(i) * density).roundToInt() - up
+                // One that the carried line goes past slides the other way meanwhile.
+                val aside = if (carry == null || i == roll.at) 0f else if (i > roll.at) -(at - (i - 1)).coerceIn(0f, 1f) else (i + 1 - at).coerceIn(0f, 1f)
+                val top = ((rule.top(i) + aside * rule.line) * density).roundToInt() - up
                 if (top >= size.height) break
-                line(i, top.toFloat(), if (focused) 1f - min(1f, abs(i - at)) else 0f)
+                if (carry == null) line(i, top.toFloat(), if (focused) 1f - min(1f, abs(i - at)) else 0f)
+                else if (i != roll.at) line(carry.at(i), top.toFloat(), 0f)
                 i++
             }
-            if (focused) highlight(y.toFloat(), (rule.line - GAP) * density, true)
+            if (carry != null) {
+                lifted(y.toFloat(), high)
+                line(carry.line, y.toFloat(), 1f)
+                highlight(y.toFloat(), high, true, Riggy.AccentBright)
+            } else if (focused) highlight(y.toFloat(), high, true)
             // Where in the list this is.
             if (rule.all > tall * 1.6f) {
                 val h = max(26f, tall * tall / rule.all)
@@ -299,12 +363,14 @@ fun Quick(
                     // Coming in from the side it goes to the chosen line.
                     if (it.isFocused && !focused && SystemClock.uptimeMillis() - asked[0] > 250) from.value?.invoke()?.let { i -> if (i in 0 until lines.value.count) roll.jump(i) }
                     vm.anyPace(roll, it.isFocused)
+                    // The remote was called away: where the line is by then, it stays.
+                    if (focused && !it.isFocused) putDown()
                     focused = it.isFocused
                     if (it.isFocused && roll.at in 0 until lines.value.count) named(roll.at)
                 }
                 .onPreviewKeyEvent { press(it) }
                 .focusable()
-                .semantics { contentDescription = if (roll.at in 0 until rule.count) words(roll.at) else ""; onClick("Open") { hand.value.onOk(roll.at); true } }
+                .semantics { contentDescription = if (roll.at in 0 until rule.count) words(roll.carry?.line ?: roll.at) else ""; onClick("Open") { hand.value.onOk(roll.at); true } }
         )
     }
 }
@@ -314,11 +380,17 @@ const val GAP = 2f
 private const val BELOW = 22f
 private val CORNER = 11.dp
 
-private fun DrawScope.highlight(top: Float, high: Float, edge: Boolean) {
+private fun DrawScope.highlight(top: Float, high: Float, edge: Boolean, colour: Color = Riggy.Focus) {
     val r = CornerRadius(CORNER.toPx())
     if (!edge) { drawRoundRect(Riggy.Panel2, Offset(0f, top), Size(size.width, high), r); return }
     val s = 3.dp.toPx()
-    drawRoundRect(Riggy.Focus, Offset(s / 2, top + s / 2), Size(size.width - s, high - s), CornerRadius(CORNER.toPx() - s / 2), Stroke(s))
+    drawRoundRect(colour, Offset(s / 2, top + s / 2), Size(size.width - s, high - s), CornerRadius(CORNER.toPx() - s / 2), Stroke(s))
+}
+
+/** Under a line that's carried: it stands above the others. */
+private fun DrawScope.lifted(top: Float, high: Float) {
+    for (k in 3 downTo 1) { val o = (k * 3).dp.toPx(); drawRoundRect(Color(0x40000000), Offset(0f, top - o / 3), Size(size.width, high + o), CornerRadius(CORNER.toPx() + o / 3)) }
+    drawRoundRect(Color(0xFF2A1A1D), Offset(0f, top), Size(size.width, high), CornerRadius(CORNER.toPx()))
 }
 
 /** The red lacquer behind a chosen line. */

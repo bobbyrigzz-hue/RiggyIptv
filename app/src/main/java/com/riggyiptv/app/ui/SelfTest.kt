@@ -409,6 +409,20 @@ object SelfTest {
         vm.liveGroup = "A category that has gone"; vm.updateContent()
         check(until(30_000) { vm.live is Load.Ready && vm.liveGroup == AppViewModel.ALL }, "a category that has gone gives way to all channels")
         until(60_000) { !vm.updating }
+        // Favourite channels, as the provider has them until somebody puts them in another order
+        run {
+            val before = vm.favourites; val some = vm.channelsIn(AppViewModel.ALL).filterNot { com.riggyiptv.app.core.Names.isHeading(it.name) }.take(6)
+            vm.clearFavourites()
+            for (c in some.reversed()) vm.toggleFavourite(c)
+            fun list() = vm.channelsIn(AppViewModel.FAVOURITES).map { it.ref.key }
+            check(list() == some.map { it.ref.key }, "favourites in the provider's order")
+            val mine = listOf(some[4], some[0], some[5], some[1], some[2], some[3])
+            vm.sortFavourites(mine)
+            check(list() == mine.map { it.ref.key }, "and in their own")
+            vm.toggleFavourite(some[0]); vm.toggleFavourite(some[0])
+            check(list() == (mine - some[0] + some[0]).map { it.ref.key }, "a new one comes last")
+            vm.clearFavourites(); for (f in before) vm.toggleFavourite(f.ref, f.title, f.image, f.group)
+        }
         // Packages made of channels that have a category of their own too, as four kinds of panels tell it
         suspend fun update(): Boolean { delay(300); vm.updateContent(); return until(60_000) { !vm.updating } }
         for ((mode, how) in listOf(1 to "a list of categories", 2 to "a line for each", 3 to "only when asked for", 4 to "nowhere")) {

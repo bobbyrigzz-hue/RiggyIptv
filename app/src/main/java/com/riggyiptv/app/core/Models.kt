@@ -205,7 +205,9 @@ data class AppSettings(
     val words: WordSize = WordSize.NORMAL,
     /** Subtitles have a dark box behind them, not only a black line around them. */
     val wordsBoxed: Boolean = false,
-    val picture: PictureSize = PictureSize.WHOLE
+    val picture: PictureSize = PictureSize.WHOLE,
+    /** The playlists whose favourite channels were put in an order of their own; in all others they're as the provider has them. */
+    val ownOrder: Set<String> = emptySet()
 )
 
 /** "el" is "Greek"; what isn't known stays as it is. */

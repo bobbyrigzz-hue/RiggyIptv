@@ -480,9 +480,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             val now = System.currentTimeMillis()
             wanted.mapIndexedNotNull { i, w -> here[w]?.let { make(it).copy(addedAt = now + i) } }
         }
-        comingFavourites = comingFavourites - key
+        // In the order they have on the phone, if somebody put them in one.
+        val order = if (kind == ContentKind.LIVE) "${p.id}|$ORDER" else null
+        val sorted = order != null && order in comingFavourites
+        comingFavourites = if (order == null) comingFavourites - key else comingFavourites - key - order
         val fresh = found.filterNot { isFavourite(it.ref) }
-        if (fresh.isNotEmpty()) { favourites = favourites + fresh; persist { repo.saveFavourites(favourites) } }
+        if (fresh.isNotEmpty() || sorted) {
+            favourites = (favourites + fresh).let { all -> if (sorted) Library.inOrder(all, found.map { it.ref.key }) else all }
+            if (sorted) settings = settings.copy(ownOrder = settings.ownOrder + p.id)
+            persist { repo.saveFavourites(favourites); repo.saveSettings(settings) }
+        }
         persist { repo.saveComing(comingFavourites) }
     }
 
@@ -595,8 +602,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             ALL -> all
             FAVOURITES -> {
                 val id = activePlaylist?.id
-                val ids = favourites.filter { it.ref.kind == ContentKind.LIVE && it.ref.playlistId == id }.mapTo(HashSet()) { it.ref.id }
-                if (ids.isEmpty()) emptyList() else all.filter { it.ref.id in ids }
+                val places = HashMap<String, Int>()
+                for (f in favourites) if (f.ref.kind == ContentKind.LIVE && f.ref.playlistId == id) places[f.ref.id] = places.size
+                if (places.isEmpty()) emptyList()
+                else all.filter { it.ref.id in places }.let { here -> if (id in settings.ownOrder) here.sortedBy { places[it.ref.id] } else here }
             }
             else -> liveShelves?.of((live as? Load.Ready)?.data, group) ?: all.filter { it.isIn(group) }
         }
@@ -792,7 +801,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         hidden = hidden.filterKeys { !it.startsWith("${p.id}|") }
         comingFavourites = comingFavourites.filterKeys { !it.startsWith("${p.id}|") }
         reminders = reminders.filterNot { it.channel.playlistId == p.id }
+        settings = settings.copy(ownOrder = settings.ownOrder - p.id)
         persist {
+            repo.saveSettings(settings)
             repo.saveHidden(hidden)
             repo.saveComing(comingFavourites)
             repo.saveReminders(reminders)
@@ -1381,6 +1392,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             val along = r.favourites.values.sumOf { it.size }
             if (along > 0) {
                 comingFavourites = comingFavourites + r.favourites.map { (kind, ids) -> "${p.id}|${kind.name}" to ids }
+                if (r.ownOrder && ContentKind.LIVE in r.favourites) comingFavourites = comingFavourites + ("${p.id}|$ORDER" to listOf("1"))
                 persist { repo.saveComing(comingFavourites) }
             }
             val with = if (along == 0) "" else if (along == 1) ", with its favourite" else ", with its $along favourites"
@@ -1670,6 +1682,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     }
 
     fun toggleFavourite(ch: Channel) = toggleFavourite(ch.ref, ch.name, ch.logo, ch.group)
+
+    /** The favourite channels in an order of their own from now on. New ones come after them. */
+    fun sortFavourites(channels: List<Channel>) {
+        val id = activePlaylist?.id ?: return
+        favourites = Library.inOrder(favourites, channels.map { it.ref.key })
+        settings = settings.copy(ownOrder = settings.ownOrder + id)
+        persist { repo.saveFavourites(favourites); repo.saveSettings(settings) }
+    }
     fun toggleFavourite(m: Movie) = toggleFavourite(m.ref, m.name, m.poster, m.group)
     fun toggleFavourite(s: Series) = toggleFavourite(s.ref, s.name, s.poster, s.group)
 
@@ -1922,6 +1942,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         private const val PLAYER_SLOT = "player"
         /** Goes up when a version has something to tell. */
         const val NEWS = "2.5"
+        private const val ORDER = "order"
         /** A guide is moved by half a day at most. */
         const val MOST_SHIFT = 12 * 60
         /** Lists and guides younger than this aren't fetched again by themselves. */

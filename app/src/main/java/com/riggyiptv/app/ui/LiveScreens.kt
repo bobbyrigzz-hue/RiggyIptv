@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Edit
@@ -119,7 +120,7 @@ fun WithLiveLibrary(vm: AppViewModel, firstKey: String, content: @Composable (Li
 fun LiveScreen(vm: AppViewModel) {
     WithLiveLibrary(vm, "first:LIVE") { lib ->
         val now = rememberNow()
-        val channels = remember(lib, vm.liveGroup, vm.favouriteKeys) { vm.channelsIn(vm.liveGroup) }
+        val channels = remember(lib, vm.liveGroup, vm.favourites) { vm.channelsIn(vm.liveGroup) }
         val real = remember(channels) { channels.filterNot { Names.isHeading(it.name) } }
         val mixed = vm.liveGroup == AppViewModel.ALL || vm.liveGroup == AppViewModel.FAVOURITES
         // The channel the remote is on: its details fill the right-hand side.
@@ -135,7 +136,7 @@ fun LiveScreen(vm: AppViewModel) {
             }
             // Its details come when the remote rests.
             LaunchedEffect(roll, channels) {
-                snapshotFlow { if (roll.still) roll.at else -1 }.collectLatest { at -> if (at >= 0) { delay(30); shown = channels.getOrNull(at)?.takeIf { !Names.isHeading(it.name) } } }
+                snapshotFlow { if (roll.still) roll.carry?.line ?: roll.at else -1 }.collectLatest { at -> if (at >= 0) { delay(30); shown = channels.getOrNull(at)?.takeIf { !Names.isHeading(it.name) } } }
             }
         }
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -155,7 +156,7 @@ fun LiveScreen(vm: AppViewModel) {
                     } else if (remote) {
                         LogoList(
                             vm, channels, roll, "live:ch", now, vm.playback.current?.ref, mixed, Modifier.weight(1.15f).fillMaxHeight().padding(start = 4.dp, end = 8.dp, top = 4.dp),
-                            QuickKeys({ i -> vm.playChannel(channels[i], real) }, onMenu = { i -> vm.toggleFavourite(channels[i]) })
+                            QuickKeys({ i -> vm.playChannel(channels[i], real) }, onMenu = { i -> vm.toggleFavourite(channels[i]) }, onOrder = order(vm, vm.liveGroup, channels))
                         )
                     } else {
                         LazyColumn(
@@ -172,7 +173,7 @@ fun LiveScreen(vm: AppViewModel) {
                     }
                     if (channels.isNotEmpty() && wide && detail != null) {
                         Spacer(Modifier.width(12.dp))
-                        ChannelDetail(vm, detail, now, Modifier.weight(1f).fillMaxHeight().padding(bottom = 20.dp)) { vm.playChannel(detail, real) }
+                        ChannelDetail(vm, detail, now, Modifier.weight(1f).fillMaxHeight().padding(bottom = 20.dp), carrier(vm, roll, channels, "live:ch")) { vm.playChannel(detail, real) }
                     }
                 }
             }
@@ -180,9 +181,20 @@ fun LiveScreen(vm: AppViewModel) {
     }
 }
 
+/** Favourites have the order they are put in; all other lists are as the provider has them. */
+fun order(vm: AppViewModel, group: String, channels: List<Channel>): ((List<Int>) -> Unit)? =
+    if (group == AppViewModel.FAVOURITES) { lines -> vm.sortFavourites(lines.map { channels[it] }) } else null
+
+/** Picks a favourite up in its list, for a button beside it: not every remote has a Menu key. */
+@Composable
+fun carrier(vm: AppViewModel, roll: Roll, channels: List<Channel>, prefix: String): ((Channel) -> Unit)? {
+    if (!LocalRemote.current || vm.liveGroup != AppViewModel.FAVOURITES || channels.size < 2) return null
+    return { c -> roll.pickUp(channels.indexOfFirst { it.ref.key == c.ref.key }, channels.size); vm.focus.request("$prefix:${c.ref.key}") }
+}
+
 /** What's on the chosen channel, with its actions: press right from the list to reach them. */
 @Composable
-private fun ChannelDetail(vm: AppViewModel, ch: Channel, now: Long, modifier: Modifier, onPlay: () -> Unit) {
+private fun ChannelDetail(vm: AppViewModel, ch: Channel, now: Long, modifier: Modifier, carry: ((Channel) -> Unit)?, onPlay: () -> Unit) {
     val (cur, _) = vm.nowNext(ch, now)
     val use24 = vm.settings.use24h
     val later = remember(ch, vm.epg, now) { vm.programmesFor(ch).filter { it.start > now }.take(4) }
@@ -218,6 +230,7 @@ private fun ChannelDetail(vm: AppViewModel, ch: Channel, now: Long, modifier: Mo
                 if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, if (fav) "Remove from favourites" else "Add to favourites",
                 focusKey = "live:detail:fav", size = 40.dp
             ) { vm.toggleFavourite(ch) }
+            if (carry != null) RoundIconButton(Icons.Filled.SwapVert, "Move it in the list", focusKey = "live:detail:move", size = 40.dp) { carry(ch) }
         }
         if (later.isNotEmpty()) {
             Spacer(Modifier.height(16.dp))

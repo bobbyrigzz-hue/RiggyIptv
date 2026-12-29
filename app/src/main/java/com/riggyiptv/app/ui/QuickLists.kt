@@ -5,6 +5,7 @@ package com.riggyiptv.app.ui
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.runtime.Composable
@@ -80,7 +81,9 @@ private const val TITLE = 32f
 private const val NUMBERS = 74f
 
 /** Everything a channel's line shows. A title between channels has only its words. */
-private class ChannelInk(val title: TextLayoutResult, val number: TextLayoutResult? = null, val tag: TextLayoutResult? = null, val flag: IntOffset? = null, val under: TextLayoutResult? = null, val heading: Boolean = false)
+private class ChannelInk(val title: TextLayoutResult, val number: TextLayoutResult? = null, val tag: TextLayoutResult? = null, val flag: IntOffset? = null, val under: TextLayoutResult? = null, val heading: Boolean = false) {
+    fun saying(words: TextLayoutResult) = ChannelInk(title, number, tag, flag, words)
+}
 
 private fun ink(pen: Pen, vm: AppViewModel, c: Channel, place: Int, width: Int, now: Long, mixed: Boolean, numbers: Boolean): ChannelInk {
     val p = Tidy.channel(c.name)
@@ -129,6 +132,9 @@ private fun DrawScope.channel(l: ChannelInk, top: Float, near: Float, playing: B
     if (heart != null) drawImage(heart, Offset(size.width - 12.dp.toPx() - heart.width, middle - heart.height / 2f), colorFilter = ColorFilter.tint(if (playing) Color.White else Riggy.AccentBright))
 }
 
+/** What a channel that's being carried says instead of what's on. */
+private fun hint(count: Int, brief: Boolean = false) = if (count < 2) "OK keeps it. Menu removes it." else if (brief) "Up or down, then OK" else "Up or down, then OK. Menu removes it."
+
 /** Channels one under the other, for the remote. [prefix] and a channel's key are what the page asks for it by. */
 @Composable
 fun ChannelList(vm: AppViewModel, channels: List<Channel>, roll: Roll, prefix: String, now: Long, playing: MediaRef?, mixed: Boolean, numbers: Boolean, modifier: Modifier, keys: QuickKeys) {
@@ -154,13 +160,18 @@ fun ChannelList(vm: AppViewModel, channels: List<Channel>, roll: Roll, prefix: S
         val sheet = picture(R.drawable.flags)
         val density = LocalDensity.current
         val heart = remember(density.density) { Stamps.of(Icons.Filled.Favorite, with(density) { 13.dp.roundToPx() }) }
+        val arrows = remember(density.density) { Stamps.of(Icons.Filled.SwapVert, with(density) { 21.dp.roundToPx() }) }
+        val how = remember(pen, width, channels.size) { pen.write(hint(channels.size), 12.5.sp, FontWeight.Normal, width - pen.px((if (numbers) NUMBERS else 14f) + 42f).toInt(), tall = 16.sp) }
         val liked = vm.favouriteKeys
         Quick(
             vm, roll, rule, keys, prefix, { channels[it].ref.key }, { i -> val c = channels[i]; "${c.number} ${Tidy.channel(c.name).title}" }, Modifier, seen, ready,
             stands = { !Names.isHeading(channels[it].name) }
         ) { i, top, near ->
             val c = channels[i]
-            ready.get(i)?.let { channel(it, top, near, playing != null && c.ref.same(playing), if (liked.isNotEmpty() && c.ref.key in liked) heart else null, sheet, numbers) }
+            ready.get(i)?.let {
+                if (roll.carry?.line == i) channel(it.saying(how), top, near, false, arrows, sheet, numbers)
+                else channel(it, top, near, playing != null && c.ref.same(playing), if (liked.isNotEmpty() && c.ref.key in liked) heart else null, sheet, numbers)
+            }
         }
     }
 }
@@ -218,6 +229,12 @@ fun LogoList(vm: AppViewModel, channels: List<Channel>, roll: Roll, prefix: Stri
         val sheet = picture(R.drawable.flags)
         val density = LocalDensity.current
         val heart = remember(density.density) { Stamps.of(Icons.Filled.Favorite, with(density) { 12.dp.roundToPx() }) }
+        val arrows = remember(density.density) { Stamps.of(Icons.Filled.SwapVert, with(density) { 21.dp.roundToPx() }) }
+        val how = remember(pen, width, channels.size) {
+            val room = width - pen.px(76f + 38f).toInt()
+            // On two lines, unless the name has two already.
+            listOf(pen.write(hint(channels.size), 12.5.sp, FontWeight.Normal, room, 2, 16.sp), pen.write(hint(channels.size, true), 12.5.sp, FontWeight.Normal, room, tall = 17.sp))
+        }
         val liked = vm.favouriteKeys
         Quick(
             vm, roll, rule, keys, prefix, { channels[it].ref.key }, { i -> Tidy.channel(channels[i].name).title }, Modifier, seen, ready,
@@ -228,20 +245,23 @@ fun LogoList(vm: AppViewModel, channels: List<Channel>, roll: Roll, prefix: Stri
             val l = ready.get(i) ?: return@Quick
             if (l.initials == null) { channel(ChannelInk(l.title, heading = true), top, near, false, null, null, false); return@Quick }
             val h = (LOGOS - GAP).dp.toPx()
-            if (playing != null && c.ref.same(playing)) lineBack(top, h, Color(0x47D3142D))
+            val carried = roll.carry?.line == i
+            val under = if (carried) how[l.title.lineCount - 1] else l.under
+            if (!carried && playing != null && c.ref.same(playing)) lineBack(top, h, Color(0x47D3142D))
             logo(l.initials, logos.get(c.logo), android.os.SystemClock.uptimeMillis(), Offset(10.dp.toPx(), top + 13.dp.toPx()), Size(54.dp.toPx(), 40.dp.toPx()), 8.dp.toPx())
             val left = 76.dp.toPx()
-            val bar = if (l.on != null) 5.5.dp.toPx() else 0f
-            val y = top + (h - l.title.size.height - (l.under?.size?.height ?: 0) - bar) / 2
+            val bar = if (l.on != null && !carried) 5.5.dp.toPx() else 0f
+            val y = top + (h - l.title.size.height - (under?.size?.height ?: 0) - bar) / 2
             val middle = y + l.title.size.height / 2f
             var x = left
             if (l.flag != null) { val s = 14.dp.toPx(); if (sheet != null) flag(sheet, l.flag, Offset(x, middle - s / 2), s); x += 21.dp.toPx() }
             drawText(l.title, Color.White, Offset(x, y))
             x += l.title.size.width + 7.dp.toPx()
             l.tag?.let { tag(it, x, middle, Color(0x59D6CFCB), Color(0xFFCFC6C2)); x += it.size.width + 17.dp.toPx() }
-            if (liked.isNotEmpty() && c.ref.key in liked) drawImage(heart, Offset(x, middle - heart.height / 2f), colorFilter = ColorFilter.tint(Riggy.AccentBright))
-            l.under?.let { drawText(it, Riggy.Dim, Offset(left, y + l.title.size.height)) }
-            if (l.on != null) {
+            if (carried) drawImage(arrows, Offset(size.width - 12.dp.toPx() - arrows.width, top + (h - arrows.height) / 2f), colorFilter = ColorFilter.tint(Riggy.AccentBright))
+            else if (liked.isNotEmpty() && c.ref.key in liked) drawImage(heart, Offset(x, middle - heart.height / 2f), colorFilter = ColorFilter.tint(Riggy.AccentBright))
+            under?.let { drawText(it, if (carried) Riggy.Muted else Riggy.Dim, Offset(left, y + l.title.size.height)) }
+            if (l.on != null && !carried) {
                 // How far through it is.
                 val at = Offset(left, y + l.title.size.height + (l.under?.size?.height ?: 0) + 3.dp.toPx())
                 val full = size.width - left - 10.dp.toPx()
@@ -255,6 +275,7 @@ fun LogoList(vm: AppViewModel, channels: List<Channel>, roll: Roll, prefix: Stri
 
 /** The same channel as before in a list that has changed, otherwise the one that's on, or the first. */
 private fun stay(roll: Roll, channels: List<Channel>, playing: MediaRef?) {
+    roll.carry = null
     val last = roll.key
     var i = if (last != null) channels.indexOfFirst { it.ref.key == last } else -1
     if (i >= 0) { roll.shift(i - roll.at); return }

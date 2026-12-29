@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -86,7 +87,7 @@ fun MetalNumber(text: String, size: TextUnit, modifier: Modifier = Modifier) {
 fun ClassicLive(vm: AppViewModel) {
     WithLiveLibrary(vm, "first:LIVE") { lib ->
         val now = rememberNow()
-        val channels = remember(lib, vm.liveGroup, vm.favouriteKeys) { vm.channelsIn(vm.liveGroup) }
+        val channels = remember(lib, vm.liveGroup, vm.favourites) { vm.channelsIn(vm.liveGroup) }
         // What can be played: titles between channels are only for reading.
         val real = remember(channels) { channels.filterNot { Names.isHeading(it.name) } }
         val mixed = vm.liveGroup == AppViewModel.ALL || vm.liveGroup == AppViewModel.FAVOURITES
@@ -117,12 +118,12 @@ fun ClassicLive(vm: AppViewModel) {
         }
         // What it says about a channel follows when the remote rests: nothing else is done while the list moves.
         if (remote) LaunchedEffect(roll, channels) {
-            snapshotFlow { if (roll.still) roll.at else -1 }.collectLatest { at -> if (at >= 0) { delay(30); shown = channels.getOrNull(at)?.takeIf { !Names.isHeading(it.name) } } }
+            snapshotFlow { if (roll.still) roll.carry?.line ?: roll.at else -1 }.collectLatest { at -> if (at >= 0) { delay(30); shown = channels.getOrNull(at)?.takeIf { !Names.isHeading(it.name) } } }
         }
         fun pick(open: Boolean) { picking = open; vm.focus.request(if (open) "box:g:${vm.liveGroup}" else "first:LIVE") }
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth > 700.dp
-            val right: @Composable (Modifier) -> Unit = { m -> ClassicPicture(vm, detail, real, now, wide, m) }
+            val right: @Composable (Modifier) -> Unit = { m -> ClassicPicture(vm, detail, real, now, wide, m, carrier(vm, roll, channels, "box:ch")) }
             val left: @Composable (Modifier) -> Unit = { m ->
                 Column(m) {
                     CategoryButton(vm.liveGroup, "All channels", real.size, picking, "box:groups") { pick(!picking) }
@@ -140,7 +141,7 @@ fun ClassicLive(vm: AppViewModel) {
                     } else if (remote) {
                         ChannelList(
                             vm, channels, roll, "box:ch", now, playing, mixed, true, Modifier.fillMaxSize().padding(start = 3.dp, top = 3.dp, end = 3.dp),
-                            QuickKeys({ i -> vm.playChannel(channels[i], real, small = true) }, onMenu = { i -> vm.toggleFavourite(channels[i]) }, onLeft = { pick(true) })
+                            QuickKeys({ i -> vm.playChannel(channels[i], real, small = true) }, onMenu = { i -> vm.toggleFavourite(channels[i]) }, onOrder = order(vm, vm.liveGroup, channels), onLeft = { pick(true) })
                         )
                     } else {
                         LazyColumn(Modifier.fillMaxSize(), state = list, verticalArrangement = Arrangement.spacedBy(2.dp), contentPadding = PaddingValues(start = 3.dp, end = 3.dp, top = 3.dp, bottom = 24.dp)) {
@@ -214,7 +215,7 @@ private fun ClassicRow(vm: AppViewModel, c: Channel, number: Int, now: Long, pla
 
 /** The picture (or the button to start it), what's on, and the channel's buttons. */
 @Composable
-private fun ClassicPicture(vm: AppViewModel, detail: Channel?, channels: List<Channel>, now: Long, wide: Boolean, modifier: Modifier) {
+private fun ClassicPicture(vm: AppViewModel, detail: Channel?, channels: List<Channel>, now: Long, wide: Boolean, modifier: Modifier, carry: ((Channel) -> Unit)? = null) {
     val on = vm.playback.isOpen && vm.playback.current?.isLive == true
     var keys by remember { mutableStateOf(false) }
     Column(modifier) {
@@ -254,6 +255,7 @@ private fun ClassicPicture(vm: AppViewModel, detail: Channel?, channels: List<Ch
             TvButton("Number", { keys = !keys }, focusKey = "box:number")
             if (detail.hasCatchup) TvButton("Catch-up", { vm.openCatchup(detail) }, focusKey = "box:catchup")
             RoundIconButton(if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, if (fav) "Remove from favourites" else "Add to favourites", focusKey = "box:fav", size = 40.dp) { vm.toggleFavourite(detail) }
+            if (carry != null) RoundIconButton(Icons.Filled.SwapVert, "Move it in the list", focusKey = "box:move", size = 40.dp) { carry(detail) }
         }
         if (keys) {
             // For remotes without number buttons.

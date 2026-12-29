@@ -67,7 +67,7 @@ object Codec {
     fun settingsToJson(s: AppSettings): String = jsonOf(
         "active" to s.activePlaylistId, "liveFormat" to s.liveFormat.name, "use24h" to s.use24h, "layout" to s.layout.name,
         "look" to LOOK, "pace" to s.matchPace, "sound" to s.plainSound, "even" to s.evenSound, "next" to s.autoplayNext, "openLast" to s.openLast, "news" to s.newsRead, "lips" to s.lips, "lipsOf" to JsonValue.Obj(s.lipsOf.mapValues { (_, v) -> JsonValue.Num(v.toString()) }), "picture" to s.picture.name, "weather" to s.weather, "town" to s.town,
-        "soundIn" to s.soundIn, "subs" to JsonValue.Obj(s.subtitlesOf.mapValues { (_, v) -> JsonValue.Str(v) }), "words" to s.words.name, "boxed" to s.wordsBoxed
+        "soundIn" to s.soundIn, "subs" to JsonValue.Obj(s.subtitlesOf.mapValues { (_, v) -> JsonValue.Str(v) }), "words" to s.words.name, "boxed" to s.wordsBoxed, "order" to s.ownOrder
     ).toJson()
 
     /** Goes up when the app gets a new home, which everyone then sees once; Settings still has the other layout. */
@@ -91,6 +91,7 @@ object Codec {
             subtitlesOf = o["subs"].entries().mapValues { (_, v) -> v.str() },
             words = runCatching { WordSize.valueOf(o["words"].str()) }.getOrDefault(WordSize.NORMAL),
             wordsBoxed = o["boxed"].bool(false),
+            ownOrder = o["order"].list().mapTo(LinkedHashSet()) { it.str() },
             picture = runCatching { PictureSize.valueOf(o["picture"].str()) }.getOrDefault(PictureSize.WHOLE),
             layout = if (o["look"].int() < LOOK) AppLayout.CLASSIC else runCatching { AppLayout.valueOf(o["layout"].str()) }.getOrDefault(AppLayout.CLASSIC),
             weather = o["weather"].bool(true),
@@ -108,6 +109,15 @@ object Library {
 
     fun toggleFavourite(list: List<Favourite>, fav: Favourite): List<Favourite> =
         if (list.any { it.ref.key == fav.ref.key }) list.filterNot { it.ref.key == fav.ref.key } else list + fav
+
+    /** Those with [keys] one after the other in that order, in the places they had together. All others stay where they are. */
+    fun inOrder(list: List<Favourite>, keys: List<String>): List<Favourite> {
+        val here = list.associateBy { it.ref.key }
+        val those = keys.distinct().filter { it in here }
+        val set = those.toHashSet()
+        val next = those.iterator()
+        return list.map { if (it.ref.key in set) here.getValue(next.next()) else it }
+    }
 
     /** Case- and accent-insensitive match on every word of the query. */
     fun matches(text: String, query: String): Boolean = Finder(query).matches(text)

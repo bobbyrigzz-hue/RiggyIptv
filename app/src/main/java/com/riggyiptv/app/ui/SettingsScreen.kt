@@ -91,6 +91,7 @@ import kotlinx.coroutines.delay
 /** What there is to tell after an update; goes with [AppViewModel.NEWS]. */
 private val NEWS = listOf(
     "From now on the app brings new versions itself: choose Update now, here in Settings. You don't need Downloader any more.",
+    "Your favourite channels can be in your own order: press Menu on one, or choose the arrows beside it, and move it up or down.",
     "Settings has a menu down the side, so everything is only a few presses away.",
     "The language you choose for the sound is remembered, and subtitles stay on for the next episode.",
     "Subtitles can be larger or smaller, with a black outline or a dark box.",

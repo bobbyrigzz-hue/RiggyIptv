@@ -37,7 +37,7 @@ Up to date for version 2.5.0.
 - External players (VLC/MX Player hand-off).
 - Several guide sources per playlist (one XMLTV address per playlist).
 - Languages other than English.
-- Your own order for channels and playlists.
+- Your own order for categories and playlists (favourite channels can be moved).
 
 ## Things that depend on the TV
 
