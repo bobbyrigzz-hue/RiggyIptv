@@ -72,7 +72,7 @@ struct GuideScreen: View {
     private func fill(_ lib: LiveLibrary, _ key: String) {
         let g = group, all = lib.channels, match = model.epgMatch
         if g == AppModel.favouritesGroup {
-            shelf.want(key, quick: model.visibleFavourites.filter { $0.ref.kind == .live }.compactMap { model.channel(for: $0.ref) }.filter { match[$0.id] != nil }) { [] }
+            shelf.want(key, quick: model.favouriteChannels.filter { match[$0.id] != nil }) { [] }
             return
         }
         shelf.want(key) { all.filter { (g == AppModel.all || $0.isIn(g)) && match[$0.id] != nil && !Names.isHeading($0.name) } }

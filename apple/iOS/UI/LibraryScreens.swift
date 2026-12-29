@@ -18,7 +18,7 @@ struct FavouritesScreen: View {
                     VStack(alignment: .leading, spacing: 28) {
                         if !channels.isEmpty {
                             VStack(alignment: .leading, spacing: 12) {
-                                Heading(text: "Channels", detail: "\(channels.count)")
+                                Heading(text: "Channels", detail: "\(channels.count)", more: channels.count > 1 ? { model.sorting = true } : nil, says: "Change the order", sign: "arrow.up.arrow.down")
                                 LazyVGrid(columns: [GridItem(.adaptive(minimum: g.size.width < 500 ? 124 : 190), spacing: 11)], spacing: 11) {
                                     ForEach(channels) { f in ChannelTile(entry: WatchEntry(ref: f.ref, title: f.title, subtitle: f.group, image: f.image)) }
                                 }
@@ -49,6 +49,44 @@ struct FavouritesScreen: View {
                 ForEach(list) { f in DetailLink { page(f) } label: { PosterTile(name: f.title, image: f.image) } }
             }
         }
+    }
+}
+
+/// The favourite channels, to be dragged into an order of their own. The next and the previous channel follow it, and so does a TV they're sent to.
+struct SortSheet: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var list: [Channel] = []
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .top, spacing: 14) {
+                VStack(alignment: .leading, spacing: 7) {
+                    Text("Your own order").font(.wide(22, .bold)).foregroundColor(.white).accessibilityAddTraits(.isHeader)
+                    Text("Drag a channel by the lines beside it. Next and previous channel follow this order.").font(.system(size: 14.5)).foregroundColor(Theme.muted).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                Button("Done") { dismiss() }.buttonStyle(PillButtonStyle(primary: true))
+            }
+            .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 14)
+            List {
+                ForEach(list, id: \.ref.key) { c in
+                    HStack(spacing: 13) {
+                        LogoPlate(url: c.logo, name: c.name, size: 38)
+                        ChannelName(name: c.name, size: 16)
+                        Spacer(minLength: 0)
+                    }
+                    .frame(minHeight: 46)
+                    .listRowBackground(Color.clear).listRowSeparatorTint(.white.opacity(0.08))
+                    .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 12))
+                }
+                .onMove { from, to in list.move(fromOffsets: from, toOffset: to); Knock.chosen(); model.sortFavourites(list) }
+            }
+            .listStyle(.plain).scrollContentBackground(.hidden).environment(\.editMode, .constant(.active))
+        }
+        .frame(maxWidth: 620).frame(maxWidth: .infinity)
+        .background(FilmBackground())
+        .onAppear { if list.isEmpty { list = model.favouriteChannels } }
     }
 }
 

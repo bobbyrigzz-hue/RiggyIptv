@@ -73,14 +73,14 @@ extension AppModel {
     /// Changes when a list of channels has to be found again.
     func channelListKey(_ lib: LiveLibrary, _ g: String) -> String {
         let base = "\(g)|\(lib.channels.count)|\(lib.channels.first?.ref.id ?? "")|\(lib.channels.last?.ref.id ?? "")"
-        return g == Self.favouritesGroup ? base + "|\(favouriteKeys.hashValue)" : base
+        return g == Self.favouritesGroup ? base + "|\(favourites.map(\.ref.key).hashValue)" : base
     }
 
     /// Puts the channels of a category on the shelf.
     func fill(_ shelf: Shelf<Channel>, _ lib: LiveLibrary, _ g: String, _ key: String) {
         if g == Self.all { shelf.want(key, quick: lib.channels) { [] }; return }
         if g == Self.favouritesGroup {
-            shelf.want(key, quick: visibleFavourites.filter { $0.ref.kind == .live }.compactMap { channel(for: $0.ref) }) { [] }
+            shelf.want(key, quick: favouriteChannels) { [] }
             return
         }
         let all = lib.channels
@@ -331,5 +331,6 @@ struct ChannelActions: View {
         Button { model.toggleFavourite(channel) } label: {
             Label(model.isFavourite(channel.ref) ? "Remove from favourites" : "Add to favourites", systemImage: model.isFavourite(channel.ref) ? "heart.slash" : "heart")
         }
+        if model.isFavourite(channel.ref), model.favouriteChannels.count > 1 { Button { model.sorting = true } label: { Label("Change the order", systemImage: "arrow.up.arrow.down") } }
     }
 }

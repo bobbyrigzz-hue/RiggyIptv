@@ -866,3 +866,14 @@ extension URLCache { public convenience init(memoryCapacity m: Int, diskCapacity
 extension Scene { public func onChange<V: Equatable>(of v: V, perform f: @escaping (V) -> Void) -> some Scene { self }; public func onChange<V: Equatable>(of v: V, initial: Bool = false, _ f: @escaping (V, V) -> Void) -> some Scene { self } }
 public protocol Transferable {}; extension String: Transferable {}
 public struct PasteButton: Plain { public init<T: Transferable>(payloadType: T.Type, onPaste: @escaping @Sendable ([T]) -> Void) {} }
+
+public struct List<C: View>: Plain { public init(@ViewBuilder content: () -> C) {} }
+public protocol DynamicViewContent: View {}
+extension ForEach: DynamicViewContent {}
+extension DynamicViewContent { public func onMove(perform f: ((IndexSet, Int) -> Void)?) -> some DynamicViewContent { Moved() }; public func onDelete(perform f: ((IndexSet) -> Void)?) -> some DynamicViewContent { Moved() } }
+public struct Moved: Plain, DynamicViewContent {}
+extension MutableCollection { public mutating func move(fromOffsets s: IndexSet, toOffset d: Int) {} }
+public protocol ListStyle {}; public struct PlainListStyle: ListStyle {}; extension ListStyle where Self == PlainListStyle { public static var plain: PlainListStyle { PlainListStyle() } }
+public enum EditMode { case inactive, transient, active }
+extension EnvironmentValues { public var editMode: Binding<EditMode>? { get { nil } set {} } }
+extension View { public func listStyle<S: ListStyle>(_ s: S) -> some View { self }; public func listRowInsets(_ e: EdgeInsets?) -> some View { self }; public func listRowBackground<V: View>(_ v: V?) -> some View { self }; public func listRowSeparatorTint(_ c: Color?) -> some View { self } }

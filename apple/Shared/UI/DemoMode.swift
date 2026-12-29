@@ -125,6 +125,7 @@ struct DemoScreenRunner: ViewModifier {
         case "searching": model.section = .search; await Self.rest(1.5); NotificationCenter.default.post(name: .demoTyping, object: "ne")
         case "found": model.section = .search; await Self.rest(1.5); NotificationCenter.default.post(name: .demoTyping, object: "si")
         case "favourites": model.section = .favourites
+        case "sorting": model.section = .favourites; await Self.rest(1.5); model.sorting = true
         case "recent": model.section = .recent
         case "downloads": model.section = .downloads
         case "schedule", "recordings":
@@ -192,7 +193,7 @@ struct DemoScreenRunner: ViewModifier {
                     if names.count > 1 {
                         // Away from the last one.
                         if model.player != nil { model.closePlayer() }
-                        model.sending = nil; model.channelPage = nil; movie = nil; show = nil; form = false; model.toast = nil; model.section = .home
+                        model.sending = nil; model.sorting = false; model.channelPage = nil; movie = nil; show = nil; form = false; model.toast = nil; model.section = .home
                     }
                     #if os(iOS)
                     // On iPhone the player is shown sideways, as people watch it.

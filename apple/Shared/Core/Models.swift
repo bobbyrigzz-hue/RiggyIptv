@@ -306,6 +306,17 @@ struct Favourite: Codable, Identifiable, Equatable {
     var id: String { ref.key }
 }
 
+extension Array where Element == Favourite {
+    /// Those with these keys one after the other in that order, in the places they had together. All others stay where they are.
+    func inOrder(_ keys: [String]) -> [Favourite] {
+        let here = Dictionary(map { ($0.ref.key, $0) }, uniquingKeysWith: { a, _ in a })
+        var seen = Set<String>()
+        let those = keys.filter { here[$0] != nil && seen.insert($0).inserted }
+        var next = those.makeIterator()
+        return map { seen.contains($0.ref.key) ? next.next().flatMap { here[$0] } ?? $0 : $0 }
+    }
+}
+
 struct AppSettings: Codable, Equatable {
     var activePlaylistId: String = ""
     var liveFormat: LiveFormat = .auto

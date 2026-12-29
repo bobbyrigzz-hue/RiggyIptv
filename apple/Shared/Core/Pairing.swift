@@ -24,6 +24,8 @@ struct RemotePlaylist {
     var epgUrl = ""
     /// The ids of what's a favourite on the phone it comes from.
     var favourites: [ContentKind: [String]] = [:]
+    /// The channels among them were put in this order there.
+    var ownOrder = false
 }
 
 enum Pairing {
@@ -76,7 +78,7 @@ enum Pairing {
         }
         while true {
             func ids(_ k: ContentKind) -> String { along.filter { $0.ref.kind == k && !$0.ref.id.contains(",") }.map(\.ref.id).joined(separator: ",") }
-            if !along.isEmpty { o["fav"] = ["live": ids(.live), "movie": ids(.movie), "series": ids(.series)] } else { o["fav"] = nil }
+            if !along.isEmpty { o["fav"] = ["live": ids(.live), "movie": ids(.movie), "series": ids(.series)]; o["order"] = true } else { o["fav"] = nil; o["order"] = nil }
             let m = try encrypt(for: tv.publicKey, plaintext: jsonString(o))
             if m.count <= 4000 { return m }
             if along.isEmpty { throw UserFacingError("This playlist's link is too long to send.") }
@@ -136,6 +138,7 @@ enum Pairing {
             let ids = o["fav"][name].str.components(separatedBy: ",").map(\.trimmed).filter { !$0.isEmpty && seen.insert($0).inserted }.prefix(2_000)
             if !ids.isEmpty { r.favourites[kind] = Array(ids) }
         }
+        r.ownOrder = o["order"].str == "true"
         return r
     }
 

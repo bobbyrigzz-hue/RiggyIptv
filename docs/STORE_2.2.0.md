@@ -23,6 +23,9 @@ RiggyIPTV has been redesigned from top to bottom.
 - Even volume: loud and quiet channels, films and adverts play equally loud. Turn it on in Settings, under Watching
 - Lip sync: if words and lips don't match, move the sound until they do, for one channel or for everything
 - Send to your TV: scan the code that RiggyIPTV shows on a TV, and your playlist and favourites appear there. Nothing to type with the remote
+- Your favourite channels in your own order: drag them where you want them
+- The language you choose for the sound is remembered, and subtitles stay on for the next episode
+- Subtitles in four sizes, with a black outline or a dark box
 - The TV guide can be moved by half hours if your provider's times are wrong
 - Open the app with the channel you watched last, if you like
 - Continue watching goes on with the next episode by itself

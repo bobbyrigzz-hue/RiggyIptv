@@ -189,6 +189,8 @@ final class AppModel: ObservableObject {
     /// A playlist is being sent to a TV: first its code is scanned, unless a link has brought it.
     struct Sending: Identifiable { let id = UUID(); var tv: Pairing.Television? }
     @Published var sending: Sending?
+    /// The favourite channels are being put in an order of their own.
+    @Published var sorting = false
     @Published var vpn: VpnState = .unknown
     @Published var busy = false
 
@@ -858,6 +860,7 @@ final class AppModel: ObservableObject {
             let first = activePlaylist == nil, along = r.favourites.values.reduce(0) { $0 + $1.count }
             if along > 0 {
                 for (kind, ids) in r.favourites { comingFavourites["\(built.id)|\(kind.rawValue)"] = ids }
+                if r.ownOrder, r.favourites[.live] != nil { comingFavourites["\(built.id)|order"] = ["1"] }
                 repo.saveComing(comingFavourites)
             }
             let with = along == 0 ? "" : along == 1 ? ", with its favourite" : ", with its \(along) favourites"
@@ -898,11 +901,20 @@ final class AppModel: ObservableObject {
         // Nothing has come yet.
         guard kind == .live ? live.value != nil : kind == .movie ? movies.value != nil : series.value != nil else { return }
         comingFavourites["\(p.id)|\(kind.rawValue)"] = nil
+        // In the order they have there.
+        let sorted = kind == .live && comingFavourites["\(p.id)|order"] != nil
+        if sorted { comingFavourites["\(p.id)|order"] = nil }
         repo.saveComing(comingFavourites)
         let now = nowMs()
         let fresh = wanted.enumerated().compactMap { i, id -> Favourite? in var f = here[id]; f?.addedAt = now + i; return f }.filter { !isFavourite($0.ref) }
-        if !fresh.isEmpty { favourites += fresh; repo.saveFavourites(favourites) }
+        if !fresh.isEmpty { favourites += fresh }
+        if sorted { favourites = favourites.inOrder(wanted.compactMap { here[$0]?.ref.key }) }
+        if !fresh.isEmpty || sorted { repo.saveFavourites(favourites) }
     }
+
+    /// The favourite channels in their order, without those behind the PIN.
+    var favouriteChannels: [Channel] { visibleFavourites.filter { $0.ref.kind == .live }.compactMap { channel(for: $0.ref) } }
+    func sortFavourites(_ list: [Channel]) { favourites = favourites.inOrder(list.map(\.ref.key)); repo.saveFavourites(favourites) }
 
     /// A link that was opened from somewhere else: the code of a TV.
     func opened(_ url: URL) { if let tv = Pairing.television(url.absoluteString) { sending = Sending(tv: tv) } }

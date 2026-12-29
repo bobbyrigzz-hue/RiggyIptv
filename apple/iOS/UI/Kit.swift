@@ -330,6 +330,8 @@ struct Heading: View {
     let text: String
     var detail = ""
     var more: (() -> Void)?
+    /// What the button at its end says, and the sign beside it.
+    var says = "See all", sign = "chevron.right"
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(text).font(.wide(16, .bold)).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.8).accessibilityAddTraits(.isHeader)
@@ -337,7 +339,7 @@ struct Heading: View {
             Spacer(minLength: 8)
             if let more {
                 Button(action: more) {
-                    HStack(spacing: 4) { Text("See all"); Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)) }
+                    HStack(spacing: 4) { Text(says); Image(systemName: sign).font(.system(size: 10, weight: .bold)) }
                         .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.dim).frame(minHeight: 36).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

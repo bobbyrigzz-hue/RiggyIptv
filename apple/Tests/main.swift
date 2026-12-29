@@ -1006,6 +1006,15 @@ do {
     var moved = read!; moved.guideMinutes = -30; check((try? JSONDecoder().decode(Playlist.self, from: JSONEncoder().encode(moved)))?.guideShift == -30, "and keeps what it's moved by")
 }
 
+// Favourite channels are put in another order; the film and the other playlist's channel between them stay where they are
+do {
+    func f(_ p: String, _ k: ContentKind, _ id: String) -> Favourite { Favourite(ref: MediaRef(playlistId: p, kind: k, id: id), title: id) }
+    let mixed = [f("p", .live, "a"), f("p", .movie, "m"), f("p", .live, "b"), f("q", .live, "a"), f("p", .live, "c")], key = { (id: String) in "p|\(ContentKind.live.rawValue)|\(id)" }
+    check(mixed.inOrder([key("c"), key("a"), key("b")]).map(\.title) == ["c", "m", "a", "a", "b"], "favourites in their own order")
+    check(mixed.inOrder([key("b"), key("x"), key("a"), key("b")]).map(\.title) == ["b", "m", "a", "a", "c"], "one that's gone, and one twice")
+    check(mixed.inOrder([]) == mixed, "nothing changes nothing")
+}
+
 #if canImport(CryptoKit)
 // From this phone to the TV
 do {
@@ -1023,6 +1032,7 @@ do {
     let hearts = (0..<900).map { i in Favourite(ref: MediaRef(playlistId: i % 50 == 0 ? "other" : "5", kind: i % 3 == 0 ? .movie : .live, id: "\(100_000 + i)"), title: "T\(i)", addedAt: i) }
     let few = try! Pairing.parsePlaylist(try! Pairing.decrypt(tv, message: try! Pairing.message(p, for: a!, favourites: Array(hearts.prefix(10)))))
     check(few.favourites == [.live: ["100001", "100002", "100004", "100005", "100007", "100008"], .movie: ["100003", "100006", "100009"]], "favourites arrive in their order, without those of another playlist")
+    check(few.ownOrder && !got.ownOrder, "and there they're shown in it")
     let full = try! Pairing.message(p, for: a!, favourites: hearts), many = try! Pairing.parsePlaylist(try! Pairing.decrypt(tv, message: full))
     check(full.count <= 4000 && many.favourites.values.reduce(0) { $0 + $1.count } > 200 && many.username == "u", "as many as there's room for: \(many.favourites.values.reduce(0) { $0 + $1.count })")
     p = Playlist(id: "4", name: "Long", type: .m3uUrl, source: "https://a/" + String(repeating: "x", count: 4000)); check((try? Pairing.message(p, for: a!)) == nil, "and so does what's too long for the relay")
