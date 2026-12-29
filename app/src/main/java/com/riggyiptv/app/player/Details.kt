@@ -56,7 +56,7 @@ object Details {
         if (f.sampleRate > 0) (f.sampleRate / 1000f).let { if (it % 1f == 0f) "${it.toInt()} kHz" else String.format(Locale.US, "%.1f kHz", it) } else null
     ).joinToString(", ")
 
-    fun megabits(bytes: Long, ms: Long): String = if (ms <= 0) "" else (bytes * 8.0 / ms / 1000).let { if (it < 9.95) String.format(Locale.US, "%.1f Mbit/s", it) else "${it.roundToInt()} Mbit/s" }
+    fun megabits(bytes: Long, ms: Long): String = if (ms <= 0) "" else (bytes * 8.0 / ms / 1000).let { if (it < 0.05) "nothing just now" else if (it < 9.95) String.format(Locale.US, "%.1f Mbit/s", it) else "${it.roundToInt()} Mbit/s" }
 
     /** "4 dB louder" */
     fun evened(factor: Float): String = (20 * log10(factor)).roundToInt().let { if (it == 0) "as it is" else if (it > 0) "$it dB louder" else "${-it} dB quieter" }

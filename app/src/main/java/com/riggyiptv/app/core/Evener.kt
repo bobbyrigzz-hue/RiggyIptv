@@ -21,8 +21,8 @@ class Evener(private val rate: Int, private val channels: Int, remembered: Float
     /** For each channel: the four values that its two filters remember. */
     private val z = DoubleArray(channels * 4)
     private val b = DoubleArray(3); private val a = DoubleArray(2); private val c = DoubleArray(2)
-    /** Speakers behind you count for a little more, and the one for the bass for nothing. */
-    private val weight = DoubleArray(channels) { if (channels >= 6) when (it) { 3 -> 0.0; in 4..7 -> 1.41; else -> 1.0 } else 1.0 }
+    /** Speakers behind you count for a little more, and the one for the bass for nothing. A single channel comes out of both speakers. */
+    private val weight = DoubleArray(channels) { if (channels >= 6) when (it) { 3 -> 0.0; in 4..7 -> 1.41; else -> 1.0 } else if (channels == 1) 2.0 else 1.0 }
 
     private val block = rate / 10
     private var sum = 0.0; private var filled = 0
