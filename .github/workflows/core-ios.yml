@@ -17,3 +17,11 @@ jobs:
       - run: |
           swift --version || true
           bash apple/Tests/linux/run.sh
+  # With encryption as well, when the commit message asks for it.
+  crypto:
+    if: contains(github.event.head_commit.message, '[crypto]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash apple/Tests/linux/crypto.sh
