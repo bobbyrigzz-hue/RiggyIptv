@@ -19,6 +19,15 @@ class AboutTest {
         assertEquals(About(), of("""{"backdrop_path":[""],"duration":"0","episode_run_time":"0","age":"0","genre":"null"}"""))
     }
 
+    @Test fun trailers() {
+        for ((said, id) in listOf(
+            "dQw4w9WgXcQ" to "dQw4w9WgXcQ", " https://www.youtube.com/watch?v=a-B_9Xyz123&t=5 " to "a-B_9Xyz123", "https://youtu.be/a-B_9Xyz123?si=x" to "a-B_9Xyz123",
+            "https://www.youtube.com/embed/a-B_9Xyz123" to "a-B_9Xyz123", "http://m.youtube.com/watch?app=x&v=a-B_9Xyz123" to "a-B_9Xyz123",
+            "" to "", "null" to "", "N/A" to "", "https://vimeo.com/123456789" to "", "tooshort" to "", "this is far too long to be one" to ""
+        )) assertEquals(said, id, of("""{"youtube_trailer":"$said"}""").trailer)
+        assertEquals("dQw4w9WgXcQ", of("""{"youtube_trailer":null,"trailer":"dQw4w9WgXcQ"}""").trailer)
+    }
+
     @Test fun oneBackdropOrOnlyItsName() {
         assertEquals("http://p/b.jpg", of("""{"backdrop_path":"http://p/b.jpg"}""").backdrop)
         assertEquals("https://image.tmdb.org/t/p/w1280/abc.jpg", of("""{"backdrop_path":["","/abc.jpg"]}""").backdrop)

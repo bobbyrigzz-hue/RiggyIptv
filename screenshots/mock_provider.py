@@ -175,11 +175,13 @@ class H(BaseHTTPRequestHandler):
             if i % 4 == 3: return self.js({"info": [], "movie_data": {}})
             info = {"plot": "When a deep-space relay station picks up a message that shouldn't exist, its last engineer has one night to decide whether to answer.", "genre": "Sci-Fi, Thriller", "cast": "Ava Morgan, Daniel Reyes, Priya Shah", "director": "Lena Hart", "duration_secs": 7440, "releasedate": "2025-03-14", "mpaa_rating": "12A"}
             if i % 4 != 2: info["backdrop_path"] = [f"{base}/art/backdrop-{1 if i % 4 == 0 else 7}.png"]
+            if i % 3 == 0: info["youtube_trailer"] = "aqz-KE-bpKQ"
             return self.js({"info": info, "movie_data": {}})
         if a == "get_series_info":
             i = int(q.get("series_id", 200)) - 200
             info = {"plot": "A coastal town, a missing ship, and a radio that only answers at night.", "genre": "Mystery, Drama", "cast": "Mara Quinn, Tom Ellery", "releaseDate": "2025-01-09"}
             if i % 2 == 0: info["backdrop_path"] = [f"{base}/art/backdrop-9.png"]
+            if i % 2 == 0: info["youtube_trailer"] = "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
             part = lambda s, names: [{"id": str(300 + 20 * s + k), "episode_num": k + 1, "title": t, "season": s, "container_extension": "mp4", "info": {"duration_secs": 3000, "plot": "New evidence washes ashore."}} for k, t in enumerate(names)]
             return self.js({"info": info, "seasons": [{"season_number": 1, "name": "Season 1"}, {"season_number": 2, "name": "Season 2"}], "episodes": {"1": part(1, ["Pilot", "The Relay", "Dead Air", "Static"]), "2": part(2, ["Low Water", "The Second Light", "Fog", "Signal Found", "Home Port", "North by Night"])}})
         if a == "get_simple_data_table":

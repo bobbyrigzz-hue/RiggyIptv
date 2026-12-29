@@ -409,6 +409,7 @@ class SafetyAndCodecTest {
             Playlist("a", "My \"list\"", PlaylistType.XTREAM, "http://h:80", "u", "p&ss", "http://epg", 5L, 9L),
             Playlist("b", "File", PlaylistType.M3U_FILE, "b.m3u")
         )
+        assertEquals(listOf(-90, 0, 720), Codec.playlistsFromJson(Codec.playlistsToJson(listOf(p[0].copy(guideShift = -90), p[0], p[0].copy(guideShift = 5_000)))).map { it.guideShift })
         assertEquals(p, Codec.playlistsFromJson(Codec.playlistsToJson(p)))
     }
 
@@ -420,7 +421,7 @@ class SafetyAndCodecTest {
         assertEquals(f, Codec.favouritesFromJson(Codec.favouritesToJson(f)))
         val s = AppSettings("p", LiveFormat.HLS, false, AppLayout.CLASSIC)
         assertEquals(s, Codec.settingsFromJson(Codec.settingsToJson(s)))
-        for (x in listOf(s.copy(matchPace = true, plainSound = true, picture = PictureSize.STRETCHED), s.copy(weather = false, town = "Paphos|34.7|32.4", use24h = true))) assertEquals(x, Codec.settingsFromJson(Codec.settingsToJson(x)))
+        for (x in listOf(s.copy(matchPace = true, plainSound = true, picture = PictureSize.STRETCHED), s.copy(evenSound = true, autoplayNext = false, openLast = true, newsRead = "2.4?"), s.copy(weather = false, town = "Paphos|34.7|32.4", use24h = true))) assertEquals(x, Codec.settingsFromJson(Codec.settingsToJson(x)))
         assertEquals(AppSettings(), Codec.settingsFromJson("{}"))
     }
 

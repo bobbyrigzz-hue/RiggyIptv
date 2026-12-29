@@ -196,7 +196,7 @@ fun RiggyApp(vm: AppViewModel) {
                     if (vm.playback.isOpen && !full && !shown) MiniPlayer(vm, compact, Modifier.align(Alignment.BottomEnd).padding(18.dp))
                 }
                 // Made ahead of the first channel, once the opening is over.
-                LaunchedEffect(opening == null) { if (opening == null) { delay(1_200); vm.playback.getReady() } }
+                LaunchedEffect(opening == null) { if (opening == null) { vm.openedUp(); delay(1_200); vm.playback.getReady() } }
                 TypedNumber(vm, Modifier.align(Alignment.TopEnd).padding(28.dp))
                 vm.opening?.let { o -> androidx.compose.runtime.key(o) { ProvideTextStyle(OpeningLetters) { OpeningView(o) } } }
                 if (!vm.inPictureInPicture && vm.opening == null) {

@@ -6,7 +6,7 @@ object Codec {
         jsonOf(
             "id" to it.id, "name" to it.name, "type" to it.type.name, "source" to it.source,
             "username" to it.username, "password" to it.password, "epgUrl" to it.epgUrl,
-            "addedAt" to it.addedAt, "expiresAt" to it.expiresAt, "advertisedEpgUrl" to it.advertisedEpgUrl
+            "addedAt" to it.addedAt, "expiresAt" to it.expiresAt, "advertisedEpgUrl" to it.advertisedEpgUrl, "shift" to it.guideShift
         )
     }).toJson()
 
@@ -18,7 +18,7 @@ object Codec {
             id = id, name = o["name"].str("Playlist"), type = type, source = o["source"].str(),
             username = o["username"].str(), password = o["password"].str(), epgUrl = o["epgUrl"].str(),
             addedAt = o["addedAt"].long(), expiresAt = o["expiresAt"].long(),
-            advertisedEpgUrl = o["advertisedEpgUrl"].str()
+            advertisedEpgUrl = o["advertisedEpgUrl"].str(), guideShift = o["shift"].int(0).coerceIn(-720, 720)
         )
     }
 
@@ -66,7 +66,7 @@ object Codec {
 
     fun settingsToJson(s: AppSettings): String = jsonOf(
         "active" to s.activePlaylistId, "liveFormat" to s.liveFormat.name, "use24h" to s.use24h, "layout" to s.layout.name,
-        "look" to LOOK, "pace" to s.matchPace, "sound" to s.plainSound, "picture" to s.picture.name, "weather" to s.weather, "town" to s.town
+        "look" to LOOK, "pace" to s.matchPace, "sound" to s.plainSound, "even" to s.evenSound, "next" to s.autoplayNext, "openLast" to s.openLast, "news" to s.newsRead, "picture" to s.picture.name, "weather" to s.weather, "town" to s.town
     ).toJson()
 
     /** Goes up when the app gets a new home, which everyone then sees once; Settings still has the other layout. */
@@ -80,6 +80,10 @@ object Codec {
             use24h = o["use24h"].bool(true),
             matchPace = o["pace"].bool(false),
             plainSound = o["sound"].bool(false),
+            evenSound = o["even"].bool(false),
+            autoplayNext = o["next"].bool(true),
+            openLast = o["openLast"].bool(false),
+            newsRead = o["news"].str(),
             picture = runCatching { PictureSize.valueOf(o["picture"].str()) }.getOrDefault(PictureSize.WHOLE),
             layout = if (o["look"].int() < LOOK) AppLayout.CLASSIC else runCatching { AppLayout.valueOf(o["layout"].str()) }.getOrDefault(AppLayout.CLASSIC),
             weather = o["weather"].bool(true),

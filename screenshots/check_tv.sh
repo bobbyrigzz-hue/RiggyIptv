@@ -47,7 +47,7 @@ adb shell settings put global animator_duration_scale 0
 # How long the app's own part of each picture takes while the home turns and slides.
 frames() { adb shell dumpsys gfxinfo $PKG framestats | python3 screenshots/frames.py $1 | tee -a "$OUT/frames.txt"; adb shell dumpsys gfxinfo $PKG reset >/dev/null; }
 n=10
-for s in home live guide catchup catchupday movies movie series show favourites search settings playlists addplaylist vpn player film mini boxhome boxlive boxmovies boxguide boxcatchup boxfavourites boxsearch boxsettings boxtown boxplayer; do
+for s in home live guide catchup catchupday movies movie series show favourites search settings playlists addplaylist vpn player film mini boxhome boxlive boxmovies boxguide boxcatchup boxfavourites boxsearch boxsettings boxtown boxplayer episode; do
   # The Classic box is looked at with a playlist of many countries.
   [ $s = boxhome ] && { adb shell pm clear $PKG >/dev/null; curl -s "http://127.0.0.1:8765/_set?big=0.05&vip=1"; echo; }
   open $s
@@ -70,6 +70,8 @@ for s in home live guide catchup catchupday movies movie series show favourites 
     guide) key 20 20 22; shot $n-guide-moved; key 21 21 21 21; sleep 1; shot $n-guide-menu;;
     boxcatchup) key 20 20 22; sleep 1; shot $n-box-keepers; key 23; sleep 2.5; key 20 20 20; shot $n-box-past; key 23; sleep 6; shot $n-box-past-plays; key 4; sleep 2; shot $n-box-past-back; key 4; sleep 1.5; shot $n-box-keepers-back;;
     mini) key 21; shot $n-mini-menu;;
+    # The next one shows itself; not now, says somebody, and it ends there: back on the series' page.
+    episode) key 22; shot $n-episode-stay; key 23; sleep 2; shot $n-episode-stays; key 23; sleep 1.5; shot $n-episode-controls; sleep 26; shot $n-episode-over;;
     boxsettings) key 20; shot $n-box-update; key 23; sleep 0.7; shot $n-box-updating; sleep 14; shot $n-box-updated;;
   esac
   adb logcat -d -s AndroidRuntime:E | grep -v '^-----' | head -40 | sed "s/^/$s: /" >> "$OUT/crashes.txt"

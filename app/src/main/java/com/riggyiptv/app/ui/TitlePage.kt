@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.SmartDisplay
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
@@ -269,6 +270,9 @@ private fun remaining(e: WatchEntry?): Pair<Float, String>? {
     return e.progress to if (m >= 60) "${m / 60} h ${m % 60} min left" else "$m min left"
 }
 
+@Composable
+private fun Trailer(vm: AppViewModel, a: About?, key: String) { if (!a?.trailer.isNullOrEmpty()) TvButton("Trailer", { vm.openTrailer(a!!.trailer) }, icon = Icons.Outlined.SmartDisplay, focusKey = key) }
+
 private fun credit(a: About?): String = listOfNotNull(
     a?.cast?.takeIf { it.isNotEmpty() }?.let { "With ${it.joinToString(", ")}" },
     a?.director?.takeIf { it.isNotBlank() }?.let { "Directed by $it" }
@@ -301,6 +305,7 @@ fun MovieDetailScreen(vm: AppViewModel, movie: Movie) {
                 vm.onProgress(com.riggyiptv.app.player.PlayItem(m.ref, m.name), 0L, entry?.durationMs ?: 0L, final = true)
                 vm.playMovie(m)
             }, icon = Icons.Filled.Replay, focusKey = "movie:restart")
+            Trailer(vm, about, "movie:trailer")
             TvButton(if (fav) "Remove favourite" else "Add to favourites", { vm.toggleFavourite(m) }, icon = if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, focusKey = "movie:fav")
         }
     }) {
@@ -355,6 +360,7 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
                 { if (nextUp != null) vm.playEpisode(series, seasons, nextUp) else if (load is Load.Failed) vm.ensureSeasons(series, force = true) },
                 first, icon = Icons.Filled.PlayArrow, focusKey = "first:$screenKey", style = ButtonStyle.Primary
             )
+            Trailer(vm, about, "series:trailer")
             TvButton(if (fav) "Remove favourite" else "Add to favourites", { vm.toggleFavourite(series) }, icon = if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, focusKey = "series:fav")
         }
     }) {

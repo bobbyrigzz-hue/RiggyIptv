@@ -391,7 +391,7 @@ class Repository(private val context: Context) {
     /** The guide as it was last received and how old it is, as long as it says what is on now. */
     suspend fun savedGuide(p: Playlist): Pair<EpgData, Long>? = withContext(Quiet.io()) {
         val now = System.currentTimeMillis()
-        val g = GuideFile.open(guideFile(p))?.takeIf { it.key == guideKey(p) && it.until > now + 2 * 3600_000L } ?: return@withContext null
+        val g = GuideFile.open(guideFile(p), p.guideShift * 60_000L)?.takeIf { it.key == guideKey(p) && it.until > now + 2 * 3600_000L } ?: return@withContext null
         // From the future: the clock was wrong then, or is now.
         g.toData() to (now - g.madeAt).let { if (it < 0) Long.MAX_VALUE else it }
     }
@@ -408,12 +408,12 @@ class Repository(private val context: Context) {
         try {
             val now = System.currentTimeMillis()
             val left = Http.stream(url, readTimeoutMs = 120_000) { input ->
-                readGuide(input, now, keepBefore, writer, { ctx.isActive }, EpgMatcher.wantedPredicate(channels))
+                readGuide(input, now - p.guideShift * 60_000L, keepBefore, writer, { ctx.isActive }, EpgMatcher.wantedPredicate(channels))
             }
             writer.finish(now, guideKey(p), left)
             val file = guideFile(p)
             if (!writer.file.renameTo(file)) throw java.io.IOException("The guide couldn't be saved.")
-            (GuideFile.open(file) ?: throw java.io.IOException("The guide couldn't be opened.")).toData()
+            (GuideFile.open(file, p.guideShift * 60_000L) ?: throw java.io.IOException("The guide couldn't be opened.")).toData()
         } finally { writer.drop() }
     }
 
@@ -421,7 +421,7 @@ class Repository(private val context: Context) {
     suspend fun catchupListings(p: Playlist, ch: Channel): List<Programme> = withContext(Quiet.io()) {
         auth(p)
         val json = JsonValue.parse(Http.text(account(p).apiUrl("get_simple_data_table", "&stream_id=${ch.ref.id}")))
-        XtreamParser.parseEpgTable(json, ch.epgId.ifBlank { ch.ref.id })
+        XtreamParser.parseEpgTable(json, ch.epgId.ifBlank { ch.ref.id }).map { it.moved(p.guideShift) }
     }
 
     fun serverTimezone(p: Playlist): String = authCache[p.id]?.serverTimezone.orEmpty()

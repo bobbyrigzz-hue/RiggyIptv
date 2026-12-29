@@ -75,6 +75,14 @@ object DemoMode {
                 }
                 "player" -> channels.firstOrNull()?.let { vm.playChannel(it, channels) }
                 "film" -> films.getOrNull(1)?.let { vm.playMovie(it) }
+                "episode" -> shows.firstOrNull()?.let { x ->
+                    vm.go(Section.SERIES); vm.push(Screen.SeriesDetail(x)); vm.ensureSeasons(x)
+                    repeat(40) { if (vm.seasons[x.ref.key] !is Load.Ready<*>) delay(250) }
+                    val all = (vm.seasons[x.ref.key] as? Load.Ready)?.data.orEmpty()
+                    vm.showsDetails = true
+                    vm.playEpisode(x, all, all.first().episodes.first())
+                    delay(12_000); vm.playback.seekBy(vm.playback.ui.durationMs - 19_500 - vm.playback.ui.positionMs)
+                }
                 "mini" -> { vm.go(Section.MOVIES, focusContent = true); channels.firstOrNull()?.let { vm.playChannel(it, channels) }; delay(8_000); vm.shrinkPlayer() }
                 "catchup" -> vm.go(Section.CATCHUP, focusContent = true)
                 "catchupday" -> { vm.go(Section.CATCHUP); channels.firstOrNull { it.hasCatchup }?.let { vm.openCatchup(it) } }
@@ -86,7 +94,7 @@ object DemoMode {
                 "addplaylist" -> { vm.go(Section.PLAYLISTS); vm.push(Screen.EditPlaylist(null)) }
                 else -> vm.go(Section.HOME, focusContent = true)
             }
-            delay(if (screen == "player" || screen == "film") 15_000 else 6_000)
+            delay(if (screen == "player" || screen == "film") 15_000 else if (screen == "episode") 5_000 else 6_000)
             vm.dismissMessage(vm.message?.id ?: -1)
             Log.i("RiggyDemo", "ready $screen")
         }

@@ -43,6 +43,25 @@ class GuideTest {
         assertEquals(3, EpgMatcher.inWindow(bbc, now - 1, now + 3_600_001).size)
     }
 
+    @Test fun aGuideThatIsAnHourOff() {
+        val f = file(); val h = 3_600_000L
+        val w = GuideWriter(f)
+        for (k in -3 until 6) w.add("a", now + k * h, now + (k + 1) * h, "Hour $k", "")
+        w.finish(now, 1, "")
+        for (minutes in listOf(0, 60, -90, 720)) {
+            val by = minutes * 60_000L
+            val g = GuideFile.open(f, by)!!; val d = g.toData(); val l = d.programmes["a"]!!
+            assertEquals(now + 6 * h + by, g.until); assertEquals(g.until, d.until)
+            assertEquals((-3 until 6).map { now + it * h + by }, l.map { it.start }); assertEquals((-2..6).map { now + it * h + by }, l.map { it.stop })
+            assertEquals("Hour 2", EpgMatcher.nowNext(l, now + 2 * h + by + 1).first?.title)
+            assertEquals(listOf(now + 2 * h + by), d.find(listOf("a"), "hour 2", now + by, now + 9 * h + by).map { it.start })
+            assertEquals(emptyList<Programme>(), d.find(listOf("a"), "hour 2", now + 3 * h + by, now + 9 * h + by)); assertEquals(1, d.find(listOf("a"), "hour 2", now + 3 * h + by - 1000, now + 9 * h + by).size)
+        }
+        val p = Programme("a", now, now + h, "News", hasArchive = true, serverStart = "2026-12-31:23-30")
+        assertEquals(p, p.moved(0)); assertEquals(p.copy(start = now + 5_400_000, stop = now + h + 5_400_000, serverStart = "2027-01-01:01-00"), p.moved(90))
+        assertEquals("", p.copy(serverStart = "").moved(-60).serverStart); assertEquals("2026-12-31:22-30", p.moved(-60).serverStart)
+    }
+
     @Test fun whatIsOnIsFound() {
         val f = file(); val h = 3_600_000L
         val w = GuideWriter(f)

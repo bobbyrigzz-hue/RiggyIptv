@@ -223,6 +223,45 @@ object SelfTest {
         }
         for (i in 1..10) { vm.closePlayer(); vm.playChannel(chans[i % 3], chans); moving("live from closed $i") }
 
+        // Loud and quiet channels equally loud: the tone of these is 1.3 dB louder than it's to be
+        vm.setEvenSound(true); moving("it goes on with even volume")
+        check(until(20_000) { abs(com.riggyiptv.app.player.EvenSound.factor - 0.86f) < 0.06f }, "it's turned down a little (${com.riggyiptv.app.player.EvenSound.factor})")
+        check((pb.player().audioDecoderCounters?.renderedOutputBufferCount ?: 0) > 10, "and has sound"); pb.step(1); moving("the next channel with even volume"); pb.step(-1); moving("and back")
+        check(until(3_000) { abs(com.riggyiptv.app.player.EvenSound.factor - 0.86f) < 0.06f }, "it remembers how loud that one is")
+        vm.setEvenSound(false); moving("and without it again")
+
+        // Films faster and slower, and what is being played
+        vm.closePlayer(); vm.playMovie(films[0]); moving("a film at the usual speed")
+        vm.showsDetails = true; pb.nextSpeed(); pb.nextSpeed(); delay(1_500); val at0 = pb.player().currentPosition; val t0 = System.currentTimeMillis(); delay(5_000)
+        val quick = (pb.player().currentPosition - at0) / (System.currentTimeMillis() - t0).toFloat(); check(pb.speed == 1.5f && quick in 1.35f..1.65f, "one and a half times as fast ($quick)")
+        repeat(3) { pb.nextSpeed(); delay(300) }; check(pb.speed == 1f, "and as usual again"); vm.showsDetails = false; moving("the film at the usual speed again")
+        // It ends, and the page it came from is there again
+        pb.seekBy(pb.ui.durationMs - 6_000 - pb.ui.positionMs); check(until(30_000) { !pb.isOpen }, "when a film is over the player closes")
+
+        // The next episode shows itself before it begins
+        (vm.series as? Load.Ready)?.data?.series?.firstOrNull()?.let { x ->
+            vm.ensureSeasons(x); until(10_000) { vm.seasons[x.ref.key] is Load.Ready }
+            val all = (vm.seasons[x.ref.key] as? Load.Ready)?.data.orEmpty(); val eps = all.flatMap { it.episodes }
+            vm.playEpisode(x, all, eps[0]); moving("an episode"); check(pb.upNext == null && pb.nextEpisode?.ref?.key == eps[1].ref.key, "nothing about the next one yet")
+            pb.seekBy(pb.ui.durationMs - 16_000 - pb.ui.positionMs); moving("near its end"); check(until(6_000) { pb.upNext != null }, "the next one is told of (${pb.upNext} s before)")
+            check(until(30_000) { pb.index == 1 }, "and begins by itself"); moving("the next episode"); check(pb.upNext == null, "nothing about the one after it yet")
+            pb.seekBy(pb.ui.durationMs - 14_000 - pb.ui.positionMs); moving("near the end of that"); check(until(6_000) { pb.upNext != null }, "told of again"); pb.stay()
+            delay(1_500); check(pb.upNext == null && pb.index == 1, "not now, somebody said"); check(until(30_000) { !pb.isOpen }, "so it ends there")
+            vm.setAutoplayNext(false); vm.playEpisode(x, all, eps[0]); moving("an episode with the setting off"); pb.seekBy(pb.ui.durationMs - 8_000 - pb.ui.positionMs); delay(3_000); check(pb.upNext == null, "nothing is told"); check(until(30_000) { !pb.isOpen }, "and it ends there too")
+            vm.setAutoplayNext(true)
+        }
+
+        // A guide that's an hour late is moved, recordings and reminders with it
+        run {
+            val ago = System.currentTimeMillis(); val then = vm.nowNext(ch, ago).first; vm.moveGuide(60)
+            check(until(8_000) { vm.nowNext(ch, ago + 3_600_000L).first?.start == (then?.start ?: 0L) + 3_600_000L }, "the guide is an hour later (${then?.title} at ${then?.start})")
+            vm.ensureCatchup(ch, force = true); until(10_000) { vm.catchupLists[ch.ref.key] is Load.Ready }
+            val moved = (vm.catchupFor(ch) as? Load.Ready)?.data?.lastOrNull { it.hasArchive }; check(moved != null && moved.serverStart.isNotEmpty(), "so are the recordings (${moved?.serverStart})")
+            delay(9_000); check(vm.nowNext(ch, ago + 3_600_000L).first?.start == (then?.start ?: 0L) + 3_600_000L, "and so is a new guide"); vm.moveGuide(0); check(until(8_000) { vm.nowNext(ch, ago).first?.start == then?.start }, "and back")
+            vm.ensureCatchup(ch, force = true)
+        }
+        vm.playChannel(chans[1], chans); moving("a channel after all that")
+
         // The size of the picture, and falling asleep in front of it
         repeat(3) { vm.nextPictureSize(); delay(300) }; moving("the picture in every size")
         check(vm.settings.picture == com.riggyiptv.app.core.PictureSize.WHOLE, "back to the whole picture")

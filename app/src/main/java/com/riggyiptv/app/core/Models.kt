@@ -27,7 +27,9 @@ data class Playlist(
     /** Account expiry reported by an Xtream server, epoch ms. 0 = unknown / unlimited. */
     val expiresAt: Long = 0L,
     /** Guide address advertised inside an M3U header (url-tvg / x-tvg-url). */
-    val advertisedEpgUrl: String = ""
+    val advertisedEpgUrl: String = "",
+    /** So many minutes later than the provider's guide says is when programmes really are; less than 0 for earlier. */
+    val guideShift: Int = 0
 ) {
     val isInsecureHttp: Boolean get() = type != PlaylistType.M3U_FILE && source.trim().startsWith("http://", ignoreCase = true)
     fun secrets(): List<String> = listOf(password, username).filter { it.length >= 3 }
@@ -126,6 +128,10 @@ data class Programme(
     /** Where the guide keeps the description, for programmes from there; see [EpgData.about]. */
     val words: Int = 0
 ) {
+    /** The same programme so many minutes later, by the provider's own clock too, which recordings are asked for with. */
+    fun moved(minutes: Int): Programme = if (minutes == 0) this else copy(
+        start = start + minutes * 60_000L, stop = stop + minutes * 60_000L, serverStart = if (serverStart.isEmpty()) "" else Catchup.moveStart(serverStart, minutes)
+    )
     fun isOnAt(t: Long) = t in start until stop
     /** How far through it is, 0..1. */
     fun progressAt(t: Long): Float = ((t - start).toFloat() / (stop - start).coerceAtLeast(1L)).coerceIn(0f, 1f)
@@ -173,6 +179,14 @@ data class AppSettings(
     val matchPace: Boolean = false,
     /** Dolby and DTS aren't sent on as they are, but worked out by the app. */
     val plainSound: Boolean = false,
+    /** Loud and quiet channels are played equally loud (see Evener.kt). */
+    val evenSound: Boolean = false,
+    /** The next episode begins by itself when one ends. */
+    val autoplayNext: Boolean = true,
+    /** The app opens with the channel that was on last. */
+    val openLast: Boolean = false,
+    /** The version whose news has been read. */
+    val newsRead: String = "",
     val picture: PictureSize = PictureSize.WHOLE
 )
 

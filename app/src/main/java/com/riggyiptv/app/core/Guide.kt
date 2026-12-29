@@ -144,8 +144,8 @@ class GuideWriter(val file: File, private val textLimit: Long = 60L * 1024 * 102
     fun drop() { if (!closed) { closed = true; runCatching { out.close() } }; file.delete() }
 }
 
-/** A guide that was written before. It's looked up in the file, which the system reads as needed. */
-class GuideFile private constructor(private val b: ByteBuffer) {
+/** A guide that was written before. It's looked up in the file, which the system reads as needed. All of it is [shift] later than it says. */
+class GuideFile private constructor(private val b: ByteBuffer, private val shift: Long) {
     val key = b.getInt(4)
     val madeAt = b.getLong(8)
     private val channels = b.getInt(16)
@@ -153,7 +153,7 @@ class GuideFile private constructor(private val b: ByteBuffer) {
     private val programmes = b.getInt(24)
     private val programmesAt = b.getInt(28)
     /** When the last programme of all ends. */
-    val until = b.getInt(32) * 1000L
+    val until = b.getInt(32) * 1000L + shift
     private val where = HashMap<String, Int>(channels * 2)
 
     init { for (c in 0 until channels) if (b.getInt(channelsAt + c * ROW + 12) > 0) where[text(b.getInt(channelsAt + c * ROW))] = c }
@@ -170,8 +170,8 @@ class GuideFile private constructor(private val b: ByteBuffer) {
 
     private inner class Day(private val id: String, private val first: Int, override val size: Int) : AbstractList<Programme>(), RandomAccess, Timed {
         private fun row(i: Int): Int { if (i !in 0 until size) throw IndexOutOfBoundsException("$i of $size"); return programmesAt + (first + i) * ROW }
-        override fun stopAt(i: Int): Long = b.getInt(row(i) + 4) * 1000L
-        override fun get(index: Int): Programme { val r = row(index); return Programme(id, b.getInt(r) * 1000L, b.getInt(r + 4) * 1000L, text(b.getInt(r + 8)), words = b.getInt(r + 12)) }
+        override fun stopAt(i: Int): Long = b.getInt(row(i) + 4) * 1000L + shift
+        override fun get(index: Int): Programme { val r = row(index); return Programme(id, b.getInt(r) * 1000L + shift, b.getInt(r + 4) * 1000L + shift, text(b.getInt(r + 8)), words = b.getInt(r + 12)) }
     }
 
     private fun day(id: String, c: Int) = Day(id, b.getInt(channelsAt + c * ROW + 8), b.getInt(channelsAt + c * ROW + 12))
@@ -229,7 +229,7 @@ class GuideFile private constructor(private val b: ByteBuffer) {
     private fun find(ids: Iterable<String>, words: List<String>, from: Long, to: Long, going: () -> Boolean): List<Programme> {
         val look = Look(words)
         val out = ArrayList<Programme>()
-        val since = (from / 1000).toInt(); val until = ((to + 999) / 1000).toInt()
+        val since = ((from - shift) / 1000).toInt(); val until = ((to - shift + 999) / 1000).toInt()
         for ((k, id) in ids.withIndex()) {
             if (k and 127 == 0 && !going()) return emptyList()
             val c = where[id] ?: continue
@@ -240,7 +240,7 @@ class GuideFile private constructor(private val b: ByteBuffer) {
                 val r = first + i * ROW
                 val start = b.getInt(r)
                 if (start >= until) break
-                if (look.fits(b.getInt(r + 8))) out += Programme(id, start * 1000L, b.getInt(r + 4) * 1000L, text(b.getInt(r + 8)), words = b.getInt(r + 12))
+                if (look.fits(b.getInt(r + 8))) out += Programme(id, start * 1000L + shift, b.getInt(r + 4) * 1000L + shift, text(b.getInt(r + 8)), words = b.getInt(r + 12))
             }
         }
         return out
@@ -263,13 +263,13 @@ class GuideFile private constructor(private val b: ByteBuffer) {
 
     companion object {
         /** Nothing when there is none, or when it's damaged. */
-        fun open(file: File): GuideFile? = try {
+        fun open(file: File, shift: Long = 0L): GuideFile? = try {
             RandomAccessFile(file, "r").use { f ->
                 if (f.length() < HEAD) return null
                 val b = f.channel.map(FileChannel.MapMode.READ_ONLY, 0, f.length())
                 val ok = b.getInt(0) == MAGIC && b.getInt(16) >= 0 && b.getInt(24) >= 0 && b.getInt(20) >= HEAD &&
                     b.getInt(28).toLong() == b.getInt(20) + b.getInt(16).toLong() * ROW && b.getInt(28) + b.getInt(24).toLong() * ROW == f.length()
-                if (ok) GuideFile(b) else null
+                if (ok) GuideFile(b, shift) else null
             }
         } catch (_: Exception) { null } catch (_: OutOfMemoryError) { null }
     }

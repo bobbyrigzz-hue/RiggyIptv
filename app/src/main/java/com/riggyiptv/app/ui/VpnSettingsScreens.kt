@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.riggyiptv.app.BuildConfig
 import com.riggyiptv.app.core.LiveFormat
+import com.riggyiptv.app.core.Tidy
 import com.riggyiptv.app.core.Pace
 import com.riggyiptv.app.data.VpnApps
 import com.riggyiptv.app.data.VpnStatus
@@ -251,6 +252,22 @@ private fun SettingsLink(vm: AppViewModel, s: Section, detail: String, modifier:
     }
 }
 
+/** What there is to tell after an update; goes with [AppViewModel.NEWS]. */
+private val NEWS = listOf(
+    "Even volume: loud and quiet channels at the same loudness. It's below, under Sound.",
+    "The app can open straight away with the channel you watched last.",
+    "The next episode shows itself in the last seconds of this one.",
+    "Trailers on the pages of films and series, when your provider has them.",
+    "Is the TV guide an hour early or late? Now you can move it.",
+    "In the player: Speed for films, and Details about picture and sound."
+)
+
+/** "1 h 30 min later" */
+internal fun spoken(minutes: Int): String {
+    val m = kotlin.math.abs(minutes)
+    return listOfNotNull(if (m >= 60) "${m / 60} h" else null, if (m % 60 != 0) "${m % 60} min" else null).joinToString(" ") + if (minutes > 0) " later" else " earlier"
+}
+
 @Composable
 fun SettingsScreen(vm: AppViewModel) {
     var confirmErase by remember { mutableStateOf(false) }
@@ -272,6 +289,20 @@ fun SettingsScreen(vm: AppViewModel) {
             Panel(readable = true) {
                 Text("RiggyIPTV ${v.name} is out", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Text("Open Downloader and enter the same code as before to get it. Your playlists, favourites and settings stay as they are.", color = Riggy.Muted, fontSize = 14.sp)
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+
+        if (vm.hasNews) {
+            Panel {
+                Text("New in this version", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(4.dp))
+                for (line in NEWS) Row(Modifier.padding(vertical = 2.dp)) {
+                    Text("•", color = Riggy.AccentBright, fontSize = 14.sp, modifier = Modifier.width(16.dp))
+                    Text(line, color = Riggy.Muted, fontSize = 14.sp, lineHeight = 20.sp)
+                }
+                Spacer(Modifier.height(10.dp))
+                TvButton("Got it", { vm.newsRead(); vm.focus.request("first:SETTINGS") }, focusKey = "settings:news")
             }
             Spacer(Modifier.height(12.dp))
         }
@@ -328,8 +359,47 @@ fun SettingsScreen(vm: AppViewModel) {
             )
             Spacer(Modifier.height(10.dp))
             Choices(listOf("Automatic" to "settings:sound", "Always decode" to "settings:sound:plain"), if (vm.settings.plainSound) 1 else 0, { vm.setPlainSound(it == 1) })
+            Spacer(Modifier.height(14.dp))
+            Text("Even volume", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text("Loud and quiet channels are played equally loud. Dolby sound is then turned into ordinary sound for your TV.", color = Riggy.Muted, fontSize = 14.sp)
+            Spacer(Modifier.height(8.dp))
+            Choices(listOf("On" to "settings:even", "Off" to "settings:even:off"), if (vm.settings.evenSound) 0 else 1, { vm.setEvenSound(it == 0) })
         }
         Spacer(Modifier.height(12.dp))
+        Panel {
+            Text("When the app opens", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text("Begin on the home page, or straight away with the channel you watched last.", color = Riggy.Muted, fontSize = 14.sp)
+            Spacer(Modifier.height(8.dp))
+            Choices(listOf("Home page" to "settings:start", "Last channel" to "settings:start:last"), if (vm.settings.openLast) 1 else 0, { vm.setOpenLast(it == 1) })
+        }
+        Spacer(Modifier.height(12.dp))
+        Panel {
+            Text("Next episode", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text("When an episode ends, the next one begins by itself. You see it coming in the last seconds and can stop it.", color = Riggy.Muted, fontSize = 14.sp)
+            Spacer(Modifier.height(8.dp))
+            Choices(listOf("On" to "settings:next", "Off" to "settings:next:off"), if (vm.settings.autoplayNext) 0 else 1, { vm.setAutoplayNext(it == 0) })
+        }
+        Spacer(Modifier.height(12.dp))
+        if (vm.epg is Load.Ready || (vm.activePlaylist?.guideShift ?: 0) != 0) {
+            Panel {
+                val moved = vm.activePlaylist?.guideShift ?: 0
+                val example = remember(vm.epg, vm.epgMap) { vm.guideExample() }
+                Text("TV guide times", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "If programmes are shown too early or too late, move the whole guide. " +
+                        (if (moved == 0) "It's as your provider sends it." else "It's moved ${spoken(moved)}.") +
+                        (example?.let { (c, p) -> " On ${Tidy.channel(c.name).title} now: ${p.title}, ${formatClock(p.start, vm.settings.use24h)} – ${formatClock(p.stop, vm.settings.use24h)}." }.orEmpty()),
+                    color = Riggy.Muted, fontSize = 14.sp
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    TvButton("30 min earlier", { vm.moveGuide(moved - 30) }, focusKey = "settings:guide:earlier")
+                    TvButton("30 min later", { vm.moveGuide(moved + 30) }, focusKey = "settings:guide:later")
+                    if (moved != 0) TvButton("As the provider sends it", { vm.moveGuide(0); vm.focus.request("settings:guide:later") }, focusKey = "settings:guide:zero")
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
         if (LocalRemote.current) {
             Panel {
                 val activity = LocalContext.current as? android.app.Activity

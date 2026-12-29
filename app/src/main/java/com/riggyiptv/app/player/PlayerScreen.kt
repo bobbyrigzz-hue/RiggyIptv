@@ -36,6 +36,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -51,6 +52,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Pause
@@ -60,6 +62,8 @@ import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.CircularProgressIndicator
@@ -74,6 +78,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -113,9 +118,10 @@ fun PlayerScreen(vm: AppViewModel) {
     val rootFocus = remember { FocusRequester() }
     val playFocus = remember { FocusRequester() }
     val retryFocus = remember { FocusRequester() }
+    val nextFocus = remember { FocusRequester() }
     /** Whether the remote is here. */
     val remote = remember { booleanArrayOf(false) }
-    /** Which of the three it was put on last: the picture, the controls or the button of the error. */
+    /** Which it was put on last: the picture, the controls, the button of the error or that of the next episode. */
     val at = remember { intArrayOf(-1) }
     /** Counts how often it was nowhere: what it was on went away, or can't be pressed any more. */
     var lost by remember { mutableIntStateOf(0) }
@@ -124,7 +130,9 @@ fun PlayerScreen(vm: AppViewModel) {
     var channels by remember { mutableStateOf(false) }
 
     // Back hides the channel list or the controls first; the app-level handler then closes the player.
-    BackHandler(enabled = channels || (controls && ui.error == null)) { channels = false; controls = false }
+    // What comes after this episode, in its last seconds.
+    val coming = pb.upNext?.takeIf { ui.error == null && !channels }
+    BackHandler(enabled = channels || (controls && ui.error == null) || coming != null) { if (coming != null && !controls) pb.stay(); channels = false; controls = false }
 
     LaunchedEffect(item.ref.key) { infoVisible = true; infoTick++ }
     LaunchedEffect(infoTick) {
@@ -135,7 +143,7 @@ fun PlayerScreen(vm: AppViewModel) {
     }
     // With the list open somebody is looking for another channel: what's wrong with this one can wait.
     val failed = ui.error != null && !channels
-    val spot = if (failed) 2 else if (controls) 1 else 0
+    val spot = if (failed) 2 else if (controls) 1 else if (coming != null) 3 else 0
     LaunchedEffect(spot, channels, lost) {
         if (channels) {
             // The list asks for it itself when it opens. If there's nothing in it to be on, the picture takes it back.
@@ -150,7 +158,7 @@ fun PlayerScreen(vm: AppViewModel) {
         // along: this asks until the right one has it.
         for (i in 0 until 50) {
             if (remote[0] && at[0] == spot) break
-            runCatching { (if (spot == 2) retryFocus else if (spot == 1) playFocus else rootFocus).requestFocus() }
+            runCatching { (when (spot) { 1 -> playFocus; 2 -> retryFocus; 3 -> nextFocus; else -> rootFocus }).requestFocus() }
             if (at[0] == spot) break
             delay(40)
         }
@@ -186,7 +194,7 @@ fun PlayerScreen(vm: AppViewModel) {
                         return@onPreviewKeyEvent true
                     }
                 }
-                if (channels || controls || ui.error != null) return@onPreviewKeyEvent false // let the buttons take the keys
+                if (channels || controls || ui.error != null || coming != null) return@onPreviewKeyEvent false // let the buttons take the keys
                 when (ev.key) {
                     // The Classic box: OK for the channel list, right for the controls.
                     Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { if (live && vm.classic) channels = true else controls = true; true }
@@ -250,6 +258,10 @@ fun PlayerScreen(vm: AppViewModel) {
         ) {
             ControlsOverlay(vm, item, ui, interactive = controls, play = Modifier.onFocusChanged { if (it.isFocused) at[0] = 1 }.focusRequester(playFocus), onAction = { activity++ }, onChannels = { controls = false; channels = true })
         }
+        if (coming != null) pb.nextEpisode?.let { n ->
+            NextCard(vm, n, coming, Modifier.align(Alignment.BottomEnd).padding(end = 40.dp, bottom = if (controls) 236.dp else if (infoVisible) 124.dp else 36.dp), Modifier.onFocusChanged { if (it.isFocused) at[0] = 3 }.focusRequester(nextFocus))
+        }
+        if (vm.showsDetails && ui.error == null && !channels) DetailsCard(pb, Modifier.align(Alignment.TopStart).padding(28.dp))
         AnimatedVisibility(visible = channels && item.isLive, enter = slideInHorizontally { -it }, exit = slideOutHorizontally { -it }) {
             ChannelPanel(vm, item) { channels = false; showInfo() }
         }
@@ -358,9 +370,38 @@ private fun ControlsOverlay(
                     icon = if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder
                 )
                 TvButton("Picture size", { onAction(); vm.nextPictureSize() }, icon = Icons.Outlined.AspectRatio)
+                if (!item.isLive) TvButton(if (pb.speed == 1f) "Speed" else "Speed ${Playback.times(pb.speed)}", { onAction(); pb.nextSpeed() }, icon = Icons.Outlined.Speed)
                 TvButton(if (pb.sleepAt == 0L) "Sleep timer" else "Sleep in ${(pb.sleepAt - android.os.SystemClock.elapsedRealtime() + 59_000L) / 60_000L} min", { onAction(); pb.nextSleep() }, icon = Icons.Outlined.Bedtime)
+                TvButton("Details", { onAction(); vm.showsDetails = !vm.showsDetails }, icon = Icons.Outlined.Info)
                 TvButton("Mini player", { vm.shrinkPlayer() }, icon = Icons.Outlined.PictureInPictureAlt)
                 TvButton("Close", { vm.closePlayer() }, icon = Icons.Outlined.Close)
+            }
+        }
+    }
+}
+
+/** The next episode, and how long until it begins by itself. */
+@Composable
+private fun NextCard(vm: AppViewModel, next: PlayItem, seconds: Int, modifier: Modifier, first: Modifier) {
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        modifier.width(452.dp).background(Color(0xF0140A0C), shape).border(1.dp, Riggy.Metal, shape).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Box(Modifier.width(144.dp).height(84.dp).clip(RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+            com.riggyiptv.app.ui.Artwork(next.image, next.title, Modifier.fillMaxSize())
+            Box(Modifier.size(44.dp).background(Color(0x99000000), CircleShape), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(progress = { seconds / 20f }, color = Riggy.AccentBright, trackColor = Color(0x40FFFFFF), strokeWidth = 3.dp, modifier = Modifier.fillMaxSize().padding(2.dp))
+                Text("$seconds", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            Text("Next episode", color = Riggy.Dim, fontSize = 13.sp)
+            Text(next.title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TvButton("Play now", { vm.playback.step(1) }, style = ButtonStyle.Primary, modifier = first)
+                TvButton("Not now", { vm.playback.stay() })
             }
         }
     }

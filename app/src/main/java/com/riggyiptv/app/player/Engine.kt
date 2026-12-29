@@ -45,7 +45,7 @@ class Reading private constructor(private val bytes: Int, film: Boolean) : Defau
  * The TV's own decoders. When one of them fails, the next is tried; but never one that works the picture out on the
  * processor when the TV has its own for it. In 4K that takes everything the TV has: the app stands still, and dies.
  */
-class Decoders(context: Context, private val plainSound: Boolean = false) : DefaultRenderersFactory(context) {
+class Decoders(context: Context, private val plainSound: Boolean = false, private val evenSound: Boolean = false) : DefaultRenderersFactory(context) {
     init {
         setEnableDecoderFallback(true)
         // Sound that the TV has no decoder for is worked out by the app: Dolby, DTS, and the MPEG sound of older channels.
@@ -55,13 +55,14 @@ class Decoders(context: Context, private val plainSound: Boolean = false) : Defa
 
     /**
      * Dolby and DTS go to the TV or the receiver as they are, when those say that they know them. Some say so and stay silent:
-     * for them there's [plainSound], where it's always worked out on this side.
+     * for them there's [plainSound], where it's always worked out on this side. So it is for making it equally loud ([evenSound]).
      */
     @Suppress("DEPRECATION")
     override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink? =
-        if (!plainSound) super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams)
+        if (!plainSound && !evenSound) super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams)
         else DefaultAudioSink.Builder().setAudioCapabilities(AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
-            .setEnableFloatOutput(enableFloatOutput).setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams).build()
+            .setEnableFloatOutput(enableFloatOutput).setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+            .apply { if (evenSound) setAudioProcessors(arrayOf(EvenSound())) }.build()
 
     override fun buildVideoRenderers(
         context: Context, extensionRendererMode: Int, mediaCodecSelector: MediaCodecSelector, enableDecoderFallback: Boolean,

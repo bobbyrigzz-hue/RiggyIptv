@@ -95,6 +95,8 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         fun lastTouch(): Long
         /** The sleep timer has run out. */
         fun onSleep()
+        /** A film, a recording or the last episode is over. */
+        fun onFinished()
     }
 
     /** Compared by being the same list or not: it can hold every channel there is. */
@@ -150,18 +152,61 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
             pace = 0f
             for (p in listOfNotNull(channelPlayer, filmPlayer)) measure(p)
         }
-    /** Sound is always worked out here (see [Decoders]). The players are made for one way or the other. */
+    /** Sound is always worked out here (see [Decoders]). */
     var plainSound = false
-        set(v) {
-            if (field == v) return
-            field = v
-            val old = listOfNotNull(channelPlayer, filmPlayer)
-            if (old.isEmpty()) return
-            halt()
-            exo = null; channelPlayer = null; filmPlayer = null
-            old.forEach { it.release() }
-            if (isOpen) retry()
+        set(v) { if (field != v) { field = v; makeAnew() } }
+    /** Loud and quiet channels are played equally loud (see [EvenSound]). */
+    var evenSound = false
+        set(v) { if (field != v) { field = v; makeAnew() } }
+
+    /** The players are made for one way of doing sound. */
+    private fun makeAnew() {
+        val old = listOfNotNull(channelPlayer, filmPlayer)
+        if (old.isEmpty()) return
+        halt()
+        exo = null; channelPlayer = null; filmPlayer = null
+        old.forEach { it.release() }
+        if (isOpen) retry()
+    }
+
+    // ---------- the next episode ----------
+
+    /** Whether the next episode begins by itself. */
+    var autoplay = true
+    /** Seconds until it does; nothing while that isn't near. */
+    var upNext by mutableStateOf<Int?>(null); private set
+    private var stays = false
+    val nextEpisode: PlayItem? get() = if (current?.ref?.kind == ContentKind.EPISODE) queue.getOrNull(index + 1) else null
+
+    /** Somebody wants to see the end of this one. */
+    fun stay() { stays = true; upNext = null }
+
+    private fun watchNext() {
+        val left = ui.durationMs - ui.positionMs
+        val s = if (!autoplay || stays || ui.error != null || scrubTo != null || ui.durationMs < 120_000L || left !in 0..NEXT_MS || nextEpisode == null) null else ((left + 999) / 1000).toInt()
+        if (s != upNext) upNext = s
+    }
+
+    // ---------- speed ----------
+
+    /** Films and recordings can be watched faster or slower. */
+    var speed by mutableStateOf(1f); private set
+
+    fun nextSpeed() {
+        if (current?.isLive != false) return
+        val to = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.size]
+        speed = to
+        exo?.setPlaybackSpeed(to)
+        flash(if (to == 1f) "Normal speed" else "Speed ${times(to)}")
+        // Dolby that goes to the TV as it is can't be: the player then says that it's back at the normal speed.
+        scope.launch {
+            delay(900)
+            if (speed == to && to != 1f && exo?.let { it.isPlaying && it.playbackParameters.speed != to } == true) {
+                speed = 1f
+                flash("This sound can't be played faster or slower. It can when Sound in Settings is on Always decode.", 6_000L)
+            }
         }
+    }
     private var tvChangedAt = -60_000L
     /** The TV is told to show another number of pictures a second. */
     fun tvChanges() { tvChangedAt = SystemClock.elapsedRealtime() }
@@ -181,6 +226,10 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
     }
 
     fun player(): ExoPlayer = exo ?: choosePlayer()
+
+    /** How the provider sends it. */
+    val sentAs: String get() = if (usingHls) "HLS, in short parts" else candidates.getOrNull(candidateIndex)?.substringBefore('?')?.substringAfterLast('/')?.substringAfterLast('.', "")?.uppercase()
+        .let { when (it) { "MP4", "MKV", "AVI", "M4V", "MOV", "WEBM" -> it; "TS", "", null -> "MPEG-TS"; else -> if (it.length > 4) "MPEG-TS" else it } }
 
     /** What the picture is taken from; nothing until something has been played. */
     val onScreen: ExoPlayer? get() = exo
@@ -206,7 +255,7 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
             .build()
-        return ExoPlayer.Builder(context, Decoders(context, plainSound))
+        return ExoPlayer.Builder(context, Decoders(context, plainSound, evenSound))
             .setLoadControl(Reading.with(film))
             .setPlaybackLooper(thread.looper)
             .setAudioAttributes(audio, true)
@@ -315,6 +364,8 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         pausedAt = 0L
         queue = items
         index = startIndex.coerceIn(0, items.lastIndex)
+        stays = false; upNext = null
+        speed = 1f
         choosePlayer()
         Trouble.doing = "opening ${kind()}"
         retries = 0
@@ -336,6 +387,7 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         if (target !in queue.indices || target == index) return
         saveProgress(final = true)
         index = target
+        stays = false; upNext = null
         retries = 0
         triedOtherFormat = false
         candidates = emptyList()
@@ -385,7 +437,13 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         val url = candidates[candidateIndex.coerceIn(0, candidates.lastIndex)]
         val hls = forceHls ?: looksLikeHls(url)
         usingHls = hls
+        // Recordings are as loud as their channel, and episodes as each other.
+        EvenSound.playing = when (item.ref.kind) {
+            ContentKind.CATCHUP -> "${item.ref.playlistId}|${ContentKind.LIVE}|${item.ref.id.substringBefore('|')}"
+            else -> item.parentId.ifBlank { item.ref.key }
+        }
         val p = player()
+        if (p.playbackParameters.speed != speed) p.setPlaybackSpeed(speed)
         ui = ui.copy(error = null, buffering = true)
         try {
             val source = mediaSource(item, url, hls)
@@ -594,10 +652,11 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
             return
         }
         saveProgress(final = true)
-        if (item.ref.kind == ContentKind.EPISODE && index < queue.lastIndex) {
+        if (nextEpisode != null && autoplay && !stays) {
             ui = ui.copy(notice = "Playing the next episode")
             step(1)
-        }
+        // One that was over before it began isn't what the provider said it was: that's for the page of errors, not for going back.
+        } else if (ui.positionMs > 20_000L || ui.durationMs > 60_000L) host.onFinished()
     }
 
     // ---------- controls ----------
@@ -757,6 +816,8 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         exo?.clearMediaItems()
         queue = emptyList()
         index = 0
+        stays = false; upNext = null
+        speed = 1f
         ui = PlayerUi()
     }
 
@@ -816,6 +877,7 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
                         else -> p.currentPosition.coerceAtLeast(0L)
                     }
                     ui = ui.copy(positionMs = at, durationMs = if (isCatchup) ui.durationMs else if (d == C.TIME_UNSET || d < 0) 0L else d)
+                    watchNext()
                 }
                 ticks++
                 if (ticks % 30 == 0) saveProgress(final = false)
@@ -839,6 +901,11 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
 
     companion object {
         private const val MAX_RETRIES = 1
+        /** So long before its end an episode says what comes next. */
+        private const val NEXT_MS = 20_000L
+        private val SPEEDS = listOf(1f, 1.25f, 1.5f, 2f, 0.75f)
+        /** "1.25×" */
+        fun times(speed: Float) = (if (speed % 1f == 0f) "${speed.toInt()}" else "$speed") + "×"
         private val SLEEPS = longArrayOf(30, 60, 90, 120).map { it * 60_000L }
 
         private val NETWORK_ERRORS = setOf(

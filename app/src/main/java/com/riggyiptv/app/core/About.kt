@@ -11,7 +11,9 @@ data class About(
     val age: String = "",
     val year: String = "",
     /** A wide picture. */
-    val backdrop: String = ""
+    val backdrop: String = "",
+    /** The trailer's number on YouTube. */
+    val trailer: String = ""
 ) {
     companion object {
         /** From the "info" of get_vod_info or get_series_info. */
@@ -26,9 +28,13 @@ data class About(
                 runtime = if (secs >= 60) minutes(secs / 60) else long(said),
                 age = info["mpaa_rating"].str().ifBlank { info["age"].str() }.trim().takeIf { it.length <= 8 && !it.equals("NR", true) && it != "0" }.orEmpty(),
                 year = Regex("(?:19|20)[0-9]{2}").find(info["releasedate"].str().ifBlank { info["releaseDate"].str() }.ifBlank { info["release_date"].str() })?.value.orEmpty(),
-                backdrop = picture(info["backdrop_path"])
+                backdrop = picture(info["backdrop_path"]),
+                trailer = tube(info["youtube_trailer"].str()).ifEmpty { tube(info["trailer"].str()) }
             )
         }
+
+        /** "dQw4w9WgXcQ", or one of the addresses it's in. */
+        private fun tube(s: String): String = Regex("(?:^|v=|youtu\\.be/|/embed/|/v/|/shorts/)([A-Za-z0-9_-]{11})(?:$|[?&#/])").find(s.trim())?.groupValues?.get(1).orEmpty()
 
         /** "Drama, Crime" and "Drama / Crime", but not "Action & Adventure". Something that isn't a name is left out. */
         private fun several(s: String, most: Int): List<String> =

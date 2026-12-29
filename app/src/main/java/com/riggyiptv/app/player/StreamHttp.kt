@@ -53,6 +53,9 @@ object StreamHttp {
             .build()
     }
 
+    /** How many bytes have come in since the app began, for seeing how fast they do. */
+    val arrived = java.util.concurrent.atomic.AtomicLong()
+
     private val open: MutableSet<Call> = Collections.newSetFromMap(ConcurrentHashMap())
 
     /** Drops every connection that is open now. Connections made afterwards aren't affected. */
@@ -102,7 +105,7 @@ object StreamHttp {
                 }
             }
         }
-        override fun read(buffer: ByteArray, offset: Int, length: Int): Int = inner.read(buffer, offset, length)
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int = inner.read(buffer, offset, length).also { if (it > 0) arrived.addAndGet(it.toLong()) }
         override fun close() {
             drop()
             inner.close()

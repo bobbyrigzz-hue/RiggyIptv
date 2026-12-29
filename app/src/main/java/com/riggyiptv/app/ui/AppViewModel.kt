@@ -316,7 +316,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         playlists = repo.loadPlaylists()
         hidden = repo.loadHidden()
         settings = repo.loadSettings()
+        if (playlists.isEmpty()) settings = settings.copy(newsRead = NEWS)
         playback.plainSound = settings.plainSound
+        playback.evenSound = settings.evenSound
+        playback.autoplay = settings.autoplayNext
         history = repo.loadHistory()
         recentSearches = repo.loadSearches()
         reminders = repo.loadReminders()
@@ -1407,6 +1410,112 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
 
     override fun lastTouch(): Long = touched
     override fun onSleep() { closePlayer(); show("The sleep timer turned the picture off.") }
+    /** Back to where it was chosen. */
+    override fun onFinished() {
+        val last = playback.current?.ref?.kind == ContentKind.EPISODE && playback.nextEpisode == null && playback.queue.size > 1
+        closePlayer()
+        if (last) show("That was the last episode.")
+    }
+
+    fun setEvenSound(v: Boolean) {
+        settings = settings.copy(evenSound = v)
+        playback.evenSound = v
+        persist { repo.saveSettings(settings) }
+    }
+
+    fun setAutoplayNext(v: Boolean) {
+        settings = settings.copy(autoplayNext = v)
+        playback.autoplay = v
+        persist { repo.saveSettings(settings) }
+    }
+
+    fun setOpenLast(v: Boolean) {
+        settings = settings.copy(openLast = v)
+        persist { repo.saveSettings(settings) }
+    }
+
+    /** Whether the player says what is being played (see Details.kt). */
+    var showsDetails by mutableStateOf(false)
+
+    /** Trailers are on YouTube: its app on the TV plays them, or whatever else opens its addresses. */
+    fun openTrailer(id: String) {
+        val app = getApplication<Application>()
+        val watch = android.net.Uri.parse("https://www.youtube.com/watch?v=$id")
+        for (name in listOf("com.google.android.youtube.tv", "com.amazon.firetv.youtube", "com.google.android.youtube", null)) {
+            val i = android.content.Intent(android.content.Intent.ACTION_VIEW, watch).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK).setPackage(name)
+            if (runCatching { app.startActivity(i) }.isSuccess) return
+        }
+        show("Trailers open in the YouTube app. Install it on this TV first.")
+    }
+
+    // ---------- when the app opens ----------
+
+    /** The channel that was on last, if it's still there and not hidden. */
+    private fun lastOn(): WatchEntry? = history.firstOrNull { it.ref.kind == ContentKind.LIVE && it.ref.playlistId == activePlaylist?.id }?.takeIf { channelByRef(it.ref) != null }
+
+    /** Something to tell after an update. Those who have just begun with the app know nothing else. */
+    val hasNews: Boolean get() = settings.newsRead != NEWS && playlists.isNotEmpty()
+    fun newsRead() {
+        settings = settings.copy(newsRead = NEWS)
+        persist { repo.saveSettings(settings) }
+    }
+
+    private var openedUp = false
+    /** The opening is over, for the first time: with the setting on, the last channel comes on, unless somebody is doing something already. */
+    fun openedUp() {
+        if (openedUp) return
+        openedUp = true
+        // Told once; it stays in Settings until it has been read.
+        if (hasNews && settings.newsRead != "$NEWS?") {
+            settings = settings.copy(newsRead = "$NEWS?")
+            persist { repo.saveSettings(settings) }
+            show("RiggyIPTV was updated. What's new is in Settings.")
+        }
+        if (!settings.openLast) return
+        val since = android.os.SystemClock.elapsedRealtime()
+        viewModelScope.launch {
+            // With a playlist that is saved it's there already.
+            for (i in 0 until 100) { if (live is Load.Ready || live is Load.Failed) break; delay(200) }
+            if (playback.isOpen || touched > since || screen != Screen.Top(Section.HOME)) return@launch
+            lastOn()?.let { playEntry(it) }
+        }
+    }
+
+    // ---------- the guide's clock ----------
+
+    /** Something that's on now, to see whether the guide is right: on the channel that was watched last, or on any other. */
+    fun guideExample(): Pair<Channel, Programme>? {
+        val all = (live as? Load.Ready)?.data?.channels ?: return null
+        val seen = history.asSequence().filter { it.ref.kind == ContentKind.LIVE }.mapNotNull { channelByRef(it.ref) }.take(10)
+        return (seen + all.asSequence().filterNot { Names.isHeading(it.name) }.take(200)).firstNotNullOfOrNull { c -> nowNext(c).first?.let { c to it } }
+    }
+
+    private var guideJob: Job? = null
+
+    /** Some providers' guides say everything an hour early or late: all of it is moved, recordings and reminders too. */
+    fun moveGuide(minutes: Int) {
+        val old = activePlaylist ?: return
+        val to = minutes.coerceIn(-MOST_SHIFT, MOST_SHIFT)
+        if (old.guideShift == to) return
+        val by = (to - old.guideShift) * 60_000L
+        val p = old.copy(guideShift = to)
+        playlists = playlists.map { if (it.id == p.id) p else it }
+        persist { repo.savePlaylists(playlists) }
+        catchupLists.clear(); catchupAt.clear()
+        if (reminders.any { it.channel.playlistId == p.id }) {
+            reminders = reminders.map { if (it.channel.playlistId == p.id) it.copy(start = it.start + by, stop = it.stop + by) else it }
+            persist { repo.saveReminders(reminders) }
+        }
+        val channels = wholeLive?.takeIf { live is Load.Ready }?.channels ?: return
+        if (epg is Load.Loading) { epg = Load.Idle; loadEpg(p, channels); return }
+        epgJob?.cancel(); guideJob?.cancel()
+        guideJob = viewModelScope.launch {
+            // The one that's here shows it at once. It was cut to what's near, so a new one follows when nobody moves it any more.
+            runCatching { repo.savedGuide(p) }.getOrNull()?.let { (d, _) -> val m = withContext(Dispatchers.Default) { EpgMatcher.match(channels, d) }; epg = Load.Ready(d); epgMap = m }
+            delay(5_000)
+            if (activePlaylist?.id == p.id) loadEpg(p, channels)
+        }
+    }
 
     fun setPlainSound(v: Boolean) {
         settings = settings.copy(plainSound = v)
@@ -1685,6 +1794,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         const val BEGUN = "★ Begun"
         const val NEWEST = "★ Newest"
         private const val PLAYER_SLOT = "player"
+        /** Goes up when a version has something to tell. */
+        const val NEWS = "2.4"
+        /** A guide is moved by half a day at most. */
+        const val MOST_SHIFT = 12 * 60
         /** Lists and guides younger than this aren't fetched again by themselves. */
         private const val NEW_ENOUGH = 8 * 3600_000L
         private val keeper = CoroutineScope(SupervisorJob() + Dispatchers.IO)
