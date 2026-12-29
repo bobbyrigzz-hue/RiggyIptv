@@ -211,11 +211,9 @@ struct SettingsScreen: View {
     /// The whole guide earlier or later, for providers whose times are wrong.
     @ViewBuilder private var guideTimes: some View {
         if let p = model.activePlaylist {
-            let shift = p.guideShift, example = model.guideExample
+            let shift = p.guideShift
             VStack(alignment: .leading, spacing: 0) {
-                SettingRow(icon: "calendar.badge.clock", title: "TV guide times",
-                           detail: example.map { "\($0.channel) now: \($0.now.title), \(Fmt.clock($0.now.start, use24h: model.settings.use24h)) to \(Fmt.clock($0.now.stop, use24h: model.settings.use24h)). Not what's on? Move the guide." }
-                               ?? "If the guide says everything too early or too late, move it here.") { EmptyView() }
+                SettingRow(icon: "calendar.badge.clock", title: "TV guide times", detail: guideSays) { EmptyView() }
                 HStack(spacing: 10) {
                     step("minus", "Half an hour earlier") { model.moveGuide(to: shift - 30) }.disabled(shift <= -720)
                     Text(Fmt.shift(shift)).font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.7)
@@ -228,6 +226,13 @@ struct SettingsScreen: View {
             }
             RowLine()
         }
+    }
+
+    /// What the guide says is on somewhere, to compare it with what is.
+    private var guideSays: String {
+        guard let e = model.guideExample else { return "If the guide says everything too early or too late, move it here." }
+        let from = Fmt.clock(e.now.start, use24h: model.settings.use24h), to = Fmt.clock(e.now.stop, use24h: model.settings.use24h)
+        return "\(e.channel) now: \(e.now.title), \(from) to \(to). Not what's on? Move the guide."
     }
 
     private func step(_ icon: String, _ label: String, _ act: @escaping () -> Void) -> some View {

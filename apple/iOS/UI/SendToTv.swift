@@ -42,8 +42,15 @@ struct SendSheet: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(FilmBackground())
-        .onAppear { if chosen.isEmpty { chosen = (model.activePlaylist.flatMap { $0.type == .m3uFile ? nil : $0 } ?? model.playlists.first { $0.type != .m3uFile })?.id ?? "" } }
+        .onAppear(perform: choose)
         .interactiveDismissDisabled(busy)
+    }
+
+    /// The playlist that's in use, unless it can't be sent.
+    private func choose() {
+        guard chosen.isEmpty else { return }
+        let some = model.playlists.filter { $0.type != .m3uFile }
+        chosen = (some.first(where: { $0.id == model.settings.activePlaylistId }) ?? some.first)?.id ?? ""
     }
 
     private func choice(_ tv: Pairing.Television) -> some View {

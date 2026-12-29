@@ -48,11 +48,15 @@ struct DetailsCard: View {
                     if let last = came.last, f.bytes < last.bytes { came = [] }
                     came.append((Date(), f.bytes)); if came.count > 11 { came.removeFirst() }
                     add("Picture", Details.picture(width: f.width, height: f.height, interlaced: f.interlaced, perSecond: f.perSecond, codec: f.picture))
-                    add("Sound", Details.sound(codec: f.sound, channels: f.channels, hz: f.hz) + (f.louder.map { ", " + Details.evened($0) } ?? "") + (c.soundLater == 0 ? "" : ", " + AppSettings.lipsText(c.soundLater)))
+                    var sound = [Details.sound(codec: f.sound, channels: f.channels, hz: f.hz)]
+                    if let l = f.louder { sound.append(Details.evened(l)) }
+                    if c.soundLater != 0 { sound.append(AppSettings.lipsText(c.soundLater)) }
+                    add("Sound", sound.filter { !$0.isEmpty }.joined(separator: ", "))
                     add("Sent as", Details.sentAs(f.format))
-                    if came.count > 2 { add("Coming in at", Details.megabits(bytes: came[came.count - 1].bytes - came[0].bytes, seconds: came[came.count - 1].at.timeIntervalSince(came[0].at))) }
-                    let left = Int(f.inStore); add("In store", left == 1 ? "1 second" : "\(left) seconds")
-                    if !f.picture.isEmpty { add("Made by", f.byPhone ? "This \(UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone")'s video chip" : "The app itself") }
+                    if came.count > 2, let a = came.first, let b = came.last { add("Coming in at", Details.megabits(bytes: b.bytes - a.bytes, seconds: b.at.timeIntervalSince(a.at))) }
+                    let left = Int(f.inStore), device = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
+                    add("In store", left == 1 ? "1 second" : "\(left) seconds")
+                    if !f.picture.isEmpty { add("Made by", f.byPhone ? "The \(device)'s video chip" : "The app itself") }
                 }
             } else {
                 add("Picture", Details.picture(width: Int(c.videoSize.width), height: Int(c.videoSize.height), interlaced: false, perSecond: 0, codec: ""))

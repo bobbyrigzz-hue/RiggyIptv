@@ -27,5 +27,5 @@ cut('// linux: skip', '// linux: go on')
 cut('// MARK: pairing', '// Names taken apart')
 open(sys.argv[2], 'w', encoding='utf-8').write(s)
 P
-swiftc -O -g "$D"/*.swift -o "$D/checks"
+swiftc -O -g -Xfrontend -warn-long-expression-type-checking=250 "$D"/*.swift -o "$D/checks" 2>&1 | grep -A3 "error:\|reasonable time\|took [0-9]*ms" || true
 "$D/checks"

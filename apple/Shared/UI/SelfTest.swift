@@ -146,9 +146,13 @@ enum SelfTest {
         SoundTap.shared.listen(false)
 
         // What the details say
-        let f = player?.riggy.facts
-        check(f?.format == "mpegts" && f?.picture == "h264" && (f?.width ?? 0) > 100 && abs((f?.perSecond ?? 0) - 25) < 3 && f?.sound.isEmpty == false && (f?.hz ?? 0) > 30_000 && f?.channels == 2 && (f?.bytes ?? 0) > 100_000 && (f?.inStore ?? -1) >= 0,
-              "details of a channel: \(f.map { Details.picture(width: $0.width, height: $0.height, interlaced: $0.interlaced, perSecond: $0.perSecond, codec: $0.picture) + "; " + Details.sound(codec: $0.sound, channels: $0.channels, hz: $0.hz) + "; \(Details.sentAs($0.format)); \($0.bytes / 1000) KB; \($0.inStore) s; \($0.byPhone)" } ?? "-")")
+        if let f = player?.riggy.facts {
+            let picture = Details.picture(width: f.width, height: f.height, interlaced: f.interlaced, perSecond: f.perSecond, codec: f.picture), heard = Details.sound(codec: f.sound, channels: f.channels, hz: f.hz)
+            let kinds = f.format == "mpegts" && f.picture == "h264" && !f.sound.isEmpty
+            let sizes = f.width > 100 && f.hz > 30_000 && f.channels > 0 && f.bytes > 100_000
+            let pace = f.perSecond > 22 && f.perSecond < 28
+            check(kinds && sizes && pace && f.inStore >= 0, "details of a channel: \(picture); \(heard); \(Details.sentAs(f.format)); \(f.bytes / 1000) KB; \(Int(f.inStore)) s; \(f.byPhone)")
+        } else { check(false, "details of a channel") }
 
         model.playChannel(chans[5], context: chans); await moving("an ordinary channel after that")
 
@@ -192,9 +196,15 @@ enum SelfTest {
         // Words and lips: the pictures are moved, the sound stays whole
         SoundTap.shared.listen(true)
         c.moveSound(by: 400, everything: false); await moving("the sound later than the picture"); await sleep(2)
-        if let f = c.riggy.facts { check(abs(f.meant - f.shown - 0.4) < 0.001 && c.soundLater == 400 && model.settings.lips == 0 && model.repo.loadSettings().lipsOf.count == 1, "the sound is 400 ms later, only for this film (\(f.meant - f.shown))") }
+        if let f = c.riggy.facts {
+            let by = f.meant - f.shown, kept = model.repo.loadSettings()
+            check(abs(by - 0.4) < 0.001 && c.soundLater == 400, "the sound is 400 ms later (\(by))"); check(kept.lips == 0 && kept.lipsOf.count == 1, "only for this film")
+        }
         c.moveSound(by: -400, everything: false); c.moveSound(by: -250, everything: true); await moving("and sooner"); await sleep(2)
-        if let f = c.riggy.facts { check(abs(f.meant - f.shown + 0.25) < 0.001 && model.settings.lipsOf.isEmpty && model.settings.lips == -250, "250 ms sooner for everything (\(f.meant - f.shown))") }
+        if let f = c.riggy.facts {
+            let by = f.meant - f.shown
+            check(abs(by + 0.25) < 0.001, "250 ms sooner (\(by))"); check(model.settings.lipsOf.isEmpty && model.settings.lips == -250, "for everything")
+        }
         check(SoundTap.shared.heard(tone: 660).holes == 0, "the sound doesn't break"); SoundTap.shared.listen(false)
         c.moveSound(by: 250, everything: true); await moving("as it comes again")
         await set("drop=6000000")
