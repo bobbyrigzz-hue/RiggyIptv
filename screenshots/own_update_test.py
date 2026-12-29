@@ -137,14 +137,14 @@ ok("it's on the home page, under Settings", to_settings()); shot("home")
 mode = "none"
 key(23); ok("a file that isn't there is told", until("couldn't be downloaded", 25)); shot("none")
 mode = "wrong"
-tap("Try again"); ok("one that isn't newer isn't taken", until("isn't the new version", 40)); shot("wrong")
+tap("Try again", 8, True); ok("one that isn't newer isn't taken", until("isn't the new version", 40)); shot("wrong")
 mode = "cut"
-tap("Try again"); ok("nor is half of one", until("couldn't be downloaded", 40)); shot("cut")
+tap("Try again", 8, True); ok("nor is half of one", until("couldn't be downloaded", 40)); shot("cut")
 mode = "slow"
-tap("Try again"); time.sleep(3); shot("coming"); tap("Stop"); ok("it can be stopped", until("Update now", 12)); shot("stopped")
+tap("Try again", 8, True); time.sleep(3); shot("coming"); tap("Stop", 8, True); ok("it can be stopped", until("Update now", 12)); shot("stopped")
 mode = "good"
 
-tap("Update now")
+tap("Update now", 8, True)
 end, seen, opened = time.time() + 150, [], False
 while time.time() < end:
     w = words(); low = w.lower()
