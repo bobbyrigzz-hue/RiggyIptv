@@ -1178,6 +1178,83 @@ do {
     check(mixed.inOrder([]) == mixed, "nothing changes nothing")
 }
 
+// Pictures in HEVC taken apart, for the phone's own decoder
+do {
+    func bytes(_ h: String) -> [UInt8] { stride(from: 0, to: h.count, by: 2).map { i in UInt8(h.dropFirst(i).prefix(2), radix: 16)! } }
+    let vps = bytes("40010c01ffff01600000030090000003000003003f959409"), sps = bytes("42010101600000030090000003000003003fa005020171f2e595952930bc05a02000000300200000030321"), pps = bytes("4401c073c189")
+    let s = Hevc.Shape(sps); check(s?.width == 640 && s?.height == 360 && s?.bits == 8 && s?.chroma == 1 && s?.waiting == 2 && s?.number == 0, "a small one: \(String(describing: s))")
+    let k = Hevc.Shape(bytes("420101022000000300900000030000030096a001e020021c4d965654a4c2f016a122012080000003008000000c84")); check(k?.width == 3840 && k?.height == 2160 && k?.bits == 10 && k?.waiting == 2, "one in 4K with ten bits: \(String(describing: k))")
+    let c = Hevc.Shape(bytes("420101016000000300900000030000030078a003c0801107cb96e92930bc05a02000000300200000030321")); check(c?.width == 1920 && c?.height == 1080 && c?.waiting == 0, "one with a border that isn't shown: \(String(describing: c))")
+    let e = Hevc.Shape(bytes("42010101600000030090000003000003005da00280802d1f5965664a4c2f016808000003000800000300c840")); check(e?.width == 1280 && e?.height == 718, "an odd height: \(String(describing: e))")
+    for n in 0..<sps.count - 1 { _ = Hevc.Shape(Array(sps.prefix(n))) }
+    check(Hevc.Shape(Array(sps.prefix(14))) == nil && Hevc.Shape([]) == nil && Hevc.Shape(vps) != s, "half of one says nothing")
+
+    // The way they come in a channel, and in a film
+    let start: [UInt8] = [0, 0, 0, 1], short: [UInt8] = [0, 0, 1]
+    let key: [UInt8] = [0x2A, 0x01, 0xAC, 5, 6, 0, 0, 3, 1, 9], more: [UInt8] = [0x2A, 0x01, 0x20, 7, 7], leaning: [UInt8] = [0x12, 0x01, 0xD0, 1, 2, 3], spare: [UInt8] = [0x00, 0x01, 0xE0, 4, 4], aud: [UInt8] = [0x46, 0x01, 0x50], note: [UInt8] = [0x4E, 0x01, 5, 5, 5, 0x80]
+    let layer: [UInt8] = [0x2A, 0x09, 0xAC, 5, 5], over: [UInt8] = [0x48, 0x01, 0x80]
+    var first: [UInt8] = []
+    for p in [aud, vps, sps, pps] { first += start; first += p }
+    for p in [note, key, layer, more] { first += short; first += p }
+    first += [0, 0, 0]
+    let parts = first.withUnsafeBufferPointer { Hevc.parts($0.baseAddress!, first.count, lengthSize: 0) }
+    eq(parts.map { Array(first[$0]) }, [aud, vps, sps, pps, note, key, layer, more], "its parts")
+    var l = first.withUnsafeBufferPointer { Hevc.look($0.baseAddress!, parts) }
+    check(l.isKey && l.begins && !l.leans && !l.isSpare && l.kind == 21 && l.parts.map { Array(first[$0]) } == [key, more] && l.size == key.count + more.count + 8 && l.sets.count == 3 && !l.fresh, "a key picture: \(l)")
+    func what(_ a: [[UInt8]]) -> Hevc.Look { let d = a.flatMap { start + $0 }; return d.withUnsafeBufferPointer { Hevc.look($0.baseAddress!, Hevc.parts($0.baseAddress!, d.count, lengthSize: 0)) } }
+    l = what([aud, leaning]); check(l.leans && !l.isKey && !l.isSpare && l.begins, "one that leans on what was before")
+    l = what([spare]); check(l.isSpare && !l.leans && !l.isKey, "one that no other needs")
+    l = what([more]); check(!l.begins && l.isKey, "its beginning is missing")
+    l = what([over, key]); check(l.fresh && l.isKey, "after an end")
+    l = what([key, over]); check(!l.fresh, "before an end")
+    check(what([aud, note]).kind == 63 && what([]).parts.isEmpty, "no picture at all")
+    func long(_ a: [[UInt8]], _ n: Int) -> [UInt8] {
+        var out: [UInt8] = []
+        for p in a { for i in (0..<n).reversed() { out.append(UInt8(p.count >> (i * 8) & 255)) }; out += p }
+        return out
+    }
+    for n in [1, 2, 4] {
+        let d = long([aud, key, more], n), r = d.withUnsafeBufferPointer { Hevc.parts($0.baseAddress!, d.count, lengthSize: n) }
+        eq(r.map { Array(d[$0]) }, [aud, key, more], "with \(n) bytes of length")
+        let cut = Array(d.dropLast(2)); eq(cut.withUnsafeBufferPointer { Hevc.parts($0.baseAddress!, cut.count, lengthSize: n) }.count, 2, "a part that isn't all there is left out")
+    }
+
+    // What describes them
+    var sets = Hevc.Sets(); check(!sets.isComplete && sets.shape == nil, "nothing yet")
+    check(sets.take(vps) && sets.take(sps) && !sets.isComplete && sets.take(pps) && sets.isComplete, "all three"); check(!sets.take(pps) && !sets.take(vps), "the same again is nothing new")
+    eq(sets.inOrder, [vps, sps, pps], "in their order"); eq(sets.shape?.width, 640, "and what they say")
+    let second = bytes("44014073c189"); check(sets.take(second) && sets.inOrder == [vps, sps, pps, second], "a second one of a kind")
+    check(sets.take(bytes("4401c073c18a")) && sets.inOrder.count == 4, "one takes another's place"); check(!sets.take(key) && !sets.take([]) && !sets.take([0x42, 1, 1]), "these aren't any")
+    let whole = Hevc.Sets.from([vps, sps, pps].flatMap { start + $0 }); check(whole.lengthSize == 0 && whole.sets.inOrder == [vps, sps, pps], "at a channel's beginning")
+    var box = [UInt8](repeating: 0, count: 23); box[0] = 1; box[21] = 0x0F; box[22] = 3
+    for p in [vps, sps, pps] { let head: [UInt8] = [p[0] >> 1, 0, 1, UInt8(p.count >> 8), UInt8(p.count & 255)]; box += head + p }
+    let film = Hevc.Sets.from(box); check(film.lengthSize == 4 && film.sets == whole.sets, "at a film's")
+    for n in 0..<box.count { _ = Hevc.Sets.from(Array(box.prefix(n))) }
+    check(!Hevc.Sets.from(Array(box.prefix(90))).sets.isComplete && Hevc.Sets.from([]).lengthSize == 0, "one that's cut off")
+    // Noise is taken apart without harm
+    var noise = SystemRandomNumberGenerator()
+    for _ in 0..<300 {
+        let some: [UInt8] = [0, 0, 0, 1, 3, 0x42, 0x40, 0x44]
+        var d: [UInt8] = []
+        for _ in 0..<Int.random(in: 0...200, using: &noise) { d.append(Int.random(in: 0...8, using: &noise) == 0 ? UInt8.random(in: 0...255, using: &noise) : some.randomElement(using: &noise)!) }
+        for n in [0, 1, 2, 4] {
+            d.withUnsafeBufferPointer { b in
+                guard let p = b.baseAddress else { return }
+                let r = Hevc.parts(p, d.count, lengthSize: n), inside = r.allSatisfy { $0.lowerBound >= 0 && $0.upperBound <= d.count && $0.count > 2 }
+                check(inside, "parts of noise"); _ = Hevc.look(p, r)
+                for x in r { var s = Hevc.Sets(); s.take(Array(d[x])); _ = s.shape }
+            }
+        }
+        _ = Hevc.Sets.from(d)
+    }
+
+    // They're made in another order than they're shown in
+    var o = Order<Int>(), shown: [Int] = []
+    for (i, at) in [0, 4, 2, 1, 3, 8, 6, 5, 7].enumerated() { shown += o.add(i, at: Double(at), waiting: 2).map { Int($0.at) } }
+    eq(shown, [0, 1, 2, 3, 4, 5, 6], "in the order they're shown in"); eq(o.rest().map { Int($0.at) }, [7, 8], "and the last of them"); eq(o.count, 0, "then there's none left")
+    var plain = Order<Int>(); check((0..<5).allSatisfy { plain.add($0, at: Double($0), waiting: 0).map(\.what) == [$0] }, "nothing waits where nothing has to")
+}
+
 #if canImport(CryptoKit)
 // From this phone to the TV
 do {
