@@ -14,9 +14,10 @@ object Http {
     /**
      * Opens [address] and passes the body to [block]. Redirects are followed manually (up to 5),
      * including http <-> https, which HttpURLConnection refuses to do on its own.
+     * [length] is told first how many bytes will come, if the server says so.
      * Must be called from a background thread.
      */
-    fun <T> stream(address: String, readTimeoutMs: Int = 30_000, agent: String = USER_AGENT, block: (InputStream) -> T): T {
+    fun <T> stream(address: String, readTimeoutMs: Int = 30_000, agent: String = USER_AGENT, length: ((Long) -> Unit)? = null, block: (InputStream) -> T): T {
         var url = URL(address.trim())
         var redirects = 0
         while (true) {
@@ -38,7 +39,9 @@ object Http {
                 }
                 if (code !in 200..299) throw HttpStatusException(code)
                 val raw = c.inputStream
-                val body = if ("gzip".equals(c.contentEncoding, ignoreCase = true)) GZIPInputStream(raw, 64 * 1024) else raw
+                val packed = "gzip".equals(c.contentEncoding, ignoreCase = true)
+                if (!packed) c.getHeaderField("Content-Length")?.trim()?.toLongOrNull()?.let { length?.invoke(it) }
+                val body = if (packed) GZIPInputStream(raw, 64 * 1024) else raw
                 return body.use { block(it) }
             } finally {
                 c.disconnect()

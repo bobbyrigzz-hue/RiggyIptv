@@ -12,4 +12,8 @@ class NewestTest {
         for (s in listOf("", "https://github.com/bobbyrigzz-hue/RiggyIptv/releases", "https://github.com/x/releases/tag/lg-1.0.1", "https://github.com/x/releases/tag/v2.2.7", "https://github.com/login?return_to=v2.2.7-build250x"))
             assertNull(s, Newest.parse(s))
     }
+
+    @Test fun whereTheFileIs() {
+        assertEquals("https://github.com/bobbyrigzz-hue/RiggyIptv/releases/download/v2.4.0-build328/RiggyIPTV.apk", Newest.file(Newest.Version("2.4.0", 328)))
+    }
 }

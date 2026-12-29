@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,13 +19,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -38,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -46,8 +50,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.riggyiptv.app.BuildConfig
 import com.riggyiptv.app.core.LiveFormat
-import com.riggyiptv.app.core.Tidy
 import com.riggyiptv.app.core.Pace
+import com.riggyiptv.app.core.Tidy
 import com.riggyiptv.app.data.VpnApps
 import com.riggyiptv.app.data.VpnStatus
 import com.riggyiptv.app.player.TvPace
@@ -286,9 +290,28 @@ fun SettingsScreen(vm: AppViewModel) {
         Spacer(Modifier.height(12.dp))
 
         vm.newer?.let { v ->
-            Panel(readable = true) {
+            Panel {
+                val c = vm.coming
                 Text("RiggyIPTV ${v.name} is out", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Text("Open Downloader and enter the same code as before to get it. Your playlists, favourites and settings stay as they are.", color = Riggy.Muted, fontSize = 14.sp)
+                Text(
+                    when (c) {
+                        AppViewModel.Coming.No -> "It takes about a minute. Your playlists, favourites and settings stay as they are."
+                        is AppViewModel.Coming.Part -> "Downloading" + if (c.percent >= 0) ": ${c.percent} %" else "…"
+                        is AppViewModel.Coming.Here -> "It's here, and your TV asks before it installs it. If it says that RiggyIPTV may not install apps, choose Settings there, turn RiggyIPTV on, and press Back."
+                        is AppViewModel.Coming.Wrong -> c.why
+                    },
+                    color = Riggy.Muted, fontSize = 14.sp, lineHeight = 20.sp
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                    TvButton(
+                        when (c) { AppViewModel.Coming.No -> "Update now"; is AppViewModel.Coming.Part -> "Stop"; is AppViewModel.Coming.Here -> "Install"; is AppViewModel.Coming.Wrong -> "Try again" },
+                        { vm.update() }, icon = if (c is AppViewModel.Coming.Part) Icons.Filled.Close else Icons.Outlined.FileDownload, focusKey = "settings:newer", style = ButtonStyle.Primary
+                    )
+                    if (c is AppViewModel.Coming.Part) Box(Modifier.width(320.dp).height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x26FFFFFF))) {
+                        Box(Modifier.fillMaxHeight().fillMaxWidth(c.percent.coerceIn(0, 100) / 100f).clip(RoundedCornerShape(3.dp)).background(Riggy.AccentBright))
+                    }
+                }
             }
             Spacer(Modifier.height(12.dp))
         }

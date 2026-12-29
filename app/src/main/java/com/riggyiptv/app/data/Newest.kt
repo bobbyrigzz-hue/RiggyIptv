@@ -15,11 +15,15 @@ import java.net.URL
 object Newest {
     data class Version(val name: String, val build: Int)
 
-    private const val PAGE = "https://github.com/bobbyrigzz-hue/RiggyIptv/releases/latest"
+    private const val PLACE = "https://github.com/bobbyrigzz-hue/RiggyIptv/releases"
+    private const val PAGE = "$PLACE/latest"
     private val NAMED = Regex("/v([0-9]+(?:\\.[0-9]+){1,3})-build([0-9]{1,8})/?$")
 
     /** The page leads on to one named after the newest version: "…/releases/tag/v2.2.7-build250". */
     fun parse(address: String): Version? = NAMED.find(address)?.let { m -> m.groupValues[2].toIntOrNull()?.let { Version(m.groupValues[1], it) } }
+
+    /** Where the file of that version is. */
+    fun file(v: Version): String = "$PLACE/download/v${v.name}-build${v.build}/RiggyIPTV.apk"
 
     fun fromAStore(context: Context): Boolean {
         val by = runCatching {

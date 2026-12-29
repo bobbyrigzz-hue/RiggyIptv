@@ -11,6 +11,7 @@ import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LibraryAdd
 import androidx.compose.material.icons.outlined.List
@@ -315,6 +316,12 @@ private fun searchRows(vm: AppViewModel): List<HomeRow> =
         vm.recentSearches.map { q -> HomeRow("q:$q", q, icon = Icons.Outlined.History) { vm.updateSearch(q); vm.go(Section.SEARCH, focusContent = true) } }
 
 private fun settingsRows(vm: AppViewModel): List<HomeRow> = listOfNotNull(
+    vm.newer?.let { v ->
+        HomeRow("newer", "Update to ${v.name}", icon = Icons.Outlined.FileDownload, red = true) {
+            vm.go(Section.SETTINGS, focusContent = true); vm.focus.request("settings:newer")
+            if (vm.coming == AppViewModel.Coming.No) vm.update()
+        }
+    },
     HomeRow("playlists", "Playlists", under = vm.activePlaylist?.name ?: "Add your first one", icon = Icons.Outlined.List) { vm.openFromHome(Section.PLAYLISTS) },
     vm.activePlaylist?.let { p -> HomeRow("refresh", "Update content", icon = Icons.Outlined.Refresh) { vm.updateContent(p) } },
     HomeRow("recent", "Recently watched", icon = Icons.Outlined.History) { vm.openFromHome(Section.RECENT) },

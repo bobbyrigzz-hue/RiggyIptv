@@ -61,6 +61,7 @@ import com.riggyiptv.app.data.Newest
 import com.riggyiptv.app.data.PairingRelay
 import com.riggyiptv.app.data.Quiet
 import com.riggyiptv.app.data.Repository
+import com.riggyiptv.app.data.Update
 import com.riggyiptv.app.data.VpnMonitor
 import com.riggyiptv.app.data.WeatherSource
 import com.riggyiptv.app.player.PlayItem
@@ -1087,6 +1088,40 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
 
     /** A version that's newer than this one (see [Newest]). */
     var newer by mutableStateOf<Newest.Version?>(null); private set
+    /** How it gets on this TV (see [Update]): not yet asked for, on its way (in percent, or -1), here, or what went wrong. */
+    sealed interface Coming {
+        data object No : Coming
+        data class Part(val percent: Int) : Coming
+        data class Here(val file: java.io.File) : Coming
+        data class Wrong(val why: String) : Coming
+    }
+    var coming by mutableStateOf<Coming>(Coming.No); private set
+    private var comingJob: Job? = null
+
+    /** Gets the newer version and has Android put it in; pressed again meanwhile, it stops. */
+    fun update() {
+        val v = newer ?: return
+        val app = getApplication<android.app.Application>()
+        fun hand(f: java.io.File) { if (!Update.hand(app, f)) coming = Coming.Wrong("This TV can't install it from here. Get it with Downloader, as before.") }
+        when (val c = coming) {
+            is Coming.Part -> { comingJob?.cancel(); coming = Coming.No }
+            is Coming.Here -> if (c.file.exists()) hand(c.file) else { coming = Coming.No; update() }
+            else -> {
+                coming = Coming.Part(0)
+                comingJob = viewModelScope.launch {
+                    try {
+                        val f = Update.fetch(app, v) { p -> viewModelScope.launch { if (coming is Coming.Part) coming = Coming.Part(p) } }
+                        coming = Coming.Here(f)
+                        // Whoever has left the app meanwhile finds it in Settings.
+                        if (inFront) hand(f)
+                    } catch (e: CancellationException) { throw e
+                    } catch (e: Exception) {
+                        coming = Coming.Wrong((if (e is UserFacingException) e.message.orEmpty() else "It couldn't be downloaded. Is the TV connected to the internet?") + " You can also get it with Downloader, as before.")
+                    }
+                }
+            }
+        }
+    }
     private var looking = false
 
     /** Once a day at most, a while after the app has opened, and said once. After that it's in Settings until it's there. */
@@ -1095,7 +1130,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         looking = true
         viewModelScope.launch {
             try {
-                if (withContext(Dispatchers.IO) { Newest.fromAStore(getApplication()) }) return@launch
+                if (!Update.possible || withContext(Dispatchers.IO) { Newest.fromAStore(getApplication()) }) return@launch
+                if (coming == Coming.No) withContext(Dispatchers.IO) { Update.tidy(getApplication()) }
                 val before = withContext(Dispatchers.IO) { repo.loadNewest() }
                 fun there(v: Newest.Version?) = v?.takeIf { it.build > BuildConfig.VERSION_CODE }
                 newer = there(before?.first)
@@ -1104,7 +1140,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
                 var told = before?.third ?: 0
                 val v = if (before != null && now - before.second in 0..20 * 3600_000L) before.first else Newest.ask() ?: return@launch
                 newer = there(v)
-                if (newer != null && told != v.build && !playback.isOpen && message == null) { told = v.build; show("RiggyIPTV ${v.name} is out. You can get it with Downloader, as before.") }
+                if (newer != null && told != v.build && !playback.isOpen && message == null) { told = v.build; show("RiggyIPTV ${v.name} is out. You can get it in Settings.") }
                 withContext(Dispatchers.IO) { repo.saveNewest(v, if (v === before?.first) before.second else now, told) }
             } finally { looking = false }
         }

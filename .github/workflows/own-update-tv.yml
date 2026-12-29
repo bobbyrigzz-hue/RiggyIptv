@@ -1,0 +1,72 @@
+# "Update now" in the app: from the download to Android's own questions. Nothing here is published.
+name: RiggyIPTV updates itself on TV
+on:
+  workflow_dispatch:
+  push:
+    branches: [fire-own-update]
+permissions:
+  contents: read
+concurrency: { group: "own-update-tv-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: android-actions/setup-android@v3
+        with: { packages: "platform-tools platforms;android-35 build-tools;35.0.0" }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: This version, a newer one, and the one for app stores
+        run: |
+          T="$ANDROID_HOME/build-tools/35.0.0"; chmod +x gradlew
+          sed -i 's#https://github.com/bobbyrigzz-hue/RiggyIptv/releases#http://10.0.2.2:8770/releases#' app/src/main/java/com/riggyiptv/app/data/Newest.kt; grep -n 8770 app/src/main/java/com/riggyiptv/app/data/Newest.kt
+          keytool -genkeypair -keystore /tmp/check.jks -storepass check123 -alias check -keyalg RSA -validity 9 -dname CN=check
+          mkdir -p /tmp/apks; S="$T/apksigner sign --ks /tmp/check.jks --ks-pass pass:check123"
+          GITHUB_RUN_NUMBER=9000 ./gradlew --no-daemon -q assembleRelease assembleStore
+          $S --out /tmp/apks/old.apk app/build/outputs/apk/release/app-release-unsigned.apk
+          for k in release store; do echo "== $k"; $T/aapt dump permissions app/build/outputs/apk/$k/app-$k-unsigned.apk; $T/aapt dump xmltree app/build/outputs/apk/$k/app-$k-unsigned.apk AndroidManifest.xml | grep -c FileProvider || true; done | tee /tmp/apks/kinds.txt
+          sed -i 's/^val appVersionName = .*/val appVersionName = "9.9.9"/' app/build.gradle.kts
+          GITHUB_RUN_NUMBER=9001 ./gradlew --no-daemon -q assembleRelease
+          $S --out /tmp/apks/new.apk app/build/outputs/apk/release/app-release-unsigned.apk
+          for f in /tmp/apks/*.apk; do $T/aapt dump badging $f | head -1; done; rm -f /tmp/apks/*.idsig
+      - uses: actions/upload-artifact@v4
+        with: { name: apks, path: /tmp/apks, compression-level: 0, retention-days: 2 }
+  try:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix: { api: [23, 25, 28, 30, 34] }
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: apks, path: /tmp/apks }
+      - uses: actions/cache@v4
+        with: { path: /tmp/media, key: "tv-media-${{ hashFiles('screenshots/make_media.sh') }}" }
+      - name: Start the pretend provider
+        run: |
+          [ -f /tmp/media/channel.ts ] || (sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg >/dev/null; sh screenshots/make_media.sh /tmp/media)
+          rm -rf /tmp/media/art; cp -r screenshots/art /tmp/media/art
+          nohup python3 screenshots/mock_provider.py 8765 /tmp/media > /tmp/mock.log 2>&1 &
+          sleep 2; curl -sSf http://127.0.0.1:8765/_stats
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: android-tv
+          arch: x86
+          ram-size: 1536M
+          heap-size: 192M
+          profile: tv_1080p
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: python3 screenshots/own_update_test.py /tmp/own /tmp/apks/old.apk /tmp/apks/new.apk 9.9.9 9101
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "tv-own-update-${{ matrix.api }}", path: /tmp/own }
