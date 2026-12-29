@@ -85,8 +85,8 @@ class H(BaseHTTPRequestHandler):
         if "/live/" in p:
             sid = int(re.search(r"/(\d+)\.\w+$", p).group(1))
             if sid == 99: self.send_response(404); self.end_headers(); return
-            kind = {21: "hevc", 22: "hevc10", 23: "mpeg2", 24: "ac3", 25: "eac3", 26: "surround", 27: "late", 28: "lost", 29: "loop", 30: "heaac", 31: "heaac2", 32: "uhd", 33: "large"}.get(sid)
-            data = open(os.path.join(media, (kind or "live") + ".ts"), "rb").read(); secs = {None: 60, "late": 60, "lost": 16, "loop": 6, "uhd": 40}.get(kind, 20)
+            kind = {21: "hevc", 22: "hevc10", 23: "mpeg2", 24: "ac3", 25: "eac3", 26: "surround", 27: "late", 28: "lost", 29: "loop", 30: "heaac", 31: "heaac2", 32: "uhd", 33: "large", 34: "two"}.get(sid)
+            data = open(os.path.join(media, (kind or "live") + ".ts"), "rb").read(); secs = {None: 60, "late": 60, "lost": 16, "loop": 6, "uhd": 40, "two": 40}.get(kind, 20)
             # For the pictures of the app: a coast at sunset instead of coloured bars.
             coast = os.path.join(media, "art", "coast.ts"); scenic = "/live/demo/" in p and not kind and os.path.exists(coast)
             if scenic: data = open(coast, "rb").read(); secs = 20

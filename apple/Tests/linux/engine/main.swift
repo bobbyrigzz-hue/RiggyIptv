@@ -116,6 +116,14 @@ func look(from: Double, to: Double) -> Seen {
             var l = 0.0; for g in AVSampleBufferAudioRenderer.last?.given ?? [] { if abs(g.at - l) > 0.03 { print(String(format: "      sound jumps from %.2f to %.2f, given at %.2f", l, g.at, g.came - from)) }; l = g.at + g.lasts } }
     }
     await heavy(e)
+    if wanted("another language on a channel") {
+        open(e, "/live/u/p/34.ts", live: true); _ = await until(20) { e.isPlaying }; await sleep(5)
+        for (id, tone) in [(1, 660.0), (0, 440)] {
+            let tracks = e.audioTracks; e.selectAudio(id: tracks[id].id)
+            let from = hostNow(); await sleep(0.4); SoundTap.shared.listen(true); await sleep(2.6); let seen = look(from: from, to: hostNow()), h = SoundTap.shared.heard(tone: tone); SoundTap.shared.listen(false)
+            check(seen.silent < 0.4 && seen.stops == 0 && h.rest < 0.05 && e.audioTracks[id].selected, String(format: "another language on a channel, %@: %@, %.1f %% that isn't its tone", tracks[id].name, seen.text, h.rest * 100))
+        }
+    }
     // Films
     await watch(e, "MP4 film", "/movie/u/p/100.mp4", live: false, tone: 550)
     await watch(e, "MKV film", "/movie/u/p/101.mkv", live: false, tone: 660)

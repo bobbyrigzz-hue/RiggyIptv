@@ -603,7 +603,7 @@ private final class Session {
             // The connection goes first, so the next stream never waits for this one's decoders to stop.
             if let io = _io { riggy_io_hang_up(io) }
             stopDecoderThreads()
-            vq.clear(); aq.clear()
+            vq.clear(); aq.clear(); bring(nil)
             closeInput()
             doneCond.lock(); done = true; doneCond.broadcast(); doneCond.unlock()
         }
@@ -689,9 +689,40 @@ private final class Session {
                 }
             } else if let d = textDecoders[si] {
                 readSubtitle(pkt, d)
+            } else if live, stream(si)?.pointee.codecpar.pointee.codec_type == AVMEDIA_TYPE_AUDIO, smooth(pkt, si) {
+                keep(pkt, si)
             }
             locked { _flow.came(size, at: vIndex >= 0 ? _readTo : _readSound, clock: ticking()) }
             av_packet_unref(pkt)
+        }
+    }
+
+    /// The other sound tracks of a channel, from about now on: changing to one of them is heard at once, not only when what
+    /// comes in from then on is played (reading thread only).
+    private var others: [Int32: [UnsafeMutablePointer<AVPacket>]] = [:]
+    private func keep(_ pkt: UnsafeMutablePointer<AVPacket>, _ si: Int32) {
+        guard let st = stream(si), let c = av_packet_clone(pkt) else { return }
+        var all = others[si] ?? []
+        all.append(c)
+        // Now and then what's over is let go of; and all of it when it's getting too much.
+        if all.count % 64 == 0 {
+            let now = place() ?? -.infinity, over = all.prefix { p in seconds(p.pointee.pts != NOPTS ? p.pointee.pts : p.pointee.dts, st).map { $0 < now - 1 } ?? true }.count
+            let gone = all.count > 6_000 ? all.count : over
+            for p in all.prefix(gone) { var q: UnsafeMutablePointer<AVPacket>? = p; av_packet_free(&q) }
+            all.removeFirst(gone)
+        }
+        others[si] = all
+    }
+    /// Hands over what has come in of a track and isn't over yet, or lets go of everything.
+    private func bring(_ si: Int32?) {
+        let now = place() ?? -.infinity
+        for (i, all) in others where si == nil || i == si {
+            let st = stream(i)
+            for p in all {
+                if i == si, let st, seconds(p.pointee.pts != NOPTS ? p.pointee.pts : p.pointee.dts, st).map({ $0 > now }) ?? true { aq.push(p) }
+                var q: UnsafeMutablePointer<AVPacket>? = p; av_packet_free(&q)
+            }
+            others[i] = nil
         }
     }
 
@@ -933,9 +964,11 @@ private final class Session {
             aIndex = a
             refreshAudioTracks()
             if live {
+                // All at once: with nothing there for a moment it would seem to have run dry.
                 renderLock.lock()
                 aq.clear()
                 audio?.flush()
+                bring(a)
                 renderLock.unlock()
             } else if seek == nil, let sync = synchronizer {
                 moved = performSeek(toSeconds: max(0, sync.currentTime().seconds))

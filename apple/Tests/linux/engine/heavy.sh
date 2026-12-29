@@ -8,6 +8,11 @@ if [ ! -f uhd.ts ]; then
     -b:v 18M -minrate 18M -maxrate 18M -bufsize 9M -x264-params nal-hrd=cbr:filler=1:scenecut=0 -c:a eac3 -b:a 384k -f mpegts u.ts
   python3 "$R" u.ts uhd.ts late=1.2; rm u.ts
 fi
+# A channel with its sound in two languages.
+if [ ! -f two.ts ]; then
+  $FF -f lavfi -i testsrc2=s=640x360:r=25 -f lavfi -i sine=440:r=48000 -f lavfi -i sine=660:r=48000 -t 40 -map 0 -map 1 -map 2 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 50 -b:v 2M -c:a eac3 -b:a 192k \
+    -metadata:s:a:0 language=eng -metadata:s:a:1 language=ell -f mpegts two.ts
+fi
 if [ ! -f large.ts ]; then
   $FF -f lavfi -i testsrc2=s=3840x2160:r=25 -f lavfi -i sine=440:r=48000 -t 20 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 50 -b:v 12M -maxrate 12M -bufsize 6M -c:a eac3 -b:a 192k -f mpegts l.ts
   python3 "$R" l.ts large.ts late=0.9; rm l.ts
