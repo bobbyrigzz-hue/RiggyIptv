@@ -48,7 +48,7 @@ jobs:
   build:
     strategy:
       fail-fast: false
-      matrix: { os: "${{ fromJson(github.ref_name == 'riggy-2-try' && '[\"macos-26\"]' || '[\"macos-26-intel\"]') }}" }
+      matrix: { os: "${{ fromJson(github.ref_name == 'riggy-2-try' && '[\"macos-26\",\"macos-15\"]' || '[\"macos-26-intel\"]') }}" }
     name: build (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -71,6 +71,8 @@ jobs:
         working-directory: apple
         env: { GH_TOKEN: "${{ github.token }}", RIGGY_IOS_ONLY: "1" }
         run: |
+          # An older Mac has the new tools as well, beside its own.
+          if [ "$(xcodebuild -version | sed -n 's/^Xcode \([0-9]*\).*/\1/p')" -lt 26 ]; then sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"; fi
           xcodebuild -version; uname -m
           (swiftc -O Shared/Core/*.swift Tests/main.swift -o /tmp/corechecks && /tmp/corechecks) > /tmp/core.log 2>&1 & core=$!
           if [ ! -x ~/tools/xcodegen/bin/xcodegen ]; then
