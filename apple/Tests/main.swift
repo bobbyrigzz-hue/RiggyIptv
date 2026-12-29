@@ -778,5 +778,91 @@ do {
     print("half an hour of sound: \(Int(Date().timeIntervalSince(began) * 1000)) ms")
 }
 
+// The clock that picture and sound share, with channels and films as they arrive
+do {
+    struct Mux { var lag = 0.0, burst = 0.0, speed = 8.0, live = true, soundFrom: Double? = nil, soundTo = 1e9, picturesTo = 1e9, room = 1.0, fps = 25.0; var holes: [(Double, Double)] = []; var gaps: [(Double, Double)] = []; var lost: [(Double, Double)] = []; var length = 1e9 }
+    struct Seen { var began = -1.0, stops = 0, missing = 0.0, stood = 0.0, played = 0.0, at = 0.0, leapt = 0.0 }
+    /// Plays a minute of it, looking a hundred times a second. `old`: as it was decided before.
+    func play(_ m: Mux, _ long: Double = 60, old: Bool = false) -> Seen {
+        var r = ClockRule(live: m.live), seen = Seen(), now = 0.0, running = false, dry: Double? = nil, waitFrom = 0.0, got = 0.0, t = 0.0
+        var v = ClockRule.Side(exists: true), s = ClockRule.Side(exists: true)
+        while t < long {
+            t += 0.01
+            if !m.holes.contains(where: { t >= $0.0 && t < $0.1 }) { got = min(m.length, got + (got < m.burst + t ? min(0.01 * m.speed, m.burst + t - got) : 0)) }
+            // Pictures come one at a time; the sound for them comes later in the stream, and may be missing for a part.
+            let seenTo = min(m.picturesTo, (got * m.fps).rounded(.down) / m.fps), limit = (running ? now : (v.first ?? 0)) + m.room
+            var heard = min(got - m.lag, m.soundTo); for g in m.gaps where heard > g.0 && heard < g.1 { heard = g.0 }
+            if got > 0 { if v.first == nil { v.first = 0 }; v.full = seenTo > limit; v.last = max(v.last, min(seenTo, limit)) ; v.waiting = seenTo > limit }
+            let from = m.soundFrom ?? -m.lag
+            if got > 0, heard > from { if s.first == nil { s.first = from; s.last = from }; if heard > s.last { r.came(from: s.last, to: heard) }; s.last = max(s.last, heard) }
+            for g in m.lost { if seenTo > g.0 { v.last = max(v.last, min(g.1, g.0)); if seenTo >= g.1 { v.gap = g } }; if heard > g.0, heard >= g.1 { s.gap = g } }
+            let end = got >= m.length; v.ended = end; s.ended = end
+            if !old, running, let to = r.leap(at: now, picture: v, sound: s) { seen.leapt += to - now; now = to }
+            if running {
+                now += 0.01; seen.played += 0.01
+                if now > s.last + 0.001, now < m.length - 0.05, now > from, now < m.soundTo, !m.gaps.contains(where: { now >= $0.0 && now <= $0.1 }) { seen.missing += 0.01 }
+                if old ? (now > max(v.last, s.last) - 0.03 && !end) : r.runsDry(at: now, picture: v, sound: s, read: seenTo) { running = false; dry = now; waitFrom = t; seen.stops += 1 }
+            } else {
+                let w = t - waitFrom
+                if let d = dry {
+                    seen.stood += 0.01
+                    if old ? (max(v.last, s.last) - d > 1.2 || (w > 5 && max(v.last, s.last) - d > 0.2)) : r.goesOn(from: d, picture: v, sound: s, waited: w, end: end) { running = true; dry = nil }
+                } else if old {
+                    guard v.first != nil || s.first != nil, (v.first != nil && s.first != nil) || w > 4 else { continue }
+                    let a = [v.first, s.first].compactMap { $0 }.max()!
+                    if max(v.last, s.last) - a < (m.live ? 0.4 : 0.25), w < 2 { continue }
+                    running = true; now = a; seen.began = t; seen.at = a
+                } else if let a = r.start(picture: v, sound: s, waited: w, end: end) { running = true; now = a; seen.began = t; seen.at = a }
+            }
+        }
+        return seen
+    }
+    func told(_ x: Seen) -> String { String(format: "began after %.2f s at %.2f, %d stops (%.1f s), %.2f s without its sound", x.began, x.at, x.stops, x.stood, x.missing) }
+
+    let quick = play(Mux(lag: 0.6, burst: 5)); check(quick.began < 0.4 && quick.stops == 0 && quick.missing == 0, "a channel that begins with a few seconds at once: \(told(quick))")
+    for lag in [0.1, 0.45, 0.8, 1.5, 2.5] {
+        let now = play(Mux(lag: lag)), before = play(Mux(lag: lag), old: true)
+        print("  sound \(lag) s after the picture, nothing in store: \(told(now)); before: \(told(before))")
+        check(now.missing < 0.02 && now.stops == 0 && now.began < lag + 0.6, "a channel whose sound comes \(lag) s after the picture: \(told(now))")
+    }
+    // Hiccups: it stops, and goes on with both.
+    for lag in [0.0, 0.5, 1.2] {
+        let m = Mux(lag: lag, burst: 1.5, holes: [(10, 12.5), (30, 31), (40, 44)]), now = play(m), before = play(m, old: true)
+        print("  hiccups, sound \(lag) s after: \(told(now)); before: \(told(before))")
+        check(now.missing < 0.05 && now.stops <= 3 && now.stood < 9, "hiccups with the sound \(lag) s after: \(told(now))")
+    }
+    // A part is lost on its way: it goes on with what comes after, and doesn't stand still for as long as that would have lasted.
+    let lost = play(Mux(lag: 0.5, burst: 6, gaps: [(20, 25)], lost: [(20, 25)])); check(abs(lost.leapt - 5) < 0.1 && lost.stops == 0 && lost.missing < 0.02, "five seconds that were lost: \(told(lost)), leapt \(lost.leapt) s")
+    // The sound isn't there: from the start, for a part, and from somewhere on.
+    let none = play(Mux(burst: 3, soundFrom: 1e9)); check(none.began > 3.9 && none.began < 4.2 && none.stops == 0, "a channel without a sound: \(told(none))")
+    let part = play(Mux(lag: 0.3, burst: 6, gaps: [(20, 26)])); check(part.stops == 0, "six seconds without sound, with more in store: \(told(part))")
+    let thin = play(Mux(lag: 0.3, burst: 0.5, gaps: [(20, 30)])); check(thin.stops <= 1 && thin.stood < 3.3, "ten seconds without sound, with nothing in store: \(told(thin))")
+    let ends = play(Mux(lag: 0.3, burst: 0.5, soundTo: 20)); check(ends.stops <= 1 && ends.stood < 3.3 && ends.played > 50, "the sound ends and the pictures don't: \(told(ends))")
+    let freeze = play(Mux(lag: 0.3, burst: 1, picturesTo: 15)); check(freeze.stops == 0 && freeze.missing == 0, "the pictures end and the sound doesn't: \(told(freeze))")
+    let slides = play(Mux(lag: 0.2, burst: 2, fps: 0.1)); check(slides.began < 1.8 && slides.stops == 0 && slides.missing == 0, "a radio station with a slide now and then: \(told(slides))")
+    // Films.
+    let film = play(Mux(lag: 0.2, burst: 40, live: false)); check(film.began < 0.2 && film.stops == 0 && film.missing == 0, "a film: \(told(film))")
+    let quiet = play(Mux(burst: 40, live: false, soundFrom: 6)); check(quiet.at == 0 && quiet.began < 1.7 && quiet.stops == 0, "a film whose sound begins after six seconds: \(told(quiet))")
+    let short = play(Mux(lag: 0, burst: 40, live: false, length: 0.2)); check(short.began >= 0 && short.stops == 0, "a film of a fifth of a second: \(told(short))")
+    let slow = play(Mux(lag: 0.5, burst: 1, live: false, holes: (0..<12).map { (5 + 4 * Double($0), 6.5 + 4 * Double($0)) })); check(slow.missing < 0.1, "a film over a poor connection: \(told(slow))")
+
+    // Times that jump, with the sound a little behind the picture.
+    var line = Timeline(), lastV = 0.0, lastA = 0.0, worst = 0.0, apart = 0.0, order: [(Int32, Double, Double)] = []
+    for round in 0..<6 { let from = [1000.0, 0, 5, 90_000, 3, 0][round]; for k in 0..<250 { order.append((0, from + Double(k) / 25, Double(round) * 10 + Double(k) / 25)) }; for k in 0..<469 { order.append((1, from + Double(k) * 1024 / 48000, Double(round) * 10 + Double(k) * 1024 / 48000 + 0.7)) } }
+    order.sort { $0.2 < $1.2 }
+    for (n, x) in order.enumerated() {
+        guard let t = line.place(x.1, of: x.0, lasts: x.0 == 0 ? 0.04 : 1024.0 / 48000) else { worst = 99; continue }
+        if n > 60 { worst = max(worst, abs(t - (x.0 == 0 ? lastV : lastA) - (x.0 == 0 ? 0.04 : 1024.0 / 48000))) }
+        if x.0 == 0 { lastV = t } else { lastA = t; apart = max(apart, abs(t - 1000 - (x.2 - 0.7))) }
+    }
+    check(worst < 0.03 && apart < 0.05, String(format: "a channel in a loop: %.3f s at most between two packets, %.3f s from where it belongs", worst, apart))
+    var two = Timeline(); _ = two.place(500, of: 0, lasts: 0.04); let own = two.place(3, of: 1, lasts: 0.02)!, next = two.place(3.02, of: 1, lasts: 0.02)!
+    check(own == 500 && abs(next - 500.02) < 1e-9, "sound with a clock of its own")
+    two.reconnected()
+    check(two.place(495, of: 0, lasts: 0.04) == nil && two.place(500, of: 0, lasts: 0.04) == nil && two.place(500.04, of: 0, lasts: 0.04) == 500.04, "what was here before a new connection isn't played again")
+    check(two.place(490, of: 0, lasts: 0.04).map { abs($0 - 500.08) < 1e-9 } == true, "but later on a time that jumps back a little is a new beginning")
+    check(two.place(9, of: 1, lasts: 0.02).map { abs($0 - 506) < 1e-9 } == true, "five seconds that were lost stay where they were")
+}
+
 print("\(passes) checks passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)
