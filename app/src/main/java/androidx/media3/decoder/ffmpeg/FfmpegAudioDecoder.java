@@ -26,6 +26,8 @@ import androidx.media3.common.util.Util;
 import androidx.media3.decoder.DecoderInputBuffer;
 import androidx.media3.decoder.SimpleDecoder;
 import androidx.media3.decoder.SimpleDecoderOutputBuffer;
+import com.riggyiptv.app.core.Dolby;
+import com.riggyiptv.app.core.Mending;
 import java.nio.ByteBuffer;
 import java.util.List;
 
@@ -49,6 +51,12 @@ import java.util.List;
   private volatile int channelCount;
   private volatile int sampleRate;
 
+  /** RiggyIPTV: says whether a piece of Dolby sound came whole, and fills the holes of those that didn't. */
+  @Nullable private final Dolby dolby;
+
+  private final Mending mending = new Mending();
+  private int lastSize;
+
   public FfmpegAudioDecoder(
       Format format,
       int numInputBuffers,
@@ -64,6 +72,8 @@ import java.util.List;
     codecName = checkNotNull(FfmpegLibrary.getCodecName(format.sampleMimeType));
     extraData = getExtraData(format.sampleMimeType, format.initializationData);
     encoding = outputFloat ? C.ENCODING_PCM_FLOAT : C.ENCODING_PCM_16BIT;
+    dolby =
+        !outputFloat && ("ac3".equals(codecName) || "eac3".equals(codecName)) ? new Dolby() : null;
     outputBufferSize =
         outputFloat ? INITIAL_OUTPUT_BUFFER_SIZE_32BIT : INITIAL_OUTPUT_BUFFER_SIZE_16BIT;
     nativeContext =
@@ -109,6 +119,13 @@ import java.util.List;
     ByteBuffer inputData = Util.castNonNull(inputBuffer.data);
     int inputSize = inputData.limit();
     ByteBuffer outputData = outputBuffer.init(inputBuffer.timeUs, outputBufferSize);
+    // RiggyIPTV: a piece of Dolby sound that didn't come whole can become a very loud beep. Something soft takes its place.
+    if (dolby != null && !dolby.plays(Dolby.whole(inputData, inputSize)) && lastSize > 0) {
+      mending.fill(outputData, lastSize);
+      outputData.position(0);
+      outputData.limit(lastSize);
+      return null;
+    }
     int result =
         ffmpegDecode(
             nativeContext, inputData, inputSize, outputBuffer, outputData, outputBufferSize);
@@ -143,6 +160,10 @@ import java.util.List;
     outputData = checkNotNull(outputBuffer.data);
     outputData.position(0);
     outputData.limit(result);
+    if (dolby != null) {
+      mending.heard(outputData, result, channelCount);
+      lastSize = result;
+    }
     return null;
   }
 

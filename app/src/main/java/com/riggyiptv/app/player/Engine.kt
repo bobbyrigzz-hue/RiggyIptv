@@ -2,6 +2,7 @@ package com.riggyiptv.app.player
 
 import android.content.Context
 import android.os.Handler
+import android.os.SystemClock
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.decoder.ffmpeg.FfmpegLibrary
@@ -18,6 +19,7 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.upstream.DefaultAllocator
 import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
 import androidx.media3.exoplayer.video.VideoRendererEventListener
+import com.riggyiptv.app.core.Cushion
 import java.util.ArrayList
 
 // How much the player reads ahead, and what it decodes with.
@@ -35,6 +37,16 @@ class Reading private constructor(private val bytes: Int, film: Boolean) : Defau
     /** What is kept counts as read. However much that is, there is always something to play next. */
     override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean =
         super.shouldContinueLoading(parameters) || (parameters.bufferedDurationUs < 4_000_000L && allocator.totalBytesAllocated < bytes / 2 * 3)
+
+    /** After it had to stop it gathers more, the more often that happens (see [Cushion]); as far as there's room for it. */
+    override fun shouldStartPlayback(parameters: LoadControl.Parameters): Boolean {
+        if (!parameters.rebuffering) return super.shouldStartPlayback(parameters)
+        val seconds = parameters.bufferedDurationUs / 1_000L / parameters.playbackSpeed.coerceAtLeast(0.1f)
+        return cushion.enough(SystemClock.elapsedRealtime(), seconds.toLong()) || (allocator.totalBytesAllocated >= bytes && seconds > 1_000)
+    }
+    private val cushion = Cushion()
+    /** So many milliseconds are more than it can be waiting for. */
+    val plenty: Long get() = cushion.needs + 1_500L
 
     companion object {
         private const val MB = 1024 * 1024

@@ -283,13 +283,15 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
             .build()
+        val reading = Reading.with(film)
         return ExoPlayer.Builder(context, Decoders(context, plainSound, evenSound))
-            .setLoadControl(Reading.with(film))
+            .setLoadControl(reading)
             .setPlaybackLooper(thread.looper)
             .setAudioAttributes(audio, true)
             .setHandleAudioBecomingNoisy(true)
             .build()
             .also {
+                readings[it] = reading
                 it.addListener(Listener(it))
                 it.addAnalyticsListener(Loads(it))
                 if (measures) measure(it)
@@ -526,17 +528,23 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
 
     /** When the player last did something useful while loading a channel; see [unstick]. */
     private var waitingSince = 0L
+    /** How much had come in when more last came, and when that was. */
+    private var had = 0L
+    private var cameAt = 0L
+    private val readings = java.util.WeakHashMap<ExoPlayer, Reading>()
 
     /**
-     * Opens a stream afresh when it's connected but never gets going, rather than spinning for ever. With
-     * a couple of seconds already loaded there's nothing left to wait for: the video decoder is stuck.
+     * Opens a stream afresh when it's connected but never gets going, rather than spinning for ever. With more
+     * loaded than it can be waiting for, the video decoder is stuck; and when nothing has come in for ten seconds, the line is.
      */
     private fun unstick(p: ExoPlayer) {
         val now = System.currentTimeMillis()
         val waiting = p.playbackState == Player.STATE_BUFFERING && p.playWhenReady && scrubTo == null
-        if (!waiting || waitingSince == 0L) { waitingSince = now; return }
-        val loaded = p.totalBufferedDuration > 2_000L
-        if (now - waitingSince < (if (loaded) 3_500L else 10_000L) || !loaded && current?.isLive != true) return
+        val have = p.totalBufferedDuration
+        if (!waiting || waitingSince == 0L) { waitingSince = now; had = have; cameAt = now; return }
+        if (have > had + 100L || have < had) { had = have; cameAt = now }
+        val loaded = have > (readings[p]?.plenty ?: 2_000L)
+        if (now - waitingSince < 3_500L || !loaded && (now - maxOf(cameAt, waitingSince) < 10_000L || current?.isLive != true)) return
         waitingSince = now
         if (!countStop()) return
         val at = p.currentPosition.coerceAtLeast(0L)
