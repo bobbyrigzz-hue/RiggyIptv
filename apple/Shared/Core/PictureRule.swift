@@ -7,6 +7,10 @@ import Foundation
 /// same it begins anew with every single one of them, comes to nothing each time, and takes all the time there is for the ones after.
 /// So they're left out: the last good picture stays for a moment, the sound goes on, and then it's all right again.
 ///
+/// Right after a key picture there can be some that are shown before it and still lean on what came before that (an "open" group, as
+/// nearly everything in 4K has). Without that they can't be made, and the decoder would give up again, at every key picture anew.
+/// When it begins with a key picture they're left out too.
+///
 /// Pictures as large as 4K can only be made in time by the phone's own decoder. Where that's not to be had at the moment, FFmpeg makes
 /// them itself without a word, a few in a second, and there's nothing left for the sound. So the decoder is asked for again. When they
 /// come too late all the same, those that no other picture needs are left out, and if that doesn't help, everything up to a key picture.
@@ -14,6 +18,8 @@ struct PictureRule {
     enum Step: Equatable {
         /// To the decoder with it.
         case make
+        /// As well, but it's to forget everything from before first.
+        case begin
         /// As well, unless no other picture needs it.
         case sparing
         case skip
@@ -58,13 +64,18 @@ struct PictureRule {
 
     init(known: Bool = false, large: Bool = false) { self.known = known; self.large = large }
 
-    /// A channel begins somewhere between two key pictures.
-    mutating func begins(at clock: Double) { if known { awaits = .damage; since = clock } }
-    /// Another place in a film: that begins with a key picture.
-    mutating func elsewhere() { awaits = nil; failures = 0; fromKey = false; fed = 0; behindSince = nil; saving = false }
+    /// The key picture it began with, while those that are shown before it may still come.
+    private var first: Double?
 
-    /// What to do with the next one. `behind`: how long its time is over already, in seconds; less than 0 when it's still to come.
-    mutating func next(key: Bool, behind: Double, clock: Double) -> Step {
+    /// A channel, or another place in a film: it begins with the next key picture.
+    mutating func begins(at clock: Double) {
+        failures = 0; fromKey = false; fed = 0; behindSince = nil; saving = false; first = nil
+        awaits = known ? .damage : nil; since = clock
+    }
+
+    /// What to do with the next one, which is to be shown `at` that place in the stream. `behind`: how long its time is over already,
+    /// in seconds; less than 0 when it's still to come.
+    mutating func next(key: Bool, at: Double?, behind: Double, clock: Double) -> Step {
         if behind > 0.4 {
             if let b = behindSince {
                 // It catches up by itself, or it doesn't.
@@ -77,22 +88,27 @@ struct PictureRule {
             // Some channels hardly ever have a key picture, or never say so.
             let long = clock - since > (why == .damage ? 6 : 12)
             guard (key && (why == .damage || behind < 0.2)) || long else { if any { skipped += 1 }; return .skip }
-            awaits = nil; behindSince = nil
+            awaits = nil; behindSince = nil; starts = true; first = key ? at : nil
+        } else if let f = first, let at {
+            if key || at > f || at < f - 1 { first = nil } else if at < f { return .skip }
         }
         if key {
             // Not even with a key picture did it make anything.
             if fromKey, failures > 0, anew == nil, !settled { anew = true }
             fromKey = true
             if let by = anew {
-                anew = nil; fed = 1; failures = 0; renewed += 1; tries.append(clock)
+                anew = nil; fed = 1; failures = 0; renewed += 1; tries.append(clock); first = at; starts = false
                 return .renew(byPhone: by)
             }
         }
         fed += 1
         // It takes them and nothing comes out, not even a word about it.
         if fed > 120 { fed = 0; if !settled { anew = anew ?? true }; failed(.decoder, clock: clock) }
+        if starts { starts = false; return .begin }
         return saving ? .sparing : .make
     }
+    /// It begins with this one.
+    private var starts = false
 
     /// The decoder made nothing of the last one.
     mutating func failed(_ what: Trouble, clock: Double) {

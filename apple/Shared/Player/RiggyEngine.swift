@@ -182,6 +182,16 @@ final class RiggyEngine {
     var speaks = ""
     /// It has to wait again and again because the stream comes in too slowly: what it needs and what comes in, in bits a second.
     var tooSlow: (needs: Double, comes: Double)? { session?.tooSlow }
+    /// What the phone itself counts, ever since the app was opened: how many pictures it was given to show, and how many of them it
+    /// left out. Not every phone tells.
+    func countPictures(_ told: @escaping @MainActor (_ given: Int, _ dropped: Int) -> Void) {
+        guard #available(iOS 17.4, *) else { return }
+        view.displayLayer.sampleBufferRenderer.loadVideoPerformanceMetrics { m in
+            guard let m else { return }
+            let given = m.totalNumberOfFrames, dropped = m.numberOfDroppedFrames
+            Task { @MainActor in told(given, dropped) }
+        }
+    }
     var facts: Facts? {
         guard let s = session, s.state == .playing else { return nil }
         let t = synchronizer.currentTime()
@@ -1046,6 +1056,9 @@ private final class Session {
         if avcodec_parameters_to_context(ctx, par) < 0 { avcodec_free_context(&c); return nil }
         ctx.pointee.pkt_timebase = st.pointee.time_base
         ctx.pointee.thread_count = hands
+        // Where a picture begins with one that isn't marked as whole, FFmpeg would keep everything after it to itself.
+        // It's we who see to it that it begins with a whole one. (AV_CODEC_FLAG_OUTPUT_CORRUPT)
+        if par.pointee.codec_type == AVMEDIA_TYPE_VIDEO { ctx.pointee.flags |= 1 << 3 }
         if hardware {
             // The phone's hardware decoder for H.264 / HEVC (8 and 10-bit); FFmpeg's own decoder takes
             // over by itself for anything the hardware can't do (MPEG-2, for example).
@@ -1077,8 +1090,10 @@ private final class Session {
         guard let st = stream(vIndex), let par = st.pointee.codecpar else { return }
         // These two the phone's own decoder makes, one after another. For the others FFmpeg's take as many hands as there are.
         let known = par.pointee.codec_id == AV_CODEC_ID_H264 || par.pointee.codec_id == AV_CODEC_ID_HEVC
-        // Channels don't always say which pictures are whole.
-        let unmarked = live && par.pointee.codec_id == AV_CODEC_ID_H264
+        // Channels don't always say which pictures are whole. (In a file each part has its length before it, and the first byte is 1.)
+        let unmarked = par.pointee.codec_id == AV_CODEC_ID_H264 && !(par.pointee.extradata_size > 0 && par.pointee.extradata?.pointee == 1)
+        /// Something went into the decoder since it was made or emptied.
+        var used = false
         var rule = PictureRule(known: known, large: Int(par.pointee.width) * Int(par.pointee.height) > 1920 * 1200)
         var hw: UnsafeMutablePointer<AVBufferRef>?
         var ctx = openCodec(st, hardware: true, hands: known ? 1 : 0, hw: &hw)
@@ -1142,7 +1157,7 @@ private final class Session {
             }
             var p: UnsafeMutablePointer<AVPacket>? = pkt
             defer { av_packet_free(&p) }
-            if s != serial { serial = s; if let ctx { avcodec_flush_buffers(ctx) }; flushedAtEnd = false; ahead = []; rule.elsewhere() }
+            if s != serial { serial = s; if let ctx { avcodec_flush_buffers(ctx) }; flushedAtEnd = false; ahead = []; rule.begins(at: ticking()); used = false }
             // 1: AV_PKT_FLAG_KEY
             let key = pkt.pointee.flags & 1 != 0 || (unmarked && pkt.pointee.data.map { WholePicture.h264($0, count: Int(pkt.pointee.size)) } == true), clock = ticking()
             let t = seconds(pkt.pointee.pts != NOPTS ? pkt.pointee.pts : pkt.pointee.dts, st)
@@ -1150,7 +1165,7 @@ private final class Session {
             if let t, let now = place() { behind = now - (t - later) }
             // A film begins again at a key picture before the place that was asked for: all up to there is made as fast as it goes.
             if let t, let d = locked({ _dropBefore }), t < d { behind = -1 }
-            let step = rule.next(key: key, behind: behind, clock: clock)
+            let step = rule.next(key: key, at: pkt.pointee.pts != NOPTS ? t : nil, behind: behind, clock: clock)
             #if DEBUG
             if step != before { before = step; note(String(format: "%@ at %.2f, %.2f behind%@", "\(step)", t ?? 0, behind, key ? ", a key" : "")) }
             #endif
@@ -1163,9 +1178,12 @@ private final class Session {
                 avcodec_free_context(&ctx)
                 let hands = Int32(max(2, ProcessInfo.processInfo.activeProcessorCount - 1))
                 ctx = openCodec(st, hardware: byPhone, hands: byPhone ? 1 : hands, hw: &hw) ?? openCodec(st, hardware: false, hands: hands, hw: &hw)
+            case .begin:
+                if used, let vctx = ctx { avcodec_send_packet(vctx, nil); emit(); avcodec_flush_buffers(vctx) }
             case .make, .sparing: break
             }
             guard let vctx = ctx else { return }
+            used = true
             vctx.pointee.skip_frame = step == .sparing ? AVDISCARD_NONREF : AVDISCARD_DEFAULT
             let from = ticking()
             let e = avcodec_send_packet(vctx, pkt)
@@ -1275,7 +1293,8 @@ private final class Session {
     /// Half a second of them is enough, and `most` is as many as there's room for: one of 4K takes 25 MB.
     ///
     /// The screen itself says that it has enough after five to seven (`isReadyForMoreMediaData`). With fifty in a second that's less
-    /// than a tenth of a second, and a single large picture that takes the decoder longer than that is seen as a jolt. It takes more all the same.
+    /// than a tenth of a second, and a single large picture that takes the decoder longer than that is seen as a jolt. It takes more all
+    /// the same, and by Apple's own count it then drops about half as many (Tests/probe/lead.swift).
     private func crowded(_ t: Double, _ most: Int) -> Bool {
         let now = place()
         if let now { ahead.removeAll { $0 <= now } }

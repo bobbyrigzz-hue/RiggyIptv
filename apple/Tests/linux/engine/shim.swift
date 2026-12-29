@@ -105,6 +105,8 @@ final class AVSampleBufferRenderSynchronizer {
     func fresh() { lock.lock(); turns = [(hostNow(), now(hostNow()), pace)]; lock.unlock() }
 }
 
+final class AVVideoPerformanceMetrics { let totalNumberOfFrames = 0, numberOfDroppedFrames = 0 }
+final class AVSampleBufferVideoRenderer { func loadVideoPerformanceMetrics(_ f: @escaping (AVVideoPerformanceMetrics?) -> Void) { f(nil) } }
 final class AVSampleBufferDisplayLayer: CALayer, AVQueuedSampleBufferRendering {
     weak var clock: AVSampleBufferRenderSynchronizer?
     var videoGravity = AVLayerVideoGravity.resizeAspect
@@ -119,6 +121,7 @@ final class AVSampleBufferDisplayLayer: CALayer, AVQueuedSampleBufferRendering {
     func enqueue(_ s: CMSampleBuffer) { lock.lock(); waiting.append(s.at); all.append(Given(at: s.at, lasts: 0, came: hostNow())); lock.unlock() }
     func flush() { lock.lock(); let t = hostNow(), now = clock?.currentTime().seconds ?? 0; all.removeAll { $0.at > now && $0.came < t }; waiting = []; lock.unlock() }
     func flushAndRemoveImage() { flush() }
+    let sampleBufferRenderer = AVSampleBufferVideoRenderer()
     func fresh() { lock.lock(); all = []; lock.unlock() }
 }
 

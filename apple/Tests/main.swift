@@ -965,24 +965,28 @@ do {
 do {
     /// A decoder: it needs a key picture first, gives up over a damaged one, and takes so long for each. `fake`: like FFmpeg's with the
     /// phone's, which begins anew when it's given something it can't use.
-    struct Channel { var fps = 50.0, gop = 50, every = 0, cost = 0.008, spare = 0.5, store = 5.0, phoneAfter = 0.0, never = false, known = true, large = true, from = 0, long = 40.0 }
+    struct Channel { var fps = 50.0, gop = 50, open = 0, every = 0, cost = 0.008, spare = 0.5, store = 5.0, phoneAfter = 0.0, never = false, known = true, large = true, from = 0, long = 40.0 }
     struct Told { var shown = 0, worst = 0.0, renewed = 0, skipped = 0, behind = 0.0, soft = 0 }
     func play(_ c: Channel, care: Bool = true) -> Told {
-        var r = PictureRule(known: c.known, large: c.large), t = 0.0, told = Told(), whole = false, last = 0.0, byPhone = c.phoneAfter == 0 && !c.never, hands = 1.0
+        // `whole`: it has everything since the last key picture; `chain`: and what came before that. `open`: so many after a key picture are shown before it.
+        var r = PictureRule(known: c.known, large: c.large), t = 0.0, told = Told(), whole = false, chain = false, fed = -1, last = 0.0, byPhone = c.phoneAfter == 0 && !c.never, hands = 1.0
         if care { r.begins(at: 0) }
         for n in c.from..<Int(c.long * c.fps) {
-            let at = Double(n - c.from) / c.fps, key = n % c.gop == 0, broken = c.every > 0 && n % c.every == c.every / 2, needed = n % 2 == 0
+            let i = n % c.gop, key = i == 0, leads = i > 0 && i <= c.open
+            let at = Double(n - c.from + (key ? c.open : leads ? -1 : 0)) / c.fps, broken = c.every > 0 && n % c.every == c.every / 2, needed = n % 2 == 0
             // It has come in so long before its time; the phone takes no more than a quarter of a second ahead.
             t = max(t, at - 0.25)
-            let step = care ? r.next(key: key, behind: t - at, clock: t) : .make
+            let step = care ? r.next(key: key, at: at, behind: t - at, clock: t) : .make
             switch step {
             case .skip: continue
             case .renew(let by): t += 0.03; whole = false; byPhone = by && !c.never && t > c.phoneAfter; if !by { hands = 3 }
             case .sparing: if !needed && !key { continue }
+            case .begin: whole = false
             case .make: break
             }
-            if key { whole = true }
-            if (broken && byPhone) || !whole {
+            if key { chain = whole && fed == n - 1; whole = true }
+            fed = n
+            if (broken && byPhone) || !whole || (leads && !chain && byPhone) {
                 // The phone's decoder begins anew each time, and that takes a while.
                 t += byPhone ? 0.03 : 0.01; whole = false
                 if care { r.failed(byPhone ? .picture : .data, clock: t) }
@@ -991,7 +995,7 @@ do {
             t += byPhone ? c.cost : 0.05 / hands
             if !byPhone { told.soft += 1 }
             if care { r.came(byPhone: byPhone, clock: t) }
-            told.worst = max(told.worst, at - last); last = at
+            told.worst = max(told.worst, at - last); last = max(last, at)
             if t < at + 0.1 { told.shown += 1 }
             told.behind = max(0, t - at)
         }
@@ -1003,6 +1007,15 @@ do {
     let hurt = play(Channel(every: 170)), before = play(Channel(every: 170), care: false)
     print("  damaged now and then: \(hurt); before: \(before)")
     check(hurt.worst < 1.05 && hurt.renewed == 0 && hurt.shown > 1_300 && hurt.behind < 0.05, "4K with a damaged picture now and then: \(hurt)")
+    // Those right after a key picture lean on what was before it, as in nearly every channel in 4K.
+    let opened = play(Channel(open: 3)); check(opened.shown > 1_980 && opened.skipped == 0 && opened.renewed == 0, "an open group as it should be: \(opened)")
+    let sore = play(Channel(open: 3, every: 170)), stuck = play(Channel(open: 3, every: 170), care: false)
+    print("  open groups, damaged now and then: \(sore); before: \(stuck)")
+    check(sore.worst < 1.05 && sore.renewed == 0 && sore.shown > 1_280 && sore.behind < 0.05, "4K with open groups and a damaged picture now and then: \(sore)")
+    let once = play(Channel(open: 3, every: 4_000, long: 60)), never = play(Channel(open: 3, every: 4_000, long: 60), care: false)
+    print("  open groups, damaged a single time: \(once); before: \(never)")
+    check(once.shown > 2_900 && once.worst < 1.15 && never.shown < 2_200, "a single damaged picture is over with the next key picture: \(once), before: \(never)")
+    let enter = play(Channel(open: 3, from: 13)); check(enter.shown > 1_920 && enter.renewed == 0 && enter.behind < 0.05, "it begins with an open group: \(enter)")
     let long = play(Channel(gop: 500, every: 900, long: 60)), wild = play(Channel(gop: 500, every: 900, long: 60), care: false)
     print("  key pictures ten seconds apart, damaged now and then: \(long); before: \(wild)")
     check(long.renewed <= 1 && long.behind < 0.05, "key pictures ten seconds apart: \(long)")

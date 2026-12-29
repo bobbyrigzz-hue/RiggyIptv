@@ -5,6 +5,9 @@ struct DetailsCard: View {
     @ObservedObject var c: PlayerController
     let close: () -> Void
     @State private var rows: [Row] = []
+    /// What the phone counted since this page was opened, and what it said then.
+    @State private var shown: (given: Int, dropped: Int)?
+    @State private var first: (given: Int, dropped: Int)?
     private struct Row: Identifiable { let id: String; let value: String }
 
     init(c: PlayerController, close: @escaping () -> Void) { self.c = c; self.close = close }
@@ -39,7 +42,12 @@ struct DetailsCard: View {
     /// Reads it once a second.
     private func watch() async {
         var came: [(at: Date, bytes: Int)] = []
+        shown = nil; first = nil
         while !Task.isCancelled {
+            c.riggy.countPictures { given, dropped in
+                if first == nil { first = (given, dropped) }
+                if let f = first { shown = (given - f.given, dropped - f.dropped) }
+            }
             var out: [Row] = []
             // A number and its unit stay on one line.
             func add(_ name: String, _ value: String) { if !value.isEmpty { out.append(Row(id: name, value: value.replacingOccurrences(of: " dB", with: "\u{00A0}dB").replacingOccurrences(of: " a second", with: "\u{00A0}a\u{00A0}second"))) } }
@@ -61,6 +69,7 @@ struct DetailsCard: View {
                     if !f.picture.isEmpty { add("Made by", (f.byPhone ? "The \(device)'s video chip" : "The app itself") + (f.each > 0.0005 ? ", \(Int((f.each * 1000).rounded(.up)))\u{00A0}ms each" : "")) }
                     if f.stops > 0 { add("Had to wait", f.stops == 1 ? "Once in the last 90 seconds" : "\(f.stops) times in the last 90 seconds") }
                     add("Damaged", Details.damaged(sound: f.damagedSound, pictures: f.damagedPictures))
+                    if let s = shown, s.given > 100 { add("Not shown", "\(max(0, s.dropped)) of the last \(s.given) pictures") }
                     if f.skipped > 0 { add("Left out", "\(f.skipped) \(f.skipped == 1 ? "picture" : "pictures")") }
                 }
             } else {

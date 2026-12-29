@@ -721,7 +721,9 @@ public func CVPixelBufferUnlockBaseAddress(_ b: CVPixelBuffer, _ f: CVPixelBuffe
 
 public struct AVLayerVideoGravity: Equatable { public static let resizeAspect = AVLayerVideoGravity(), resizeAspectFill = AVLayerVideoGravity(), resize = AVLayerVideoGravity() }
 open class AVPlayerLayer: CALayer { public convenience init(player: AVPlayer?) { self.init() }; open var player: AVPlayer?, videoGravity = AVLayerVideoGravity.resizeAspect; open var isReadyForDisplay: Bool { false }; open var videoRect: CGRect { .zero } }
-open class AVSampleBufferDisplayLayer: CALayer { public enum Status { case unknown, rendering, failed }; open var videoGravity = AVLayerVideoGravity.resizeAspect; open var status: Status { .unknown }; open var isReadyForMoreMediaData: Bool { true }; open func enqueue(_ b: CMSampleBuffer) {}; open func flush() {}; open func flushAndRemoveImage() {} }
+open class AVSampleBufferDisplayLayer: CALayer { public enum Status { case unknown, rendering, failed }; open var videoGravity = AVLayerVideoGravity.resizeAspect; open var status: Status { .unknown }; open var isReadyForMoreMediaData: Bool { true }; open func enqueue(_ b: CMSampleBuffer) {}; open func flush() {}; open func flushAndRemoveImage() {}; open var sampleBufferRenderer: AVSampleBufferVideoRenderer { nothing() } }
+public final class AVVideoPerformanceMetrics: NSObject { public var totalNumberOfFrames: Int { 0 }; public var numberOfDroppedFrames: Int { 0 }; public var numberOfCorruptedFrames: Int { 0 } }
+public final class AVSampleBufferVideoRenderer: NSObject { public func loadVideoPerformanceMetrics(completionHandler: @escaping @Sendable (AVVideoPerformanceMetrics?) -> Void) {} }
 public class AVAsset: @unchecked Sendable { public func loadMediaSelectionGroup(for c: AVMediaCharacteristic) async throws -> AVMediaSelectionGroup? { nil } }
 public final class AVURLAsset: AVAsset { public init(url: URL, options: [String: Any]? = nil) {}; public var url: URL { nothing() } }
 public struct AVMediaCharacteristic { public static let audible = AVMediaCharacteristic(), legible = AVMediaCharacteristic(), visual = AVMediaCharacteristic() }
