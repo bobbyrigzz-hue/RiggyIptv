@@ -70,6 +70,8 @@ func look(from: Double, to: Double) -> Seen {
 @MainActor func all() async {
     set("linger=1&drop=0&livedrop=0&limit=1&hold=0")
     let e = RiggyEngine()
+    // This one begins where the minute is, and at the end of the minute it begins again: its tone breaks off there.
+    if wanted("channel") { while Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 60) > 45 { await sleep(0.5) } }
     await watch(e, "channel", "/live/u/p/1.ts")
     for (id, kind) in [(21, "HEVC"), (22, "HEVC with ten bits"), (23, "MPEG-2 with MP2 sound"), (24, "AC-3"), (25, "E-AC-3"), (26, "surround"), (30, "HE-AAC"), (31, "HE-AAC v2")] {
         await watch(e, kind, "/live/u/p/\(id).ts")
