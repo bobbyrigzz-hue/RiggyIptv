@@ -845,16 +845,24 @@ do {
     let quiet = play(Mux(burst: 40, live: false, soundFrom: 6)); check(quiet.at == 0 && quiet.began < 1.7 && quiet.stops == 0, "a film whose sound begins after six seconds: \(told(quiet))")
     let mute = play(Mux(burst: 40, live: false, soundFrom: 60)); check(mute.at == 0 && mute.began < 1.3 && mute.stops == 0, "a place in a film without sound for a minute: \(told(mute))")
     let short = play(Mux(lag: 0, burst: 40, live: false, length: 0.2)); check(short.began >= 0 && short.stops == 0, "a film of a fifth of a second: \(told(short))")
-    let slow = play(Mux(lag: 0.5, burst: 1, live: false, holes: (0..<12).map { (5 + 4 * Double($0), 6.5 + 4 * Double($0)) })); check(slow.missing < 0.1, "a film over a poor connection: \(told(slow))")
+    let stalls = (0..<12).map { (k: Int) -> (Double, Double) in let from: Double = 5 + 4 * Double(k); return (from, from + 1.5) }
+    let slow = play(Mux(lag: 0.5, burst: 1, live: false, holes: stalls)); check(slow.missing < 0.1, "a film over a poor connection: \(told(slow))")
 
     // Times that jump, with the sound a little behind the picture.
     var line = Timeline(), lastV = 0.0, lastA = 0.0, worst = 0.0, apart = 0.0, order: [(Int32, Double, Double)] = []
-    for round in 0..<6 { let from = [1000.0, 0, 5, 90_000, 3, 0][round]; for k in 0..<250 { order.append((0, from + Double(k) / 25, Double(round) * 10 + Double(k) / 25)) }; for k in 0..<469 { order.append((1, from + Double(k) * 1024 / 48000, Double(round) * 10 + Double(k) * 1024 / 48000 + 0.7)) } }
+    let piece: Double = 1024.0 / 48000, picture = 0.04, begins: [Double] = [1000, 0, 5, 90_000, 3, 0]
+    for (round, from) in begins.enumerated() {
+        let base = Double(round) * 10
+        for k in 0..<250 { let t = Double(k) * picture; order.append((0, from + t, base + t)) }
+        for k in 0..<469 { let t = Double(k) * piece; order.append((1, from + t, base + t + 0.7)) }
+    }
     order.sort { $0.2 < $1.2 }
     for (n, x) in order.enumerated() {
-        guard let t = line.place(x.1, of: x.0, lasts: x.0 == 0 ? 0.04 : 1024.0 / 48000) else { worst = 99; continue }
-        if n > 60 { worst = max(worst, abs(t - (x.0 == 0 ? lastV : lastA) - (x.0 == 0 ? 0.04 : 1024.0 / 48000))) }
-        if x.0 == 0 { lastV = t } else { lastA = t; apart = max(apart, abs(t - 1000 - (x.2 - 0.7))) }
+        let isPicture = x.0 == 0, lasts = isPicture ? picture : piece
+        guard let t = line.place(x.1, of: x.0, lasts: lasts) else { worst = 99; continue }
+        let step = t - (isPicture ? lastV : lastA) - lasts
+        if n > 60 { worst = max(worst, abs(step)) }
+        if isPicture { lastV = t } else { lastA = t; let belongs = 1000 + x.2 - 0.7; apart = max(apart, abs(t - belongs)) }
     }
     check(worst < 0.03 && apart < 0.05, String(format: "a channel in a loop: %.3f s at most between two packets, %.3f s from where it belongs", worst, apart))
     var two = Timeline(); _ = two.place(500, of: 0, lasts: 0.04); let own = two.place(3, of: 1, lasts: 0.02)!, next = two.place(3.02, of: 1, lasts: 0.02)!
