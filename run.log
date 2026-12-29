@@ -378,3 +378,5 @@ Settings                      work  1069 ms (app  1205), longest  903 ms,  1486 
           1× CoreFoundation:_CFRelease < CoreFoundation:-[__NSSingleObjectArrayI dealloc] < libobjc.A.dylib:_ZN11objc_object17sidetable_releaseEbb <<< SwiftUICore:$s7SwiftUI15LayoutEngineBox33_91FCB5522C30220AE13689E45789FEF2LLC14lengthThatFits_2in12CoreGraphics7CGFloatVAA13_ProposedSizeV_AA4AxisOtF < SwiftUICore:$s7SwiftUI11StackLayoutV23UnmanagedImplementation33_00690F480F8D293143B214DBE6D72CD0LLV10prioritize_12proposedSizeySryAC5ChildAELLVG_AA012ProposedViewP0VtF < SwiftUICore:$s7SwiftUI11StackLayoutV23UnmanagedImplementation33_00690F480F8D293143B214DBE6D72CD0LLV46sizeChildrenGenerallyWithConcreteMajorProposal2in05minorT8ForChildyAA16ProposedViewSizeV_12CoreGraphics7CGFloatVSgAC0X0AELLVXEtF03$s7a4UI11cd3V23e22Implementation33_00690ghijklm26LLV13placeChildren2inyAA16yz36SizeV_tF12CoreGraphics7CGFloatVSgAC5X10AELLVXEfU_AOTf1ncn_n <<< main
 done
 /dev/disk1s1   325Gi   180Gi   128Gi    59%    2.0M  1.3G    0%   /System/Volumes/Data
+calm after 245 s, load 34
+failed: 8
