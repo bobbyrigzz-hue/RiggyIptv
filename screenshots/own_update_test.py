@@ -158,6 +158,9 @@ while time.time() < end:
         elif not tap("Allow from this source", 1) and not tap("RiggyIPTV", 1, True): key(23)
         time.sleep(2)
         say("      may it:", sh(f"cmd appops get {PKG} REQUEST_INSTALL_PACKAGES").replace("\n", " "))
+    elif api >= 26 and not sh(f"pidof {PKG}") and version() == was and ": allow" in sh(f"cmd appops get {PKG} REQUEST_INSTALL_PACKAGES"):
+        # Android 11 closes an app that it has just allowed to bring others. Whoever opens it again finds the update going on.
+        say("      Android closed it; it's opened again"); sh(f"am start -W -n {PKG}/.MainActivity"); time.sleep(6)
     time.sleep(1.5)
 ok("the new one is on", version() == NAME, version()); shot("done")
 if not opened: begin()

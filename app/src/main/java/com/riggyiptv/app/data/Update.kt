@@ -21,6 +21,7 @@ import java.io.IOException
  * [Newest]). App stores bring new versions themselves, and the build for them has none of this (see src/store).
  */
 object Update {
+    private const val NAME = "RiggyIPTV.apk"
     val possible get() = BuildConfig.OWN_UPDATES
 
     /** Android 6 can't be handed a file from the app's own folder. */
@@ -28,6 +29,19 @@ object Update {
 
     /** What was got the last time has been put in by now, or isn't wanted. */
     fun tidy(context: Context) { runCatching { folder(context).deleteRecursively() } }
+
+    /** That version, if it was got and isn't in yet. */
+    fun waiting(context: Context, v: Newest.Version): File? = File(folder(context), NAME).takeIf { it.exists() && runCatching { ours(context, it, v.build) }.getOrDefault(false) }
+
+    /** Whether Android lets this app bring others. From Android 8 on somebody has to allow it, once. */
+    fun may(context: Context): Boolean = Build.VERSION.SDK_INT < 26 || runCatching { context.packageManager.canRequestPackageInstalls() }.getOrDefault(true)
+
+    /**
+     * Somebody wanted it, and Android didn't let the app bring it yet. That's kept in a file: when it's allowed, Android 11
+     * closes the app, and whoever opens it again within a quarter of an hour wants the update to go on.
+     */
+    fun refused(context: Context, on: Boolean) { runCatching { File(folder(context), "refused").let { if (on) { it.parentFile?.mkdirs(); it.writeText("") } else it.delete() } } }
+    fun wasRefused(context: Context): Boolean = File(folder(context), "refused").let { it.exists() && System.currentTimeMillis() - it.lastModified() in 0..15 * 60_000L }
 
     /** Gets it. [progress] is told how much of it is here, in percent, or -1 when that can't be known. */
     suspend fun fetch(context: Context, v: Newest.Version, progress: (Int) -> Unit): File = withContext(Dispatchers.IO) {
@@ -56,7 +70,7 @@ object Update {
                 }
             }
             if (!ours(context, part)) throw UserFacingException("What came isn't the new version. Try again later.")
-            File(dir, "RiggyIPTV.apk").also { it.delete(); if (!part.renameTo(it)) throw IOException("can't rename") }
+            File(dir, NAME).also { it.delete(); if (!part.renameTo(it)) throw IOException("can't rename") }
         } catch (e: Throwable) {
             part.delete()
             // A full TV says so in its own words, somewhere inside.
@@ -68,7 +82,7 @@ object Update {
 
     /** This app, newer, and signed by the same hand. Android looks too, but only says that it can't be installed. */
     @Suppress("DEPRECATION")
-    private fun ours(context: Context, f: File): Boolean {
+    private fun ours(context: Context, f: File, only: Int? = null): Boolean {
         val pm = context.packageManager
         val there = pm.getPackageArchiveInfo(f.path, PackageManager.GET_SIGNATURES) ?: return false
         val here = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES)
@@ -76,7 +90,7 @@ object Update {
         fun hand(p: PackageInfo) = p.signatures?.map { it.toCharsString() }?.toSet()?.takeIf { it.isNotEmpty() }
         val a = hand(there)
         val b = hand(here)
-        return there.packageName == context.packageName && build(there) > build(here) && (a == null || b == null || a == b)
+        return there.packageName == context.packageName && build(there) > build(here) && (only == null || build(there) == only.toLong()) && (a == null || b == null || a == b)
     }
 
     /** Android asks whether it may be put in, and does so. False when this TV has nothing that can. */

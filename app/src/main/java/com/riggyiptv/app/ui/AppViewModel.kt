@@ -1124,7 +1124,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     fun update() {
         val v = newer ?: return
         val app = getApplication<android.app.Application>()
-        fun hand(f: java.io.File) { if (!Update.hand(app, f)) coming = Coming.Wrong("This TV can't install it from here. Get it with Downloader, as before.") }
         when (val c = coming) {
             is Coming.Part -> { comingJob?.cancel(); coming = Coming.No }
             is Coming.Here -> if (c.file.exists()) hand(c.file) else { coming = Coming.No; update() }
@@ -1144,6 +1143,37 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             }
         }
     }
+
+    /** Android didn't let this app bring others yet when it was given one, and asked somebody to allow it. */
+    private var refused = false
+    private fun hand(f: java.io.File) {
+        val app = getApplication<android.app.Application>()
+        refused = !Update.may(app)
+        Update.refused(app, refused)
+        if (!Update.hand(app, f)) coming = Coming.Wrong("This TV can't install it from here. Get it with Downloader, as before.")
+    }
+
+    /** Back in the app. If it has just been allowed to bring others, the update goes on by itself. */
+    fun returned() {
+        val c = coming as? Coming.Here ?: return
+        if (refused && Update.may(getApplication()) && c.file.exists()) hand(c.file)
+    }
+
+    /** The app was closed by Android when it was allowed to, and has been opened again: the update goes on. */
+    private suspend fun goesOn(): Boolean {
+        val app = getApplication<android.app.Application>()
+        val (v, f) = withContext(Dispatchers.IO) {
+            val v = repo.loadNewest()?.first
+            (v to if (v != null && Update.may(app)) Update.waiting(app, v) else null).also { Update.refused(app, false) }
+        }
+        if (v == null || f == null || !inFront || playback.isOpen || screen != Screen.Top(Section.HOME)) return false
+        newer = v
+        coming = Coming.Here(f)
+        go(Section.SETTINGS, focusContent = true); settingsPart = NEWER; focus.request("settings:newer")
+        hand(f)
+        return true
+    }
+
     private var looking = false
 
     /** Once a day at most, a while after the app has opened, and said once. After that it's in Settings until it's there. */
@@ -1153,14 +1183,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         viewModelScope.launch {
             try {
                 if (!Update.possible || withContext(Dispatchers.IO) { Newest.fromAStore(getApplication()) }) return@launch
-                if (coming == Coming.No) withContext(Dispatchers.IO) { Update.tidy(getApplication()) }
                 val before = withContext(Dispatchers.IO) { repo.loadNewest() }
                 fun there(v: Newest.Version?) = v?.takeIf { it.build > BuildConfig.VERSION_CODE }
                 newer = there(before?.first)
+                // One that's here already doesn't have to come again.
+                if (coming == Coming.No) withContext(Dispatchers.IO) { newer?.let { Update.waiting(getApplication(), it) } ?: run { Update.tidy(getApplication()); null } }?.let { if (coming == Coming.No) coming = Coming.Here(it) }
                 delay(40_000)
                 val now = System.currentTimeMillis()
                 var told = before?.third ?: 0
                 val v = if (before != null && now - before.second in 0..20 * 3600_000L) before.first else Newest.ask() ?: return@launch
+                if (v.build != before?.first?.build && coming is Coming.Here) coming = Coming.No
                 newer = there(v)
                 if (newer != null && told != v.build && !playback.isOpen && message == null) { told = v.build; show("RiggyIPTV ${v.name} is out. You can get it in Settings.") }
                 withContext(Dispatchers.IO) { repo.saveNewest(v, if (v === before?.first) before.second else now, told) }
@@ -1573,10 +1605,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     }
 
     private var openedUp = false
-    /** The opening is over, for the first time: with the setting on, the last channel comes on, unless somebody is doing something already. */
+    /** The opening is over, for the first time. */
     fun openedUp() {
         if (openedUp) return
         openedUp = true
+        if (Update.possible && Update.wasRefused(getApplication())) viewModelScope.launch { if (!goesOn()) begin() } else begin()
+    }
+
+    /** With the setting on, the last channel comes on, unless somebody is doing something already. */
+    private fun begin() {
         // Told once; it stays in Settings until it has been read.
         if (hasNews && settings.newsRead != "$NEWS?") {
             settings = settings.copy(newsRead = "$NEWS?")

@@ -132,6 +132,11 @@ class MainActivity : ComponentActivity() {
         vm.arrive()
     }
 
+    override fun onResume() {
+        super.onResume()
+        vm.returned()
+    }
+
     /** On phones and tablets, leaving the app keeps the picture going in the system's small window. */
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()

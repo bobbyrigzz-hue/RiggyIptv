@@ -226,7 +226,7 @@ private fun Newer(vm: AppViewModel) {
     // Android asks this only once.
     if (c is Coming.Here) Block(readable = true) {
         Title("If your TV says no")
-        Says("The first time it may say that RiggyIPTV isn't allowed to install apps. Choose Settings there, turn RiggyIPTV on, and press Back.")
+        Says("The first time it may say that RiggyIPTV isn't allowed to install apps. Choose Settings there, turn RiggyIPTV on, and press Back. If RiggyIPTV closes then, open it again and the update goes on.")
     }
 }
 

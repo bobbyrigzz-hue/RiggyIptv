@@ -319,7 +319,7 @@ private fun settingsRows(vm: AppViewModel): List<HomeRow> = listOfNotNull(
     vm.newer?.let { v ->
         HomeRow("newer", "Update to ${v.name}", icon = Icons.Outlined.FileDownload, red = true) {
             vm.go(Section.SETTINGS, focusContent = true); vm.settingsPart = NEWER; vm.focus.request("settings:newer")
-            if (vm.coming == AppViewModel.Coming.No) vm.update()
+            if (vm.coming !is AppViewModel.Coming.Part) vm.update()
         }
     },
     HomeRow("playlists", "Playlists", under = vm.activePlaylist?.name ?: "Add your first one", icon = Icons.Outlined.List) { vm.openFromHome(Section.PLAYLISTS) },
