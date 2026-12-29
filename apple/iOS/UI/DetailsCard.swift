@@ -41,7 +41,8 @@ struct DetailsCard: View {
         var came: [(at: Date, bytes: Int)] = []
         while !Task.isCancelled {
             var out: [Row] = []
-            func add(_ name: String, _ value: String) { if !value.isEmpty { out.append(Row(id: name, value: value)) } }
+            // A number and its unit stay on one line.
+            func add(_ name: String, _ value: String) { if !value.isEmpty { out.append(Row(id: name, value: value.replacingOccurrences(of: " dB", with: "\u{00A0}dB").replacingOccurrences(of: " a second", with: "\u{00A0}a\u{00A0}second"))) } }
             if c.canEven {
                 if let f = c.riggy.facts {
                     // Opened anew: counted from nothing again.

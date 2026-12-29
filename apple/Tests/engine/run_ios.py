@@ -135,7 +135,7 @@ def opening(u, name, screen):
             if not os.path.exists(m): print("no opening for", name, run, h)
             shot(u, f"{name}{run}-{h}")
 
-UPRIGHT = ["home", "home2", "live", "dock", "guide", "card", "catchup", "movies", "movie", "movie2", "show", "schedule", "recordings", "mini", "series", "search", "searching", "found", "favourites", "sorting", "recent", "downloads", "settings", "settings2", "playlists", "addplaylist", "vpn", "player", "playerup", "filmplayer", "error", "channels", "details", "lips", "settings3", "sending", "scanning", "playlists2"]
+UPRIGHT = ["home", "home2", "live", "dock", "guide", "card", "catchup", "movies", "movie", "movie2", "show", "schedule", "recordings", "mini", "series", "search", "searching", "found", "favourites", "sorting", "recent", "downloads", "settings", "settings2", "playlists", "addplaylist", "vpn", "player", "playerup", "filmplayer", "error", "channels", "details", "lips", "settings3", "settings4", "sending", "scanning", "playlists2"]
 SIDEWAYS = ["home-wide", "dock-wide", "live-wide", "guide-wide", "movies-wide", "movie-wide", "show-wide", "search-wide", "settings-wide", "filmplayer-wide", "details-wide", "lips-wide", "sending-wide"]
 failed = 0
 if set(SETS) & {"test", "perf", "phone", "one", "two", "three", "wide", "box", "films", "opening", "big", "small"}:

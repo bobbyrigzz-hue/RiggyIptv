@@ -249,7 +249,7 @@ struct SettingsScreen: View {
                 HStack(spacing: 10) {
                     step("minus", "Half an hour earlier") { model.moveGuide(to: shift - 30) }.disabled(shift <= -720)
                     Text(Fmt.shift(shift)).font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.7)
-                        .frame(maxWidth: .infinity, minHeight: 42)
+                        .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 42)
                         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.hex(0x090708)))
                         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white.opacity(0.10), lineWidth: 0.8))
                     step("plus", "Half an hour later") { model.moveGuide(to: shift + 30) }.disabled(shift >= 720)
