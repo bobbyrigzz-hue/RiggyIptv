@@ -48,6 +48,8 @@ import com.riggyiptv.app.core.WatchEntry
 import com.riggyiptv.app.core.Weather
 import com.riggyiptv.app.core.XtreamParser
 import com.riggyiptv.app.core.XtreamUrls
+import com.riggyiptv.app.core.soundKey
+import com.riggyiptv.app.core.withLips
 import com.riggyiptv.app.core.shelved
 import com.riggyiptv.app.core.tally
 import com.riggyiptv.app.core.without
@@ -321,6 +323,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         playback.plainSound = settings.plainSound
         playback.evenSound = settings.evenSound
         playback.autoplay = settings.autoplayNext
+        playback.laterBy = { key -> settings.lips + (settings.lipsOf[key] ?: 0) }
         history = repo.loadHistory()
         recentSearches = repo.loadSearches()
         reminders = repo.loadReminders()
@@ -1424,6 +1427,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         persist { repo.saveSettings(settings) }
     }
 
+    /** Moves the sound of what's playing, or of everything, by so many milliseconds. */
+    fun moveSound(by: Int, everything: Boolean) {
+        val now = playback.current ?: return
+        val key = if (everything) null else soundKey(now.ref, now.parentId)
+        settings = settings.withLips(key, (if (key == null) settings.lips else settings.lipsOf[key] ?: 0) + by)
+        playback.lipsMoved()
+        persist { repo.saveSettings(settings) }
+    }
+    /** By how much the sound of what's playing is moved, all in all. */
+    val soundMoved: Int get() = playback.current?.let { settings.lips + (settings.lipsOf[soundKey(it.ref, it.parentId)] ?: 0) } ?: 0
+
     fun setAutoplayNext(v: Boolean) {
         settings = settings.copy(autoplayNext = v)
         playback.autoplay = v
@@ -1546,7 +1560,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         historyJob?.cancel()
         clearCatalogues()
         persist { repo.eraseEverything() }
-        playlists = emptyList(); history = emptyList(); favourites = emptyList(); recentSearches = emptyList(); reminders = emptyList(); calling = null; hidden = emptyMap(); pin = null; unlocked = false; settings = AppSettings(); playback.plainSound = false
+        playlists = emptyList(); history = emptyList(); favourites = emptyList(); recentSearches = emptyList(); reminders = emptyList(); calling = null; hidden = emptyMap(); pin = null; unlocked = false; settings = AppSettings(); playback.plainSound = false; playback.evenSound = false; playback.autoplay = true
         stack = listOf(Screen.Top(Section.HOME))
         focus.request("first:HOME")
         show("All RiggyIPTV data was removed from this device")

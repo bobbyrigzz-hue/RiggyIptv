@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
+import com.riggyiptv.app.core.lipsText
 import com.riggyiptv.app.ui.Riggy
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -78,7 +79,7 @@ fun DetailsCard(pb: Playback, modifier: Modifier) {
                 shown = n; shownAt = now
                 rows = buildList {
                     p.videoFormat?.let { add("Picture" to Details.picture(it, perSecond)) }
-                    p.audioFormat?.let { add("Sound" to Details.sound(it) + if (pb.evenSound) ", ${Details.evened(EvenSound.factor)}" else "") }
+                    p.audioFormat?.let { add("Sound" to Details.sound(it) + (if (pb.evenSound) ", ${Details.evened(EvenSound.factor)}" else "") + Decoders.soundLaterMs.let { if (it == 0) "" else ", ${lipsText(it)}" }) }
                     add("Sent as" to pb.sentAs)
                     if (came.size > 2) add("Coming in at" to Details.megabits(came.last().second - came.first().second, came.last().first - came.first().first))
                     add("In store" to (p.totalBufferedDuration / 1000).let { if (it == 1L) "1 second" else "$it seconds" })

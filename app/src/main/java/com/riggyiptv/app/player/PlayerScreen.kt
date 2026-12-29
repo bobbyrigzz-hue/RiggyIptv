@@ -63,6 +63,7 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.SyncAlt
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.History
@@ -95,6 +96,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.riggyiptv.app.core.lipsText
 import com.riggyiptv.app.ui.AppViewModel
 import com.riggyiptv.app.ui.ButtonStyle
 import com.riggyiptv.app.ui.ProgressLine
@@ -128,12 +130,16 @@ fun PlayerScreen(vm: AppViewModel) {
     DisposableEffect(remote) { onDispose { vm.anyPace(remote, false) } }
 
     var channels by remember { mutableStateOf(false) }
+    /** Words and lips are being brought together: for this channel alone, or for everything. */
+    var lips by remember { mutableStateOf(false) }
+    var lipsAll by remember { mutableStateOf(false) }
 
     // Back hides the channel list or the controls first; the app-level handler then closes the player.
     // What comes after this episode, in its last seconds.
-    val coming = pb.upNext?.takeIf { ui.error == null && !channels }
-    BackHandler(enabled = channels || (controls && ui.error == null) || coming != null) { if (coming != null && !controls) pb.stay(); channels = false; controls = false }
+    val coming = pb.upNext?.takeIf { ui.error == null && !channels && !lips }
+    BackHandler(enabled = lips || channels || (controls && ui.error == null) || coming != null) { if (lips) lips = false else { if (coming != null && !controls) pb.stay(); channels = false; controls = false } }
 
+    LaunchedEffect(item.ref.key, ui.error != null) { lips = false }
     LaunchedEffect(item.ref.key) { infoVisible = true; infoTick++ }
     LaunchedEffect(infoTick) {
         if (infoVisible) { delay(4_500); infoVisible = false }
@@ -194,6 +200,18 @@ fun PlayerScreen(vm: AppViewModel) {
                         return@onPreviewKeyEvent true
                     }
                 }
+                if (lips) {
+                    val held = ev.nativeKeyEvent.repeatCount
+                    val by = if (held < 8) 50 else 100
+                    when (ev.key) {
+                        Key.DirectionLeft -> vm.moveSound(-by, lipsAll)
+                        Key.DirectionRight -> vm.moveSound(by, lipsAll)
+                        Key.DirectionUp, Key.DirectionDown -> if (held == 0) lipsAll = !lipsAll
+                        Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> if (held == 0) lips = false
+                        else -> return@onPreviewKeyEvent false
+                    }
+                    return@onPreviewKeyEvent true
+                }
                 if (channels || controls || ui.error != null || coming != null) return@onPreviewKeyEvent false // let the buttons take the keys
                 when (ev.key) {
                     // The Classic box: OK for the channel list, right for the controls.
@@ -252,12 +270,13 @@ fun PlayerScreen(vm: AppViewModel) {
         }
 
         AnimatedVisibility(
-            visible = (controls || infoVisible) && ui.error == null && !channels,
+            visible = (controls || infoVisible) && ui.error == null && !channels && !lips,
             enter = fadeIn(), exit = fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
-            ControlsOverlay(vm, item, ui, interactive = controls, play = Modifier.onFocusChanged { if (it.isFocused) at[0] = 1 }.focusRequester(playFocus), onAction = { activity++ }, onChannels = { controls = false; channels = true })
+            ControlsOverlay(vm, item, ui, interactive = controls, play = Modifier.onFocusChanged { if (it.isFocused) at[0] = 1 }.focusRequester(playFocus), onAction = { activity++ }, onChannels = { controls = false; channels = true }, onLips = { controls = false; infoVisible = false; lipsAll = false; lips = true })
         }
+        if (lips) LipsCard(vm, item, lipsAll, { vm.moveSound(it, lipsAll) }, { lipsAll = !lipsAll }, { lips = false }, Modifier.align(Alignment.BottomCenter).padding(bottom = 44.dp))
         if (coming != null) pb.nextEpisode?.let { n ->
             NextCard(vm, n, coming, Modifier.align(Alignment.BottomEnd).padding(end = 40.dp, bottom = if (controls) 236.dp else if (infoVisible) 124.dp else 36.dp), Modifier.onFocusChanged { if (it.isFocused) at[0] = 3 }.focusRequester(nextFocus))
         }
@@ -276,7 +295,8 @@ private fun ControlsOverlay(
     interactive: Boolean,
     play: Modifier,
     onAction: () -> Unit,
-    onChannels: () -> Unit
+    onChannels: () -> Unit,
+    onLips: () -> Unit
 ) {
     val pb = vm.playback
     val channel = remember(item.ref, vm.live) { if (item.isLive) vm.channelByRef(item.ref) else null }
@@ -372,12 +392,46 @@ private fun ControlsOverlay(
                 TvButton("Picture size", { onAction(); vm.nextPictureSize() }, icon = Icons.Outlined.AspectRatio)
                 if (!item.isLive) TvButton(if (pb.speed == 1f) "Speed" else "Speed ${Playback.times(pb.speed)}", { onAction(); pb.nextSpeed() }, icon = Icons.Outlined.Speed)
                 TvButton(if (pb.sleepAt == 0L) "Sleep timer" else "Sleep in ${(pb.sleepAt - android.os.SystemClock.elapsedRealtime() + 59_000L) / 60_000L} min", { onAction(); pb.nextSleep() }, icon = Icons.Outlined.Bedtime)
+                TvButton(vm.soundMoved.let { if (it == 0) "Lip sync" else "Sound ${lipsText(it)}" }, onLips, icon = Icons.Outlined.SyncAlt)
                 TvButton("Details", { onAction(); vm.showsDetails = !vm.showsDetails }, icon = Icons.Outlined.Info)
                 TvButton("Mini player", { vm.shrinkPlayer() }, icon = Icons.Outlined.PictureInPictureAlt)
                 TvButton("Close", { vm.closePlayer() }, icon = Icons.Outlined.Close)
             }
         }
     }
+}
+
+/** The sound a little sooner or later, until words and lips are together. Left and right move it at once, so that one can see it. */
+@Composable
+private fun LipsCard(vm: AppViewModel, item: PlayItem, everything: Boolean, move: (Int) -> Unit, change: () -> Unit, done: () -> Unit, modifier: Modifier) {
+    val shape = RoundedCornerShape(20.dp)
+    val sum = vm.soundMoved
+    Column(
+        modifier.width(560.dp).background(Color(0xF0140A0C), shape).border(1.dp, Riggy.Metal, shape).padding(horizontal = 24.dp, vertical = 18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            Arrow("◀") { move(-50) }
+            Text(if (sum == 0) "Sound as it comes" else "Sound ${lipsText(sum)}", color = Color.White, fontSize = 22.sp, fontFamily = Faces.Wide, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(330.dp), maxLines = 1)
+            Arrow("▶") { move(50) }
+        }
+        Text("You hear it before the lips move: ▶     After they've moved: ◀", color = Riggy.Muted, fontSize = 15.sp)
+        val name = when (item.ref.kind) { com.riggyiptv.app.core.ContentKind.MOVIE -> "this film"; com.riggyiptv.app.core.ContentKind.EPISODE -> "this series"; else -> "this channel" }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("▲▼", color = Riggy.Dim, fontSize = 14.sp)
+            for ((label, on) in listOf("Only for $name" to !everything, "For everything" to everything)) Text(
+                label, color = if (on) Color.White else Riggy.Dim, fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                modifier = Modifier.background(if (on) Riggy.Accent.copy(alpha = 0.55f) else Color.Transparent, RoundedCornerShape(50)).pointerInput(everything) { detectTapGestures { if (!on) change() } }.padding(horizontal = 14.dp, vertical = 6.dp)
+            )
+            Spacer(Modifier.width(14.dp))
+            Text("OK  done", color = Riggy.Dim, fontSize = 14.sp, modifier = Modifier.pointerInput(Unit) { detectTapGestures { done() } })
+        }
+    }
+}
+
+@Composable
+private fun Arrow(sign: String, act: () -> Unit) {
+    Box(Modifier.size(46.dp).background(Color(0x26FFFFFF), CircleShape).pointerInput(Unit) { detectTapGestures { act() } }, contentAlignment = Alignment.Center) { Text(sign, color = Color.White, fontSize = 17.sp) }
 }
 
 /** The next episode, and how long until it begins by itself. */

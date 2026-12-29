@@ -187,8 +187,29 @@ data class AppSettings(
     val openLast: Boolean = false,
     /** The version whose news has been read. */
     val newsRead: String = "",
+    /** By how many milliseconds the sound is later than the picture, for everything and for some channels and films besides. */
+    val lips: Int = 0,
+    val lipsOf: Map<String, Int> = emptyMap(),
     val picture: PictureSize = PictureSize.WHOLE
 )
+
+/** The sound for one channel or for everything, moved to [to] ms after the picture. Only the last few hundred are kept. */
+fun AppSettings.withLips(key: String?, to: Int): AppSettings {
+    val ms = to.coerceIn(-MOST_LIPS, MOST_LIPS)
+    if (key == null) return copy(lips = ms)
+    val rest = lipsOf - key
+    return copy(lipsOf = if (ms == 0) rest else (if (rest.size >= 300) rest.entries.drop(rest.size - 299).associate { it.key to it.value } else rest) + (key to ms))
+}
+const val MOST_LIPS = 3_000
+
+/** What sound, its loudness and its distance from the picture are remembered by: a recording is like its channel, and episodes are like each other. */
+fun soundKey(ref: MediaRef, parentId: String): String = when (ref.kind) {
+    ContentKind.CATCHUP -> "${ref.playlistId}|${ContentKind.LIVE}|${ref.id.substringBefore('|')}"
+    else -> parentId.ifBlank { ref.key }
+}
+
+/** "150 ms later" */
+fun lipsText(ms: Int): String = if (ms == 0) "as it comes" else "${kotlin.math.abs(ms)} ms " + if (ms > 0) "later" else "sooner"
 
 data class LiveLibrary(val channels: List<Channel>, val groups: List<String>)
 data class VodLibrary(val movies: List<Movie>, val groups: List<String>)

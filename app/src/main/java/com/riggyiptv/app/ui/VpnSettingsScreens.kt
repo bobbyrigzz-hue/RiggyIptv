@@ -256,10 +256,10 @@ private fun SettingsLink(vm: AppViewModel, s: Section, detail: String, modifier:
 private val NEWS = listOf(
     "Even volume: loud and quiet channels at the same loudness. It's below, under Sound.",
     "The app can open straight away with the channel you watched last.",
-    "The next episode shows itself in the last seconds of this one.",
+    "The next episode shows itself in the last seconds of this one, also after Continue watching.",
     "Trailers on the pages of films and series, when your provider has them.",
     "Is the TV guide an hour early or late? Now you can move it.",
-    "In the player: Speed for films, and Details about picture and sound."
+    "In the player: Lip sync for words that don't fit the lips, Speed for films, and Details of the stream."
 )
 
 /** "1 h 30 min later" */

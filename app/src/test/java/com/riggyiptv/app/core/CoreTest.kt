@@ -425,6 +425,19 @@ class SafetyAndCodecTest {
         assertEquals(AppSettings(), Codec.settingsFromJson("{}"))
     }
 
+    @Test fun lipsAndWords() {
+        var s = AppSettings().withLips(null, 150).withLips("p|LIVE|7", -50)
+        assertEquals(150 to -50, s.lips to s.lipsOf["p|LIVE|7"])
+        assertEquals(s, Codec.settingsFromJson(Codec.settingsToJson(s)))
+        assertEquals("back to nothing isn't kept", emptyMap<String, Int>(), s.withLips("p|LIVE|7", 0).lipsOf)
+        assertEquals(MOST_LIPS to -MOST_LIPS, s.withLips(null, 99_999).lips to s.withLips(null, -99_999).lips)
+        for (i in 0 until 400) s = s.withLips("c$i", 50 + i)
+        assertEquals(300, s.lipsOf.size); assertEquals("the newest stay", 449, s.lipsOf["c399"]); assertEquals(null, s.lipsOf["c10"])
+        assertEquals("p|LIVE|7", soundKey(MediaRef("p", ContentKind.CATCHUP, "7|2026-01-01:20-00|60"), ""))
+        assertEquals("p|SERIES|3", soundKey(MediaRef("p", ContentKind.EPISODE, "9"), "p|SERIES|3")); assertEquals("p|MOVIE|9", soundKey(MediaRef("p", ContentKind.MOVIE, "9"), ""))
+        assertEquals(listOf("150 ms later", "50 ms sooner", "as it comes"), listOf(lipsText(150), lipsText(-50), lipsText(0)))
+    }
+
     @Test fun libraryHelpers() {
         val a = WatchEntry(MediaRef("p", ContentKind.LIVE, "1"), "A")
         val b = WatchEntry(MediaRef("p", ContentKind.LIVE, "2"), "B")

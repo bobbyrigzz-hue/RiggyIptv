@@ -12,6 +12,7 @@ import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.audio.AudioCapabilities
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.upstream.DefaultAllocator
@@ -57,12 +58,23 @@ class Decoders(context: Context, private val plainSound: Boolean = false, privat
      * Dolby and DTS go to the TV or the receiver as they are, when those say that they know them. Some say so and stay silent:
      * for them there's [plainSound], where it's always worked out on this side. So it is for making it equally loud ([evenSound]).
      */
-    @Suppress("DEPRECATION")
     override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink? =
+        sink(context, enableFloatOutput, enableAudioTrackPlaybackParams)?.let(::Lips)
+
+    @Suppress("DEPRECATION")
+    private fun sink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink? =
         if (!plainSound && !evenSound) super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams)
         else DefaultAudioSink.Builder().setAudioCapabilities(AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
             .setEnableFloatOutput(enableFloatOutput).setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
             .apply { if (evenSound) setAudioProcessors(arrayOf(EvenSound())) }.build()
+
+    /** The picture follows the clock of the sound. When that says a little more or less than it is, lips and words move apart, or together. */
+    private class Lips(sink: AudioSink) : ForwardingAudioSink(sink) {
+        override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
+            val t = super.getCurrentPositionUs(sourceEnded)
+            return if (t == AudioSink.CURRENT_POSITION_NOT_SET) t else t + soundLaterMs * 1_000L
+        }
+    }
 
     override fun buildVideoRenderers(
         context: Context, extensionRendererMode: Int, mediaCodecSelector: MediaCodecSelector, enableDecoderFallback: Boolean,
@@ -84,6 +96,8 @@ class Decoders(context: Context, private val plainSound: Boolean = false, privat
     }
 
     companion object {
+        /** By how much what's playing is to have its sound later than its picture; sooner when it's less than 0. */
+        @Volatile var soundLaterMs = 0
         /** Kinds of sound that the TV has a decoder for which doesn't work. */
         private val mute: MutableSet<String> = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap())
         /** From now on the app works this kind of sound out itself. False when it can't, or already does. */

@@ -236,6 +236,14 @@ object SelfTest {
         vm.showsDetails = true; pb.nextSpeed(); pb.nextSpeed(); delay(1_500); val at0 = pb.player().currentPosition; val t0 = System.currentTimeMillis(); delay(5_000)
         val quick = (pb.player().currentPosition - at0) / (System.currentTimeMillis() - t0).toFloat(); check(pb.speed == 1.5f && quick in 1.35f..1.65f, "one and a half times as fast ($quick)")
         repeat(3) { pb.nextSpeed(); delay(300) }; check(pb.speed == 1f, "and as usual again"); vm.showsDetails = false; moving("the film at the usual speed again")
+        // Words and lips: the picture follows a clock that can be moved
+        run {
+            val p0 = pb.player().currentPosition; val t1 = System.currentTimeMillis()
+            fun ahead() = (pb.player().currentPosition - p0) - (System.currentTimeMillis() - t1)
+            delay(1_000); val before = ahead(); vm.moveSound(600, false); delay(2_500); val later = ahead(); vm.moveSound(-900, false); delay(3_000); val sooner = ahead()
+            check(later - before in 400..800 && sooner - before in -500..-100, "the sound 600 ms later and then 300 ms sooner than the picture (${later - before}, ${sooner - before})")
+            check(vm.soundMoved == -300 && vm.settings.lips == 0, "only for this one"); vm.moveSound(300, false); delay(1_500); check(vm.settings.lipsOf.isEmpty(), "and nothing is left of it"); moving("the film goes on")
+        }
         // It ends, and the page it came from is there again
         pb.seekBy(pb.ui.durationMs - 6_000 - pb.ui.positionMs); check(until(30_000) { !pb.isOpen }, "when a film is over the player closes")
 

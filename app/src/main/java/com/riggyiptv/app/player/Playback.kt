@@ -40,6 +40,7 @@ import com.riggyiptv.app.core.ContentKind
 import com.riggyiptv.app.core.Errors
 import com.riggyiptv.app.core.MediaRef
 import com.riggyiptv.app.core.PaceMeter
+import com.riggyiptv.app.core.soundKey
 import com.riggyiptv.app.data.Http
 import com.riggyiptv.app.data.Trouble
 import kotlinx.coroutines.CoroutineScope
@@ -195,6 +196,14 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         val s = if (!autoplay || stays || ui.error != null || scrubTo != null || ui.durationMs < 120_000L || left !in 0..NEXT_MS || nextEpisode == null) null else ((left + 999) / 1000).toInt()
         if (s != upNext) upNext = s
     }
+
+    // ---------- lips and words ----------
+
+    /** By how many milliseconds the sound comes later than the picture: for everything, and for some channels and films besides. */
+    var laterBy: (String) -> Int = { 0 }
+    private fun lips() { Decoders.soundLaterMs = current?.let { laterBy(soundKey(it.ref, it.parentId)) } ?: 0 }
+    /** It has been changed. */
+    fun lipsMoved() = lips()
 
     // ---------- speed ----------
 
@@ -446,11 +455,8 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         val url = candidates[candidateIndex.coerceIn(0, candidates.lastIndex)]
         val hls = forceHls ?: looksLikeHls(url)
         usingHls = hls
-        // Recordings are as loud as their channel, and episodes as each other.
-        EvenSound.playing = when (item.ref.kind) {
-            ContentKind.CATCHUP -> "${item.ref.playlistId}|${ContentKind.LIVE}|${item.ref.id.substringBefore('|')}"
-            else -> item.parentId.ifBlank { item.ref.key }
-        }
+        EvenSound.playing = soundKey(item.ref, item.parentId)
+        lips()
         val p = player()
         if (p.playbackParameters.speed != speed) p.setPlaybackSpeed(speed)
         ui = ui.copy(error = null, buffering = true)
