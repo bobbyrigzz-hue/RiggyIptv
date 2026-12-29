@@ -212,12 +212,19 @@ final class RiggyPipPlayback: NSObject, AVPictureInPictureSampleBufferPlaybackDe
 final class SoundTap: @unchecked Sendable {
     static let shared = SoundTap()
     private let lock = NSLock()
-    private var kept: [SoundLine.Stretch] = [], on = false
-    func listen(_ yes: Bool) { lock.lock(); on = yes; if yes { kept = [] }; lock.unlock() }
-    func add(_ s: SoundLine.Stretch) { lock.lock(); if on, kept.count < 600 { kept.append(s) }; lock.unlock() }
-    /// How long it was, how often a piece wasn't joined to the one before, the loudest of it, and how much of it isn't the tone.
-    func heard(tone hz: Double) -> (seconds: Double, holes: Int, top: Float, rest: Double) {
-        lock.lock(); let all = kept; lock.unlock()
+    private var kept: [SoundLine.Stretch] = [], on = false, late = 0.0
+    func listen(_ yes: Bool) { lock.lock(); on = yes; if yes { kept = []; late = 0 }; lock.unlock() }
+    /// `now`: where the clock is, if it's running. What comes after its time isn't heard.
+    func add(_ s: SoundLine.Stretch, now: Double?) {
+        lock.lock(); defer { lock.unlock() }
+        guard on, kept.count < 600 else { return }
+        kept.append(s)
+        if let now, Double(s.start) / 48_000 < now { late += Double(s.end - s.start) / 48_000 }
+    }
+    /// How long it was, how often a piece wasn't joined to the one before, the loudest of it, how much of it isn't the tone, and
+    /// how much of it came too late to be heard.
+    func heard(tone hz: Double) -> (seconds: Double, holes: Int, top: Float, rest: Double, late: Double) {
+        lock.lock(); let all = kept, late = late; lock.unlock()
         var holes = 0, top: Float = 0, n = 0, rests: [Double] = []
         for (i, s) in all.enumerated() {
             if i > 0, s.start != all[i - 1].end { holes += 1 }
@@ -227,7 +234,7 @@ final class SoundTap: @unchecked Sendable {
             for j in 0..<2_400 { let v = Double(s.samples[2 * j]), w = 2 * .pi * hz * Double(j) / 48_000; c += v * cos(w); d += v * sin(w); p += v * v }
             if p > 0 { rests.append((max(0, p - (c * c + d * d) / 1_200) / p).squareRoot()) }
         }
-        return (Double(n) / 48_000, holes, top, rests.sorted().dropLast(rests.count / 10).last ?? 1)
+        return (Double(n) / 48_000, holes, top, rests.sorted().dropLast(rests.count / 10).last ?? 1, late)
     }
 }
 #endif
@@ -346,6 +353,11 @@ private final class Session {
     private var _soundBreaks = 0, _soundPlayed = 0
     var soundLine: (breaks: Int, seconds: Double) { locked { (_soundBreaks, Double(_soundPlayed) / Double(outRate)) } }
     private var _startWait = Date()
+    /// When the clock starts, stops and goes on.
+    private var _rule: ClockRule
+    /// How far the pictures have been read, whether the phone has room for more of either, and where parts of them are missing.
+    private var _readTo = 0.0, _fullVideo = false, _fullAudio = false
+    private var _gapsVideo: [(from: Double, to: Double)] = [], _gapsAudio: [(from: Double, to: Double)] = []
     /// Very small copies of the picture, now and then, while something wants its light.
     private var _spots: [(t: Double, rgb: [UInt8])] = []
     private var _wantsSpots = false
@@ -387,6 +399,7 @@ private final class Session {
         self.userAgent = userAgent
         self.referrer = referrer
         self.live = live
+        _rule = ClockRule(live: live)
         self.previous = previous
         self.layer = layer
         self.audio = audio
@@ -432,8 +445,8 @@ private final class Session {
     private var _io: OpaquePointer?
     private var textDecoders: [Int32: UnsafeMutablePointer<AVCodecContext>] = [:]
     /// Live: correction added to the stream's times when they jump, and the last time seen per track.
-    private var shift = 0.0
-    private var lastSeen: [Int32: Double] = [:]
+    private var times = Timeline()
+    private var reopened: Int32 = 0
     /// Held while pictures or sound are handed to the renderers, so a skip can't interleave with it.
     private let renderLock = NSRecursiveLock()
     private var vIndex: Int32 = -1
@@ -523,7 +536,10 @@ private final class Session {
                     if base == nil, pkt.pointee.pts != NOPTS, let st = stream(si) {
                         base = Double(pkt.pointee.pts) * Double(st.pointee.time_base.num) / Double(st.pointee.time_base.den)
                     }
-                    if si == vIndex { vq.push(pkt) } else { aq.push(pkt) }
+                    if si == vIndex {
+                        vq.push(pkt)
+                        if let st = stream(si), let t = seconds(pkt.pointee.dts != NOPTS ? pkt.pointee.dts : pkt.pointee.pts, st) { locked { _readTo = max(_readTo, t) } }
+                    } else { aq.push(pkt) }
                 }
             } else if let d = textDecoders[si] {
                 readSubtitle(pkt, d)
@@ -550,19 +566,11 @@ private final class Session {
         let raw = pkt.pointee.dts != NOPTS ? pkt.pointee.dts : pkt.pointee.pts
         guard raw != NOPTS else { return true }
         let tb = Double(st.pointee.time_base.num) / Double(st.pointee.time_base.den)
-        var t = Double(raw) * tb + shift
-        if let last = lastSeen[si] {
-            let jump = t - last
-            if jump > 10 || jump < -20 {
-                shift -= jump - 0.04
-                t = last + 0.04
-            } else if jump <= 0, let io = _io, riggy_io_reopened(io) > 0 {
-                return false
-            }
-        }
-        lastSeen[si] = t
-        if shift != 0 {
-            let ticks = Int64(shift / tb)
+        if let io = _io { let n = riggy_io_reopened(io); if n != reopened { reopened = n; times.reconnected() } }
+        let there = Double(raw) * tb
+        guard let t = times.place(there, of: si, lasts: pkt.pointee.duration > 0 ? Double(pkt.pointee.duration) * tb : 0.04) else { return false }
+        let ticks = Int64(((t - there) / tb).rounded())
+        if ticks != 0 {
             if pkt.pointee.pts != NOPTS { pkt.pointee.pts += ticks }
             if pkt.pointee.dts != NOPTS { pkt.pointee.dts += ticks }
         }
@@ -777,6 +785,7 @@ private final class Session {
             _resumeAt = nil
             _firstVideo = nil; _firstAudio = nil
             _lastVideo = 0; _lastAudio = 0
+            _rule = ClockRule(live: live); _readTo = 0; _gapsVideo = []; _gapsAudio = []
             _dropBefore = target
             _startWait = Date()
         }
@@ -875,7 +884,7 @@ private final class Session {
                 if vq.isDrained && !flushedAtEnd {
                     flushedAtEnd = true
                     avcodec_send_packet(vctx, nil); emit(); avcodec_flush_buffers(vctx)
-                    maybeStartClock(force: true)
+                    maybeStartClock(force: aIndex < 0 || aq.isDrained)
                 }
                 continue
             }
@@ -938,12 +947,14 @@ private final class Session {
             lastSpots = t
             locked { _spots.append((t, s)); if _spots.count > 30 { _spots.removeFirst(_spots.count - 30) } }
         }
+        var full = false
         while !layer.isReadyForMoreMediaData && !abort.isSet && vq.serial == serial {
             if layer.status == .failed { layer.flush() }
-            // The renderer is full but nothing is playing yet: start now rather than wait forever.
-            nudgeClock()
+            if !full { full = true; locked { _fullVideo = true } }
+            tick()
             Thread.sleep(forTimeInterval: 0.005)
         }
+        if full { locked { _fullVideo = false } }
         renderLock.lock()
         defer { renderLock.unlock() }
         // Skipped meanwhile: this picture is from before.
@@ -952,8 +963,8 @@ private final class Session {
         layer.enqueue(sb)
         let w = CVPixelBufferGetWidth(pb), h = CVPixelBufferGetHeight(pb)
         locked {
+            if _firstVideo == nil { _firstVideo = t } else if t - _lastVideo > 0.5 { note(&_gapsVideo, _lastVideo, t) }
             _lastVideo = t
-            if _firstVideo == nil { _firstVideo = t }
             _sawVideo = true
             _pictures += 1
             if _videoSize.width != CGFloat(w) || _videoSize.height != CGFloat(h) { _videoSize = CGSize(width: w, height: h) }
@@ -1010,7 +1021,7 @@ private final class Session {
                         if let actx = ctx, let st = stream(current) { avcodec_send_packet(actx, nil); decoded(actx, st); avcodec_flush_buffers(actx) }
                         for s in line.finish() { enqueueAudio(s, serial: serial) }
                     }
-                    maybeStartClock(force: true)
+                    maybeStartClock(force: vIndex < 0 || vq.isDrained)
                 }
                 continue
             }
@@ -1081,63 +1092,80 @@ private final class Session {
                              formatDescription: soundFormat, sampleCount: n, sampleTimingEntryCount: 1, sampleTimingArray: &timing,
                              sampleSizeEntryCount: 1, sampleSizeArray: &size, sampleBufferOut: &sb)
         guard let sb, let audio else { return }
-        while !audio.isReadyForMoreMediaData && !abort.isSet && aq.serial == serial {
-            nudgeClock()
+        let from = Double(s.start) / Double(outRate), to = Double(s.end) / Double(outRate)
+        /// In a channel the sound of the seconds before its first picture comes first. It isn't heard, and would only take up the room.
+        func isBefore() -> Bool { live && locked { !_clockStarted && _resumeAt == nil && _firstVideo.map { to <= $0 } == true } }
+        var full = false, before = isBefore()
+        while !before && !audio.isReadyForMoreMediaData && !abort.isSet && aq.serial == serial {
+            if !full { full = true; locked { _fullAudio = true } }
+            tick()
             Thread.sleep(forTimeInterval: 0.005)
+            before = isBefore()
         }
+        if full { locked { _fullAudio = false } }
         renderLock.lock()
         defer { renderLock.unlock() }
         if abort.isSet || aq.serial != serial { return }
-        if audio.status == .failed { audio.flush() }
-        audio.enqueue(sb)
+        if audio.status == .failed || (before && full) { audio.flush() }
+        if !before { audio.enqueue(sb) }
         #if DEBUG
-        SoundTap.shared.add(s)
+        if !before { SoundTap.shared.add(s, now: clockStarted ? synchronizer?.currentTime().seconds : nil) }
         #endif
         locked {
-            _lastAudio = Double(s.end) / Double(outRate)
-            if _firstAudio == nil { _firstAudio = Double(s.start) / Double(outRate) }
-            _soundPlayed += n
+            if _firstAudio == nil { _firstAudio = from } else if from - _lastAudio > 0.3 { note(&_gapsAudio, _lastAudio, from) }
+            _rule.came(from: from, to: to)
+            _lastAudio = to
+            if !before { _soundPlayed += n }
         }
         maybeStartClock(force: false)
     }
 
     // MARK: clock
 
-    /// A renderer is full while the clock is stopped: start it, unless the other half is about to arrive.
-    private func nudgeClock() {
-        let go = locked { () -> Bool in
-            if _clockStarted { return false }
-            let waited = Date().timeIntervalSince(_startWait)
-            if _resumeAt == nil, (vIndex >= 0 && _firstVideo == nil) || (aIndex >= 0 && _firstAudio == nil), waited < 4 { return false }
-            return true
-        }
-        if go { maybeStartClock(force: true) }
+    /// Remembers where a part is missing; under `lock`.
+    private func note(_ gaps: inout [(from: Double, to: Double)], _ from: Double, _ to: Double) {
+        gaps.append((from, to))
+        if gaps.count > 20 { gaps.removeFirst(10) }
     }
 
-    /// Starts the shared clock once there's a little picture and sound queued, so they begin together.
+    /// Both halves as the clock's rule sees them; under `lock`.
+    private func sides() -> (picture: ClockRule.Side, sound: ClockRule.Side) {
+        (ClockRule.Side(exists: vIndex >= 0, first: _firstVideo, last: _lastVideo, waiting: vq.count > 0, full: _fullVideo, ended: vq.isDrained, gaps: _gapsVideo),
+         ClockRule.Side(exists: aIndex >= 0, first: _firstAudio, last: _lastAudio, waiting: aq.count > 0, full: _fullAudio, ended: aq.isDrained, gaps: _gapsAudio))
+    }
+
+    /// While the phone has no room for more: the clock may have to start, or to leap over a part that's missing.
+    private func tick() { if clockStarted { leap() } else { maybeStartClock(force: false) } }
+
+    /// Where a channel lost a few seconds there's neither picture nor sound: it goes on after that.
+    private func leap() {
+        guard live, let sync = synchronizer, !locked({ _gapsVideo.isEmpty && _gapsAudio.isEmpty }) else { return }
+        renderLock.lock()
+        defer { renderLock.unlock() }
+        let now = sync.currentTime().seconds
+        let go = locked { () -> (Double, Float)? in
+            guard _clockStarted, !_paused else { return nil }
+            _gapsVideo.removeAll { $0.to < now - 1 }; _gapsAudio.removeAll { $0.to < now - 1 }
+            let (v, s) = sides()
+            return _rule.leap(at: now, picture: v, sound: s).map { ($0, _rate) }
+        }
+        if let go { sync.setRate(go.1, time: CMTime(seconds: go.0, preferredTimescale: 90000)) }
+    }
+
+    /// Starts the shared clock once there's a little picture and sound queued, so they begin together. `force`: nothing more comes.
     private func maybeStartClock(force: Bool) {
         guard let sync = synchronizer else { return }
         renderLock.lock()
         defer { renderLock.unlock() }
         let go: (Double, Float)? = locked {
             guard !_clockStarted else { return nil }
-            let waited = Date().timeIntervalSince(_startWait)
-            let rate = _paused ? 0 : _rate
+            let waited = Date().timeIntervalSince(_startWait), rate = _paused ? 0 : _rate, (v, s) = sides()
             if let at = _resumeAt {
-                // Carrying on after running dry: gather a bit more first, so it doesn't stop again.
-                let ahead = max(_lastVideo, _lastAudio) - at
-                guard force || ahead > 1.2 || (waited > 5 && ahead > 0.2) else { return nil }
-                return (at, rate)
+                // Carrying on after running dry: it gathers a bit more first, so it doesn't stop again.
+                let from = _rule.leap(at: at, picture: v, sound: s) ?? at
+                return _rule.goesOn(from: from, picture: v, sound: s, waited: waited, end: force) ? (from, rate) : nil
             }
-            let haveV = vIndex < 0 || _firstVideo != nil, haveA = aIndex < 0 || _firstAudio != nil
-            let any = _firstVideo != nil || _firstAudio != nil
-            guard any, force || (haveV && haveA) || waited > 4 else { return nil }
-            // Start where both have something (or the earliest, when forced), with a little queued.
-            let both = [_firstVideo, _firstAudio].compactMap { $0 }
-            let startAt = force && !(haveV && haveA) ? (both.min() ?? 0) : (both.max() ?? 0)
-            let lead = max(vIndex < 0 ? 0 : _lastVideo, aIndex < 0 ? 0 : _lastAudio) - startAt
-            if !force && lead < (live ? 0.4 : 0.25) && waited < 2 { return nil }
-            return (startAt, rate)
+            return _rule.start(picture: v, sound: s, read: _readTo, waited: waited, end: force).map { ($0, rate) }
         }
         guard let go else { return }
         // The clock is set before anyone may read it, so the old stream's time never shows.
@@ -1157,16 +1185,19 @@ private final class Session {
     private func checkUnderrun() {
         // Also called while waiting for the first pictures, when the reader itself may be stuck on the network.
         if !clockStarted { maybeStartClock(force: false); return }
-        guard let sync = synchronizer, !vq.isDrained, !aq.isDrained, vq.count == 0, aq.count == 0 else { return }
+        leap()
+        guard let sync = synchronizer else { return }
         renderLock.lock()
         defer { renderLock.unlock() }
         let now = sync.currentTime().seconds
         let dry = locked { () -> Bool in
-            guard _clockStarted, !_paused, _pictures > 10 || vIndex < 0 else { return false }
-            guard now > max(vIndex < 0 ? 0 : _lastVideo, aIndex < 0 ? 0 : _lastAudio) - 0.03 else { return false }
+            guard _clockStarted, !_paused, _pictures > 10 || vIndex < 0 || _soundPlayed > 2 * SoundLine.rate else { return false }
+            let (v, s) = sides()
+            guard _rule.runsDry(at: now, picture: v, sound: s, read: _readTo) else { return false }
             _clockStarted = false
             _buffering = true
-            _resumeAt = now
+            // Not a moment later than where the sound ends: it goes on from there.
+            _resumeAt = s.exists && s.last < now && s.last > now - 0.3 ? s.last : now
             _startWait = Date()
             return true
         }

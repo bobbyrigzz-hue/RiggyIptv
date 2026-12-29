@@ -20,8 +20,8 @@ struct ClockRule {
         var full = false
         /// Nothing more of it will come.
         var ended = false
-        /// The last place where a part of it is missing.
-        var gap: (from: Double, to: Double)?
+        /// Where a part of it is missing.
+        var gaps: [(from: Double, to: Double)] = []
 
         /// How much there is from a place on.
         func ahead(of at: Double) -> Double { full && last > at ? .infinity : last - at }
@@ -34,13 +34,14 @@ struct ClockRule {
 
     init(live: Bool = false) { self.live = live }
 
-    /// Where to start, or nil to wait for more. `waited` is how long it has done that, `end` that nothing more will come.
-    mutating func start(picture v: Side, sound s: Side, waited: Double, end: Bool) -> Double? {
+    /// Where to start, or nil to wait for more. `waited` is how long it has done that, `end` that nothing more will come, and
+    /// `read` how far the pictures have been read.
+    mutating func start(picture v: Side, sound s: Side, read: Double, waited: Double, end: Bool) -> Double? {
         let firsts = [v.exists ? v.first : nil, s.exists ? s.first : nil].compactMap { $0 }
         guard let latest = firsts.max(), let earliest = firsts.min() else { return nil }
         guard (!v.exists || v.first != nil) && (!s.exists || s.first != nil) else {
-            // One of the two isn't there.
-            guard end || waited > 4 else { return nil }
+            // One of the two isn't there. In a film it may be that there just isn't any sound at this place.
+            guard end || waited > 4 || (!live && v.first != nil && waited > 1 && read - earliest > 8) else { return nil }
             silent = s.exists && s.first == nil
             return earliest
         }
@@ -80,10 +81,10 @@ struct ClockRule {
 
     /// A channel that lost a few seconds on its way: where to go on, when there's neither picture nor sound at `now`.
     func leap(at now: Double, picture v: Side, sound s: Side) -> Double? {
-        let gaps = [v.exists && v.first != nil ? v.gap : nil, s.exists && s.first != nil && !silent ? s.gap : nil].compactMap { $0 }
-        guard live, let to = gaps.map(\.to).min(), gaps.count == (v.exists && v.first != nil ? 1 : 0) + (s.exists && s.first != nil && !silent ? 1 : 0),
-              gaps.allSatisfy({ now > $0.from - 0.03 }), to > now + 0.3 else { return nil }
-        return to
+        guard live else { return nil }
+        let both = (v.exists && v.first != nil ? [v] : []) + (s.exists && s.first != nil && !silent ? [s] : [])
+        let ends = both.compactMap { side in side.gaps.first { now > $0.from - 0.03 && now < $0.to - 0.3 }?.to }
+        return ends.count == both.count ? ends.min() : nil
     }
 
     /// A piece of sound has arrived. One that comes back has to do so for a while before it's waited for again.

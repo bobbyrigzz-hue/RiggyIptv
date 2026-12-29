@@ -795,7 +795,7 @@ do {
             if got > 0 { if v.first == nil { v.first = 0 }; v.full = seenTo > limit; v.last = max(v.last, min(seenTo, limit)) ; v.waiting = seenTo > limit }
             let from = m.soundFrom ?? -m.lag
             if got > 0, heard > from { if s.first == nil { s.first = from; s.last = from }; if heard > s.last { r.came(from: s.last, to: heard) }; s.last = max(s.last, heard) }
-            for g in m.lost { if seenTo > g.0 { v.last = max(v.last, min(g.1, g.0)); if seenTo >= g.1 { v.gap = g } }; if heard > g.0, heard >= g.1 { s.gap = g } }
+            for g in m.lost { if seenTo > g.0 { v.last = max(v.last, min(g.1, g.0)); if seenTo >= g.1 { v.gaps = [(g.0, g.1)] } }; if heard >= g.1 { s.gaps = [(g.0, g.1)] } }
             let end = got >= m.length; v.ended = end; s.ended = end
             if !old, running, let to = r.leap(at: now, picture: v, sound: s) { seen.leapt += to - now; now = to }
             if running {
@@ -812,7 +812,7 @@ do {
                     let a = [v.first, s.first].compactMap { $0 }.max()!
                     if max(v.last, s.last) - a < (m.live ? 0.4 : 0.25), w < 2 { continue }
                     running = true; now = a; seen.began = t; seen.at = a
-                } else if let a = r.start(picture: v, sound: s, waited: w, end: end) { running = true; now = a; seen.began = t; seen.at = a }
+                } else if let a = r.start(picture: v, sound: s, read: seenTo, waited: w, end: end) { running = true; now = a; seen.began = t; seen.at = a }
             }
         }
         return seen
@@ -843,6 +843,7 @@ do {
     // Films.
     let film = play(Mux(lag: 0.2, burst: 40, live: false)); check(film.began < 0.2 && film.stops == 0 && film.missing == 0, "a film: \(told(film))")
     let quiet = play(Mux(burst: 40, live: false, soundFrom: 6)); check(quiet.at == 0 && quiet.began < 1.7 && quiet.stops == 0, "a film whose sound begins after six seconds: \(told(quiet))")
+    let mute = play(Mux(burst: 40, live: false, soundFrom: 60)); check(mute.at == 0 && mute.began < 1.3 && mute.stops == 0, "a place in a film without sound for a minute: \(told(mute))")
     let short = play(Mux(lag: 0, burst: 40, live: false, length: 0.2)); check(short.began >= 0 && short.stops == 0, "a film of a fifth of a second: \(told(short))")
     let slow = play(Mux(lag: 0.5, burst: 1, live: false, holes: (0..<12).map { (5 + 4 * Double($0), 6.5 + 4 * Double($0)) })); check(slow.missing < 0.1, "a film over a poor connection: \(told(slow))")
 

@@ -42,7 +42,7 @@ enum SelfTest {
     private static func sound(_ what: String, _ hz: Double) async {
         _ = await until(12) { SoundTap.shared.heard(tone: hz).seconds > 6 }
         let h = SoundTap.shared.heard(tone: hz); SoundTap.shared.listen(false)
-        check(h.seconds > 4 && h.holes == 0 && h.top <= 0.981 && h.rest < 0.02, "the sound of \(what): \(String(format: "%.1f s, %d holes, at most %.3f, %.2f %% that isn't the tone", h.seconds, h.holes, h.top, h.rest * 100))")
+        check(h.seconds > 4 && h.holes == 0 && h.top <= 0.981 && h.rest < 0.02 && h.late < 0.1, "the sound of \(what): \(String(format: "%.1f s, %d holes, at most %.3f, %.2f %% that isn't the tone, %.2f s too late", h.seconds, h.holes, h.top, h.rest * 100, h.late))")
     }
     private static func set(_ q: String) async { _ = try? await Http.data(server! + "/_set?" + q) }
 
@@ -117,6 +117,18 @@ enum SelfTest {
             SoundTap.shared.listen(true)
             model.playChannel(c, context: [c]); await moving("a channel in \(kind)")
             await sound("a channel in \(kind)", 440)
+        }
+        // Channels as they really come: the sound much later than its picture and nothing in store, a part lost on its way, a loop.
+        for (id, kind) in [(27, "whose sound comes much later than its picture"), (28, "that lost four seconds on its way"), (29, "that plays in a loop")] {
+            var c = chans[0]; c.ref.id = "\(id)"; c.name = kind
+            SoundTap.shared.listen(true)
+            model.playChannel(c, context: [c]); await moving("a channel \(kind)")
+            let a = player?.riggy.timeMs ?? 0, t = Date()
+            await sleep(id == 29 ? 16 : 11)
+            let went = Double((player?.riggy.timeMs ?? 0) - a) / 1000, real = Date().timeIntervalSince(t), h = SoundTap.shared.heard(tone: 440)
+            SoundTap.shared.listen(false)
+            check(h.seconds > real - 1 && h.holes == (id == 28 ? 1 : 0) && h.late < 0.3 && abs(went - real - (id == 28 ? 4 : 0)) < 1.3,
+                  "a channel \(kind): \(String(format: "%.1f s went by in %.1f s, %.1f s of sound, %d holes, %.2f s too late", went, real, h.seconds, h.holes, h.late))")
         }
         model.playChannel(chans[5], context: chans); await moving("an ordinary channel after that")
 
