@@ -925,6 +925,16 @@ do {
     let step = 2 * Double.pi * 300 / 48_000, own = Double(most) * step * step; check(Double(corner) < own + 0.0006 && most > 0.04, "turning it on and off can't be heard: \(corner), the tone's own is \(own)")
 }
 
+// What is being played, in words
+eq(Details.picture(width: 1920, height: 1080, interlaced: false, perSecond: 49.98, codec: "h264"), "1920 × 1080, 50 pictures a second, H.264", "a picture in words")
+eq(Details.picture(width: 720, height: 576, interlaced: true, perSecond: 25, codec: "mpeg2video"), "720 × 576 interlaced, 25 pictures a second, MPEG-2", "an old one")
+eq(Details.picture(width: 0, height: 0, interlaced: false, perSecond: 0, codec: ""), "", "none")
+eq(Details.sound(codec: "ac3", channels: 6, hz: 48_000), "Dolby Digital 5.1, 48 kHz", "sound in words")
+eq(Details.sound(codec: "aac", channels: 2, hz: 44_100), "AAC stereo, 44.1 kHz", "and stereo")
+eq(Details.megabits(bytes: 5_000_000, seconds: 8), "5.0 Mbit/s", "how fast"); eq(Details.megabits(bytes: 25_000_000, seconds: 8), "25 Mbit/s", "and faster")
+check(Details.megabits(bytes: 1, seconds: 0) == "" && Details.evened(1) == "as it is" && Details.evened(1.6) == "4 dB louder" && Details.evened(0.5) == "6 dB quieter" && Details.evened(0) == "as it is", "louder and quieter")
+check(Details.sentAs("mov,mp4,m4a,3gp,3g2,mj2") == "MP4" && Details.sentAs("matroska,webm") == "MKV" && Details.sentAs("hls") == "HLS, in short parts" && Details.sentAs("mpegts") == "MPEG-TS" && Details.sentAs("avi") == "AVI" && Details.sentAs("") == "", "how it's packed")
+
 // A guide that is an hour off
 do {
     let hour = 3_600_000, now = 1_766_840_400_000, file = tmp.appendingPathComponent("shifted.guide"), w = try! GuideWriter(file)
