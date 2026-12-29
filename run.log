@@ -22,3 +22,21 @@ ok    seven quick presses end on the right channel
 ok    quick channel changes (2.6 s, clock +1999 ms)
 ok    pause holds the picture
 ok    play carries on (1.6 s, clock +2974 ms)
+ok    the channel after it (3.7 s, clock +2000 ms)
+ok    the last channel again (2.3 s, clock +1971 ms)
+ok    it's the one from before
+ok    and back (2.3 s, clock +1500 ms)
+ok    back at the other one
+ok    mini player keeps playing (0.8 s, clock +1486 ms)
+ok    another channel opened from the mini player (2.8 s, clock +1498 ms)
+ok    a new channel opens full screen
+ok    a channel in HEVC (3.3 s, clock +2000 ms)
+FAIL  the sound of a channel in HEVC: 6.0 s, 1 holes, at most 0.134, 2.03 % that isn't the tone   [pos 3766 len 0 playing true buffering false alt true engine playing error - ]
+ok    a channel in HEVC with ten bits (2.4 s, clock +1500 ms)
+FAIL  the sound of a channel in HEVC with ten bits: 6.9 s, 1 holes, at most 0.134, 1.97 % that isn't the tone   [pos 5199 len 0 playing false buffering true alt true engine playing error - ]
+ok    a channel in MPEG-2 with MP2 sound (2.6 s, clock +1500 ms)
+FAIL  the sound of a channel in MPEG-2 with MP2 sound: 6.1 s, 1 holes, at most 0.092, 0.10 % that isn't the tone   [pos 3770 len 0 playing true buffering false alt true engine playing error - ]
+ok    a channel in AC-3 sound (2.3 s, clock +1500 ms)
+FAIL  the sound of a channel in AC-3 sound: 6.0 s, 1 holes, at most 0.089, 0.01 % that isn't the tone   [pos 4119 len 0 playing true buffering false alt true engine playing error - ]
+ok    a channel in E-AC-3 sound (2.8 s, clock +2001 ms)
+FAIL  the sound of a channel in E-AC-3 sound: 6.1 s, 1 holes, at most 0.088, 0.01 % that isn't the tone   [pos 3879 len 0 playing true buffering false alt true engine playing error - ]
