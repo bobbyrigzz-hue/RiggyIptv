@@ -17,13 +17,13 @@ categories, 2 with a line for each, 3 only when asked for the package, 4 not at 
 "days" is how long recordings are kept, "named" for how many of those days there are programme names.
 GET /_stats  -> {"connections":…, "refused":…, "overlaps":…}     GET /_set?linger=1.5&drop=0
 """
-import base64, datetime, json, mmap, os, re, secrets, ssl, sys, threading, time
+import base64, datetime, json, mmap, os, random, re, secrets, ssl, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 port, media = int(sys.argv[1]), sys.argv[2]
 tls = int(sys.argv[3]) if len(sys.argv) > 5 else 0
-cfg = {"linger": 1.0, "drop": 0, "livedrop": 0, "limit": 1, "big": 0, "heavy": 0, "weather": "partlycloudy_night", "move": 0, "days": 7, "named": 5, "wrap": 0, "leap": 0, "vip": 0, "down": 0}
+cfg = {"linger": 1.0, "drop": 0, "livedrop": 0, "limit": 1, "big": 0, "heavy": 0, "weather": "partlycloudy_night", "move": 0, "days": 7, "named": 5, "wrap": 0, "leap": 0, "vip": 0, "down": 0, "line": 0, "lose": 0}
 lock = threading.Lock()
 active, released, tokens = 0, 0.0, {}
 stats = {"connections": 0, "refused": 0, "log": []}
@@ -118,15 +118,19 @@ class H(BaseHTTPRequestHandler):
             rate = len(data) / secs; began = time.time(); sent = 0; burst = rate * 3
             off = 0 if heavy else int(began % secs * rate) // TS * TS
             if cfg["wrap"]: off = int((secs - cfg["wrap"]) * rate) // TS * TS
-            leap = 0
+            leap = 0; r, line, last = random.Random(sid), 0.0, began
             if cfg["leap"]: off = 0; leap = int(cfg["leap"] * rate) // TS * TS
             while True:
                 if cfg["livedrop"] and time.time() - began > cfg["livedrop"]: return
-                due = (time.time() - began) * rate + burst - sent
+                now = time.time(); due = (now - began) * rate + burst - sent
+                # "line=0.8": no more comes through than eight tenths of what the channel needs. "lose=0.01": so many of its packets never come.
+                if cfg["line"]: line = min(line + (now - last) * rate * cfg["line"], rate); last = now; due = min(due, line)
                 if due < TS * 50: time.sleep(0.03); continue
                 n = min(int(due) // TS * TS, len(data) - off)
                 if leap and sent < leap: n = min(n, leap - sent)
-                self.wfile.write(data[off:off + n]); sent += n; off = (off + n) % len(data)
+                out = data[off:off + n]
+                if cfg["lose"] and sent > rate * 2: out = b"".join(out[i:i + TS] for i in range(0, n, TS) if r.random() >= cfg["lose"])
+                self.wfile.write(out); sent += n; line -= n; off = (off + n) % len(data)
                 if leap and sent == leap: off += int(20 * rate) // TS * TS; leap = 0
         if "/timeshift/" in p:
             m = re.search(r"/timeshift/[^/]+/[^/]+/(\d+)/(\d{4}-\d\d-\d\d):(\d\d)-(\d\d)/(\d+)\.(\w+)$", p)

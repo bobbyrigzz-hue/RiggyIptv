@@ -151,6 +151,26 @@ object SelfTest {
         vm.setPlainSound(true); moving("it goes on with the sound worked out here"); check(vm.playback.plainSound && (pb.player().audioDecoderCounters?.renderedOutputBufferCount ?: 0) > 10, "and has sound")
         vm.setPlainSound(false); moving("and with the TV's own way again")
 
+        // Damaged on its way: what's left of a piece of Dolby sound isn't played, and the channel goes on
+        for ((id, kind) in listOf(23 to "Dolby Digital", 24 to "Dolby Digital Plus 5.1")) {
+            get("/_set?lose=0.01")
+            val c = chans[0].copy(ref = chans[0].ref.copy(id = "$id"), name = kind)
+            val before = com.riggyiptv.app.core.Dolby.left
+            vm.playChannel(c, listOf(c)); moving("a damaged channel in $kind"); delay(12_000)
+            val left = com.riggyiptv.app.core.Dolby.left - before
+            check(left > 1 && pb.ui.error == null && pb.ui.playing, "$left damaged pieces of its sound weren't played")
+            get("/_set?lose=0"); moving("it goes on")
+        }
+        // A line that brings less than the channel needs: it stops seldom, and it isn't opened anew for that
+        run {
+            get("/_set?line=0.8")
+            pb.step(1); vm.playChannel(chans[8], chans); moving("a channel over a thin line")
+            val before = opened(); var waits = 0; var was = false; var waited = 0
+            repeat(600) { delay(100); val b = pb.ui.buffering; if (b) waited++; if (b && !was) waits++; was = b }
+            check(waits in 1..5 && opened() == before && pb.ui.error == null, "over a thin line: it stopped $waits times in a minute, for ${waited / 10} s, opened again ${opened() - before} times")
+            get("/_set?line=0"); moving("the line is fast enough again", 40_000)
+        }
+
         get("/_set?livedrop=5")
         pb.step(1); moving("a channel with drops starts")
         var stops = 0

@@ -20,10 +20,14 @@ class Dolby {
         if (whole) counts = true
         wrong += ((if (whole) 0.0 else 1.0) - wrong) * 0.08
         if (wrong > 0.7) counts = false
-        return whole || !counts
+        return (whole || !counts).also { if (!it) left++ }
     }
 
     companion object {
+        /** How many weren't played since the app was opened; the tests look at it. */
+        @Volatile var left = 0
+            private set
+
         /** Every piece in the first [count] bytes; null if there's nothing that can be told. */
         @JvmStatic
         fun whole(p: ByteBuffer, count: Int): Boolean? {
