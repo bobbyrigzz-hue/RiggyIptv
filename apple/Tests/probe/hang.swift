@@ -18,11 +18,11 @@ func pictures(_ path: String, lose: Double, seed: UInt64) -> [Unit] {
     var count: [Int: Int] = [:]
     for i in 0..<n { count[Int(d[i * 188 + 1] & 31) << 8 | Int(d[i * 188 + 2]), default: 0] += 1 }
     let pid = count.filter { $0.key != 8191 }.max { $0.value < $1.value }!.key
-    var r = Random(s: seed), out: [Unit] = [], hurt = false
+    var r = Random(s: seed), out: [Unit] = []
     for i in 0..<n {
         let p = i * 188
         guard Int(d[p + 1] & 31) << 8 | Int(d[p + 2]) == pid else { continue }
-        if i > 1500, r.next() < lose { hurt = true; if !out.isEmpty { out[out.count - 1].hurt = true }; continue }
+        if i > 1500, r.next() < lose { if !out.isEmpty { out[out.count - 1].hurt = true }; continue }
         var a = p + 4
         if d[p + 3] & 0x20 != 0 { a += 1 + Int(d[a]) }
         guard d[p + 3] & 0x10 != 0, a < p + 188 else { continue }
@@ -30,7 +30,7 @@ func pictures(_ path: String, lose: Double, seed: UInt64) -> [Unit] {
             let b = a + 9
             var t = 0
             if d[a + 7] & 0x80 != 0 { t = Int(d[b] >> 1 & 7) << 30 | Int(d[b + 1]) << 22 | Int(d[b + 2] >> 1) << 15 | Int(d[b + 3]) << 7 | Int(d[b + 4] >> 1) }
-            out.append(Unit(d: [], at: Double(t) / 90000, hurt: hurt)); hurt = false
+            out.append(Unit(d: [], at: Double(t) / 90000, hurt: false))
             a = b + Int(d[a + 8])
         }
         if !out.isEmpty { out[out.count - 1].d += d[a..<p + 188] }
