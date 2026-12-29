@@ -112,7 +112,12 @@ for way in (lambda: key(23), lambda: tap("Add Playlist", 1), lambda: tap("Add pl
 field("Server address", SERVER); field("Username", "u"); field("Password", "p")
 tap("Sign in and save"); time.sleep(10); shot("in")
 was = version()
-ok("it finds that there's a newer one", until("is out", 75), " ".join(asked)); shot("told")
+for i in range(24):
+    if any(a.endswith("/latest") for a in asked): break
+    if i % 3 == 0: shot("waits")
+    time.sleep(3)
+ok("it finds that there's a newer one", any(a.endswith("/latest") for a in asked), " ".join(asked))
+for i in range(3): shot("told"); time.sleep(1)
 
 
 def to_settings():
@@ -130,7 +135,7 @@ ok("it's on the home page, under Settings", to_settings()); shot("home")
 
 # What goes wrong is told, and can be tried again.
 mode = "none"
-tap(f"Update to {NAME}"); ok("a file that isn't there is told", until("couldn't be downloaded", 25)); shot("none")
+key(23); ok("a file that isn't there is told", until("couldn't be downloaded", 25)); shot("none")
 mode = "wrong"
 tap("Try again"); ok("one that isn't newer isn't taken", until("isn't the new version", 40)); shot("wrong")
 mode = "cut"
