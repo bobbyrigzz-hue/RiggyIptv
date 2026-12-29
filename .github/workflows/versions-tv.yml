@@ -64,6 +64,8 @@ jobs:
           target: android-tv
           arch: x86
           ram-size: 1536M
+          # The image of Android 10 gives an app only 16 MB otherwise, a tenth of what a TV does.
+          heap-size: 192M
           profile: tv_1080p
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
