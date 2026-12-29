@@ -28,7 +28,9 @@ Up to date for version 2.5.0.
 ## Update now
 
 - The first time, Android asks to allow RiggyIPTV to install apps (Settings there → turn on
-  RiggyIPTV → Back). On Android 6 and 7 one switch, "Unknown sources", is for all apps.
+  RiggyIPTV → Back). The update then goes on by itself. Android 11 (Fire OS 8) closes RiggyIPTV at that
+  moment: open it again within a quarter of an hour, and it goes on there. On Android 6 and 7 one switch,
+  "Unknown sources", is for all apps.
 - A TV needs about 60 MB of free space for an update.
 
 ## Not in the app

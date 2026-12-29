@@ -89,8 +89,11 @@ branch **main**, folder **/docs**, then **Save**. After a minute or two the page
 
 1. Upload the new `RiggyIPTV-source.zip` to the repository using the same file name. GitHub replaces
    the old file. Then commit; the build runs automatically.
-2. On the Fire TV, open Downloader, enter the same link, select **Install**, and confirm
-   **Install update**. Playlists, favourites and history are kept.
+2. On the Fire TV, with RiggyIPTV 2.5.0 or newer: **Settings → Update now → Install**. The app says so
+   itself within a day. The first time, the TV asks to allow RiggyIPTV to install apps: choose
+   **Settings**, turn RiggyIPTV on and press **Back**.
+   With an older version: open Downloader, enter the same link, select **Install**, and confirm
+   **Install update**. Playlists, favourites and history are kept either way.
 
 ## Troubleshooting
 
