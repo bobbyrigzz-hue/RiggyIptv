@@ -538,8 +538,6 @@ private final class Session {
     private var base: Double?
     private let vq = PacketQueue()
     private let aq = PacketQueue()
-    private var vThread: Thread?
-    private var aThread: Thread?
     private var vRunning = false
     private var aRunning = false
     private let threadsCond = NSCondition()
@@ -913,13 +911,13 @@ private final class Session {
             vRunning = true
             let t = Thread { [self] in self.videoLoop(); threadsCond.lock(); vRunning = false; threadsCond.broadcast(); threadsCond.unlock() }
             t.name = "RiggyEngine.video"; t.qualityOfService = .userInitiated
-            vThread = t; t.start()
+            t.start()
         }
         if aIndex >= 0 {
             aRunning = true
             let t = Thread { [self] in self.audioLoop(); threadsCond.lock(); aRunning = false; threadsCond.broadcast(); threadsCond.unlock() }
             t.name = "RiggyEngine.audio"; t.qualityOfService = .userInteractive
-            aThread = t; t.start()
+            t.start()
         }
     }
 
