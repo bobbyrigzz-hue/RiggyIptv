@@ -1,0 +1,42 @@
+# Asks Apple's own parts something that's nowhere written down (apple/Tests/probe), on the first Mac that's free.
+name: Ask a Mac
+on:
+  workflow_dispatch:
+  push:
+    branches: [riggy-2-probe]
+permissions:
+  contents: read
+concurrency:
+  group: probe-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ask:
+    strategy:
+      fail-fast: false
+      matrix: { mac: [macos-14, macos-15, macos-26, macos-15-intel, macos-26-intel] }
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 25
+    steps:
+      - run: echo "${{ matrix.mac }}" > /tmp/mac.txt
+      - name: Am I the first?
+        id: first
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with: { name: mac, path: /tmp/mac.txt, retention-days: 5 }
+      - uses: actions/checkout@v4
+        if: steps.first.outcome == 'success'
+      - if: steps.first.outcome == 'success'
+        timeout-minutes: 20
+        run: |
+          uname -m; sw_vers; sysctl -n machdep.cpu.brand_string
+          for f in apple/Tests/probe/*.swift; do
+            n=$(basename $f .swift); echo "== $n on the Mac"
+            swiftc -O "$f" -o /tmp/$n && (/tmp/$n & p=$!; (sleep 150; kill $p 2>/dev/null) & wait $p) || true
+          done
+          xcrun simctl list devices available | grep iPhone | tail -3
+          d=$(xcrun simctl list devices available | grep iPhone | tail -1 | sed 's/.*(\([0-9A-F-]*\)) (.*/\1/'); echo "simulator $d"
+          xcrun simctl boot $d && xcrun simctl bootstatus $d > /dev/null
+          for f in apple/Tests/probe/*.swift; do
+            n=$(basename $f .swift); echo "== $n in the simulator"
+            swiftc -O -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target $(uname -m)-apple-ios17.0-simulator "$f" -o /tmp/sim-$n && (xcrun simctl spawn $d /tmp/sim-$n & p=$!; (sleep 200; kill $p 2>/dev/null) & wait $p) || true
+          done
