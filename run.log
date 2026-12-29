@@ -6,3 +6,19 @@ ok    lists are saved
 ok    saved lists open the same as the provider's
 ok    saved categories match
 ok    a capital H in the address is put right
+      slow: provider said busy 0 times so far, 1 connections
+ok    an address with a capital H plays in our engine (4.7 s, clock +1939 ms)
+ok    an https channel plays in our engine (3.5 s, clock +1501 ms)
+ok    the next https channel (2.4 s, clock +1502 ms)
+      slow: provider said busy 3 times so far, 4 connections
+ok    an https film plays in our engine (4.1 s, clock +1458 ms)
+      slow: provider said busy 7 times so far, 6 connections
+ok    skipping in an https film (5.7 s, clock +1629 ms)
+ok    a channel starts (3.8 s, clock +1500 ms)
+ok    next channel 1 (2.5 s, clock +1501 ms)
+ok    next channel 2 (2.3 s, clock +1500 ms)
+ok    next channel 3 (1.9 s, clock +1500 ms)
+ok    seven quick presses end on the right channel
+ok    quick channel changes (2.6 s, clock +1999 ms)
+ok    pause holds the picture
+ok    play carries on (1.6 s, clock +2974 ms)
