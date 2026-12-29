@@ -20,6 +20,13 @@ RiggyIPTV has been redesigned from top to bottom.
 - Room light: the picture that's playing lights the page around it
 - Lock screen and headphone buttons work while you watch
 - Clearer sound in films, series and channels: no crackle, and surround sound no longer distorts in loud scenes
+- Even volume: loud and quiet channels, films and adverts play equally loud. Turn it on in Settings, under Watching
+- Lip sync: if words and lips don't match, move the sound until they do, for one channel or for everything
+- Send to your TV: scan the code that RiggyIPTV shows on a TV, and your playlist and favourites appear there. Nothing to type with the remote
+- The TV guide can be moved by half hours if your provider's times are wrong
+- Open the app with the channel you watched last, if you like
+- Continue watching goes on with the next episode by itself
+- Details of the picture and sound, in the player's menu
 - Channel changes and skipping are steadier: the app waits exactly as long as your provider needs, and no longer
 - Channels on https servers play
 - Flick across the small picture to change channel
@@ -27,6 +34,10 @@ RiggyIPTV has been redesigned from top to bottom.
 ## Promotional text
 
 A new look, a TV guide you can swipe through, and a second layout for people who like a classic TV box.
+
+## If Apple asks about the camera
+
+It's used for one thing: reading the QR code that RiggyIPTV shows on a TV, on the page "Send to your TV" (Playlists). Nothing is recorded or sent. To try it without a TV: open Playlists on a second iPhone or iPad with RiggyIPTV; "Add from another phone" shows the same kind of code.
 
 ## Before you submit
 
