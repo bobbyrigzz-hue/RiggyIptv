@@ -81,14 +81,14 @@ class H(BaseHTTPRequestHandler):
         if "/live/" in p:
             sid = int(re.search(r"/(\d+)\.\w+$", p).group(1))
             if sid == 99: self.send_response(404); self.end_headers(); return
-            kind = {21: "hevc", 22: "hevc10", 23: "mpeg2", 24: "ac3", 25: "eac3"}.get(sid)
+            kind = {21: "hevc", 22: "hevc10", 23: "mpeg2", 24: "ac3", 25: "eac3", 26: "surround"}.get(sid)
             data = open(os.path.join(media, (kind or "live") + ".ts"), "rb").read(); secs = 20 if kind else 60
             # For the pictures of the app: a coast at sunset instead of coloured bars.
             coast = os.path.join(media, "art", "coast.ts"); scenic = "/live/demo/" in p and not kind and os.path.exists(coast)
             if scenic: data = open(coast, "rb").read(); secs = 20
             self.send_response(200); self.send_header("Content-Type", "video/mp2t"); self.send_header("Connection", "close"); self.end_headers()
             rate = len(data) / secs; began = time.time(); sent = 0; burst = rate * 3
-            off = 0 if scenic else int(began % secs * rate) // TS * TS
+            off = 0 if scenic or kind else int(began % secs * rate) // TS * TS
             while True:
                 if cfg["livedrop"] and time.time() - began > cfg["livedrop"]: return
                 due = (time.time() - began) * rate + burst - sent

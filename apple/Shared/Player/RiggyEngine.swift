@@ -70,6 +70,8 @@ final class RiggyEngine {
     init() {
         synchronizer.addRenderer(view.displayLayer)
         synchronizer.addRenderer(audioRenderer)
+        // For a film that's watched faster or slower: made for voices.
+        audioRenderer.audioTimePitchAlgorithm = .timeDomain
     }
 
     deinit { MainActor.assumeIsolated { session?.cancel() } }
@@ -134,6 +136,7 @@ final class RiggyEngine {
         return max(0, Int(t.seconds * 1000))
     }
     var lastError: String { if case .failed(let m) = state { return m }; return "" }
+    var soundLine: (breaks: Int, seconds: Double) { session?.soundLine ?? (0, 0) }
 
     var rate: Float {
         get { wantedRate }
@@ -202,6 +205,32 @@ final class RiggyPipPlayback: NSObject, AVPictureInPictureSampleBufferPlaybackDe
         }
     }
 }
+
+#if DEBUG
+/// What was handed to the loudspeaker lately, for the self test: its films and channels have one steady tone, so it can be told
+/// what isn't as it should be.
+final class SoundTap: @unchecked Sendable {
+    static let shared = SoundTap()
+    private let lock = NSLock()
+    private var kept: [SoundLine.Stretch] = [], on = false
+    func listen(_ yes: Bool) { lock.lock(); on = yes; if yes { kept = [] }; lock.unlock() }
+    func add(_ s: SoundLine.Stretch) { lock.lock(); if on, kept.count < 600 { kept.append(s) }; lock.unlock() }
+    /// How long it was, how often a piece wasn't joined to the one before, the loudest of it, and how much of it isn't the tone.
+    func heard(tone hz: Double) -> (seconds: Double, holes: Int, top: Float, rest: Double) {
+        lock.lock(); let all = kept; lock.unlock()
+        var holes = 0, top: Float = 0, n = 0, rests: [Double] = []
+        for (i, s) in all.enumerated() {
+            if i > 0, s.start != all[i - 1].end { holes += 1 }
+            n += s.samples.count / 2; top = max(top, s.samples.lazy.map { abs($0) }.max() ?? 0)
+            let k = s.samples.count / 2; guard k >= 2_400, i > 5 else { continue }
+            var c = 0.0, d = 0.0, p = 0.0
+            for j in 0..<2_400 { let v = Double(s.samples[2 * j]), w = 2 * .pi * hz * Double(j) / 48_000; c += v * cos(w); d += v * sin(w); p += v * v }
+            if p > 0 { rests.append((max(0, p - (c * c + d * d) / 1_200) / p).squareRoot()) }
+        }
+        return (Double(n) / 48_000, holes, top, rests.sorted().dropLast(rests.count / 10).last ?? 1)
+    }
+}
+#endif
 
 // MARK: - One stream
 
@@ -313,6 +342,9 @@ private final class Session {
     private var _firstAudio: Double?
     private var _lastVideo: Double = 0
     private var _lastAudio: Double = 0
+    /// How often the sound had to begin anew in this stream, and how much of it was handed to the phone; the tests look at it.
+    private var _soundBreaks = 0, _soundPlayed = 0
+    var soundLine: (breaks: Int, seconds: Double) { locked { (_soundBreaks, Double(_soundPlayed) / Double(outRate)) } }
     private var _startWait = Date()
     /// Very small copies of the picture, now and then, while something wants its light.
     private var _spots: [(t: Double, rgb: [UInt8])] = []
@@ -929,7 +961,7 @@ private final class Session {
         maybeStartClock(force: false)
     }
 
-    private let outRate: Int32 = 48000
+    private let outRate = Int32(SoundLine.rate)
     /// The sound format the converter was made for (sound thread only); it can change with an advert or a film.
     private var soundShape: (Int32, Int32, Int32) = (0, 0, 0)
 
@@ -938,7 +970,7 @@ private final class Session {
         var ctx: UnsafeMutablePointer<AVCodecContext>?
         var noHw: UnsafeMutablePointer<AVBufferRef>?
         var swr: OpaquePointer?
-        var format: CMAudioFormatDescription?
+        var line = SoundLine()
         var framePtr = av_frame_alloc()
         defer {
             if ctx != nil { avcodec_free_context(&ctx) }
@@ -947,32 +979,51 @@ private final class Session {
         }
         guard let frame = framePtr else { return }
         var serial = aq.serial
+        var flushedAtEnd = false
+
+        func decoded(_ actx: UnsafeMutablePointer<AVCodecContext>, _ st: UnsafeMutablePointer<AVStream>) {
+            while !abort.isSet, avcodec_receive_frame(actx, frame) >= 0 {
+                defer { av_frame_unref(frame) }
+                let pts = frame.pointee.best_effort_timestamp != NOPTS ? frame.pointee.best_effort_timestamp : frame.pointee.pts
+                guard let t = seconds(pts, st) else { continue }
+                if let d = locked({ _dropBefore }), t < d - 0.05 { continue }
+                for s in convert(frame, at: t, swr: &swr, line: &line) { enqueueAudio(s, serial: serial) }
+            }
+            locked { _soundBreaks = line.breaks }
+        }
 
         while !abort.isSet {
             let wanted = aIndex
             if wanted != current {
                 if ctx != nil { avcodec_free_context(&ctx) }
                 swr_free(&swr)
+                line.reset()
                 current = wanted
                 if let st = stream(wanted) { ctx = openCodec(st, hardware: false, hw: &noHw) }
             }
-            guard let (pkt, s) = aq.pop() else { checkUnderrun(); if aq.isDrained { maybeStartClock(force: true) }; continue }
-            if s != serial { serial = s; if let ctx { avcodec_flush_buffers(ctx) } }
+            guard let (pkt, s) = aq.pop() else {
+                checkUnderrun()
+                if aq.isDrained {
+                    // The last of it, which waited for what would come after.
+                    if !flushedAtEnd {
+                        flushedAtEnd = true
+                        if let actx = ctx, let st = stream(current) { avcodec_send_packet(actx, nil); decoded(actx, st); avcodec_flush_buffers(actx) }
+                        for s in line.finish() { enqueueAudio(s, serial: serial) }
+                    }
+                    maybeStartClock(force: true)
+                }
+                continue
+            }
+            if s != serial { serial = s; if let ctx { avcodec_flush_buffers(ctx) }; swr_free(&swr); line.reset(); flushedAtEnd = false }
             var p: UnsafeMutablePointer<AVPacket>? = pkt
             defer { av_packet_free(&p) }
             guard pkt.pointee.stream_index == current, let actx = ctx, let st = stream(current) else { continue }
-            guard avcodec_send_packet(actx, pkt) >= 0 else { continue }
-            while !abort.isSet, avcodec_receive_frame(actx, frame) >= 0 {
-                defer { av_frame_unref(frame) }
-                let pts = frame.pointee.best_effort_timestamp != NOPTS ? frame.pointee.best_effort_timestamp : frame.pointee.pts
-                guard let t = seconds(pts, st) else { continue }
-                if let d = locked({ _dropBefore }), t < d - 0.05 { continue }
-                enqueueAudio(frame, at: t, serial: serial, swr: &swr, format: &format)
-            }
+            if avcodec_send_packet(actx, pkt) >= 0 { decoded(actx, st) }
         }
     }
 
-    private func enqueueAudio(_ frame: UnsafeMutablePointer<AVFrame>, at t: Double, serial: Int, swr: inout OpaquePointer?, format: inout CMAudioFormatDescription?) {
+    /// A decoded piece as two channels for the phone, put on the line with those before it (see SoundLine).
+    private func convert(_ frame: UnsafeMutablePointer<AVFrame>, at t: Double, swr: inout OpaquePointer?, line: inout SoundLine) -> [SoundLine.Stretch] {
         let shape = (frame.pointee.sample_rate, frame.pointee.format, frame.pointee.ch_layout.nb_channels)
         if swr != nil && shape != soundShape { swr_free(&swr) }
         if swr == nil {
@@ -983,47 +1034,51 @@ private final class Session {
             let r = swr_alloc_set_opts2(&s, &outLayout, AV_SAMPLE_FMT_FLT, outRate,
                                         &frame.pointee.ch_layout, AVSampleFormat(rawValue: frame.pointee.format), frame.pointee.sample_rate, 0, nil)
             av_channel_layout_uninit(&outLayout)
-            guard r >= 0, s != nil, swr_init(s) >= 0 else { swr_free(&s); return }
+            guard r >= 0, s != nil, swr_init(s) >= 0 else { swr_free(&s); return [] }
             swr = s
         }
-        guard let swr else { return }
+        guard let swr else { return [] }
+        // What the converter still holds of the piece before comes out first.
+        let held = Double(max(0, swr_get_delay(swr, Int64(outRate)))) / Double(outRate)
         let maxOut = swr_get_out_samples(swr, frame.pointee.nb_samples)
-        guard maxOut > 0 else { return }
-        let bytesPerFrame = 8 // 2 channels × Float32
-        var data = Data(count: Int(maxOut) * bytesPerFrame)
-        let produced: Int32 = data.withUnsafeMutableBytes { raw in
+        guard maxOut > 0 else { return [] }
+        var data = [Float](repeating: 0, count: Int(maxOut) * 2)
+        return data.withUnsafeMutableBytes { raw -> [SoundLine.Stretch] in
             var out: UnsafeMutablePointer<UInt8>? = raw.baseAddress?.assumingMemoryBound(to: UInt8.self)
             let input = UnsafeRawPointer(frame.pointee.extended_data).assumingMemoryBound(to: UnsafePointer<UInt8>?.self)
-            return swr_convert(swr, &out, maxOut, input, frame.pointee.nb_samples)
+            let made = swr_convert(swr, &out, maxOut, input, frame.pointee.nb_samples)
+            guard made > 0, let p = raw.baseAddress?.assumingMemoryBound(to: Float.self) else { return [] }
+            return line.add(p, count: Int(made), at: t - held)
         }
-        guard produced > 0 else { return }
-        data.count = Int(produced) * bytesPerFrame
+    }
 
-        if format == nil {
-            var asbd = AudioStreamBasicDescription(mSampleRate: Float64(outRate), mFormatID: kAudioFormatLinearPCM,
-                                                   mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
-                                                   mBytesPerPacket: 8, mFramesPerPacket: 1, mBytesPerFrame: 8,
-                                                   mChannelsPerFrame: 2, mBitsPerChannel: 32, mReserved: 0)
-            var fd: CMAudioFormatDescription?
-            CMAudioFormatDescriptionCreate(allocator: nil, asbd: &asbd, layoutSize: 0, layout: nil, magicCookieSize: 0,
-                                           magicCookie: nil, extensions: nil, formatDescriptionOut: &fd)
-            format = fd
-        }
-        guard let format else { return }
+    private lazy var soundFormat: CMAudioFormatDescription? = {
+        var asbd = AudioStreamBasicDescription(mSampleRate: Float64(outRate), mFormatID: kAudioFormatLinearPCM,
+                                               mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
+                                               mBytesPerPacket: 8, mFramesPerPacket: 1, mBytesPerFrame: 8,   // 2 channels × Float32
+                                               mChannelsPerFrame: 2, mBitsPerChannel: 32, mReserved: 0)
+        var fd: CMAudioFormatDescription?
+        CMAudioFormatDescriptionCreate(allocator: nil, asbd: &asbd, layoutSize: 0, layout: nil, magicCookieSize: 0,
+                                       magicCookie: nil, extensions: nil, formatDescriptionOut: &fd)
+        return fd
+    }()
 
+    private func enqueueAudio(_ s: SoundLine.Stretch, serial: Int) {
+        guard let soundFormat else { return }
+        let n = s.samples.count / 2, len = n * 8
         var block: CMBlockBuffer?
-        let len = data.count
         CMBlockBufferCreateWithMemoryBlock(allocator: nil, memoryBlock: nil, blockLength: len, blockAllocator: nil,
                                            customBlockSource: nil, offsetToData: 0, dataLength: len, flags: 0, blockBufferOut: &block)
-        guard let block else { return }
-        _ = data.withUnsafeBytes { CMBlockBufferReplaceDataBytes(with: $0.baseAddress!, blockBuffer: block, offsetIntoDestination: 0, dataLength: len) }
+        guard n > 0, let block else { return }
+        _ = s.samples.withUnsafeBytes { CMBlockBufferReplaceDataBytes(with: $0.baseAddress!, blockBuffer: block, offsetIntoDestination: 0, dataLength: len) }
 
         var sb: CMSampleBuffer?
+        // To the sample: the next one begins exactly where this one ends.
         var timing = CMSampleTimingInfo(duration: CMTime(value: 1, timescale: outRate),
-                                        presentationTimeStamp: CMTime(seconds: t, preferredTimescale: outRate), decodeTimeStamp: .invalid)
+                                        presentationTimeStamp: CMTime(value: CMTimeValue(s.start), timescale: outRate), decodeTimeStamp: .invalid)
         var size = 8
         CMSampleBufferCreate(allocator: nil, dataBuffer: block, dataReady: true, makeDataReadyCallback: nil, refcon: nil,
-                             formatDescription: format, sampleCount: CMItemCount(produced), sampleTimingEntryCount: 1, sampleTimingArray: &timing,
+                             formatDescription: soundFormat, sampleCount: n, sampleTimingEntryCount: 1, sampleTimingArray: &timing,
                              sampleSizeEntryCount: 1, sampleSizeArray: &size, sampleBufferOut: &sb)
         guard let sb, let audio else { return }
         while !audio.isReadyForMoreMediaData && !abort.isSet && aq.serial == serial {
@@ -1035,9 +1090,13 @@ private final class Session {
         if abort.isSet || aq.serial != serial { return }
         if audio.status == .failed { audio.flush() }
         audio.enqueue(sb)
+        #if DEBUG
+        SoundTap.shared.add(s)
+        #endif
         locked {
-            _lastAudio = t + Double(produced) / Double(outRate)
-            if _firstAudio == nil { _firstAudio = t }
+            _lastAudio = Double(s.end) / Double(outRate)
+            if _firstAudio == nil { _firstAudio = Double(s.start) / Double(outRate) }
+            _soundPlayed += n
         }
         maybeStartClock(force: false)
     }

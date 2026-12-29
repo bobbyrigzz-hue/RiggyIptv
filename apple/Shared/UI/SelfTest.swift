@@ -38,6 +38,12 @@ enum SelfTest {
         let b = c.positionMs
         check(b - a > 700 && b - a < 3500 && c.error == nil && c.usingAlt, "\(what) (\(String(format: "%.1f", started)) s, clock +\(b - a) ms)")
     }
+    /// The sound itself: one unbroken line, never louder than there's room for, and nothing in it but what's in the film.
+    private static func sound(_ what: String, _ hz: Double) async {
+        _ = await until(12) { SoundTap.shared.heard(tone: hz).seconds > 6 }
+        let h = SoundTap.shared.heard(tone: hz); SoundTap.shared.listen(false)
+        check(h.seconds > 4 && h.holes == 0 && h.top <= 0.981 && h.rest < 0.02, "the sound of \(what): \(String(format: "%.1f s, %d holes, at most %.3f, %.2f %% that isn't the tone", h.seconds, h.holes, h.top, h.rest * 100))")
+    }
     private static func set(_ q: String) async { _ = try? await Http.data(server! + "/_set?" + q) }
 
     static func run(_ model: AppModel) async {
@@ -106,9 +112,11 @@ enum SelfTest {
         check(!model.playerMini, "a new channel opens full screen")
 
         // Every kind of picture and sound that channels come in
-        for (id, kind) in [(21, "HEVC"), (22, "HEVC with ten bits"), (23, "MPEG-2 with MP2 sound"), (24, "AC-3 sound"), (25, "E-AC-3 sound")] {
+        for (id, kind) in [(21, "HEVC"), (22, "HEVC with ten bits"), (23, "MPEG-2 with MP2 sound"), (24, "AC-3 sound"), (25, "E-AC-3 sound"), (26, "surround sound as loud as it can be")] {
             var c = chans[0]; c.ref.id = "\(id)"; c.name = kind
+            SoundTap.shared.listen(true)
             model.playChannel(c, context: [c]); await moving("a channel in \(kind)")
+            await sound("a channel in \(kind)", 440)
         }
         model.playChannel(chans[5], context: chans); await moving("an ordinary channel after that")
 
@@ -124,8 +132,10 @@ enum SelfTest {
         // Straight from a channel to films
         for (i, name) in ["MP4 film", "MKV film", "next film straight away"].enumerated() {
             if i > 0 { model.closePlayer() }
+            SoundTap.shared.listen(true)
             model.playMovie(films[i])
             await moving(name + " starts")
+            if i < 2 { await sound(name, i == 0 ? 550 : 660) }
         }
         model.closePlayer(); model.playMovie(films[1]); await moving("MKV film again")
         guard let c = player else { note("FAIL  no player"); note("done"); return }

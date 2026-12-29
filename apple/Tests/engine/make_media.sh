@@ -17,4 +17,6 @@ T="-f lavfi -i testsrc2=s=1280x720:r=25 -f lavfi -i sine=440 -t 20"; A="-c:a aac
 [ -f mpeg2.ts ] || $FF -f lavfi -i testsrc2=s=720x576:r=25 -f lavfi -i sine=440 -t 20 -c:v mpeg2video -g 12 -b:v 3000k -c:a mp2 -b:a 192k -f mpegts mpeg2.ts
 [ -f ac3.ts ] || $FF $T $V -c:a ac3 -b:a 192k -f mpegts ac3.ts
 [ -f eac3.ts ] || $FF $T $V -c:a eac3 -b:a 192k -f mpegts eac3.ts
+# Six channels that are all as loud as they can be: together they're too much for two.
+[ -f surround.ts ] || $FF -f lavfi -i testsrc2=s=1280x720:r=25 -f lavfi -i "sine=440:r=48000,volume=17dB,pan=5.1|c0=c0|c1=c0|c2=c0|c3=0*c0|c4=c0|c5=c0" -t 20 $V -c:a ac3 -b:a 448k -f mpegts surround.ts
 ls -la
