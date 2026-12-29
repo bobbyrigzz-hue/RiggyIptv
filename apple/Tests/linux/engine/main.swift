@@ -171,7 +171,50 @@ func look(from: Double, to: Double) -> Seen {
     }
     e.stop()
 }
+/// "monkey SEED SECONDS": everything that can be done with it, in any order and at any moment. Afterwards it still has to play.
+@MainActor func monkey(_ seed: UInt64, _ secs: Double) async {
+    var x = seed &* 0x9E37_79B9_7F4A_7C15 | 1
+    func r(_ n: Int) -> Int { x ^= x << 13; x ^= x >> 7; x ^= x << 17; return Int(x % UInt64(n)) }
+    set("linger=0.4&drop=0&livedrop=0&limit=1&hold=0")
+    let e = RiggyEngine(), end = hostNow() + secs, from = hostNow()
+    var did: [String] = [], steps = 0
+    func opens() {
+        let live = r(3) > 0, path = live ? "/live/u/p/\([1, 2, 3, 5, 21, 23, 24, 26, 27, 28, 29, 30, 99][r(13)]).ts" : ["/movie/u/p/100.mp4", "/movie/u/p/101.mkv", "/movie/u/p/901.mkv", "/movie/u/p/902.mkv"][r(4)]
+        did.append(path); e.speaks = ["", "el", "fr"][r(3)]; e.open(URL(string: base + path)!, userAgent: "RiggyIPTV", referrer: "", live: live)
+    }
+    opens()
+    while hostNow() < end {
+        steps += 1
+        switch r(17) {
+        case 0, 1, 2, 3: opens()
+        case 4, 5, 6: let to = r(900) * 1000; did.append("seek \(to)"); e.seek(toMs: to)
+        case 7: did.append("pause"); e.pause()
+        case 8, 9: did.append("play"); e.play()
+        case 10: e.rate = [1, 1, 1.5, 2, 0.5][r(5)]; did.append("rate \(e.rate)")
+        case 11: if let t = e.audioTracks.randomElement() { did.append("sound \(t.id)"); e.selectAudio(id: t.id) }
+        case 12: did.append("words"); e.selectSubtitle(id: r(3) == 0 ? nil : e.subtitleTracks.randomElement()?.id)
+        case 13: did.append("even"); e.evens.toggle()
+        case 14: did.append("lips"); e.close = r(2) == 0; e.later = Double(r(9) - 4) * 0.25
+        case 15: did.append("away"); e.setBackgrounded(r(2) == 0)
+        default: if r(3) == 0 { did.append("stop"); e.stop() }
+        }
+        _ = (e.facts, e.subtitleText, e.timeMs, e.durationMs, e.isPlaying, e.state)
+        await sleep([0, 0.01, 0.05, 0.2, 0.7, 2.5][r(6)])
+        if did.count > 40 { did.removeFirst(did.count - 40) }
+    }
+    set("limit=1"); e.setBackgrounded(false); e.rate = 1; e.evens = false; e.later = 0; e.close = false; e.speaks = ""
+    e.stop(); await sleep(1.5); SoundTap.shared.listen(true); open(e, "/movie/u/p/101.mkv", live: false)
+    let t = await until(25) { e.isPlaying }, a = hostNow(); await sleep(5)
+    let seen = look(from: a, to: hostNow()), h = SoundTap.shared.heard(tone: 660); SoundTap.shared.listen(false)
+    check(t != nil && seen.silent < 0.15 && seen.stops == 0 && h.holes == 0 && h.rest < 0.1, String(format: "monkey \(seed): \(steps) things in %.0f s, and it still plays: %@, %.2f %% that isn't the tone%@", a - from, seen.text, h.rest * 100, t == nil ? " (\(e.state), \(e.lastError)) after " + did.suffix(25).joined(separator: ", ") : ""))
+    e.stop(); await sleep(0.5)
+}
+
 Task { @MainActor in
+    if only == "monkey" {
+        let seed = CommandLine.arguments.count > 3 ? UInt64(CommandLine.arguments[3]) ?? 1 : 1, secs = CommandLine.arguments.count > 4 ? Double(CommandLine.arguments[4]) ?? 60 : 60
+        await monkey(seed, secs); print("failed: \(fails)"); exit(fails == 0 ? 0 : 1)
+    }
     // Loudspeakers that take a little or a lot ahead.
     for (sound, pictures) in only.isEmpty ? [(1.5, 30)] : [(0.4, 10), (1.5, 30), (4.0, 60)] {
         AVSampleBufferAudioRenderer.room = sound; AVSampleBufferDisplayLayer.room = pictures
