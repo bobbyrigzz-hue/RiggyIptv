@@ -15,6 +15,7 @@ list of categories, 2 with a line for each, 3 only when asked for the package, 4
 "hold=5": every ten seconds a channel stands still for five, and what was missed then comes at once.
 "parts=8&uneven=2": a channel comes in parts of eight seconds, each up to two seconds later than it should, as 4K often does.
 "line=0.8": no more comes through than eight tenths of what the channel needs. "lose=0.002": so many of its packets never come.
+"shift=1767000000": a channel's film, which is a minute long and goes round and round, begins at that moment instead of with every minute.
 GET /_stats  -> {"connections":…, "refused":…, "overlaps":…}     GET /_set?linger=1.5&drop=0
 """
 import base64, datetime, json, os, random, re, secrets, sys, threading, time
@@ -22,7 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 port, media = int(sys.argv[1]), sys.argv[2]
-cfg = {"linger": 1.0, "drop": 0, "livedrop": 0, "limit": 1, "big": 0, "vip": 0, "down": 0, "hold": 0, "parts": 0, "uneven": 0, "line": 0, "lose": 0}
+cfg = {"linger": 1.0, "drop": 0, "livedrop": 0, "limit": 1, "big": 0, "vip": 0, "down": 0, "hold": 0, "parts": 0, "uneven": 0, "line": 0, "lose": 0, "shift": 0}
 lock = threading.Lock()
 active, released, tokens = 0, 0.0, {}
 stats = {"connections": 0, "refused": 0, "log": []}
@@ -91,7 +92,7 @@ class H(BaseHTTPRequestHandler):
             if scenic: data = open(coast, "rb").read(); secs = 20
             self.send_response(200); self.send_header("Content-Type", "video/mp2t"); self.send_header("Connection", "close"); self.end_headers()
             rate = len(data) / secs; began = time.time(); sent = 0; burst = rate * (0.2 if kind == "late" else 3)
-            off = 0 if scenic or kind else int(began % secs * rate) // TS * TS
+            off = 0 if scenic or kind else int((began - cfg["shift"]) % secs * rate) // TS * TS
             # In the middle of it there's always some of its sound as well.
             if kind == "uhd": off = int(5.3 * rate) // TS * TS
             r, whole, ready, line, last = random.Random(sid), 0, 0.0, 0.0, began

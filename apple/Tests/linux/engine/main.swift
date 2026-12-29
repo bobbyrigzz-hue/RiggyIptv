@@ -79,8 +79,9 @@ func look(from: Double, to: Double) -> Seen {
     if ProcessInfo.processInfo.environment["DIARY"] != nil { let t = hostNow(); RiggyEngine.diary = { print(String(format: "      %7.2f %@", hostNow() - t, $0)) } }
     set("linger=1&drop=0&livedrop=0&limit=1&hold=0")
     let e = RiggyEngine()
-    // This one begins where the minute is, and at the end of the minute it begins again: its tone breaks off there.
-    if wanted("channel") { while Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 60) > 45 { await sleep(0.5) } }
+    // Where the film of these channels ends it begins again, and the tone breaks off there: not while it's being listened to.
+    func anew() { set("shift=\(Date().timeIntervalSince1970 - 2)") }
+    anew()
     await watch(e, "channel", "/live/u/p/1.ts")
     for (id, kind) in [(21, "HEVC"), (22, "HEVC with ten bits"), (23, "MPEG-2 with MP2 sound"), (24, "AC-3"), (25, "E-AC-3"), (26, "surround"), (30, "HE-AAC"), (31, "HE-AAC v2")] {
         await watch(e, kind, "/live/u/p/\(id).ts")
@@ -96,7 +97,7 @@ func look(from: Double, to: Double) -> Seen {
     }
     // A network that stands still now and then: it stops, and then goes on from there with nothing lost.
     if wanted("standing still") {
-        set("hold=4.5"); open(e, "/live/u/p/2.ts", live: true); _ = await until(20) { e.isPlaying }
+        anew(); set("hold=4.5"); open(e, "/live/u/p/2.ts", live: true); _ = await until(20) { e.isPlaying }
         let from = hostNow(); await sleep(26); let seen = look(from: from, to: hostNow()); set("hold=0")
         check(seen.stops >= 1 && seen.stops <= 4 && seen.silent < 0.5 && seen.frozen < 0.5, "a network standing still now and then: \(seen.text)")
         check(e.state == .playing, "and it still plays")
@@ -107,10 +108,11 @@ func look(from: Double, to: Double) -> Seen {
         check(t != nil && seen.stops == 0 && seen.silent < 0.15, String(format: "quick changes: plays %.1f s after the last, %@", t ?? -1, seen.text))
     }
     if wanted("drops") {
-        set("livedrop=5"); open(e, "/live/u/p/4.ts", live: true); _ = await until(20) { e.isPlaying }
+        anew(); set("livedrop=5"); open(e, "/live/u/p/4.ts", live: true); _ = await until(20) { e.isPlaying }
         let from = hostNow(); await sleep(22); let seen = look(from: from, to: hostNow()); set("livedrop=0")
         check(e.state == .playing && seen.ran > 14, "a channel that drops every five seconds: \(seen.text), \(e.state)")
-        if seen.silent > 0.5 { for w in seen.when { print(String(format: "      silent %.2f to %.2f, the clock at %.2f", w.0 - from, w.1 - from, w.2)) }; for t in AVSampleBufferRenderSynchronizer.last?.turns ?? [] { print(String(format: "      turn %.2f: %.2f x %.1f", t.host - from, t.media, t.rate)) }
+        check(seen.silent < 0.3 && seen.frozen < 0.6, "and what was seen and heard hardly breaks off")
+        if seen.silent > 0.3 { for w in seen.when { print(String(format: "      silent %.2f to %.2f, the clock at %.2f", w.0 - from, w.1 - from, w.2)) }; for t in AVSampleBufferRenderSynchronizer.last?.turns ?? [] { print(String(format: "      turn %.2f: %.2f x %.1f", t.host - from, t.media, t.rate)) }
             var l = 0.0; for g in AVSampleBufferAudioRenderer.last?.given ?? [] { if abs(g.at - l) > 0.03 { print(String(format: "      sound jumps from %.2f to %.2f, given at %.2f", l, g.at, g.came - from)) }; l = g.at + g.lasts } }
     }
     await heavy(e)
@@ -211,7 +213,7 @@ func look(from: Double, to: Double) -> Seen {
     // Damaged on its way: one packet in five hundred never comes. What's left of a piece of sound isn't played, or it's a loud beep.
     for (id, kind) in [(24, "AC-3"), (25, "E-AC-3"), (23, "MPEG-2 with MP2 sound"), (3, "AAC")] {
         guard wanted("damaged \(kind)") else { continue }
-        set("lose=0.004"); SoundTap.shared.listen(true, long: true); open(e, "/live/u/p/\(id).ts", live: true); _ = await until(25) { e.isPlaying }
+        set("lose=0.004&shift=\(Date().timeIntervalSince1970 - 2)"); SoundTap.shared.listen(true, long: true); open(e, "/live/u/p/\(id).ts", live: true); _ = await until(25) { e.isPlaying }
         let from = hostNow(); await sleep(14); let seen = look(from: from, to: hostNow()), h = SoundTap.shared.heard(tone: 440), f = e.facts; SoundTap.shared.listen(false); plain()
         check(h.top < 0.2 && h.holes <= 5 && seen.stops <= 1 && seen.silent < 0.9 && (f?.damagedSound ?? 0) > 1, String(format: "damaged %@: at most %.3f loud, %d holes, %d pieces damaged, %@", kind, h.top, h.holes, f?.damagedSound ?? -1, seen.text))
     }
@@ -233,13 +235,15 @@ func look(from: Double, to: Double) -> Seen {
     let e = RiggyEngine(), end = hostNow() + secs, from = hostNow()
     var did: [String] = [], steps = 0
     func opens() {
-        let live = r(3) > 0, path = live ? "/live/u/p/\([1, 2, 3, 5, 21, 23, 24, 26, 27, 28, 29, 30, 99][r(13)]).ts" : ["/movie/u/p/100.mp4", "/movie/u/p/101.mkv", "/movie/u/p/901.mkv", "/movie/u/p/902.mkv"][r(4)]
+        let live = r(3) > 0, path = live ? "/live/u/p/\([1, 2, 3, 5, 21, 23, 24, 25, 26, 27, 28, 29, 30, 32, 33, 99][r(16)]).ts" : ["/movie/u/p/100.mp4", "/movie/u/p/101.mkv", "/movie/u/p/901.mkv", "/movie/u/p/902.mkv"][r(4)]
         did.append(path); e.speaks = ["", "el", "fr"][r(3)]; e.open(URL(string: base + path)!, userAgent: "RiggyIPTV", referrer: "", live: live)
     }
     opens()
     while hostNow() < end {
         steps += 1
-        switch r(17) {
+        switch r(19) {
+        case 17: let q = ["lose=0.004", "lose=0", "line=0.6", "line=0", "parts=4&uneven=2", "parts=0", "hold=3", "hold=0", "livedrop=3", "livedrop=0"][r(10)]; did.append(q); set(q)
+        case 18: RiggyEngine.toll = [0, 0, 0.03][r(3)]; did.append("toll \(RiggyEngine.toll)")
         case 0, 1, 2, 3: opens()
         case 4, 5, 6: let to = r(900) * 1000; did.append("seek \(to)"); e.seek(toMs: to)
         case 7: did.append("pause"); e.pause()
@@ -256,7 +260,7 @@ func look(from: Double, to: Double) -> Seen {
         await sleep([0, 0.01, 0.05, 0.2, 0.7, 2.5][r(6)])
         if did.count > 40 { did.removeFirst(did.count - 40) }
     }
-    set("limit=1"); e.setBackgrounded(false); e.rate = 1; e.evens = false; e.later = 0; e.close = false; e.speaks = ""
+    set("limit=1&lose=0&line=0&parts=0&hold=0&livedrop=0"); RiggyEngine.toll = 0; e.setBackgrounded(false); e.rate = 1; e.evens = false; e.later = 0; e.close = false; e.speaks = ""
     e.stop(); await sleep(1.5); SoundTap.shared.listen(true); open(e, "/movie/u/p/101.mkv", live: false)
     let t = await until(25) { e.isPlaying }, a = hostNow(); await sleep(5)
     let seen = look(from: a, to: hostNow()), h = SoundTap.shared.heard(tone: 660); SoundTap.shared.listen(false)
