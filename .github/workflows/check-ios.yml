@@ -2,7 +2,7 @@
 # every screen. A TestFlight build is a separate step (build-ios.yml), started by pushing to riggy-2-testflight.
 # "[sets: phone box]" in the commit message chooses the parts to run (see Tests/engine/run_ios.py), "[names: home,live]" the screens.
 # riggy-2-try only builds, on whichever kind of Mac is free first, without waiting for anything else.
-# riggy-2-check-arm does it all on the newer Macs, for when there's no older one free.
+# riggy-2-check-arm does it all on the newer Macs, for when there is no older one free. mac-wait.yml asks again when none was.
 name: Check RiggyIPTV on iPhone
 
 on:
