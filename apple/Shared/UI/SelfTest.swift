@@ -130,6 +130,26 @@ enum SelfTest {
             check(h.seconds > real - 1 && h.holes == (id == 28 ? 1 : 0) && h.late < 0.3 && abs(went - real - (id == 28 ? 4 : 0)) < 1.3,
                   "a channel \(kind): \(String(format: "%.1f s went by in %.1f s, %.1f s of sound, %d holes, %.2f s too late", went, real, h.seconds, h.holes, h.late))")
         }
+        // Loud and quiet evened out, while it plays and when it comes on again
+        SoundTap.shared.listen(true, long: true)
+        model.playChannel(chans[0], context: chans); await moving("a channel as loud as it's sent"); await sleep(4)
+        let sent = SoundTap.shared.loudness()
+        player?.setEven(true); await moving("it goes on with even volume"); await sleep(12)
+        let evened = SoundTap.shared.loudness(), wanted = sent + min(Evener.most, max(Evener.least, Evener.target - sent))
+        check(abs(evened - wanted) < 1.5, String(format: "even volume: %.1f LUFS becomes %.1f", sent, evened))
+        check(model.repo.loadSettings().evenSound, "even volume is kept")
+        player?.next(); await moving("the next channel"); player?.previous(); await moving("and that one again")
+        let again = Double(player?.riggy.facts?.louder ?? 1)
+        check(abs(20 * log10(again) - (wanted - sent)) < 1.5, String(format: "it's remembered how loud that one is: %.2f", again))
+        player?.setEven(false); await moving("and without it"); await sleep(9)
+        check(abs(SoundTap.shared.loudness() - sent) < 0.6 && player?.riggy.facts?.louder == nil, String(format: "as it's sent again: %.1f", SoundTap.shared.loudness()))
+        SoundTap.shared.listen(false)
+
+        // What the details say
+        let f = player?.riggy.facts
+        check(f?.format == "mpegts" && f?.picture == "h264" && (f?.width ?? 0) > 100 && abs((f?.perSecond ?? 0) - 25) < 3 && f?.sound.isEmpty == false && (f?.hz ?? 0) > 30_000 && f?.channels == 2 && (f?.bytes ?? 0) > 100_000 && (f?.inStore ?? -1) >= 0,
+              "details of a channel: \(f.map { Details.picture(width: $0.width, height: $0.height, interlaced: $0.interlaced, perSecond: $0.perSecond, codec: $0.picture) + "; " + Details.sound(codec: $0.sound, channels: $0.channels, hz: $0.hz) + "; \(Details.sentAs($0.format)); \($0.bytes / 1000) KB; \($0.inStore) s; \($0.byPhone)" } ?? "-")")
+
         model.playChannel(chans[5], context: chans); await moving("an ordinary channel after that")
 
         // A channel that keeps dropping
@@ -173,6 +193,20 @@ enum SelfTest {
         c.seek(toFraction: 0.5); await moving("film on a connection that keeps dropping")
         await sleep(8); check(c.error == nil, "still no error")
         await set("drop=0")
+        c.seek(toFraction: 0.99); await moving("the last seconds of a film")
+        check(await until(30) { model.player == nil } != nil, "a film that's over closes the player")
+
+        // An episode opened by itself, as from "Continue watching"
+        if let s = model.series.value?.series.first {
+            model.ensureSeasons(s); _ = await until(15) { model.seasons[s.id]?.value != nil }
+            let all = (model.seasons[s.id]?.value ?? []).flatMap(\.episodes)
+            if all.count > 2 {
+                model.playEntry(WatchEntry(ref: all[1].ref, title: all[1].title, subtitle: "\(s.name), S1 E2", image: s.poster, parentId: s.id))
+                await moving("an episode from Continue watching")
+                check(await until(20) { player?.items.count == all.count } != nil && player?.current?.ref.key == all[1].ref.key && player?.index == 1, "the other episodes are around it (\(player?.items.count ?? 0) of \(all.count))")
+                player?.next(); await moving("the next episode"); check(player?.current?.ref.key == all[2].ref.key, "it's the right one")
+            } else { check(false, "a series with episodes") }
+        } else { check(false, "a series") }
 
         // Catch-up
         let ch = chans[0]
@@ -255,6 +289,46 @@ enum SelfTest {
         await set("down=0")
         check(await update() && model.toast?.isError == false, "the next update works: \(model.toast?.text ?? "-")")
         await set("vip=0"); _ = await update()
+
+        // The guide, an hour later than the provider says
+        if let c = chans.first(where: { model.programmes(for: $0).count > 4 }), let p = model.activePlaylist {
+            let was = model.programmes(for: c), one = was[was.count / 2], hour = 3_600_000
+            func there(_ by: Int) -> Bool { model.programmes(for: c).contains { $0.title == one.title && $0.start == one.start + by && $0.stop == one.stop + by } }
+            model.moveGuide(to: 60)
+            check(await until(10) { there(hour) } != nil, "the guide moves an hour later at once")
+            check(model.repo.loadPlaylists().first { $0.id == p.id }?.guideShift == 60 && Fmt.shift(60) == "1 h later", "and that's kept")
+            check(await until(40) { model.epg.value.map { $0.madeAt > nowMs() - 30_000 } == true } != nil && there(hour), "a newer guide is moved as well")
+            model.ensureCatchup(chans[0], force: true); _ = await until(15) { model.catchupLists[chans[0].id]?.value != nil }
+            if let r = model.catchupLists[chans[0].id]?.value?.first(where: { !$0.serverStart.isEmpty }) {
+                let zone = model.activePlaylist.map { model.repo.serverTimezone($0) } ?? ""
+                check(Catchup.xtreamStart(for: r.start, timeZoneId: zone).prefix(16) == r.serverStart.prefix(16), "recordings are asked for an hour later too: \(r.serverStart)")
+            } else { note("      no recordings with the provider's own time") }
+            model.moveGuide(to: 0)
+            check(await until(10) { there(0) } != nil && model.activePlaylist?.guideMinutes == nil, "and back")
+        } else { check(false, "a guide") }
+
+        // The channel that was on last, when the app opens
+        model.closePlayer(); model.section = .home
+        model.playChannel(chans[3], context: chans); await moving("a channel, the last one watched"); model.closePlayer(); await sleep(1)
+        SceneDelegate.waiting = "channel"; NotificationCenter.default.post(name: SceneDelegate.went, object: nil)
+        check(await until(5) { player?.current?.ref.key == chans[3].ref.key && model.player != nil } != nil, "it opens with the last channel")
+        await moving("and that plays"); model.closePlayer()
+
+        // A playlist for the TV, all the way through the relay: this device stands in for the TV
+        if let p = model.activePlaylist, let tv = Pairing.television(model.pairingLink) {
+            check(tv.code == model.pairing.deviceCode, "the TV's code is shown")
+            if let wrong = await model.send(p, to: tv) { note("      the relay can't be reached from here: \(wrong)") } else {
+                var got: RemotePlaylist?
+                for _ in 0..<10 where got == nil {
+                    await sleep(1.5)
+                    got = (try? await PairingRelay.poll(topic: tv.topic, since: "10m"))?.compactMap { try? Pairing.parsePlaylist(Pairing.decrypt(model.pairing, message: $0.text)) }.last
+                }
+                check(got?.name == p.name && got?.server == p.source && got?.username == p.username && got?.password == p.password, "a playlist arrives at the TV as it was")
+            }
+            model.opened(URL(string: "riggyiptv://tv" + model.pairingLink[model.pairingLink.firstIndex(of: "#")!...])!)
+            check(model.sending?.tv == tv, "a link to a TV opens the page for sending")
+            await sleep(1.5); model.sending = nil; await sleep(1)
+        }
 
         // Films and series are found by name on their own page
         model.section = .movies; await sleep(1)

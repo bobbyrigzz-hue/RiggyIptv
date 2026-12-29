@@ -236,16 +236,25 @@ final class RiggyPipPlayback: NSObject, AVPictureInPictureSampleBufferPlaybackDe
 final class SoundTap: @unchecked Sendable {
     static let shared = SoundTap()
     private let lock = NSLock()
-    private var kept: [SoundLine.Stretch] = [], on = false, late = 0.0
-    func listen(_ yes: Bool) { lock.lock(); on = yes; if yes { kept = []; late = 0 }; lock.unlock() }
+    private var kept: [SoundLine.Stretch] = [], on = false, late = 0.0, long = false
+    /// `long`: it's listened to for as long as it takes, and only the last of it is kept.
+    func listen(_ yes: Bool, long: Bool = false) { lock.lock(); on = yes; self.long = long; if yes { kept = []; late = 0 }; lock.unlock() }
     /// Another stream begins: what came before belongs to the last one.
     func fresh() { lock.lock(); kept = []; late = 0; lock.unlock() }
     /// `now`: where the clock is, if it's running. What comes after its time isn't heard.
     func add(_ s: SoundLine.Stretch, now: Double?) {
         lock.lock(); defer { lock.unlock() }
-        guard on, kept.count < 600 else { return }
+        guard on else { return }
+        if kept.count >= 600 { if !long { return }; kept.removeFirst(300) }
         kept.append(s)
         if let now, Double(s.start) / 48_000 < now { late += Double(s.end - s.start) / 48_000 }
+    }
+    /// How loud the last seconds of it are, in LUFS.
+    func loudness() -> Double {
+        lock.lock(); let some = kept.suffix(60); lock.unlock()
+        var m = Evener()
+        for s in some { s.samples.withUnsafeBufferPointer { p in var i = 0; while i + 480 <= p.count { _ = m.listen(p.baseAddress! + i, frames: 240); i += 480 } } }
+        return m.loudness
     }
     /// How long it was, how often a piece wasn't joined to the one before, the loudest of it, how much of it isn't the tone, and
     /// how much of it came too late to be heard.
