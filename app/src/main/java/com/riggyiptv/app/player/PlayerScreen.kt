@@ -115,12 +115,16 @@ fun PlayerScreen(vm: AppViewModel) {
     val retryFocus = remember { FocusRequester() }
     /** Whether the remote is here. */
     val remote = remember { booleanArrayOf(false) }
+    /** Which of the three it was put on last: the picture, the controls or the button of the error. */
+    val at = remember { intArrayOf(-1) }
+    /** Counts how often it was nowhere: what it was on went away, or can't be pressed any more. */
+    var lost by remember { mutableIntStateOf(0) }
     DisposableEffect(remote) { onDispose { vm.anyPace(remote, false) } }
 
     var channels by remember { mutableStateOf(false) }
 
     // Back hides the channel list or the controls first; the app-level handler then closes the player.
-    BackHandler(enabled = (controls || channels) && ui.error == null) { channels = false; controls = false }
+    BackHandler(enabled = channels || (controls && ui.error == null)) { channels = false; controls = false }
 
     LaunchedEffect(item.ref.key) { infoVisible = true; infoTick++ }
     LaunchedEffect(infoTick) {
@@ -129,25 +133,28 @@ fun PlayerScreen(vm: AppViewModel) {
     LaunchedEffect(controls, activity, ui.playing) {
         if (controls && ui.playing) { delay(6_000); controls = false }
     }
-    LaunchedEffect(controls, ui.error, channels) {
-        if (channels && ui.error == null) return@LaunchedEffect
+    // With the list open somebody is looking for another channel: what's wrong with this one can wait.
+    val failed = ui.error != null && !channels
+    val spot = if (failed) 2 else if (controls) 1 else 0
+    LaunchedEffect(spot, channels, lost) {
+        if (channels) {
+            // The list asks for it itself when it opens. If there's nothing in it to be on, the picture takes it back.
+            at[0] = -1
+            delay(500)
+            if (!remote[0]) { vm.focus.request("panel:ch:${item.ref.key}"); delay(700) }
+            if (!remote[0]) channels = false
+            return@LaunchedEffect
+        }
         delay(20)
-        // The page behind keeps its place but not the remote: this asks until it has it.
-        for (i in 0 until 20) {
-            runCatching {
-                when {
-                    ui.error != null -> retryFocus.requestFocus()
-                    controls -> playFocus.requestFocus()
-                    else -> rootFocus.requestFocus()
-                }
-            }
-            if (remote[0]) break
+        // The page behind keeps its place but not the remote, and what is fading away may still have it, and would take it
+        // along: this asks until the right one has it.
+        for (i in 0 until 50) {
+            if (remote[0] && at[0] == spot) break
+            runCatching { (if (spot == 2) retryFocus else if (spot == 1) playFocus else rootFocus).requestFocus() }
+            if (at[0] == spot) break
             delay(40)
         }
     }
-
-    // After the last episode there's no next one: the button that was pressed goes dark, and the remote would be nowhere.
-    LaunchedEffect(item.ref.key, controls) { if (controls) { delay(150); if (!remote[0]) runCatching { playFocus.requestFocus() } } }
 
     fun showInfo() { infoVisible = true; infoTick++ }
 
@@ -156,7 +163,12 @@ fun PlayerScreen(vm: AppViewModel) {
             .fillMaxSize()
             .pointerInput(Unit) { detectTapGestures { controls = !controls } }
             .focusRequester(rootFocus)
-            .onFocusChanged { remote[0] = it.hasFocus; vm.anyPace(remote, it.isFocused) }
+            .onFocusChanged {
+                remote[0] = it.hasFocus
+                if (it.isFocused) at[0] = 0
+                if (!it.hasFocus) lost++
+                vm.anyPace(remote, it.isFocused)
+            }
             .onPreviewKeyEvent { ev ->
                 if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 activity++
@@ -212,7 +224,7 @@ fun PlayerScreen(vm: AppViewModel) {
             )
         }
 
-        val error = ui.error
+        val error = if (channels) null else ui.error
         if (error != null) {
             Column(
                 Modifier.align(Alignment.Center).widthIn(max = 560.dp)
@@ -224,7 +236,7 @@ fun PlayerScreen(vm: AppViewModel) {
                 Text(error, color = Riggy.Muted, fontSize = 15.sp, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    TvButton("Try again", { pb.retry() }, icon = Icons.Filled.Refresh, style = ButtonStyle.Primary, modifier = Modifier.focusRequester(retryFocus))
+                    TvButton("Try again", { pb.retry() }, icon = Icons.Filled.Refresh, style = ButtonStyle.Primary, modifier = Modifier.onFocusChanged { if (it.isFocused) at[0] = 2 }.focusRequester(retryFocus))
                     if (item.isLive && pb.queue.size > 1) TvButton("Next channel", { pb.step(1); showInfo() }, icon = Icons.Filled.SkipNext)
                     TvButton("Close", { vm.closePlayer() }, icon = Icons.Outlined.Close)
                 }
@@ -232,13 +244,13 @@ fun PlayerScreen(vm: AppViewModel) {
         }
 
         AnimatedVisibility(
-            visible = (controls || infoVisible) && error == null && !channels,
+            visible = (controls || infoVisible) && ui.error == null && !channels,
             enter = fadeIn(), exit = fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
-            ControlsOverlay(vm, item, ui, interactive = controls, playFocus = playFocus, onAction = { activity++ }, onChannels = { controls = false; channels = true })
+            ControlsOverlay(vm, item, ui, interactive = controls, play = Modifier.onFocusChanged { if (it.isFocused) at[0] = 1 }.focusRequester(playFocus), onAction = { activity++ }, onChannels = { controls = false; channels = true })
         }
-        AnimatedVisibility(visible = channels && item.isLive && error == null, enter = slideInHorizontally { -it }, exit = slideOutHorizontally { -it }) {
+        AnimatedVisibility(visible = channels && item.isLive, enter = slideInHorizontally { -it }, exit = slideOutHorizontally { -it }) {
             ChannelPanel(vm, item) { channels = false; showInfo() }
         }
     }
@@ -250,7 +262,7 @@ private fun ControlsOverlay(
     item: PlayItem,
     ui: PlayerUi,
     interactive: Boolean,
-    playFocus: FocusRequester,
+    play: Modifier,
     onAction: () -> Unit,
     onChannels: () -> Unit
 ) {
@@ -326,7 +338,7 @@ private fun ControlsOverlay(
                 TvButton(
                     if (ui.playing) "Pause" else "Play", { onAction(); pb.togglePlay() },
                     icon = if (ui.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    style = ButtonStyle.Primary, modifier = Modifier.focusRequester(playFocus)
+                    style = ButtonStyle.Primary, modifier = play
                 )
                 if (pb.canSeek) TvButton(if (pb.isCatchup) "+1 min" else "+30s", { onAction(); pb.seekBy(pb.skipForwardMs) }, icon = Icons.Filled.FastForward)
                 if (pb.queue.size > 1) {

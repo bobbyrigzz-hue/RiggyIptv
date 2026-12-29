@@ -89,6 +89,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -225,6 +227,14 @@ private fun Shell(vm: AppViewModel, compact: Boolean, behind: Boolean) {
             vm.focus.pending = null
             if (vm.classic) vm.focus.request("first:" + ((screen as? Screen.Top)?.s?.name ?: screen.key))
             else runCatching { navRequesters.getValue(railSection(screen.section)).requestFocus() }
+        }
+    }
+    // And if that isn't there, or is out of sight: whatever comes first on the page.
+    val manager = LocalFocusManager.current
+    if (LocalRemote.current) LaunchedEffect(screen, anyFocus, behind) {
+        while (!anyFocus && !behind) {
+            delay(1_500)
+            if (!anyFocus) { vm.focus.pending = null; runCatching { manager.moveFocus(FocusDirection.Next) } }
         }
     }
 

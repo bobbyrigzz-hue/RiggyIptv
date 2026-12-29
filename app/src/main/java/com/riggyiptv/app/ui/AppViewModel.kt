@@ -473,6 +473,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         // A page starts with all it has, not with what was looked for last time.
         if (screen != Screen.Top(section)) { movieSearch.look(""); seriesSearch.look("") }
         stack = listOf(Screen.Top(section))
+        // These open at their top, where the remote is put.
+        when (section) { Section.FAVOURITES -> "favourites"; Section.RECENT -> "recent"; Section.SEARCH -> "search"; Section.PLAYLISTS -> "playlists"; else -> null }?.let(::forgetPlace)
         if (focusContent) focus.request("first:${section.name}")
         when (section) {
             Section.MOVIES -> ensureMovies()
@@ -486,6 +488,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
 
     fun push(s: Screen, focusKey: String? = null) {
         focus.save(screen.key)
+        // A film's or a series' page opens with its title and its buttons, however far down it was left last time.
+        forgetPlace("title:${s.key}")
         stack = stack + s
         focus.request(focusKey ?: "first:${s.key}")
     }
