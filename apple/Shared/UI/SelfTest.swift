@@ -54,6 +54,32 @@ enum SelfTest {
     }
     private static func set(_ q: String) async { _ = try? await Http.data(server! + "/_set?" + q) }
 
+    /// Damaged on their way, as channels in 4K often are: they go on, and nothing that's left of a piece of sound becomes a beep.
+    private static func damaged(_ model: AppModel, _ chans: [Channel]) async {
+        await set("lose=0.004")
+        for (id, kind) in [(21, "HEVC"), (22, "HEVC with ten bits"), (25, "E-AC-3 sound")] {
+            var c = chans[0]; c.ref.id = "\(id)"; c.name = kind
+            let said = Said(); RiggyEngine.diary = { said.add($0) }
+            SoundTap.shared.listen(true, long: true)
+            model.playChannel(c, context: [c]); await moving("a damaged channel in \(kind)")
+            let a = player?.riggy.facts?.shown ?? 0
+            var last = a, since = Date(), still = 0.0, told = false
+            for _ in 0..<100 {
+                await sleep(0.2)
+                let now = player?.riggy.facts?.shown ?? 0
+                if now != last { last = now; since = Date() }
+                still = max(still, Date().timeIntervalSince(since))
+                // Whoever runs this has a look at what every thread is doing.
+                if still > 5, !told { told = true; note("STUCK at \(String(format: "%.2f", last))"); await sleep(12) }
+            }
+            let f = player?.riggy.facts ?? .init(), h = SoundTap.shared.heard(tone: 440), went = f.shown - a
+            SoundTap.shared.listen(false); RiggyEngine.diary = nil
+            check(player?.error == nil && h.top < 0.25 && f.damagedSound > 1 && went > 14 && went < 25, "a damaged channel in \(kind): \(String(format: "%.1f s of pictures went by in 20, never the same for longer than %.1f s, made by %@, %d damaged, %d left out, %d new decoders, %d pieces of sound damaged, at most %.3f loud", went, still, f.byPhone ? "the phone" : "the app", f.damagedPictures, f.skipped, f.renewed, f.damagedSound, h.top))")
+            for l in said.all.prefix(40) { note("      " + l) }
+        }
+        await set("lose=0")
+    }
+
     static func run(_ model: AppModel) async {
         guard let server else { return }
         note("engine: \(model.settings.playerEngine)")
@@ -63,6 +89,8 @@ enum SelfTest {
         model.ensureMovies(); model.ensureSeries()
         _ = await until(20) { model.movies.value != nil && model.series.value != nil && model.epg.value != nil }
         guard let chans = model.live.value?.channels, let films = model.movies.value?.movies, chans.count > 8, films.count > 5 else { note("FAIL  catalogue"); note("done"); return }
+
+        if DemoMode.value("-testOnly") == "damaged" { await damaged(model, chans); note("done"); return }
 
         // Lists saved for the next start
         if let p = model.activePlaylist {
@@ -141,20 +169,7 @@ enum SelfTest {
             check(h.seconds > real - 1 && holes && h.late < 0.3 && abs(far) < 1.6,
                   "a channel \(kind): \(String(format: "%.1f s went by in %.1f s, %.1f s of sound, %d holes, %.2f s too late", went, real, h.seconds, h.holes, h.late))")
         }
-        // Damaged on their way, as channels in 4K often are: they go on, and nothing that's left of a piece of sound becomes a beep.
-        await set("lose=0.004")
-        for (id, kind) in [(21, "HEVC"), (22, "HEVC with ten bits"), (25, "E-AC-3 sound")] {
-            var c = chans[0]; c.ref.id = "\(id)"; c.name = kind
-            let said = Said(); RiggyEngine.diary = { said.add($0) }
-            SoundTap.shared.listen(true, long: true)
-            model.playChannel(c, context: [c]); await moving("a damaged channel in \(kind)")
-            let a = player?.riggy.facts?.shown ?? 0; await sleep(20)
-            let f = player?.riggy.facts ?? .init(), h = SoundTap.shared.heard(tone: 440), went = f.shown - a
-            SoundTap.shared.listen(false); RiggyEngine.diary = nil
-            check(player?.error == nil && h.top < 0.25 && f.damagedSound > 1 && went > 14 && went < 25, "a damaged channel in \(kind): \(String(format: "%.1f s of pictures went by in 20, made by %@, %d damaged, %d left out, %d new decoders, %d pieces of sound damaged, at most %.3f loud", went, f.byPhone ? "the phone" : "the app", f.damagedPictures, f.skipped, f.renewed, f.damagedSound, h.top))")
-            for l in said.all.prefix(40) { note("      " + l) }
-        }
-        await set("lose=0")
+        await damaged(model, chans)
         // Loud and quiet evened out, while it plays and when it comes on again
         SoundTap.shared.listen(true, long: true)
         model.playChannel(chans[0], context: chans); await moving("a channel as loud as it's sent"); await sleep(4)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs the app in the simulator: run_ios.py APP BASE_URL OUT_DIR SET [SET …] [--names home,live]
 What it prints goes to run.log; the pictures go to OUT_DIR.
-Sets: test (the self test), perf (a very large playlist), phone (or a third of it: one, two, three), wide, ipad, box, ipadbox, ipadwide (pictures of every screen),
+Sets: test (the self test), damaged (only its part about damaged channels), perf (a very large playlist), phone (or a third of it: one, two, three), wide, ipad, box, ipadbox, ipadwide (pictures of every screen),
 films (Home, a film's page and the Classic box's row, filmed), opening (the opening, stopped at a few points),
 big (pictures with a very large, untidy playlist), small (the screens with most on them, on the smallest phone)."""
 import json, os, subprocess, sys, time, urllib.request
@@ -95,14 +95,18 @@ def film(u, name, secs, wait, *a):
     p = subprocess.Popen(["xcrun", "simctl", "io", u, "recordVideo", "--codec", "h264", "--force", os.path.join(out, name + ".mp4")]); time.sleep(2)
     if not wait: launch(u, *a)
     time.sleep(secs); p.send_signal(2); p.wait()
-def written(u, flag, file):
+def written(u, flag, file, *more):
     """Starts one of the app's own tests and prints what it writes, as it goes. Returns how many parts failed."""
     calm(480)
-    sh("xcrun", "simctl", "launch", "--terminate-running-process", "--stdout=" + os.path.join(out, "app.log"), "--stderr=" + os.path.join(out, "app.err"), u, ID, flag, base)
+    sh("xcrun", "simctl", "launch", "--terminate-running-process", "--stdout=" + os.path.join(out, "app.log"), "--stderr=" + os.path.join(out, "app.err"), u, ID, flag, base, *more)
     f = os.path.join(container(u), file); seen = 0; quiet = began = time.time(); sampled = 0; failed = 0
     while time.time() - quiet < 150:
         text = open(f).read().split("\n") if os.path.exists(f) else []
-        for l in text[seen:]: print(l, flush=True); quiet = time.time(); failed += l.startswith("FAIL")
+        for l in text[seen:]:
+            print(l, flush=True); quiet = time.time(); failed += l.startswith("FAIL")
+            if l.startswith("STUCK"):
+                try: subprocess.run(["sample", "RiggyIPTV", "2", "-file", f"{out}/stuck-{int(quiet)}.txt"], capture_output=True, timeout=60)
+                except subprocess.TimeoutExpired: print("no sample", flush=True)
         seen = len(text)
         if text and text[-1] == "done": break
         if time.time() - began > 20 and not running(): print("FAIL  the app stopped", flush=True); failed += 1; shot(u, "stuck"); crashes(); break
@@ -138,10 +142,11 @@ def opening(u, name, screen):
 UPRIGHT = ["home", "home2", "live", "dock", "guide", "card", "catchup", "movies", "movie", "movie2", "show", "schedule", "recordings", "mini", "series", "search", "searching", "found", "favourites", "sorting", "recent", "downloads", "settings", "settings2", "playlists", "addplaylist", "vpn", "player", "playerup", "filmplayer", "error", "channels", "details", "lips", "settings3", "settings4", "sending", "scanning", "playlists2"]
 SIDEWAYS = ["home-wide", "dock-wide", "live-wide", "guide-wide", "movies-wide", "movie-wide", "show-wide", "search-wide", "settings-wide", "filmplayer-wide", "details-wide", "lips-wide", "sending-wide"]
 failed = 0
-if set(SETS) & {"test", "perf", "phone", "one", "two", "three", "wide", "box", "films", "opening", "big", "small"}:
+if set(SETS) & {"test", "damaged", "perf", "phone", "one", "two", "three", "wide", "box", "films", "opening", "big", "small"}:
     # The tall screens on an ordinary phone, the rest on the largest.
     u = boot(newest("iPhone SE (3rd generation)", "iPhone 16e", "iPhone 17e") if "small" in SETS else newest("iPhone 17 Pro", "iPhone 16 Pro", "iPhone 17") if set(SETS) & {"phone", "one", "two", "three", "big"} else newest("iPhone 17 Pro Max", "iPhone 16 Pro Max"))
     if "test" in SETS: failed += written(u, "-selfTest", "selftest.txt")
+    if "damaged" in SETS: failed += written(u, "-selfTest", "selftest.txt", "-testOnly", "damaged")
     if set(SETS) & {"perf", "big", "small"}:
         # The very large lists are written before anyone asks for them.
         q = "/player_api.php?username=u&password=p&action="
