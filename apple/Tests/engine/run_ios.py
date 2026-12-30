@@ -34,11 +34,29 @@ def boot(dt):
     sh("xcrun", "simctl", "boot", u); sh("xcrun", "simctl", "bootstatus", u, "-b")
     sh("xcrun", "simctl", "status_bar", u, "override", "--time", "9:41", "--batteryState", "charged", "--batteryLevel", "100", check=False)
     sh("xcrun", "simctl", "install", u, app)
+    quieten(u)
     return u
+# What a new phone does for itself in its first hour, and what nobody here needs: looking through photos, learning about its owner, Siri, health.
+NOISE = re.compile(r"mediaanalysis|photoanalysis|spotlightknowledge|corespotlight|searchd|intelligence|knowledgeconstruction|generativeexperience|modelcatalog|modelmanager|milod|assistantd|siri|suggest|proactive|duetexpert|contextstore|health|managedappdistribution|geoanalytics|gamed|chronod|newsd|weatherd|tipsd|homed|parsecd|biomesyncd|translation|naturallanguage|triald|aned|ScreenTime|familycircle|icloud|cloudd|bookassetd|podcast|itunescloud|remindd|calaccess|contactsd|financed|passd|wallet|findmy|searchparty|transparency", re.I)
+def quieten(u):
+    try: l = subprocess.run(["xcrun", "simctl", "spawn", u, "launchctl", "list"], capture_output=True, text=True, timeout=60).stdout.split("\n")
+    except subprocess.TimeoutExpired: return print("its programs can't be listed", flush=True)
+    names = [x.split("\t")[2] for x in l if x.count("\t") == 2 and NOISE.search(x.split("\t")[2]) and "UIKitApplication" not in x]
+    gone = 0
+    for n in names:
+        try: gone += subprocess.run(["xcrun", "simctl", "spawn", u, "launchctl", "remove", n], capture_output=True, timeout=30).returncode == 0
+        except subprocess.TimeoutExpired: break
+    print("of", len(l), "programs", gone, "were sent away", flush=True)
+def busy():
+    """How much the Mac has to do, and who's to blame."""
+    r = subprocess.run(["ps", "-Ao", "pcpu,comm", "-r"], capture_output=True, text=True).stdout.split("\n")[1:15]
+    print("load", " ".join(str(round(x)) for x in os.getloadavg()), "|", ", ".join(f"{x.split()[0]} {x.split('/')[-1][:28]}" for x in r if len(x.split()) > 1), flush=True)
 def calm(most):
     """A simulated phone that has just been made is busy with itself for a while, and everything else on the Mac waits."""
-    t = time.time()
-    while os.getloadavg()[0] > 30 and time.time() - t < most: time.sleep(5)
+    t = time.time(); told = t
+    while os.getloadavg()[0] > 30 and time.time() - t < most:
+        time.sleep(5)
+        if time.time() - told > 90: told = time.time(); busy()
     print("calm after", round(time.time() - t), "s, load", round(os.getloadavg()[0]), flush=True)
 def shot(u, name): sh("xcrun", "simctl", "io", u, "screenshot", os.path.join(out, name + ".png"), check=False)
 def launch(u, *a): return sh("xcrun", "simctl", "launch", "--terminate-running-process", u, ID, *a)
@@ -119,7 +137,7 @@ def written(u, flag, file, *more, wait=480, keep=False, go=None):
         if time.time() - quiet > 30 and time.time() - sampled > 40:
             # Nothing for half a minute: how busy the Mac is. (What the app is doing it writes down itself, see Whereabouts in SelfTest.swift.)
             sampled = time.time()
-            subprocess.run(["bash", "-c", "uptime; ps -Ao pcpu,comm -r | head -4 | cut -c1-120"])
+            busy()
         # Looking can take minutes on a busy Mac; that's not the app's fault.
         quiet += time.time() - turn
         time.sleep(1)
