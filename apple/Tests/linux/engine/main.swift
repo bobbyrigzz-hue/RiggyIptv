@@ -307,7 +307,7 @@ func look(from: Double, to: Double) -> Seen {
     }
     if wanted("a skip that takes long") {
         open(e, "/movie/u/p/101.mkv", live: false); _ = await until(25) { e.isPlaying }; await sleep(4); set("linger=6")
-        let from = hostNow(); e.seek(toMs: 300_000); await sleep(4.5); let seen = look(from: from + 0.5, to: hostNow()); let t = await until(20) { e.isPlaying }; plain(); await sleep(2)
+        let from = hostNow(); e.seek(toMs: 300_000); await sleep(4.5); let seen = look(from: from + 0.5, to: hostNow()); let t = await until(20) { e.isPlaying }; set("linger=1"); await sleep(2)
         check(seen.ran < 0.1 && t != nil && e.facts?.woken == 0 && abs(e.timeMs - 302_000) < 3_000, "a skip that takes long: the picture holds meanwhile (\(seen.text)), then it's at \(e.timeMs)")
     }
     // The app is put away and comes back: what it had ahead of its time may be lost, and the decoder is.
