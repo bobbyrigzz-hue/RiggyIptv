@@ -171,8 +171,24 @@ object SelfTest {
             get("/_set?line=0"); moving("the line is fast enough again", 40_000)
         }
 
+        // The same channel in other kinds of picture. One that keeps stopping over a thin line has a lighter one offered
+        run {
+            val big = chans.firstOrNull { it.name.startsWith("Wild Earth ") } ?: return@run check(false, "a channel that's there three times")
+            vm.playChannel(big, listOf(big, chans[0])); moving("a channel that's there three times")
+            check(until(15_000) { vm.versions.size == 3 } && vm.versions.map { it.called } == listOf("4K", "Normal", "HD") && vm.version?.called == "4K", "its versions: ${vm.versions.map { it.called }}")
+            check(vm.betterOne == null, "nothing is offered while it plays")
+            get("/_set?line=0.5")
+            val t = System.currentTimeMillis()
+            check(until(150_000) { vm.betterOne != null }, "it keeps stopping, and after ${(System.currentTimeMillis() - t) / 1000} s a lighter one is offered: ${vm.betterOne?.called}")
+            get("/_set?line=0")
+            val to = vm.betterOne; to?.let { vm.play(it) }; moving("the lighter one")
+            check(to != null && pb.current?.ref?.key == to.channel.ref.key && pb.queue.size == 2 && !pb.struggles && vm.versions.size == 3 && vm.version == to, "it's in the other's place (${pb.current?.title}, ${pb.queue.size})")
+            repeat(2) { vm.nextVersion(); delay(150) }; delay(1_000); moving("two further on")
+            check(pb.current?.ref?.key == vm.version?.channel?.ref?.key && vm.versions.indexOf(vm.version) == (vm.versions.indexOf(to) + 2) % 3 && pb.queue.size == 2, "only the one it ends on is opened (${pb.current?.title})")
+        }
+
         get("/_set?livedrop=5")
-        pb.step(1); moving("a channel with drops starts")
+        vm.playChannel(chans[8], chans); moving("back in the list"); pb.step(1); moving("a channel with drops starts")
         var stops = 0
         repeat(40) { delay(500); if (pb.ui.error != null) stops++ }
         check(stops == 0, "dropping channel never shows an error")

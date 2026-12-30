@@ -208,7 +208,8 @@ class H(BaseHTTPRequestHandler):
             if c[3] not in cats: cats.append(c[3])
         if a == "get_live_categories": return [{"category_id": str(i + 1), "category_name": c} for i, c in enumerate(cats)]
         if a == "get_live_streams":
-            return [{"num": i + 1, "stream_id": i + 1, "name": c[0], "category_id": str(cats.index(c[3]) + 1), "stream_icon": f"{base}/art/channel-{i+1}.png", "epg_channel_id": f"ch{i+1}", "tv_archive": 1 if i % 3 != 2 else 0, "tv_archive_duration": str(int(cfg["days"]))} for i, c in enumerate(self.CH["channels"])]
+            # (One of them is there in other kinds of picture too.)
+            return [{"num": i + 1, "stream_id": i + 1, "name": c[0], "category_id": str(cats.index(c[3]) + 1), "stream_icon": f"{base}/art/channel-{i+1}.png", "epg_channel_id": f"ch{i+1}", "tv_archive": 1 if i % 3 != 2 else 0, "tv_archive_duration": str(int(cfg["days"]))} for i, c in enumerate(self.CH["channels"])] + [{"num": n, "stream_id": n, "name": "Wild Earth " + k, "category_id": str(cats.index("Documentaries") + 1), "stream_icon": f"{base}/art/channel-7.png", "epg_channel_id": "ch7", "tv_archive": 0, "tv_archive_duration": "0"} for n, k in ((13, "ᵁᴴᴰ"), (14, "HD"))]
         if a == "get_vod_categories": return [{"category_id": "1", "category_name": "VOD | EN - LATEST RELEASES & NEW FILMS"}, {"category_id": "2", "category_name": "VOD | EN - THRILLERS"}]
         if a == "get_vod_streams": return [{"stream_id": 100 + i, "name": f"{m[0]} ({m[1]})", "category_id": str(i % 2 + 1), "stream_icon": f"{base}/art/movie-{i+1}.png", "rating": str(6.4 + i * .3), "container_extension": "mkv" if i % 2 else "mp4"} for i, m in enumerate(self.CH["movies"])]
         if a == "get_series_categories": return [{"category_id": "1", "category_name": "SERIES | EN - DRAMA & CRIME"}]

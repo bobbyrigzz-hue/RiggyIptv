@@ -48,6 +48,8 @@ import com.riggyiptv.app.core.VodLibrary
 import com.riggyiptv.app.core.WatchEntry
 import com.riggyiptv.app.core.Weather
 import com.riggyiptv.app.core.WordSize
+import com.riggyiptv.app.core.ChannelVersion
+import com.riggyiptv.app.core.Versions
 import com.riggyiptv.app.core.XtreamParser
 import com.riggyiptv.app.core.XtreamUrls
 import com.riggyiptv.app.core.soundKey
@@ -1856,6 +1858,47 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         openPlayer(Lineup(list), idx, 0L, small)
     }
 
+    // ---------- the same channel with another kind of picture ----------
+
+    /** The channel that's on, in every kind of picture that the provider has it in (see [Versions]). Empty when there's only this one. */
+    var versions by mutableStateOf<List<ChannelVersion>>(emptyList()); private set
+    /** The one that was chosen last: going round them quickly only opens the one it ends on. */
+    var version by mutableStateOf<ChannelVersion?>(null); private set
+    private var versionsJob: Job? = null
+    private var versionJob: Job? = null
+
+    private fun findVersions(item: PlayItem) {
+        val known = versions.firstOrNull { it.channel.ref.key == item.ref.key }
+        if (known != null) { version = known; return }
+        versionsJob?.cancel(); versionJob?.cancel()
+        versions = emptyList(); version = null
+        if (!item.isLive) return
+        versionsJob = viewModelScope.launch {
+            // The picture comes first.
+            delay(2_500)
+            while (live is Load.Loading) delay(1_000)
+            val all = (live as? Load.Ready)?.data?.channels ?: return@launch
+            val found = withContext(Dispatchers.Default) { all.firstOrNull { it.ref.same(item.ref) }?.let { Versions.of(it, all) } } ?: return@launch
+            versions = found
+            version = found.firstOrNull { it.channel.ref.key == item.ref.key }
+        }
+    }
+
+    fun nextVersion() {
+        val i = versions.indexOfFirst { it == version }
+        val next = versions.getOrNull((i + 1) % versions.size.coerceAtLeast(1)) ?: return
+        version = next
+        versionJob?.cancel()
+        versionJob = viewModelScope.launch { delay(700); play(next) }
+    }
+    fun play(v: ChannelVersion) { versionJob?.cancel(); version = v; playback.instead(PlayItem(v.channel.ref, v.channel.name, v.channel.group, v.channel.logo)) }
+
+    /** What the line can carry when it can't carry this one, or another one for a TV that can't show it, or when it doesn't play at all. */
+    val betterOne: ChannelVersion? get() {
+        val on = versions.firstOrNull { it.channel.ref.key == playback.current?.ref?.key }?.channel ?: return null
+        return if (playback.ui.error != null || playback.ui.blind != null) Versions.instead(on, versions) else if (playback.struggles) Versions.lighter(on, versions, playback.onScreen?.videoSize?.height ?: 0) else null
+    }
+
     fun playMovie(m: Movie) {
         val item = PlayItem(m.ref, m.name, listOf(m.year.ifBlank { Tidy.film(m.name).year }, Tidy.group(m.group).title).filter { it.isNotBlank() }.joinToString(", "), m.poster)
         openPlayer(listOf(item), 0, resumePositionFor(item))
@@ -1937,6 +1980,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
 
     override fun onStarted(item: PlayItem) {
         if (item.isLive && seat?.item?.ref?.key != item.ref.key) { before = seat; seat = Seat(item, playback.queue) }
+        findVersions(item)
         val existing = history.firstOrNull { it.ref.key == item.ref.key }
         val entry = WatchEntry(
             ref = item.ref, title = item.title, subtitle = item.subtitle, image = item.image,

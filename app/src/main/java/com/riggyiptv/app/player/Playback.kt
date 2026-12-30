@@ -395,6 +395,7 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         liveStops = 0
         thaws = 0
         lively = 0
+        calm()
         pausedAt = 0L
         queue = items
         index = startIndex.coerceIn(0, items.lastIndex)
@@ -433,6 +434,7 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         liveStops = 0
         thaws = 0
         lively = 0
+        calm()
         pausedAt = 0L
         halt()
         pendingJob?.cancel()
@@ -446,6 +448,47 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
             host.onStarted(next)
             prepare(if (next.isLive) 0L else host.resumePositionFor(next), null)
         }
+    }
+
+    /** The same channel with another kind of picture takes this one's place in the list. */
+    fun instead(item: PlayItem) {
+        val now = current ?: return
+        if (!now.isLive || item.ref.key == now.ref.key) return
+        // Mostly they stand side by side in the list already.
+        val near = ((index - 30).coerceAtLeast(0)..(index + 30).coerceAtMost(queue.lastIndex)).firstOrNull { queue[it].ref.key == item.ref.key }
+        val list = queue
+        if (near != null) open(list, near, 0L) else open(Instead(if (list is Instead && list.at == index) list.all else list, index, item), index, 0L)
+    }
+
+    /** A list with one of its places taken by something else. It can hold every channel there is, so it isn't copied. */
+    private class Instead(val all: List<PlayItem>, val at: Int, private val item: PlayItem) : AbstractList<PlayItem>(), RandomAccess {
+        override val size: Int get() = all.size
+        override fun get(index: Int): PlayItem = if (index == at) item else all[index]
+        override fun equals(other: Any?): Boolean = other === this
+        override fun hashCode(): Int = System.identityHashCode(this)
+    }
+
+    /** It keeps stopping, because what comes is too much for the line. Until somebody says that it's all right. */
+    var struggles by mutableStateOf(false); private set
+    private var putsUp = false
+    private var stopped = 0L
+    private val stops = ArrayDeque<Long>()
+    fun putUp() { putsUp = true; struggles = false }
+    /** For a picture of it: as if it had stopped three times. */
+    fun pretendStops() { val now = SystemClock.elapsedRealtime(); repeat(3) { stops.addLast(now) }; struggles = true }
+    private fun calm() { struggles = false; putsUp = false; stopped = 0L; stops.clear() }
+
+    /** Three stops within two minutes, each of a second or more, or one that takes twelve seconds. (Not when the provider has no connection free.) */
+    private fun watchStops(p: ExoPlayer) {
+        val now = SystemClock.elapsedRealtime()
+        val waits = p.playbackState == Player.STATE_BUFFERING && p.playWhenReady && ui.error == null && !ui.providerBusy && lively > 6
+        if (!waits) {
+            if (stopped > 0L && now - stopped >= 1_000L && p.playbackState == Player.STATE_READY) stops.addLast(now)
+            stopped = 0L
+        } else if (stopped == 0L) stopped = now
+        while (stops.isNotEmpty() && now - stops.first() > 120_000L) stops.removeFirst()
+        val hard = !putsUp && (stops.size >= 3 || stopped > 0L && (now - stopped > 12_000L || stops.size == 2 && now - stopped > 1_000L))
+        if (hard != struggles) struggles = hard
     }
 
     val canStepNext: Boolean get() = current?.let { it.isLive && queue.size > 1 || index < queue.lastIndex } ?: false
@@ -925,7 +968,7 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
                 exo?.let { p ->
                     unstick(p)
                     // Nothing shows how long a channel has been on, so nothing needs to be told.
-                    if (current?.isLive == true) { thaw(p); return@let }
+                    if (current?.isLive == true) { thaw(p); watchStops(p); return@let }
                     val d = p.duration
                     val at = when {
                         scrubTo != null -> ui.positionMs

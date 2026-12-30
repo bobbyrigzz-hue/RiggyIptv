@@ -62,6 +62,7 @@ import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.HighQuality
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.SyncAlt
 import androidx.compose.material.icons.outlined.Info
@@ -138,6 +139,9 @@ fun PlayerScreen(vm: AppViewModel) {
     // Back hides the channel list or the controls first; the app-level handler then closes the player.
     // What comes after this episode, in its last seconds.
     val coming = pb.upNext?.takeIf { ui.error == null && !channels && !lips }
+    // Another version of the channel, when this one is too much for the line or the TV. The remote stays with the picture: only OK is for it.
+    val better = if (item.isLive && ui.error == null && !controls && !channels && !lips) vm.betterOne else null
+    BackHandler(enabled = better != null && ui.blind == null) { pb.putUp() }
     BackHandler(enabled = lips || channels || (controls && ui.error == null) || coming != null) { if (lips) lips = false else { if (coming != null && !controls) pb.stay(); channels = false; controls = false } }
 
     LaunchedEffect(item.ref.key, ui.error != null) { lips = false }
@@ -214,6 +218,7 @@ fun PlayerScreen(vm: AppViewModel) {
                     return@onPreviewKeyEvent true
                 }
                 if (channels || controls || ui.error != null || coming != null) return@onPreviewKeyEvent false // let the buttons take the keys
+                if (better != null && (ev.key == Key.DirectionCenter || ev.key == Key.Enter || ev.key == Key.NumPadEnter)) { if (ev.nativeKeyEvent.repeatCount == 0) vm.play(better); return@onPreviewKeyEvent true }
                 when (ev.key) {
                     // The Classic box: OK for the channel list, right for the controls.
                     Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { if (live && vm.classic) channels = true else controls = true; true }
@@ -264,6 +269,7 @@ fun PlayerScreen(vm: AppViewModel) {
                 Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     TvButton("Try again", { pb.retry() }, icon = Icons.Filled.Refresh, style = ButtonStyle.Primary, modifier = Modifier.onFocusChanged { if (it.isFocused) at[0] = 2 }.focusRequester(retryFocus))
+                    if (item.isLive) vm.betterOne?.let { v -> TvButton(if (v.picture.isEmpty()) "Its other version" else "Try it in ${v.picture}", { vm.play(v) }, icon = Icons.Outlined.HighQuality) }
                     if (item.isLive && pb.queue.size > 1) TvButton("Next channel", { pb.step(1); showInfo() }, icon = Icons.Filled.SkipNext)
                     TvButton("Close", { vm.closePlayer() }, icon = Icons.Outlined.Close)
                 }
@@ -281,6 +287,7 @@ fun PlayerScreen(vm: AppViewModel) {
         if (coming != null) pb.nextEpisode?.let { n ->
             NextCard(vm, n, coming, Modifier.align(Alignment.BottomEnd).padding(end = 40.dp, bottom = if (controls) 236.dp else if (infoVisible) 124.dp else 36.dp), Modifier.onFocusChanged { if (it.isFocused) at[0] = 3 }.focusRequester(nextFocus))
         }
+        if (better != null) BetterCard(better, ui.blind != null, { vm.play(better) }, { pb.putUp() }, Modifier.align(Alignment.BottomEnd).padding(end = 40.dp, bottom = if (infoVisible) 150.dp else 36.dp))
         if (vm.showsDetails && ui.error == null && !channels) DetailsCard(pb, Modifier.align(Alignment.TopStart).padding(28.dp))
         AnimatedVisibility(visible = channels && item.isLive, enter = slideInHorizontally { -it }, exit = slideOutHorizontally { -it }) {
             ChannelPanel(vm, item) { channels = false; showInfo() }
@@ -379,6 +386,7 @@ private fun ControlsOverlay(
                 }
                 if (item.isLive) TvButton("Channels", onChannels, icon = Icons.Outlined.List)
                 if (item.isLive && vm.before != null) TvButton("Last channel", { onAction(); vm.lastChannel() }, icon = Icons.Filled.Replay)
+                if (item.isLive && vm.versions.size > 1) TvButton("Quality: ${vm.version?.called ?: vm.versions[0].called}", { onAction(); vm.nextVersion() }, icon = Icons.Outlined.HighQuality)
                 if (pb.subtitleTracks.isNotEmpty()) TvButton("Subtitles", { onAction(); pb.nextSubtitle() }, icon = Icons.Outlined.Subtitles)
                 if (pb.audioTracks.size > 1) TvButton("Sound", { onAction(); pb.nextAudio() }, icon = Icons.Outlined.Audiotrack)
                 if (channel != null && channel.hasCatchup) {
@@ -433,6 +441,28 @@ private fun LipsCard(vm: AppViewModel, item: PlayItem, everything: Boolean, move
 @Composable
 private fun Arrow(sign: String, act: () -> Unit) {
     Box(Modifier.size(46.dp).background(Color(0x26FFFFFF), CircleShape).pointerInput(Unit) { detectTapGestures { act() } }, contentAlignment = Alignment.Center) { Text(sign, color = Color.White, fontSize = 17.sp) }
+}
+
+/** The channel has a lighter picture too, for a line or a TV that can't manage this one. */
+@Composable
+private fun BetterCard(v: com.riggyiptv.app.core.ChannelVersion, blind: Boolean, take: () -> Unit, leave: () -> Unit, modifier: Modifier) {
+    val shape = RoundedCornerShape(18.dp)
+    Column(
+        modifier.widthIn(max = 470.dp).background(Color(0xF0140A0C), shape).border(1.dp, Riggy.Metal, shape).padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(if (blind) "There's another version of this channel" else "This channel keeps stopping", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            Row(
+                Modifier.background(Riggy.Accent, RoundedCornerShape(50)).pointerInput(v) { detectTapGestures { take() } }.padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("OK", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(if (v.picture.isEmpty()) "Watch it" else "Watch in ${v.picture}", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
+            if (!blind) Text("Back  stay with this one", color = Riggy.Muted, fontSize = 14.sp, modifier = Modifier.pointerInput(Unit) { detectTapGestures { leave() } })
+        }
+    }
 }
 
 /** The next episode, and how long until it begins by itself. */

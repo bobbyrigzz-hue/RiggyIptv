@@ -74,6 +74,11 @@ object DemoMode {
                     shows.firstOrNull()?.let { vm.push(Screen.SeriesDetail(it)) }
                 }
                 "player" -> channels.firstOrNull()?.let { vm.playChannel(it, channels) }
+                "slow" -> channels.firstOrNull { it.name.startsWith("Wild Earth ") }?.let { c ->
+                    vm.playChannel(c, listOf(c) + channels)
+                    repeat(40) { if (vm.versions.isEmpty()) delay(250) }
+                    delay(5_000); vm.playback.pretendStops()
+                }
                 "film" -> films.getOrNull(1)?.let { vm.playMovie(it) }
                 "episode" -> shows.firstOrNull()?.let { x ->
                     vm.go(Section.SERIES); vm.push(Screen.SeriesDetail(x)); vm.ensureSeasons(x)
@@ -94,7 +99,7 @@ object DemoMode {
                 "addplaylist" -> { vm.go(Section.PLAYLISTS); vm.push(Screen.EditPlaylist(null)) }
                 else -> vm.go(Section.HOME, focusContent = true)
             }
-            delay(if (screen == "player" || screen == "film") 15_000 else if (screen == "episode") 5_000 else 6_000)
+            delay(if (screen == "player" || screen == "film") 15_000 else if (screen == "slow") 1_500 else if (screen == "episode") 5_000 else 6_000)
             vm.dismissMessage(vm.message?.id ?: -1)
             Log.i("RiggyDemo", "ready $screen")
         }
