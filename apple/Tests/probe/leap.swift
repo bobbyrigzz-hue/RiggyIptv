@@ -14,7 +14,8 @@ func sound(_ tenth: Int) -> CMSampleBuffer {
     let n = 4_800, len = n * 8
     var block: CMBlockBuffer?, out: CMSampleBuffer?, size = 8
     CMBlockBufferCreateWithMemoryBlock(allocator: nil, memoryBlock: nil, blockLength: len, blockAllocator: nil, customBlockSource: nil, offsetToData: 0, dataLength: len, flags: kCMBlockBufferAssureMemoryNowFlag, blockBufferOut: &block)
-    let a = (0..<2 * n).map { Float(0.05 * sin(Double($0 / 2) / 48_000 * 2 * .pi * 440)) }
+    var a = [Float](repeating: 0, count: 2 * n)
+    for i in 0..<n { let turn: Double = Double(i) * 440 / 48_000; let v = Float(sin(turn * 2 * Double.pi) * 0.05); a[2 * i] = v; a[2 * i + 1] = v }
     _ = a.withUnsafeBytes { CMBlockBufferReplaceDataBytes(with: $0.baseAddress!, blockBuffer: block!, offsetIntoDestination: 0, dataLength: len) }
     var timing = CMSampleTimingInfo(duration: CMTime(value: 1, timescale: 48_000), presentationTimeStamp: CMTime(value: CMTimeValue(tenth * n), timescale: 48_000), decodeTimeStamp: .invalid)
     CMSampleBufferCreate(allocator: nil, dataBuffer: block, dataReady: true, makeDataReadyCallback: nil, refcon: nil, formatDescription: format, sampleCount: n, sampleTimingEntryCount: 1, sampleTimingArray: &timing, sampleSizeEntryCount: 1, sampleSizeArray: &size, sampleBufferOut: &out)
