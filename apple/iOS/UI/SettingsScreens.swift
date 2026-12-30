@@ -152,8 +152,11 @@ struct SettingsScreen: View {
         .accessibilityHint("Gets the newest channels, movies, series and TV guide")
     }
 
-    private func go(_ s: AppSection, _ detail: String) -> some View {
-        Button { Knock.light(); model.section = s } label: { SettingRow(icon: s.icon, title: s.title, detail: detail) { Chevron() } }.buttonStyle(RowPress())
+    @ViewBuilder private func go(_ s: AppSection, _ detail: String) -> some View {
+        let row = SettingRow(icon: s.icon, title: s.title, detail: detail) { Chevron() }
+        // In the simple list one page stands over the other, and a swipe goes back to this one.
+        if model.settings.layout == .list { NavigationLink { ListPage(section: s, aside: true) } label: { row }.buttonStyle(RowPress()) }
+        else { Button { Knock.light(); model.section = s } label: { row }.buttonStyle(RowPress()) }
     }
 
     // MARK: how it looks
@@ -161,7 +164,7 @@ struct SettingsScreen: View {
     private var looks: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Look").font(.wide(15, .bold)).foregroundColor(.white).padding(.leading, 6).accessibilityAddTraits(.isHeader)
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: .top, spacing: 9) {
                 ForEach(AppLayout.allCases, id: \.self) { l in
                     LayoutChoice(layout: l, on: model.settings.layout == l) {
                         // Straight to Home, to see the new layout.
@@ -169,6 +172,8 @@ struct SettingsScreen: View {
                     }
                 }
             }
+            .frame(maxWidth: 520, alignment: .leading)
+            Text("\(model.settings.layout.label): \(model.settings.layout.about)").font(.system(size: 13)).foregroundColor(Theme.dim).lineSpacing(2).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 6).padding(.bottom, 4)
             VStack(spacing: 0) {
                 SettingRow(icon: "textformat", title: "Tidy names", detail: "Flags and a small 4K mark instead of codes") {
                     Toggle("", isOn: Binding(get: { model.settings.tidyNames }, set: { model.setTidyNames($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Tidy names")
@@ -349,18 +354,15 @@ private struct LayoutChoice: View {
     let pick: () -> Void
     var body: some View {
         Button { Knock.chosen(); pick() } label: {
-            VStack(spacing: 11) {
-                Group { if layout == .modern { modern } else { classic } }
+            VStack(spacing: 10) {
+                Group { switch layout { case .modern: modern; case .classic: classic; case .list: list } }
                     .frame(height: 152).frame(minWidth: 0, maxWidth: .infinity).clipped()
                     .background(FilmBackground().ignoresSafeArea(edges: []))
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.12), lineWidth: 0.8))
-                HStack(spacing: 7) {
-                    if on { Circle().fill(Theme.hex(0xFF5A60)).frame(width: 7, height: 7).shadow(color: Theme.accentBright, radius: 5) }
-                    Text(layout.label).font(.system(size: 15, weight: .semibold)).foregroundColor(on ? .white : Theme.muted)
-                }
+                Text(layout.label).font(.system(size: 14, weight: .semibold)).foregroundColor(on ? .white : Theme.muted).lineLimit(1).minimumScaleFactor(0.7)
             }
-            .padding(9).padding(.bottom, 3)
+            .padding(8).padding(.bottom, 3)
             .background { if on { Chosen(radius: 20, light: false) } else { RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.lacquer) } }
             .overlay { if on { MetalEdge(radius: 20) } else { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.white.opacity(0.10), lineWidth: 0.8) } }
             .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -400,6 +402,19 @@ private struct LayoutChoice: View {
             VStack(spacing: 5) { ForEach(0..<2, id: \.self) { _ in RoundedRectangle(cornerRadius: 3).fill(.white.opacity(0.13)).frame(height: 13) } }.padding(.horizontal, 14)
         }
         .padding(.vertical, 8)
+    }
+
+    private var list: some View {
+        VStack(spacing: 5) {
+            LivingPicture(name: "tv", plays: false).frame(height: 54).clipped()
+            Capsule().fill(.white.opacity(0.8)).frame(width: 30, height: 4).padding(.vertical, 2)
+            ForEach(0..<5, id: \.self) { i in
+                RoundedRectangle(cornerRadius: 3).fill(i == 1 ? AnyShapeStyle(Theme.selected) : AnyShapeStyle(.white.opacity(0.13))).frame(height: 11)
+                    .overlay(alignment: .trailing) { Capsule().fill(.white.opacity(0.45)).frame(width: 8, height: 3).padding(.trailing, 4) }
+                    .padding(.horizontal, 6)
+            }
+            Spacer(minLength: 0)
+        }
     }
 }
 

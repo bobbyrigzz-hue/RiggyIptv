@@ -472,6 +472,22 @@ do {
     check(CategoryTree((1...12).map { "UK| SPORT \($0)" } + ["UK| SPORT ⱽᴵᴾ"]).flat, "one country with a few VIP packages stays one list")
     let raw = CategoryTree(names) { NameParts(title: $0) }
     check(raw.flat && names.allSatisfy { raw.title($0) == $0 }, "names as the provider writes them")
+
+    // All of them in one list, as the "Simple list" has them.
+    eq(["UK| SPORT", "UK| SPORT ⱽᴵᴾ", "UK| SPORT ᵁᴴᴰ", "VIP| UK: NEWS", "VIP| MOVIES", "NL| KIDS"].map(t.plain), ["Sport", "Sport VIP", "Sport 4K", "UK News", "Movies", "Kids"], "in one list each is called as below its own country")
+    check(names.allSatisfy { raw.plain($0) == $0 } && few.plain("NEWS ᴴᴰ") == "News HD", "and the same where there are no countries")
+    let mixed = ["US| SPORT 10", "UK| NEWS", "US| SPORT 2", "XX LOCAL", "VIP| MOVIES", "UK| ÉTÉ", "DE| NEWS", "UK| BOX", "US| KIDS", "DE| KINO"], many = CategoryTree(mixed)
+    func order(_ o: GroupOrder) -> [String] { many.inOrder(mixed, o) }
+    check(!many.flat, "with countries"); eq(order(.sent), mixed, "the provider's order")
+    eq(order(.name).filter { !$0.hasPrefix("XX") }, ["UK| BOX", "UK| ÉTÉ", "US| KIDS", "DE| KINO", "VIP| MOVIES", "DE| NEWS", "UK| NEWS", "US| SPORT 2", "US| SPORT 10"],
+       "by the names they have there: accents don't matter, 2 comes before 10, and of the same name Germany comes before the United Kingdom")
+    eq(order(.country).filter { !$0.hasPrefix("XX") }, ["VIP| MOVIES", "DE| NEWS", "DE| KINO", "UK| NEWS", "UK| ÉTÉ", "UK| BOX", "US| SPORT 10", "US| SPORT 2", "US| KIDS"], "by country, and there in the provider's order")
+    eq(Set(t.inOrder(names, .name)), Set(names), "none is lost by name"); eq(t.inOrder(names, .country).count, names.count, "nor by country")
+    eq(few.inOrder(["SPORT", "NEWS ᴴᴰ", "NEWS"], .name), ["NEWS", "NEWS ᴴᴰ", "SPORT"], "a list without countries")
+    eq(CategoryTree.found("uk spo", in: names), ["UK| SPORT", "UK| SPORT ⱽᴵᴾ", "UK| SPORT ᵁᴴᴰ"], "every word has to be there")
+    check(CategoryTree.found(Names.country("NL"), in: names).filter { $0.hasPrefix("NL|") }.count == 4 && CategoryTree.found("vip", in: names).count == 3, "found by the country's name, and by raised letters")
+    check(CategoryTree.found("  ", in: names).isEmpty && CategoryTree.found("zzz", in: names).isEmpty, "nothing is found where nothing is")
+    eq(["SPORT 10", "Sport 2", "sport", "Été"].sorted { Names.inLine($0) < Names.inLine($1) }, ["Été", "sport", "Sport 2", "SPORT 10"], "in the order people look for names")
 }
 
 // A VIP package is often made of channels that have a category of their own too. Panels tell that in several ways.

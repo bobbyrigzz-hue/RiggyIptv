@@ -497,7 +497,14 @@ struct EmptyScene: View {
             if let actionTitle, let action { Button(actionTitle, action: action).buttonStyle(PillButtonStyle(primary: true)).padding(.top, 8) }
         }
         Group {
-            if low { HStack(spacing: 10) { picture(190); words } } else { VStack(spacing: 0) { picture(250); words.offset(y: -14) } }
+            if low { HStack(spacing: 10) { picture(190); words } } else {
+                // Where something is playing above it there's less room.
+                ViewThatFits(in: .vertical) {
+                    VStack(spacing: 0) { picture(250); words.offset(y: -14) }
+                    VStack(spacing: 0) { picture(150); words.offset(y: -8) }
+                    words
+                }
+            }
         }
         .padding(.horizontal, 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

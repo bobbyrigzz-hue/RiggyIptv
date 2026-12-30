@@ -107,8 +107,20 @@ enum PerfTest {
             await scroll("  scrolling")
             await step("Live TV") { model.section = .live }
             await scroll("  scrolling")
-            for i in [3, 40, 120] { await step("  category \(i)") { model.lastGroup[.live] = model.live.value?.groups[i] } }
+            // The simple list has them on a page of their own.
+            if layout == .list {
+                await step("  by country") { model.setGroupOrder(.country) }
+                await step("  and as they came") { model.setGroupOrder(.sent) }
+                for q in ["s", "sp", "spo"] { await step("  typing \(q)", settle: 0.8) { model.looking = q } }
+                await step("  nothing typed") { model.looking = "" }
+            }
+            for i in [3, 40, 120] { await step("  category \(i)") { model.lastGroup[.live] = model.live.value?.groups[i]; if layout == .list { model.within = .live } } }
             await step("  all channels") { model.lastGroup[.live] = AppModel.all }
+            if layout == .list {
+                await scroll("  scrolling")
+                await step("  from A to Z") { model.setChannelsByName(true) }
+                await step("  and as they came") { model.setChannelsByName(false) }
+            }
             await step("  a favourite", settle: 1) { if let c = model.live.value?.channels[500] { model.toggleFavourite(c) } }
             await step("  a message", settle: 1) { model.show("A message") }
             await step("  playing", settle: 6) { if let c = model.live.value?.channels { model.playChannel(c[5], context: c); model.playerMini = true } }
@@ -126,6 +138,14 @@ enum PerfTest {
                 await step("Series") { model.section = .series }
                 await step("Search") { model.section = .search }
                 for q in ["s", "si", "sil", "silent"] { await step("  typing \(q)", settle: 0.8) { typed(q, model) } }
+            }
+            if layout == .list {
+                await step("Movies") { model.section = .movies }
+                await step("  category") { model.lastGroup[.movies] = model.movies.value?.groups[5]; model.within = .movies }
+                await step("  all of them") { model.lastGroup[.movies] = AppModel.all }
+                await scroll("  scrolling")
+                await step("Series") { model.section = .series }
+                await step("Search") { model.section = .search }
             }
             await step("Settings") { model.section = .settings }
         }

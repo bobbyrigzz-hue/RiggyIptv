@@ -29,14 +29,15 @@ struct PhoneShell: View {
 }
 
 extension View {
-    /// Where a channel's recordings or its whole guide open, from any list.
-    func channelPages() -> some View { modifier(ChannelPages()) }
+    /// Where a channel's recordings or its whole guide open, from any list. Of several pages one over the other only the top one does that.
+    func channelPages(when top: Bool = true) -> some View { modifier(ChannelPages(top: top)) }
 }
 
 private struct ChannelPages: ViewModifier {
     @EnvironmentObject var model: AppModel
+    let top: Bool
     func body(content: Content) -> some View {
-        content.navigationDestination(isPresented: Binding(get: { model.channelPage != nil }, set: { if !$0 { model.channelPage = nil } })) {
+        content.navigationDestination(isPresented: Binding(get: { top && model.channelPage != nil }, set: { if !$0, top { model.channelPage = nil } })) {
             if let p = model.channelPage {
                 Group { if p.catchup { RecordingsScreen(channel: p.channel) } else { ScheduleScreen(channel: p.channel) } }
                     .screenBackground().navigationBarTitleDisplayMode(.inline)
@@ -164,9 +165,10 @@ struct SectionHeader: View {
 /// Whether a VPN is on, as a small shield that opens its page.
 struct VpnShield: View {
     @EnvironmentObject var model: AppModel
+    var go: (() -> Void)?
     var body: some View {
         let on = model.vpn == .active
-        Button { Knock.light(); model.section = .vpn } label: {
+        Button { Knock.light(); if let go { go() } else { model.section = .vpn } } label: {
             Image(systemName: on ? "lock.shield.fill" : "shield.slash").font(.system(size: 17, weight: .medium))
                 .foregroundStyle(on ? AnyShapeStyle(Theme.metalText) : AnyShapeStyle(Theme.dim))
                 .frame(width: 40, height: 40)

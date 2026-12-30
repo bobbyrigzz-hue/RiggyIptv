@@ -129,12 +129,17 @@ struct PlayerView: View {
     @State private var details = false
     /// Words and lips are being brought together.
     @State private var lips = false
+    @Environment(\.verticalSizeClass) private var upright
+    /// It fills the screen because the phone was turned, and goes back to its place when the phone is.
+    @State private var turned = false
+    /// The "Simple list" has the picture on top of every page, whatever it shows.
+    private var onTop: Bool { model.settings.layout == .list }
 
     var body: some View {
         GeometryReader { g in
             // On the Live TV page held sideways the small player has its own place; elsewhere it sits in a corner.
             let here = g.frame(in: .global)
-            let dock = mini && c.isLive ? model.liveDock.flatMap { $0.width > 100 && here.intersects($0) ? $0 : nil } : nil
+            let dock = mini && (c.isLive || onTop) ? model.liveDock.flatMap { $0.width > 100 && here.intersects($0) ? $0 : nil } : nil
             let w = dock?.width ?? (mini ? min(270, max(190, g.size.width * 0.5)) : g.size.width)
             let h = dock?.height ?? (mini ? w * 9 / 16 : g.size.height)
             let x = dock.map { $0.midX - here.minX } ?? (mini ? (corner.x < 0.5 ? w / 2 + 12 : g.size.width - w / 2 - 12) + drag.width : g.size.width / 2)
@@ -142,7 +147,10 @@ struct PlayerView: View {
             screen
                 .frame(width: w, height: h)
                 .clipShape(PlayerClip(mini: mini, radius: dock.map { $0.width > g.size.width - 2 ? 0 : 15 } ?? 16))
-                .overlay { if mini { miniControls(g.size, docked: dock != nil) } }
+                .overlay {
+                    if mini, onTop, let dock { StageControls(c: c, channel: channel, small: dock.width < 200, play: play, open: { setMini(false) }, close: close) }
+                    else if mini { miniControls(g.size, docked: dock != nil) }
+                }
                 .overlay {
                     // The same fine edge as the other pictures; not where it reaches both sides of the screen.
                     if mini, dock.map({ $0.width < g.size.width - 2 }) ?? true {
@@ -177,6 +185,11 @@ struct PlayerView: View {
             let now = zaps
             withAnimation(.spring(response: 0.36, dampingFraction: 0.9)) { zapped = true }
             DispatchQueue.main.asyncAfter(deadline: .now() + 3.4) { if zaps == now { withAnimation(.easeOut(duration: 0.25)) { zapped = false } } }
+        }
+        // Like any player on a phone: turned sideways the picture fills the screen, and turned back it's on top of the list again.
+        .onChange(of: upright) { now in
+            guard onTop, UIDevice.current.userInterfaceIdiom == .phone else { return }
+            if now == .compact, mini, c.error == nil { setMini(false); turned = true } else if now == .regular, turned, !mini { setMini(true) }
         }
         // Opened again from a list rather than from the small window itself.
         .onChange(of: model.playerMini) { small in
@@ -238,6 +251,7 @@ struct PlayerView: View {
     }
 
     private func setMini(_ on: Bool) {
+        turned = false
         withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) {
             model.playerMini = on
             showChannels = false
@@ -245,9 +259,12 @@ struct PlayerView: View {
         }
         if !on { scheduleHide() }
     }
+    /// What's wrong is written over the picture there.
+    private var onStage: Bool { onTop && (model.liveDock?.width ?? 0) > 200 }
     #else
     var body: some View { screen }
     private let mini = false
+    private let onStage = false
     #endif
 
     private var screen: some View {
@@ -337,7 +354,7 @@ struct PlayerView: View {
             }
 
             if let err = c.error {
-                if mini { Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 26)).foregroundColor(Theme.amber) } else { errorPanel(err) }
+                if mini { if !onStage { Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 26)).foregroundColor(Theme.amber) } } else { errorPanel(err) }
             } else if controlsVisible && !mini {
                 #if os(iOS)
                 phoneControls.transition(.opacity)
@@ -591,7 +608,7 @@ struct PlayerView: View {
     private func play(_ v: ChannelVersion) {
         Knock.chosen()
         if let i = model.panelItems([v.channel]).first { c.playInstead(i) }
-        showControls()
+        if !mini { showControls() }
     }
 
     /// The line can't carry this picture, and the provider has the channel with a lighter one.
@@ -879,16 +896,13 @@ struct PlayerView: View {
 
     #if os(iOS)
     private func errorPanel(_ text: String) -> some View {
-        let live = c.isLive, called = c.current?.title ?? ""
-        let name = live ? Tidy.channel(called).title : Tidy.film(called).title
-        // The title says that it isn't playing; the text under it only has to say why.
-        let why = ["This channel couldn't be played. ", "This video couldn't be played. "].reduce(text) { $0.replacingOccurrences(of: $1, with: "") }
+        let live = c.isLive, said = c.failure(text)
         return VStack(spacing: 15) {
             Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 21, weight: .semibold)).foregroundColor(Theme.amber)
                 .frame(width: 50, height: 50).background(Circle().fill(Theme.amber.opacity(0.13)))
             VStack(spacing: 7) {
-                Text(name.isBlank ? "This isn't playing" : "\(name) isn't playing").font(.wide(18.5, .bold)).foregroundColor(.white).lineLimit(3).minimumScaleFactor(0.8)
-                Text(why).font(.system(size: 15.5)).foregroundColor(Theme.muted).lineSpacing(2)
+                Text(said.title).font(.wide(18.5, .bold)).foregroundColor(.white).lineLimit(3).minimumScaleFactor(0.8)
+                Text(said.why).font(.system(size: 15.5)).foregroundColor(Theme.muted).lineSpacing(2)
                 if !c.errorDetail.isEmpty { Text(c.errorDetail).font(.system(size: 11.5)).foregroundColor(Theme.dim).padding(.top, 2) }
             }
             .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)

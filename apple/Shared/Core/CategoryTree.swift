@@ -19,6 +19,31 @@ struct CategoryTree {
     /// What a category is called in the list, or below a branch when that is open.
     func title(_ g: String, in b: Branch? = nil) -> String { titles[b?.place ?? Self.alone]?[g] ?? g }
 
+    /// What it's called where all of them stand in one list, each with its flag: as below its own country, not as below "VIP".
+    func plain(_ g: String) -> String { titles[home[g] ?? Self.alone]?[g] ?? g }
+    /// Which branch each category has its name from there.
+    private var home: [String: String] = [:]
+
+    /// All of them in one list. By country, those of one country keep the provider's order; VIP packages come first, and what's from nowhere last.
+    func inOrder(_ groups: [String], _ order: GroupOrder, _ parts: (String) -> NameParts = Names.category) -> [String] {
+        guard order != .sent else { return groups }
+        let all = groups.enumerated().map { i, g -> (at: Int, group: String, key: String) in
+            let pin = Names.pin(parts(g)), land = pin == Self.vip ? "" : pin.isEmpty ? "\u{10FFFF}" : Names.inLine(Names.country(pin))
+            return (i, g, order == .name ? Names.inLine(plain(g)) + "\n" + land : land)
+        }
+        return all.sorted { ($0.key, $0.at) < ($1.key, $1.at) }.map(\.group)
+    }
+
+    /// Those with every word of what was typed in their name or their country's.
+    static func found(_ text: String, in groups: [String], _ parts: (String) -> NameParts = Names.category) -> [String] {
+        let words = Names.fold(text).split(separator: " ").map(String.init)
+        guard !words.isEmpty else { return [] }
+        return groups.filter { g in
+            let p = parts(g), hay = Names.fold("\(g) \(p.title) \(Names.country(Names.pin(p)))")
+            return words.allSatisfy { hay.contains($0) }
+        }
+    }
+
     init(_ groups: [String], _ parts: (String) -> NameParts = Names.category) {
         var known: [String: NameParts] = [:]
         for g in groups where known[g] == nil { known[g] = parts(g) }
@@ -62,6 +87,7 @@ struct CategoryTree {
                 for (i, g) in same.enumerated() { named[g] = clear?[i] ?? Names.calm(Names.letters(g)) }
             }
             titles[place] = named
+            if !flat { for g in list { home[g] = place } }
         }
     }
 

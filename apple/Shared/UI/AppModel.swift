@@ -155,8 +155,9 @@ final class AppModel: ObservableObject {
     #if os(iOS)
     /// The opening shown while a playlist loads, over everything else.
     @Published var opening: Opening?
-    /// Where the Live TV page wants the small player (in screen coordinates), instead of in a corner.
+    /// Where the Live TV page wants the small player (in screen coordinates), instead of in a corner, and which view said so last.
     @Published var liveDock: CGRect?
+    var dockKeeper: UUID?
 
     private func showOpening(_ kind: Opening.Kind) {
         #if DEBUG
@@ -171,7 +172,9 @@ final class AppModel: ObservableObject {
     /// The channel or film in the player, to mark it in lists.
     @Published var nowPlayingKey = ""
     @Published var toast: Toast?
-    @Published var section: AppSection = .home { didSet { if oldValue != section { looking = "" } } }
+    @Published var section: AppSection = .home { didSet { if oldValue != section { looking = ""; within = nil } } }
+    /// The "Simple list": the part of the app that has one of its categories open, the last one chosen there.
+    @Published var within: AppSection?
     /// What's being looked for on the Movies or Series page. Another page starts with everything again.
     @Published var looking = ""
     /// Everything is being fetched because it was asked for.
@@ -374,7 +377,7 @@ final class AppModel: ObservableObject {
         fetchingEpg = false
         live = .idle; movies = .idle; series = .idle; epg = .idle
         epgMatch = [:]; seasons = [:]; catchupLists = [:]; movieInfo = [:]
-        lastGroup = [:]
+        lastGroup = [:]; within = nil
     }
 
     private func upsert(_ p: Playlist, activate: Bool) {
@@ -952,6 +955,8 @@ final class AppModel: ObservableObject {
     func setPlayerEngine(_ e: PlayerEngine) { settings.playerEngine = e; repo.saveSettings(settings) }
 
     func setLayout(_ v: AppLayout) { settings.layout = v; repo.saveSettings(settings) }
+    func setGroupOrder(_ v: GroupOrder) { settings.groupOrder = v; repo.saveSettings(settings) }
+    func setChannelsByName(_ v: Bool) { settings.channelsByName = v; repo.saveSettings(settings) }
     func setUse24h(_ v: Bool) { settings.use24h = v; repo.saveSettings(settings) }
     func setTidyNames(_ v: Bool) { settings.tidyNames = v; repo.saveSettings(settings) }
     func setRoomLight(_ v: Bool) { settings.roomLight = v; repo.saveSettings(settings) }
@@ -1155,6 +1160,8 @@ final class AppModel: ObservableObject {
     func playEntry(_ e: WatchEntry, fromStart: Bool = false) {
         if e.ref.kind == .live, let lib = live.value, let c = channel(for: e.ref) {
             playChannel(c, context: lib.channels.filter { $0.isIn(c.group) })
+            // The simple list has the picture on top; a touch fills the screen with it.
+            if settings.layout == .list { playerMini = player != nil }
             return
         }
         let it = PlayItem(ref: e.ref, title: e.title, subtitle: e.subtitle, image: e.image, parentId: e.parentId)
@@ -1288,7 +1295,5 @@ enum Fmt {
     }
 
     /// Lower-case and ordinary letters, accents removed, for search.
-    static func fold(_ s: String) -> String {
-        Names.simple(s).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).lowercased()
-    }
+    static func fold(_ s: String) -> String { Names.fold(s) }
 }

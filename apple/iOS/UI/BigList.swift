@@ -34,6 +34,7 @@ struct BigList<Row: View>: UIViewRepresentable {
         t.register(UITableViewCell.self, forCellReuseIdentifier: "row")
         t.dataSource = context.coordinator; t.delegate = context.coordinator
         context.coordinator.table = t
+        t.resized = { [weak k = context.coordinator] old in k?.keepInSight(old) }
         return t
     }
 
@@ -86,6 +87,11 @@ struct BigList<Row: View>: UIViewRepresentable {
                 self.shown = true
             }
         }
+        /// The list became shorter, because the picture or the keyboard needs the room: the row that mattered is still to be seen.
+        func keepInSight(_ old: CGRect) {
+            guard shown, let t = table, let i = list.go?(), i >= 0, i < t.numberOfRows(inSection: 0), old.intersects(t.rectForRow(at: IndexPath(row: i, section: 0))) else { return }
+            reveal(animated: true)
+        }
         private func fill(_ c: UITableViewCell, _ i: Int) {
             c.contentConfiguration = UIHostingConfiguration { list.row(i) }.margins(.all, 0).minSize(width: 0, height: 0)
         }
@@ -107,7 +113,15 @@ struct BigList<Row: View>: UIViewRepresentable {
 /// and changing the list at that moment would stop the app.
 final class RowTable: UITableView {
     private(set) var busy = false
-    override func layoutSubviews() { busy = true; super.layoutSubviews(); busy = false }
+    /// Told what was to be seen of it before it became a good deal shorter.
+    var resized: ((CGRect) -> Void)?
+    private var last = CGRect.zero
+    override func layoutSubviews() {
+        busy = true; super.layoutSubviews(); busy = false
+        let was = last
+        last = bounds
+        if was.height - bounds.height > 60 { DispatchQueue.main.async { [weak self] in self?.resized?(was) } }
+    }
 }
 
 /// The time, twice a minute, for everything that shows what's on now.

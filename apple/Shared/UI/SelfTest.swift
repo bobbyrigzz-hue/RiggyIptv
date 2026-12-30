@@ -282,6 +282,7 @@ enum SelfTest {
         if DemoMode.value("-testOnly") == "damaged" { await damaged(model, chans); over(); return }
         if DemoMode.value("-testOnly") == "lighter" { await lighter(model); over(); return }
         if DemoMode.value("-testOnly") == "following" { await following(model); over(); return }
+        if DemoMode.value("-testOnly") == "simple" { await simple(model, chans, films); over(); return }
         if DemoMode.value("-testOnly") == "leaving" { await leaving(model, films); over(); return }
         if DemoMode.value("-testOnly") == "away" { await away(model, films); over(); return }
         if DemoMode.value("-testOnly") == "downloads" {
@@ -513,6 +514,7 @@ enum SelfTest {
         check(model.channel(numbered: 999_999, in: chans) == nil, "classic box: a wrong number finds nothing")
         check(model.repo.loadSettings().layout == .classic, "classic box: the choice is kept")
         model.closePlayer()
+        await simple(model, chans, films)
         model.setLayout(.modern); model.section = .live; await sleep(1)
         model.playChannel(chans[1], context: chans); await moving("back in the modern layout")
         model.closePlayer()
@@ -603,6 +605,49 @@ enum SelfTest {
         model.looking = "a"; model.section = .series
         check(model.looking.isEmpty, "another page starts with everything")
         over()
+    }
+
+    /// The Simple list layout: the picture on top of every page.
+    private static func simple(_ model: AppModel, _ chans: [Channel], _ films: [Movie]) async {
+        model.setLayout(.list); model.section = .home; await sleep(1.5)
+        check(model.repo.loadSettings().layout == .list, "simple list: the choice is kept")
+        check(model.liveDock == nil, "simple list: while nothing plays the lists have the whole page")
+        model.section = .live; await sleep(1.5)
+        model.tapChannel(chans[2], context: chans, beside: false)
+        await moving("simple list: a channel plays on top")
+        await sleep(1)
+        let top = model.liveDock, wide = UIScreen.main.bounds.width
+        check(model.playerMini && top.map { abs($0.width - wide) < 1 && abs($0.height - wide * 9 / 16) < 1 } == true, "simple list: from edge to edge (\(top.map { "\($0)" } ?? "-"))")
+        model.lastGroup[.live] = chans[2].group; model.within = .live; await sleep(1.5)
+        check(model.within == .live && model.liveDock == top, "simple list: it stays there while a category opens")
+        model.section = .movies; await sleep(1.5); model.within = .movies; await sleep(1.5)
+        check(model.within == .movies && model.liveDock == top && model.player != nil, "simple list: and while films are looked through")
+        model.section = .home; await sleep(1.5)
+        check(model.within == nil && model.liveDock == top, "simple list: and in the menu")
+        await moving("simple list: it has gone on playing")
+        NotificationCenter.default.post(name: UIResponder.keyboardWillShowNotification, object: nil); await sleep(1.5)
+        check((model.liveDock?.width ?? 999) < 200, "simple list: it makes room for the keyboard")
+        NotificationCenter.default.post(name: UIResponder.keyboardWillHideNotification, object: nil); await sleep(1.5)
+        check(model.liveDock == top, "simple list: and is back when that has gone")
+        model.tapChannel(chans[2], context: chans, beside: false); await sleep(1)
+        check(!model.playerMini, "simple list: the second touch fills the screen"); model.playerMini = true; await sleep(1)
+        if UIDevice.current.userInterfaceIdiom == .phone, let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene {
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
+            check(await until(8) { !model.playerMini } != nil, "simple list: turned sideways it fills the screen")
+            await sleep(1); scene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait))
+            check(await until(8) { model.playerMini } != nil, "simple list: and turned back it's on top again")
+            await sleep(1.5); check(model.liveDock == top, "simple list: in the same place (\(model.liveDock.map { "\($0)" } ?? "-"))")
+        }
+        model.closePlayer(); await sleep(1.5)
+        check(model.liveDock == nil, "simple list: closed, the lists have the page to themselves")
+        model.playMovie(films[0]); model.playerMini = true
+        await moving("simple list: a film on top"); check(model.liveDock == top, "simple list: in the same place as a channel"); model.closePlayer()
+        // It opens with the last channel
+        model.section = .home; await sleep(1)
+        model.playChannel(chans[3], context: chans); await moving("simple list: a channel, the last one watched"); model.closePlayer(); await sleep(1)
+        SceneDelegate.waiting = "channel"; NotificationCenter.default.post(name: SceneDelegate.went, object: nil)
+        check(await until(5) { player?.current?.ref.key == chans[3].ref.key && model.player != nil } != nil && model.playerMini && model.section == .live && model.within == .live && model.lastGroup[.live] == chans[3].group, "simple list: it opens with the last channel on top and its category below")
+        await moving("simple list: and that plays"); model.closePlayer(); model.section = .home; await sleep(1)
     }
 }
 #endif

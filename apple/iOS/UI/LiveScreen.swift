@@ -76,14 +76,18 @@ extension AppModel {
         return g == Self.favouritesGroup ? base + "|\(favourites.map(\.ref.key).hashValue)" : base
     }
 
-    /// Puts the channels of a category on the shelf.
-    func fill(_ shelf: Shelf<Channel>, _ lib: LiveLibrary, _ g: String, _ key: String) {
-        if g == Self.all { shelf.want(key, quick: lib.channels) { [] }; return }
-        if g == Self.favouritesGroup {
-            shelf.want(key, quick: favouriteChannels) { [] }
+    /// Puts the channels of a category on the shelf, in the provider's order or from A to Z (without the titles that stand between them).
+    func fill(_ shelf: Shelf<Channel>, _ lib: LiveLibrary, _ g: String, _ key: String, byName: Bool = false) {
+        if g == Self.favouritesGroup { shelf.want(key, quick: favouriteChannels) { [] }; return }
+        let all = lib.channels
+        if byName {
+            shelf.want(key) {
+                all.compactMap { c in (g == AppModel.all || c.isIn(g)) && !Names.isHeading(c.name) ? (Names.inLine(Names.channel(c.name).title), c) : nil }
+                    .enumerated().sorted { ($0.element.0, $0.offset) < ($1.element.0, $1.offset) }.map(\.element.1)
+            }
             return
         }
-        let all = lib.channels
+        if g == Self.all { shelf.want(key, quick: all) { [] }; return }
         shelf.want(key) { all.filter { $0.isIn(g) } }
     }
 
@@ -109,17 +113,22 @@ extension AppModel {
         }
         Knock.light()
         playChannel(c, context: context)
-        if beside { playerMini = true }
+        // (The simple list has the picture on top of every page.)
+        if beside || settings.layout == .list { playerMini = player != nil }
     }
 }
 
 /// One channel: its logo, what's on and how far along that is. Everything else is behind a long press.
 struct ChannelLine: View {
+    /// How high such a line is in a box of its own, with the room between two of them.
+    static let boxHeight: CGFloat = 68
     let model: AppModel
     let channel: Channel
     let context: [Channel]
     var beside = false
     var dots = true
+    /// Each line has a box, across the whole page (see ListScreens).
+    var boxed = false
     /// Changes when the row has to be drawn again: it reads the model without watching it.
     var pulse = ""
 
@@ -133,7 +142,7 @@ struct ChannelLine: View {
             Text(Tidy.channel(channel.name).title).font(.wide(12.5, .semibold)).foregroundStyle(Theme.metalText).lineLimit(1).minimumScaleFactor(0.8).layoutPriority(1)
             LinearGradient(colors: [.white.opacity(0.22), .clear], startPoint: .leading, endPoint: .trailing).frame(minWidth: 10).frame(height: 0.8)
         }
-        .padding(.leading, 12).padding(.trailing, 8)
+        .padding(.leading, boxed ? 18 : 12).padding(.trailing, boxed ? 12 : 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(.bottom, 9)
         .accessibilityAddTraits(.isHeader)
     }
@@ -177,8 +186,8 @@ struct ChannelLine: View {
                 .accessibilityLabel("More for \(channel.name)")
             }
         }
-        .background { if playing { Chosen(radius: 14) } }
-        .padding(.horizontal, 5).padding(.vertical, 1)
+        .background { if boxed { ListBox(on: playing) } else if playing { Chosen(radius: 14) } }
+        .padding(.horizontal, boxed ? 12 : 5).padding(.vertical, boxed ? 3.5 : 1)
         .contextMenu { ChannelActions(model: model, channel: channel, context: context) }
     }
 }
@@ -241,12 +250,28 @@ struct LiveWindow: View {
         .disabled(playing || channel == nil)
         .accessibilityLabel("Watch \(channel?.name ?? "")")
         .background { RoomLight(reach: reach).padding(-reach).accessibilityHidden(true) }
-        .background(GeometryReader { g in
+        .background(PlayersPlace())
+    }
+}
+
+/// Tells the player where it may stand while it's small.
+struct PlayersPlace: View {
+    @EnvironmentObject var model: AppModel
+    /// Goes there when the place moves, instead of being there at once.
+    var glides = false
+    @State private var me = UUID()
+    var body: some View {
+        GeometryReader { g in
+            let here = g.frame(in: .global)
             Color.clear
-                .onAppear { model.liveDock = g.frame(in: .global) }
-                .onChange(of: g.frame(in: .global)) { model.liveDock = $0 }
-                .onDisappear { model.liveDock = nil }
-        })
+                .onAppear { model.dockKeeper = me; model.liveDock = here }
+                .onChange(of: here) { now in
+                    guard model.dockKeeper == me else { return }
+                    if glides { withAnimation(.spring(response: 0.36, dampingFraction: 0.9)) { model.liveDock = now } } else { model.liveDock = now }
+                }
+                // Another one may have taken over by then.
+                .onDisappear { if model.dockKeeper == me { model.liveDock = nil } }
+        }
     }
 }
 

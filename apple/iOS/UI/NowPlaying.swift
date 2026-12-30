@@ -143,7 +143,13 @@ struct Shortcuts: ViewModifier {
         case "channel":
             // Not behind the opening, which is to stay smooth; and not when something else has been chosen by then.
             guard model.opening == nil, model.live.value != nil else { return }
-            if model.player == nil, model.section == .home, let last = model.lastWatchedChannel { model.playEntry(last) }
+            if model.player == nil, model.section == .home, let last = model.lastWatchedChannel {
+                model.playEntry(last)
+                // In the simple list the picture is on top, and below it are the channels around that one.
+                if model.settings.layout == .list, model.player != nil, let c = model.channel(for: last.ref) {
+                    model.section = .live; model.lastGroup[.live] = c.group; model.within = .live; model.playerMini = true
+                }
+            }
         case "live": model.section = .live
         case "search": model.section = .search
         default:

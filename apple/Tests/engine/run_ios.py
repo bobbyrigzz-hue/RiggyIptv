@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs the app in the simulator: run_ios.py APP BASE_URL OUT_DIR SET [SET …] [--names home,live]
 What it prints goes to run.log; the pictures go to OUT_DIR.
-Sets: test (the self test), damaged (only its part about damaged channels), downloads, lighter (a channel that comes in too slowly), following (the next episode of a series), away (another app is used meanwhile), closed (the app is ended in the middle of them), perf (a very large playlist), phone (or a third of it: one, two, three), wide, ipad, box, ipadbox, ipadwide (pictures of every screen),
+Sets: test (the self test), damaged (only its part about damaged channels), downloads, lighter (a channel that comes in too slowly), following (the next episode of a series), simple (the Simple list look), away (another app is used meanwhile), closed (the app is ended in the middle of them), perf (a very large playlist), phone (or a third of it: one, two, three), wide, ipad, box, list, ipadbox, ipadlist, ipadwide (pictures of every screen; box and list are the other two looks),
 films (Home, a film's page and the Classic box's row, filmed), opening (the opening, stopped at a few points),
 big (pictures with a very large, untidy playlist), small (the screens with most on them, on the smallest phone)."""
 import concurrent.futures, json, os, re, subprocess, sys, time, urllib.request
@@ -203,12 +203,13 @@ def opening(u, name, screen):
 
 UPRIGHT = ["home", "home2", "live", "dock", "guide", "card", "catchup", "movies", "movie", "movie2", "moviechoice", "show", "schedule", "recordings", "mini", "series", "search", "searching", "found", "favourites", "sorting", "recent", "homeoffline", "downloads", "downloadsopen", "settings", "settings2", "playlists", "addplaylist", "vpn", "player", "playerup", "slow", "filmplayer", "error", "channels", "details", "lips", "settings3", "settings4", "sending", "scanning", "playlists2", "settings5", "next", "next2"]
 SIDEWAYS = ["home-wide", "dock-wide", "live-wide", "slow-wide", "guide-wide", "movies-wide", "movie-wide", "show-wide", "search-wide", "settings-wide", "filmplayer-wide", "details-wide", "lips-wide", "sending-wide"]
+LIST = ["home", "live", "dock", "insidedock", "stage", "inside", "movies", "films", "look", "looknone", "lookchannels", "typing", "guide", "catchup", "favourites", "downloads", "search", "settings", "settings2", "playlists", "recordings", "mini", "stageerror", "player", "home-wide", "live-wide", "insidedock-wide", "films-wide", "player-wide"]
 failed = 0
-if set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "away", "closed", "perf", "phone", "one", "two", "three", "wide", "box", "films", "opening", "big", "small"}:
+if set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "simple", "away", "closed", "perf", "phone", "one", "two", "three", "wide", "box", "list", "films", "opening", "big", "small"}:
     # The tall screens on an ordinary phone, the rest on the largest.
-    u = boot(newest("iPhone SE (3rd generation)", "iPhone 16e", "iPhone 17e") if "small" in SETS else newest("iPhone 17 Pro", "iPhone 16 Pro", "iPhone 17") if set(SETS) & {"phone", "one", "two", "three", "big"} else newest("iPhone 17 Pro Max", "iPhone 16 Pro Max"))
+    u = boot(newest("iPhone SE (3rd generation)", "iPhone 16e", "iPhone 17e") if "small" in SETS else newest("iPhone 17 Pro", "iPhone 16 Pro", "iPhone 17") if set(SETS) & {"phone", "one", "two", "three", "big", "list"} else newest("iPhone 17 Pro Max", "iPhone 16 Pro Max"))
     if "test" in SETS: failed += written(u, "-selfTest", "selftest.txt")
-    for part in ("damaged", "downloads", "lighter", "following"):
+    for part in ("damaged", "downloads", "lighter", "following", "simple"):
         if part in SETS: failed += written(u, "-selfTest", "selftest.txt", "-testOnly", part)
     if "away" in SETS: failed += away(u)
     if "closed" in SETS: failed += closed(u)
@@ -223,11 +224,13 @@ if set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "away", 
         fresh(u); urllib.request.urlopen(base + "/_set?big=1&vip=1").read()
         screens(u, ["home", "home2", "live", "vip", "group", "dock", "guide", "card", "catchup", "movies", "look", "looknone", "series", "searching", "channels", "settings", "live-wide", "dock-wide", "look-wide", "vip-wide"], "big-")
         screens(u, ["home", "live", "vip", "group", "dock", "categories", "movies", "look", "player", "home-wide", "dock-wide"], "bigbox-", "-demoLayout", "classic")
+        screens(u, ["home", "live", "dock", "insidedock", "inside", "lookchannels", "movies", "films", "look", "dock-wide"], "biglist-", "-demoLayout", "list")
         fresh(u); urllib.request.urlopen(base + "/_set?big=0&vip=0").read()
     if "small" in SETS:
         fresh(u); urllib.request.urlopen(base + "/_set?big=1").read()
         screens(u, ["home", "home2", "live", "dock", "guide", "card", "catchup", "movies", "movie", "show", "search", "channels", "playerup", "error", "settings", "addplaylist", "live-wide", "dock-wide", "home-wide", "movie-wide"], "small-")
         screens(u, ["home", "live", "dock", "categories", "movies", "home-wide", "dock-wide"], "smallbox-", "-demoLayout", "classic")
+        screens(u, ["home", "live", "dock", "insidedock", "stage", "typing", "films", "settings", "home-wide", "dock-wide"], "smalllist-", "-demoLayout", "list")
         fresh(u); urllib.request.urlopen(base + "/_set?big=0").read()
     if "phone" in SETS: screens(u, UPRIGHT, "phone-")
     # The same in three parts, to run side by side.
@@ -236,16 +239,18 @@ if set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "away", 
     if set(SETS) & {"phone", "three"}: screens(u, ["welcome"], "phone-")
     if "wide" in SETS: screens(u, SIDEWAYS, "phone-")
     if "box" in SETS: screens(u, ["home", "live", "dock", "categories", "keypad", "movies", "settings", "player", "home-wide", "live-wide", "dock-wide", "keypad-wide", "movies-wide"], "box-", "-demoLayout", "classic")
+    if "list" in SETS: screens(u, LIST, "list-", "-demoLayout", "list")
     if "films" in SETS:
         film(u, "film-home", 16, 0, "-demoServer", base, "-demoScreen", "home")
         film(u, "film-movie", 16, 0, "-demoServer", base, "-demoScreen", "movie")
         film(u, "film-row", 26, 13, "-demoServer", base, "-demoScreen", "home", "-demoLayout", "classic", "-demoSwipe")
     if "opening" in SETS: opening(u, "opening-tall-", "opening"); opening(u, "opening-wide-", "opening-wide")
     sh("xcrun", "simctl", "shutdown", u, check=False)
-if set(SETS) & {"ipad", "ipadbox", "ipadwide"}:
+if set(SETS) & {"ipad", "ipadbox", "ipadlist", "ipadwide"}:
     u = boot(pick("iPad Pro", "13-inch")); warm(u)
     if "ipad" in SETS: screens(u, ["home", "live", "dock", "guide", "movies", "movie", "show", "search", "settings", "playlists", "home2"], "ipad-")
     if "ipadbox" in SETS: screens(u, ["home", "live", "dock", "movies"], "ipadbox-", "-demoLayout", "classic")
+    if "ipadlist" in SETS: screens(u, ["home", "live", "dock", "insidedock", "films", "settings"], "ipadlist-", "-demoLayout", "list")
     if "ipadwide" in SETS:
         rotate()
         screens(u, [n + "-wide" for n in ("home", "home2", "live", "dock", "guide", "movies", "movie", "show", "search", "player", "settings")], "ipad-")

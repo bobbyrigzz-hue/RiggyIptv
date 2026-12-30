@@ -29,8 +29,34 @@ enum LiveFormat: String, Codable, CaseIterable {
 
 /// How the app is laid out on iPhone and iPad.
 enum AppLayout: String, Codable, CaseIterable {
-    case modern, classic
-    var label: String { self == .modern ? "Modern" : "Classic box" }
+    case modern, classic, list
+    var label: String {
+        switch self {
+        case .modern: return "Modern"
+        case .classic: return "Classic box"
+        case .list: return "Simple list"
+        }
+    }
+    /// What's special about it, for whoever chooses.
+    var about: String {
+        switch self {
+        case .modern: return "The menu and the categories stand at the side."
+        case .classic: return "One row of big pictures, and channels with numbers you can type."
+        case .list: return "What you watch stays on top, and under it there's one simple list at a time, across the whole screen."
+        }
+    }
+}
+
+/// In which order the "Simple list" shows the categories.
+enum GroupOrder: String, Codable, CaseIterable {
+    case sent, name, country
+    var label: String {
+        switch self {
+        case .sent: return "As your provider has them"
+        case .name: return "A to Z"
+        case .country: return "By country"
+        }
+    }
 }
 
 /// Which video engine plays streams on iPhone and iPad.
@@ -331,6 +357,9 @@ struct AppSettings: Codable, Equatable {
     var liveFormat: LiveFormat = .auto
     var playerEngine: PlayerEngine = .riggy
     var layout: AppLayout = .modern
+    /// The "Simple list": the order of the categories, and channels from A to Z instead of the provider's order.
+    var groupOrder: GroupOrder = .sent
+    var channelsByName: Bool = false
     var use24h: Bool = true
     /// Play the next episode automatically when one ends.
     var autoplayNext: Bool = true
@@ -378,6 +407,8 @@ extension AppSettings {
         liveFormat = (try? c.decodeIfPresent(LiveFormat.self, forKey: .liveFormat)) ?? liveFormat
         playerEngine = (try? c.decodeIfPresent(PlayerEngine.self, forKey: .playerEngine)) ?? playerEngine
         layout = (try? c.decodeIfPresent(AppLayout.self, forKey: .layout)) ?? layout
+        groupOrder = (try? c.decodeIfPresent(GroupOrder.self, forKey: .groupOrder)) ?? groupOrder
+        channelsByName = try c.decodeIfPresent(Bool.self, forKey: .channelsByName) ?? channelsByName
         use24h = try c.decodeIfPresent(Bool.self, forKey: .use24h) ?? use24h
         autoplayNext = try c.decodeIfPresent(Bool.self, forKey: .autoplayNext) ?? autoplayNext
         tidyNames = try c.decodeIfPresent(Bool.self, forKey: .tidyNames) ?? tidyNames

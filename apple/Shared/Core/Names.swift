@@ -98,6 +98,20 @@ enum Names {
     /// Ordinary letters for raised ones too, for searching: "ⱽᴵᴾ" is found by "vip".
     static func simple(_ s: String) -> String { plain(Substring(letters(s))).text }
 
+    /// Lower-case and ordinary letters, accents removed, for search.
+    static func fold(_ s: String) -> String { simple(s).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).lowercased() }
+
+    /// What a name is sorted by: like `fold`, and with numbers in the order people count them, so SPORT 2 comes before SPORT 10.
+    static func inLine(_ s: String) -> String {
+        let f = fold(s).drop { !$0.isLetter && !$0.isNumber }
+        guard f.utf8.contains(where: { $0 >= 48 && $0 <= 57 }) else { return String(f) }
+        var out = "", digits = ""
+        func number() { if !digits.isEmpty { out += String(repeating: "0", count: max(0, 6 - digits.count)) + digits; digits = "" } }
+        for c in f { if c.isASCII, c.isNumber { digits.append(c) } else { number(); out.append(c) } }
+        number()
+        return out
+    }
+
     private static func plain(_ s: Substring) -> (text: String, raised: Bool) {
         // Almost every name is plain, and that is quick to see.
         if s.utf8.allSatisfy({ $0 < 0x80 }) { return (String(s), false) }

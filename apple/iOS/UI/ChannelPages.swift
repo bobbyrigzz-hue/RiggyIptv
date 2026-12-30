@@ -263,6 +263,8 @@ struct RecordingsScreen: View {
 /// Every channel that keeps recordings.
 struct CatchupScreen: View {
     @EnvironmentObject var model: AppModel
+    /// Only what's in the chosen category: the "Simple list" has the categories on a page of their own.
+    var inside = false
     @StateObject private var shelf = Shelf<Channel>()
     @State private var groups: [String] = []
     private var group: String { model.lastGroup[.catchup] ?? AppModel.all }
@@ -276,7 +278,7 @@ struct CatchupScreen: View {
                 GeometryReader { g in
                     let rail: CGFloat = g.size.width > 900 ? 232 : g.size.width > 600 ? 178 : 104
                     HStack(spacing: 0) {
-                        if !groups.isEmpty { CategoryRail(groups: groups, selected: model.groupBinding(.catchup), section: .catchup, width: rail) }
+                        if !groups.isEmpty, !inside { CategoryRail(groups: groups, selected: model.groupBinding(.catchup), section: .catchup, width: rail) }
                         list.frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
@@ -304,26 +306,36 @@ struct CatchupScreen: View {
             MessageView(icon: "clock.arrow.circlepath", title: group == AppModel.all ? "No catch-up in this playlist" : "Nothing here",
                         text: group == AppModel.all ? "Your provider doesn't keep recordings for these channels." : "No channel in this category keeps recordings.", art: "clock")
         } else {
-            BigList(count: items.count, stamp: shelf.key, pulse: "\(model.settings.tidyNames)", height: 62, insets: UIEdgeInsets(top: 4 + SoftEdge.height, left: 0, bottom: 30, right: 0), clear: model.player != nil) { i in
-                if i < items.count {
-                    let c = items[i]
-                    Button { Knock.light(); model.channelPage = .init(channel: c, catchup: true) } label: {
-                        HStack(spacing: 11) {
-                            LogoPlate(url: c.logo, name: c.name, size: 44)
-                            VStack(alignment: .leading, spacing: 3) {
-                                ChannelName(name: c.name, size: 15.5, tags: 0, lines: 2)
-                                UnderName(name: c.name, text: "Last \(c.catchupDays) day\(c.catchupDays == 1 ? "" : "s")")
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundColor(Theme.dim)
-                        }
-                        .padding(.horizontal, 12).frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
-                    }
-                    .buttonStyle(RowPress())
-                }
+            BigList(count: items.count, stamp: shelf.key, pulse: "\(model.settings.tidyNames)", height: inside ? ChannelLine.boxHeight : 62, insets: UIEdgeInsets(top: (inside ? 0 : 4) + SoftEdge.height, left: 0, bottom: 30, right: 0), clear: model.player != nil && !inside) { i in
+                if i < items.count { RecordingLine(model: model, channel: items[i], boxed: inside) }
             }
             .ignoresSafeArea(.container, edges: .bottom)
             .softTop()
         }
+    }
+}
+
+/// A channel that keeps recordings, and for how long.
+struct RecordingLine: View {
+    let model: AppModel
+    let channel: Channel
+    var boxed = false
+    var body: some View {
+        Button { Knock.light(); model.channelPage = .init(channel: channel, catchup: true) } label: {
+            HStack(spacing: 11) {
+                LogoPlate(url: channel.logo, name: channel.name, size: 44)
+                VStack(alignment: .leading, spacing: 3) {
+                    ChannelName(name: channel.name, size: 15.5, tags: 0, lines: 2)
+                    UnderName(name: channel.name, text: "Last \(channel.catchupDays) day\(channel.catchupDays == 1 ? "" : "s")")
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundColor(Theme.dim)
+            }
+            .padding(.leading, boxed ? 9 : 12).padding(.trailing, boxed ? 15 : 12).frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background { if boxed { ListBox() } }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(RowPress())
+        .padding(.horizontal, boxed ? 12 : 0).padding(.vertical, boxed ? 3.5 : 0)
     }
 }

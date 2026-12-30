@@ -580,7 +580,7 @@ open class UIImage: NSObject, @unchecked Sendable {
     open var size: CGSize { nothing() }; open var scale: CGFloat { 1 }; open var cgImage: CGImage? { nil }; open func draw(in r: CGRect) {}; open func preparingForDisplay() -> UIImage? { nil }; open func byPreparingForDisplay() async -> UIImage? { nil }; open func preparingThumbnail(of s: CGSize) -> UIImage? { nil }; open func jpegData(compressionQuality: CGFloat) -> Data? { nil }; open func pngData() -> Data? { nil }; open func withRenderingMode(_ m: RenderingMode) -> UIImage { self }; open func withTintColor(_ c: UIColor) -> UIImage { self }
     public struct SymbolConfiguration { public init(pointSize: CGFloat, weight: SymbolWeight = .regular) {} }; public enum SymbolWeight { case light, regular, medium, semibold, bold }; public convenience init?(systemName: String, withConfiguration c: SymbolConfiguration?) { self.init() }
 }
-@preconcurrency @MainActor open class UIResponder: NSObject { public override init() { super.init() }; open func resignFirstResponder() -> Bool { true }; open func becomeFirstResponder() -> Bool { true }; open var next: UIResponder? { nil } }
+@preconcurrency @MainActor open class UIResponder: NSObject { public class var keyboardWillShowNotification: NSNotification.Name { nothing() }; public class var keyboardWillHideNotification: NSNotification.Name { nothing() }; public override init() { super.init() }; open func resignFirstResponder() -> Bool { true }; open func becomeFirstResponder() -> Bool { true }; open var next: UIResponder? { nil } }
 public protocol UIContentConfiguration {}
 @preconcurrency @MainActor open class UIView: UIResponder {
     public enum ContentMode { case scaleToFill, scaleAspectFit, scaleAspectFill, redraw, center, top, bottom, left, right }

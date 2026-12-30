@@ -89,7 +89,11 @@ struct RootView: View {
             #if os(tvOS)
             TvShell()
             #else
-            if model.settings.layout == .classic { ClassicShell() } else { PhoneShell() }
+            switch model.settings.layout {
+            case .modern: PhoneShell()
+            case .classic: ClassicShell()
+            case .list: ListShell()
+            }
             // The player lives over the app rather than in its own screen, so it can shrink to a small
             // window and keep playing while you look around.
             if let req = model.player {

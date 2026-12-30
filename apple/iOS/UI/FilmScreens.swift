@@ -53,23 +53,69 @@ struct PosterTile: View {
 func posterWidth(in wall: CGFloat) -> CGFloat { wall < 250 ? 80 : wall < 420 ? 94 : wall < 700 ? 116 : 146 }
 
 /// The wall. It's only gone through again when what hangs on it changes.
-struct PosterWall<Tile: View>: View, Equatable {
+struct PosterWall<Tile: View, Top: View>: View, Equatable {
     let count: Int
     let stamp: String
     let pulse: String
     let width: CGFloat
     @ViewBuilder let tile: (Int) -> Tile
+    /// What stands over the posters and scrolls with them; `pulse` tells when that changes too.
+    @ViewBuilder let top: () -> Top
     nonisolated static func == (a: Self, b: Self) -> Bool { a.stamp == b.stamp && a.pulse == b.pulse && a.count == b.count && abs(a.width - b.width) < 1 }
 
     var body: some View {
         let least = posterWidth(in: width)
         SoftScroll {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: least, maximum: least * 1.8), spacing: 13, alignment: .top)], spacing: 17) {
-                ForEach(0..<count, id: \.self) { i in tile(i).inGrid() }
+            VStack(spacing: 0) {
+                top()
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: least, maximum: least * 1.8), spacing: 13, alignment: .top)], spacing: 17) {
+                    ForEach(0..<count, id: \.self) { i in tile(i).inGrid() }
+                }
+                .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 30)
             }
-            .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 30)
         }
         .id(stamp)
+    }
+}
+
+extension PosterWall where Top == EmptyView {
+    init(count: Int, stamp: String, pulse: String, width: CGFloat, @ViewBuilder tile: @escaping (Int) -> Tile) {
+        self.init(count: count, stamp: stamp, pulse: pulse, width: width, tile: tile) { EmptyView() }
+    }
+}
+
+/// A film on the wall, and how much of it has been seen.
+struct FilmTile: View {
+    let movie: Movie
+    var seen = 0.0
+    var body: some View { DetailLink { FilmScreen(movie: movie) } label: { PosterTile(name: movie.name, image: movie.poster, year: movie.year, rating: movie.rating, seen: seen) } }
+}
+struct SeriesTile: View {
+    let series: Series
+    var body: some View { DetailLink { SeriesPage(series: series) } label: { PosterTile(name: series.name, image: series.poster, year: series.year, rating: series.rating) } }
+}
+
+/// What was found by its name, and over it whatever else belongs there (the "Simple list" puts the categories with that name there).
+struct FoundWall<T, Tile: View, Top: View>: View {
+    @EnvironmentObject var model: AppModel
+    @ObservedObject var finder: NameFinder<T>
+    let noun: String
+    /// How many categories were found, and what tells that `top` has changed.
+    let categories: Int
+    let pulse: String
+    @ViewBuilder let tile: (T) -> Tile
+    @ViewBuilder let top: () -> Top
+    var body: some View {
+        let items = finder.found ?? []
+        GeometryReader { g in
+            if finder.found == nil { PosterShimmer(width: g.size.width) }
+            else if items.isEmpty, categories == 0 {
+                MessageView(icon: "magnifyingglass", title: "Nothing found", text: "No \(noun) and no category has “\(finder.answered.trimmed)” in its name. Fewer letters find more.", art: "search")
+            } else {
+                PosterWall(count: items.count, stamp: "found \(finder.answered)", pulse: "\(pulse)|\(model.settings.tidyNames)", width: g.size.width, tile: { tile(items[$0]) }, top: top).equatable()
+            }
+        }
+        .scrollDismissesKeyboard(.immediately)
     }
 }
 
@@ -80,6 +126,8 @@ extension AppModel {
 
 struct FilmsScreen: View {
     @EnvironmentObject var model: AppModel
+    /// Only what's in the chosen category: the "Simple list" has the categories and the search on a page of their own.
+    var inside = false
     @StateObject private var shelf = Shelf<Movie>()
     @StateObject private var finder = NameFinder<Movie>()
     private var group: String { model.lastGroup[.movies] ?? AppModel.all }
@@ -89,12 +137,12 @@ struct FilmsScreen: View {
             NoPlaylistView()
         } else {
             LoadSwitch(load: model.moviesShown, loadingText: "Loading movies…", retry: { model.ensureMovies(force: true) }) { lib in
-                let key = "\(group)|\(model.vodSort.rawValue)|\(lib.movies.count)|\(lib.movies.first?.ref.id ?? "")|\(lib.movies.last?.ref.id ?? "")"
+                let key = "\(group)|\(model.vodSort.rawValue)|\(lib.movies.count)|\(lib.movies.first?.ref.id ?? "")|\(lib.movies.last?.ref.id ?? "")" + (group == AppModel.favouritesGroup ? "|\(model.favourites.count)" : "")
                 VStack(spacing: 0) {
-                    LookField(section: .movies, beside: false).padding(.horizontal, 12).padding(.bottom, 8)
+                    if !inside { LookField(section: .movies, beside: false).padding(.horizontal, 12).padding(.bottom, 8) }
                     GeometryReader { g in
                         // What's found has the whole page to itself.
-                        let rail: CGFloat = finder.found != nil ? 0 : g.size.width > 900 ? 232 : g.size.width > 600 ? 178 : 104
+                        let rail: CGFloat = inside || finder.found != nil ? 0 : g.size.width > 900 ? 232 : g.size.width > 600 ? 178 : 104
                         HStack(spacing: 0) {
                             if rail > 0 { CategoryRail(groups: lib.groups, selected: model.groupBinding(.movies), section: .movies, width: rail) }
                             wall(g.size.width - rail).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -113,10 +161,20 @@ struct FilmsScreen: View {
 
     private func fill(_ lib: VodLibrary, _ key: String) {
         let g = group, whole = g == AppModel.all, order = model.vodSort, all = lib.movies
+        if g == AppModel.favouritesGroup {
+            // (As they are in the list, with their year and rating, if they're still there.)
+            let mine = model.visibleFavourites.filter { $0.ref.kind == .movie }
+            shelf.want(key) {
+                let keys = Set(mine.map(\.ref.key)), here = Dictionary(all.lazy.filter { keys.contains($0.ref.key) }.map { ($0.ref.key, $0) }, uniquingKeysWith: { a, _ in a })
+                return mine.reversed().map { here[$0.ref.key] ?? Movie(ref: $0.ref, name: $0.title, group: $0.group, poster: $0.image) }
+            }
+            return
+        }
         shelf.want(key) { order.apply(whole ? all : all.filter { $0.isIn(g) }, added: { $0.added }, rating: { $0.rating }, name: { $0.name }) }
     }
 
     private func look(_ lib: VodLibrary, _ text: String) {
+        if inside { return }
         finder.look(for: text, in: lib.movies, stamp: "\(lib.movies.count)|\(lib.movies.first?.ref.key ?? "")|\(lib.movies.last?.ref.id ?? "")") { $0.name }
     }
 
@@ -127,12 +185,12 @@ struct FilmsScreen: View {
         } else if shelf.key.isEmpty && finder.found == nil {
             PosterShimmer(width: width)
         } else if items.isEmpty {
-            MessageView(icon: "film", title: "No movies here", text: "Your provider doesn't list any movies in this category.", art: "reel")
+            if group == AppModel.favouritesGroup { MessageView(icon: "heart", title: "No favourite movies yet", text: "Open a movie and tap the heart, and it's kept here.", art: "heart") }
+            else { MessageView(icon: "film", title: "No movies here", text: "Your provider doesn't list any movies in this category.", art: "reel") }
         } else {
             let seen = model.seen
             PosterWall(count: items.count, stamp: finder.found == nil ? shelf.key : "found \(finder.answered)", pulse: "\(model.history.count)|\(model.history.first?.ref.id ?? "")|\(model.settings.tidyNames)", width: width) { i in
-                let m = items[i]
-                DetailLink { FilmScreen(movie: m) } label: { PosterTile(name: m.name, image: m.poster, year: m.year, rating: m.rating, seen: seen[m.ref.key] ?? 0) }
+                FilmTile(movie: items[i], seen: seen[items[i].ref.key] ?? 0)
             }
             .equatable()
         }
@@ -141,6 +199,8 @@ struct FilmsScreen: View {
 
 struct SeriesScreen: View {
     @EnvironmentObject var model: AppModel
+    /// See FilmsScreen.
+    var inside = false
     @StateObject private var shelf = Shelf<Series>()
     @StateObject private var finder = NameFinder<Series>()
     private var group: String { model.lastGroup[.series] ?? AppModel.all }
@@ -150,11 +210,11 @@ struct SeriesScreen: View {
             NoPlaylistView()
         } else {
             LoadSwitch(load: model.seriesShown, loadingText: "Loading series…", retry: { model.ensureSeries(force: true) }) { lib in
-                let key = "\(group)|\(model.vodSort.rawValue)|\(lib.series.count)|\(lib.series.first?.ref.id ?? "")|\(lib.series.last?.ref.id ?? "")"
+                let key = "\(group)|\(model.vodSort.rawValue)|\(lib.series.count)|\(lib.series.first?.ref.id ?? "")|\(lib.series.last?.ref.id ?? "")" + (group == AppModel.favouritesGroup ? "|\(model.favourites.count)" : "")
                 VStack(spacing: 0) {
-                    LookField(section: .series, beside: false).padding(.horizontal, 12).padding(.bottom, 8)
+                    if !inside { LookField(section: .series, beside: false).padding(.horizontal, 12).padding(.bottom, 8) }
                     GeometryReader { g in
-                        let rail: CGFloat = finder.found != nil ? 0 : g.size.width > 900 ? 232 : g.size.width > 600 ? 178 : 104
+                        let rail: CGFloat = inside || finder.found != nil ? 0 : g.size.width > 900 ? 232 : g.size.width > 600 ? 178 : 104
                         HStack(spacing: 0) {
                             if rail > 0 { CategoryRail(groups: lib.groups, selected: model.groupBinding(.series), section: .series, width: rail) }
                             wall(g.size.width - rail).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -173,10 +233,19 @@ struct SeriesScreen: View {
 
     private func fill(_ lib: SeriesLibrary, _ key: String) {
         let g = group, whole = g == AppModel.all, order = model.vodSort, all = lib.series
+        if g == AppModel.favouritesGroup {
+            let mine = model.visibleFavourites.filter { $0.ref.kind == .series }
+            shelf.want(key) {
+                let keys = Set(mine.map(\.ref.key)), here = Dictionary(all.lazy.filter { keys.contains($0.ref.key) }.map { ($0.ref.key, $0) }, uniquingKeysWith: { a, _ in a })
+                return mine.reversed().map { here[$0.ref.key] ?? Series(ref: $0.ref, name: $0.title, group: $0.group, poster: $0.image) }
+            }
+            return
+        }
         shelf.want(key) { order.apply(whole ? all : all.filter { $0.isIn(g) }, added: { $0.added }, rating: { $0.rating }, name: { $0.name }) }
     }
 
     private func look(_ lib: SeriesLibrary, _ text: String) {
+        if inside { return }
         finder.look(for: text, in: lib.series, stamp: "\(lib.series.count)|\(lib.series.first?.ref.key ?? "")|\(lib.series.last?.ref.id ?? "")") { $0.name }
     }
 
@@ -187,11 +256,11 @@ struct SeriesScreen: View {
         } else if shelf.key.isEmpty && finder.found == nil {
             PosterShimmer(width: width)
         } else if items.isEmpty {
-            MessageView(icon: "play.rectangle.on.rectangle", title: "No series here", text: "Your provider doesn't list any series in this category.", art: "tv")
+            if group == AppModel.favouritesGroup { MessageView(icon: "heart", title: "No favourite series yet", text: "Open a series and tap the heart, and it's kept here.", art: "heart") }
+            else { MessageView(icon: "play.rectangle.on.rectangle", title: "No series here", text: "Your provider doesn't list any series in this category.", art: "tv") }
         } else {
             PosterWall(count: items.count, stamp: finder.found == nil ? shelf.key : "found \(finder.answered)", pulse: "\(model.settings.tidyNames)", width: width) { i in
-                let s = items[i]
-                DetailLink { SeriesPage(series: s) } label: { PosterTile(name: s.name, image: s.poster, year: s.year, rating: s.rating) }
+                SeriesTile(series: items[i])
             }
             .equatable()
         }

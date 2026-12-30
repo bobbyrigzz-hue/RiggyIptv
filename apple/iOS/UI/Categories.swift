@@ -10,6 +10,16 @@ import SwiftUI
         if kept.count > 4 { kept.removeFirst() }
         return t
     }
+    private static var sorted: [(groups: [String], order: GroupOrder, tidy: Bool, all: [String])] = []
+    /// All of them in one list, sorted once.
+    static func inOrder(_ groups: [String], _ order: GroupOrder) -> [String] {
+        if order == .sent { return groups }
+        if let k = sorted.first(where: { $0.order == order && $0.tidy == Tidy.on && $0.groups == groups }) { return k.all }
+        let all = of(groups).inOrder(groups, order) { Tidy.group($0) }
+        sorted.append((groups, order, Tidy.on, all))
+        if sorted.count > 4 { sorted.removeFirst() }
+        return all
+    }
 }
 
 extension AppModel {

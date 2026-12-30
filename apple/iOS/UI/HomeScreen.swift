@@ -26,6 +26,15 @@ struct OfflineNote: View {
     }
 }
 
+/// Before there's a playlist.
+struct Welcome: View {
+    @EnvironmentObject var model: AppModel
+    var body: some View {
+        EmptyScene(art: "card", title: "Your TV, movies and series in one place", text: "Add the login or link from your TV provider and everything appears here.",
+                   actionTitle: "Add a playlist") { model.section = .playlists }
+    }
+}
+
 /// Home: three big pictures, carry on with one tap, then your channels and what's new.
 struct HomeScreen: View {
     @EnvironmentObject var model: AppModel
@@ -35,8 +44,7 @@ struct HomeScreen: View {
 
     var body: some View {
         if model.activePlaylist == nil {
-            EmptyScene(art: "card", title: "Your TV, movies and series in one place", text: "Add the login or link from your TV provider and everything appears here.",
-                       actionTitle: "Add a playlist") { model.section = .playlists }
+            Welcome()
         } else {
             GeometryReader { g in page(g.size) }
                 .onAppear(perform: fill)

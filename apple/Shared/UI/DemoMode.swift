@@ -128,6 +128,22 @@ struct DemoScreenRunner: ViewModifier {
         // A category somewhere down the list, as people use it.
         case "group": model.section = .live; if let g = model.live.value?.groups, g.count > 20 { model.lastGroup[.live] = g[9] }
         case "dock": model.section = .live; await Self.rest(1.5); watch(scenic); model.playerMini = true
+        // The simple list: a category that's open, with and without something on, the buttons over the picture, posters, what's found, and room for the keyboard.
+        case "inside", "insidedock", "stage":
+            model.section = .live; await Self.rest(1)
+            if let c = scenic {
+                let all = screen == "inside"
+                if !all { watch(c); model.playerMini = true }
+                model.lastGroup[.live] = all ? AppModel.all : c.group; model.within = .live
+                if screen == "stage" { await Self.rest(12); NotificationCenter.default.post(name: .demoTap, object: "stage") }
+            }
+        case "films": model.section = .movies; await Self.rest(1); model.within = .movies
+        case "lookchannels": model.section = .live; await Self.rest(1.5); model.looking = "s"
+        case "typing":
+            model.section = .live; await Self.rest(1); watch(scenic); model.playerMini = true; model.looking = "sport"; await Self.rest(9)
+            #if os(iOS)
+            NotificationCenter.default.post(name: UIResponder.keyboardWillShowNotification, object: nil)
+            #endif
         case "guide": model.section = .guide
         case "card": model.section = .guide; await Self.rest(3); NotificationCenter.default.post(name: .demoTap, object: nil)
         case "movies": model.section = .movies
@@ -192,7 +208,9 @@ struct DemoScreenRunner: ViewModifier {
         case "details": watch(scenic); model.setEvenSound(true); await Self.rest(9); NotificationCenter.default.post(name: .demoTap, object: "details")
         case "sending": model.section = .playlists; model.sending = AppModel.Sending(tv: Pairing.television(model.pairingLink))
         // A channel the provider doesn't have (any more).
-        case "error": if var c = first { c.ref.id = "99"; c.name = "Skyline Weather"; watch(c) }
+        case "error", "stageerror":
+            if screen == "stageerror" { model.section = .live; await Self.rest(1) }
+            if var c = first { c.ref.id = "99"; c.name = "Skyline Weather"; watch(c); model.playerMini = screen == "stageerror" }
         case "filmplayer": if let m = model.movies.value?.movies.first { model.playMovie(m) }
         default: model.section = .home
         }
@@ -236,6 +254,9 @@ struct DemoScreenRunner: ViewModifier {
                         // Away from the last one.
                         if model.player != nil { model.closePlayer() }
                         model.sending = nil; model.sorting = false; model.channelPage = nil; movie = nil; show = nil; form = false; model.toast = nil; model.section = .home
+                        #if os(iOS)
+                        NotificationCenter.default.post(name: UIResponder.keyboardWillHideNotification, object: nil)
+                        #endif
                     }
                     #if os(iOS)
                     // On iPhone the player is shown sideways, as people watch it.
@@ -247,14 +268,14 @@ struct DemoScreenRunner: ViewModifier {
                     #endif
                     if screen != "welcome", !loaded {
                         await model.runDemo()
-                        if DemoMode.value("-demoLayout") == "classic" { model.settings.layout = .classic }
+                        if let l = DemoMode.value("-demoLayout").flatMap(AppLayout.init) { model.settings.layout = l }
                         await Self.rest(0.5)
                     }
                     await present(screen)
                     if screen == "opening" { try? Data(name.utf8).write(to: marker); return }
                     // Give pictures and video time to appear, then tell the screenshot script it can shoot.
-                    await Self.rest(["player", "playerup", "dock", "filmplayer", "mini"].contains(screen) ? 12 : loaded ? 3.5 : 6)
-                    if screen == "error" { await Self.rest(26) }
+                    await Self.rest(["player", "playerup", "dock", "insidedock", "filmplayer", "mini"].contains(screen) ? 12 : loaded ? 3.5 : 6)
+                    if screen == "error" || screen == "stageerror" { await Self.rest(26) }
                     loaded = true
                     try? Data(name.utf8).write(to: marker)
                     guard names.count > 1 else { return }
