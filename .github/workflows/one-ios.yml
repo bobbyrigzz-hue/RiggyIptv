@@ -24,6 +24,7 @@ jobs:
         uses: actions/cache@v4
         with: { path: /tmp/media, key: "ios-media-${{ hashFiles('apple/Tests/engine/make_media.sh', 'apple/Tests/engine/remux.py', 'apple/Tests/engine/samples/*') }}" }
       - if: steps.kept.outputs.cache-hit != 'true'
+        timeout-minutes: 25
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
           sh apple/Tests/engine/make_media.sh /tmp/media

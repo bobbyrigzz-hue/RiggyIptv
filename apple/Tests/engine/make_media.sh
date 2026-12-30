@@ -1,9 +1,10 @@
 #!/bin/sh
 # Test pictures with a clock on them, for mock_provider.py: make_media.sh OUT_DIR
-set -e
+set -e -x
 HERE="$(cd "$(dirname "$0")" && pwd)"; R="$HERE/remux.py"
 mkdir -p "$1"; cd "$1"
-FF="ffmpeg -v error -y"
+# (None of these takes longer than two minutes, unless something's wrong.)
+FF="timeout 400 ffmpeg -nostdin -v error -y"
 V="-c:v libx264 -preset ultrafast -tune zerolatency -pix_fmt yuv420p -g 50 -b:v 1500k -maxrate 1500k -bufsize 1500k"
 [ -f live.ts ] || $FF -f lavfi -i testsrc2=s=1280x720:r=25 -f lavfi -i sine=440 -t 60 $V -c:a aac -b:a 96k -f mpegts live.ts
 [ -f catchup.ts ] || $FF -f lavfi -i testsrc2=s=854x480:r=25 -f lavfi -i sine=330 -t 600 $V -b:v 600k -c:a aac -b:a 64k -f mpegts catchup.ts
