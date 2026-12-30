@@ -100,9 +100,14 @@ struct PictureRule {
             // Not even with a key picture did it make anything.
             if fromKey, failures > 0, anew == nil, !settled { anew = true }
             fromKey = true
-            if let by = anew {
-                anew = nil; fed = 1; failures = 0; renewed += 1; tries.append(clock); first = at; starts = false
-                return .renew(byPhone: by)
+            if let wanted = anew {
+                var by = wanted; anew = nil
+                // One after another was made, and nothing came of any of them.
+                if by { if clock - vainAt > 60 { vain = 0 }; vain += 1; vainAt = clock; if vain > 3 { by = false } }
+                if by == wanted || phone {
+                    fed = 1; failures = 0; renewed += 1; tries.append(clock); first = at; starts = false
+                    return .renew(byPhone: by)
+                }
             }
         }
         fed += 1
@@ -113,6 +118,8 @@ struct PictureRule {
     }
     /// It begins with this one.
     private var starts = false
+    /// How many of the phone's decoders were made since a picture came out of one, and when the last was.
+    private var vain = 0, vainAt = -100.0
 
     /// The decoder made nothing of the last one.
     mutating func failed(_ what: Trouble, clock: Double) {
@@ -147,6 +154,7 @@ struct PictureRule {
     /// A picture came out of it.
     mutating func came(byPhone: Bool, clock: Double) {
         failures = 0; fed = 0; fromKey = false; any = true; phone = byPhone
+        if byPhone { vain = 0 }
         guard known, !byPhone, !settled, anew == nil else { return }
         tries.removeAll { clock - $0 > 60 }
         if large, tries.count < 3 {

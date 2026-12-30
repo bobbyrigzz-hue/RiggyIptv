@@ -841,7 +841,7 @@ public final class VTDecompressionSession {}
 public struct VTDecodeFrameFlags: OptionSet { public let rawValue: UInt32; public init(rawValue: UInt32) { self.rawValue = rawValue }; public static let _EnableAsynchronousDecompression = VTDecodeFrameFlags(rawValue: 1) }
 public struct VTDecodeInfoFlags: OptionSet { public let rawValue: UInt32; public init(rawValue: UInt32) { self.rawValue = rawValue } }
 public let noErr: OSStatus = 0, kCFBooleanTrue: Bool! = true, kCMBlockBufferAssureMemoryNowFlag: UInt32 = 1, kVTDecompressionPropertyKey_RealTime: CFString = ""
-public let kVTInvalidSessionErr: OSStatus = 0, kVTVideoDecoderMalfunctionErr: OSStatus = 0, kVTVideoDecoderNotAvailableNowErr: OSStatus = 0, kVTCouldNotCreateInstanceErr: OSStatus = 0, kVTVideoDecoderUnsupportedDataFormatErr: OSStatus = 0
+public let kVTInvalidSessionErr: OSStatus = 0, kVTVideoDecoderMalfunctionErr: OSStatus = 0, kVTVideoDecoderNotAvailableNowErr: OSStatus = 0, kVTCouldNotCreateInstanceErr: OSStatus = 0, kVTVideoDecoderUnsupportedDataFormatErr: OSStatus = 0, kVTCouldNotFindVideoDecoderErr: OSStatus = 0
 public typealias VTDecompressionOutputHandler = (OSStatus, VTDecodeInfoFlags, CVPixelBuffer?, CMTime, CMTime) -> Void
 public func VTDecompressionSessionCreate(allocator: Any?, formatDescription: CMVideoFormatDescription, decoderSpecification: CFDictionary?, imageBufferAttributes: CFDictionary?, outputCallback: UnsafePointer<Int>?, decompressionSessionOut: UnsafeMutablePointer<VTDecompressionSession?>) -> OSStatus { 0 }
 @discardableResult public func VTSessionSetProperty(_ s: VTDecompressionSession, key: CFString, value: Any?) -> OSStatus { 0 }

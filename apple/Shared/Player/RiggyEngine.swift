@@ -1145,7 +1145,7 @@ private final class Session {
         var lastAt = 0.0, endsHere = false
         /// All since the last key picture. When the app was away for a moment its decoder is gone, and a new one can only go on from there:
         /// then they're given once more, and what has been on the screen already isn't shown again.
-        var kept = Again(), again = Again(), seen = -Double.infinity, notBefore = 0.0, taken = false, takenAt = -1.0, tries = 0
+        var kept = Again(), again = Again(), seen = -Double.infinity, notBefore = 0.0, taken = false, strange = false, takenAt = -1.0, tries = 0
         /// Up to where they have been on the screen, while they're given once more.
         var upTo = -Double.infinity
         var ctx = direct ? nil : openCodec(st, hardware: true, hands: known ? 1 : 0, hw: &hw)
@@ -1217,6 +1217,8 @@ private final class Session {
                     rule.came(byPhone: true, clock: ticking())
                     for o in order.add(pb, at: m.at, waiting: d.shape.waiting) { present(o.what, o.at) }
                 } else if m.error != 0 {
+                    // It says so with the first one: FFmpeg's makes them.
+                    if PhoneDecoder.isStrange(m.error), m.number == 0, kept.isWhole { taken = true; strange = true; break }
                     let gone = PhoneDecoder.isGone(m.error)
                     note("a picture\(m.spare ? " that isn't needed" : "") at \(String(format: "%.2f", m.at)) came to nothing: \(m.error)")
                     // Those after it are made all the same, out of the ones before it: that's hardly seen, and the picture doesn't stand
@@ -1238,10 +1240,9 @@ private final class Session {
         func retake(_ inHand: UnsafeMutablePointer<AVPacket>? = nil) {
             if let inHand { kept.add(inHand) }
             note("the decoder was taken away: \(kept.count) once more")
-            if direct { phone?.leave(wait: 0); phone = nil; locked { _underWay = false } } else {
-                avcodec_free_context(&ctx)
-                ctx = openCodec(st, hardware: true, hands: 1, hw: &hw)
-            }
+            if direct { phone?.leave(wait: 0); phone = nil; locked { _underWay = false } }
+            if strange { direct = false; rule.settles() }
+            if !direct { avcodec_free_context(&ctx); ctx = openCodec(st, hardware: !strange, hands: strange ? hands : 1, hw: &hw) }
             order.begin(); bad = false; good = 0; taken = false
             again.put(before: &kept); flushedAtEnd = false; upTo = seen
             rule.begins(at: ticking())

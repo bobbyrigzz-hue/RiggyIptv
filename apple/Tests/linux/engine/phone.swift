@@ -9,7 +9,7 @@ typealias CFString = String
 typealias CFDictionary = [String: Any]
 let noErr: OSStatus = 0, kCFBooleanTrue = true
 let kVTInvalidSessionErr: OSStatus = -12903, kVTVideoDecoderMalfunctionErr: OSStatus = -12911, kVTVideoDecoderNotAvailableNowErr: OSStatus = -12913
-let kVTCouldNotCreateInstanceErr: OSStatus = -12907, kVTVideoDecoderUnsupportedDataFormatErr: OSStatus = -12910
+let kVTCouldNotCreateInstanceErr: OSStatus = -12907, kVTVideoDecoderUnsupportedDataFormatErr: OSStatus = -12910, kVTCouldNotFindVideoDecoderErr: OSStatus = -12906
 let kCVPixelFormatType_420YpCbCr8BiPlanarFullRange = 2, kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange = 3, kCVPixelFormatType_420YpCbCr10BiPlanarFullRange = 4
 let kCMBlockBufferAssureMemoryNowFlag: UInt32 = 1, kVTDecompressionPropertyKey_RealTime = "real"
 typealias CFData = Data
@@ -32,9 +32,9 @@ struct VTDecodeInfoFlags {}
 final class VTDecompressionSession: @unchecked Sendable {
     /// What's wrong with it. `silent`: after a damaged picture it doesn't answer any more, `blocks`: nor does it return; `back`: only after
     /// a few seconds. `gone`: it's been taken away, as when the app was in the background. `lenient`: it says nothing about damage.
-    /// `dies`: after a damaged one it's gone. `mild`:
+    /// `dies`: after a damaged one it's gone. `strange`: it doesn't know HEVC. `mild`:
     /// it makes those that come after a damaged one out of what it has.
-    struct Manner { var silent = false, blocks = false, back = true, gone = false, lenient = false, dies = false, mild = false, cost = 0.0 }
+    struct Manner { var silent = false, blocks = false, back = true, gone = false, lenient = false, dies = false, mild = false, strange = false, cost = 0.0 }
     nonisolated(unsafe) static var manner = Manner()
     private static let lock = NSLock()
     private nonisolated(unsafe) static var count = (made: 0, alive: 0, asked: 0, broke: 0)
@@ -94,6 +94,7 @@ final class VTDecompressionSession: @unchecked Sendable {
 private let AVERROR_END: Int32 = -541478725
 
 @discardableResult func VTDecompressionSessionCreate(allocator: Any?, formatDescription: CMFormat, decoderSpecification: Any?, imageBufferAttributes: CFDictionary?, outputCallback: Any?, decompressionSessionOut: UnsafeMutablePointer<VTDecompressionSession?>) -> OSStatus {
+    if VTDecompressionSession.manner.strange { return kVTVideoDecoderUnsupportedDataFormatErr }
     if VTDecompressionSession.manner.gone { return kVTVideoDecoderNotAvailableNowErr }
     decompressionSessionOut.pointee = VTDecompressionSession(formatDescription); return 0
 }

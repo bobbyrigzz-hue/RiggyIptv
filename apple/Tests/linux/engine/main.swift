@@ -259,6 +259,10 @@ func look(from: Double, to: Double) -> Seen {
         }
         Apple.manner = .init(); PhoneDecoder.fresh()
     }
+    if wanted("a phone that doesn't know HEVC") {
+        Apple.manner.strange = true; open(e, "/live/u/p/21.ts", live: true); let t = await until(25) { e.isPlaying }, from = hostNow(); await sleep(5); let seen = look(from: from, to: hostNow()); Apple.manner = .init()
+        check(t != nil && t! < 5 && seen.stops == 0 && seen.still < 0.2 && e.facts?.byPhone == false, String(format: "a phone that doesn't know HEVC: begins after %.1f s, %@, the same picture for at most %.2f s", t ?? -1, seen.text, seen.still))
+    }
     if wanted("the decoder is taken away") {
         open(e, "/live/u/p/35.ts", live: true); _ = await until(25) { e.isPlaying }; await sleep(3)
         Apple.manner.gone = true; await sleep(1.2); Apple.manner.gone = false
@@ -305,7 +309,7 @@ func look(from: Double, to: Double) -> Seen {
         steps += 1
         switch r(20) {
         case 19:
-            let m: [VTDecompressionSession.Manner] = [.init(), .init(), .init(silent: true), .init(silent: true, blocks: true, back: false), .init(gone: true), .init(lenient: true), .init(dies: true), .init(mild: true), .init(cost: 0.03)]
+            let m: [VTDecompressionSession.Manner] = [.init(), .init(), .init(silent: true), .init(silent: true, blocks: true, back: false), .init(gone: true), .init(lenient: true), .init(dies: true), .init(mild: true), .init(strange: true), .init(cost: 0.03)]
             VTDecompressionSession.manner = m[r(m.count)]; if r(2) == 0 { PhoneDecoder.fresh() }; did.append("decoder \(VTDecompressionSession.manner)")
         case 17: let q = ["lose=0.004", "lose=0&spoil=0", "line=0.6", "line=0", "parts=4&uneven=2", "parts=0", "hold=3", "hold=0", "livedrop=3", "livedrop=0"][r(10)]; did.append(q); set(q)
         case 18: RiggyEngine.toll = [0, 0, 0.03][r(3)]; did.append("toll \(RiggyEngine.toll)")

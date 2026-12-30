@@ -1056,6 +1056,10 @@ do {
             r.came(byPhone: by.last ?? true, clock: Double(i) + 0.2)
         }
         eq(by, large ? [true, true, true, true] : [true, true, false], "silent again and again: \(large ? "there's no other for 4K" : "FFmpeg's from then on")")
+        // One new decoder after another, and nothing comes of any
+        r = rule(large); by = []
+        for i in 1...5 { r.failed(.taken, clock: Double(i)); if case .renew(let b) = r.next(key: true, at: Double(i), behind: -1, clock: Double(i) + 0.5) { by.append(b); if !b { break } } }
+        eq(by, [true, true, true, false], "after three in vain FFmpeg's makes them")
         // No key picture for a long time: FFmpeg's makes what it can, and the phone's is asked again for 4K when there is one.
         r = PictureRule(known: true, large: large); r.begins(at: 0)
         check((1..<60).allSatisfy { r.next(key: false, at: Double($0) / 10, behind: -1, clock: Double($0) / 10) == .skip } && r.next(key: false, at: 6.1, behind: -1, clock: 6.1) == .begin, "without a key picture it begins after six seconds")

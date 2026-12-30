@@ -17,6 +17,8 @@ final class PhoneDecoder: @unchecked Sendable {
     /// Something's wrong with the decoder itself, not with what it was given.
     static func isGone(_ e: Int32) -> Bool { [kVTInvalidSessionErr, kVTVideoDecoderMalfunctionErr, kVTVideoDecoderNotAvailableNowErr, kVTCouldNotCreateInstanceErr, kVTVideoDecoderUnsupportedDataFormatErr].contains(e) }
 
+    /// It doesn't know this kind of picture.
+    static func isStrange(_ e: Int32) -> Bool { e == kVTVideoDecoderUnsupportedDataFormatErr || e == kVTCouldNotFindVideoDecoderErr }
     /// It isn't there at the moment, and may be again soon.
     static func isTaken(_ e: Int32) -> Bool { [kVTInvalidSessionErr, kVTVideoDecoderNotAvailableNowErr, kVTCouldNotCreateInstanceErr].contains(e) }
 
@@ -178,6 +180,8 @@ final class PhoneDecoder: @unchecked Sendable {
                 }
                 if made == nil {
                     error = VTDecompressionSessionCreate(allocator: nil, formatDescription: j.format, decoderSpecification: nil, imageBufferAttributes: attributes, outputCallback: nil, decompressionSessionOut: &made)
+                    // Then in whichever way it likes best.
+                    if error != noErr { error = VTDecompressionSessionCreate(allocator: nil, formatDescription: j.format, decoderSpecification: nil, imageBufferAttributes: nil, outputCallback: nil, decompressionSessionOut: &made) }
                     if error == noErr, made == nil { error = kVTCouldNotCreateInstanceErr }
                     if let made { VTSessionSetProperty(made, key: kVTDecompressionPropertyKey_RealTime, value: kCFBooleanTrue) }
                 }
