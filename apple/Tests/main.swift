@@ -1390,6 +1390,7 @@ do {
     let bare = ch("UK| LONE STAR"), small = ch("UK| LONE STAR HD"), pair = Versions.of(bare, in: [bare, small]); eq(pair.map(\.called), ["Normal", "HD"], "one that doesn't say")
     check(Versions.lighter(than: bare, comes: 12e6, lines: 2160, in: pair)?.channel == small && Versions.lighter(than: bare, lines: 576, in: pair) == nil, "then the picture itself does")
     eq(Versions.instead(of: sd, in: v)?.called, "HEVC", "for one that doesn't play"); eq(Versions.instead(of: hd, in: v)?.called, "HEVC", "a lighter one first"); check(Versions.instead(of: other, in: []) == nil, "or none")
+    let light = ch("UK| LONE STAR FHD HEVC"), four = [ch("UK| LONE STAR 4K"), small, light, ch("UK| LONE STAR SD")]; eq(Versions.lighter(than: four[0], comes: 6e6, in: Versions.of(four[0], in: four))?.called, "Full HD HEVC", "a better picture that takes less")
     // Where nobody says whose it is
     let a = ch("KANAL 5 HD", "Sport"), b = ch("SE| KANAL 5 FHD", "SE| X"), d = ch("DK| KANAL 5 HD", "DK| X")
     eq(Versions.of(a, in: [a, b]).count, 2, "with only one to choose from"); eq(Versions.of(a, in: [a, b, d]).count, 0, "but not with two"); eq(Versions.of(b, in: [a, b, d]).count, 0, "nor from the other side")

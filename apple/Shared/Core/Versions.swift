@@ -7,8 +7,9 @@ struct ChannelVersion: Identifiable, Equatable {
     var called: String
     /// "4K", "Full HD HEVC". Empty where the name doesn't say.
     var picture: String
-    /// About how many megabits a second such a picture takes.
+    /// About how many megabits a second such a picture takes, and how many lines it has.
     var weight: Double
+    var lines: Int
 
     var id: String { channel.ref.key }
 }
@@ -47,7 +48,7 @@ enum Versions {
             var name = w
             if twice[w] != nil { let g = Names.category(x.0.c.group).title; if !g.isEmpty { name += ", " + g } }
             let n = (used[name] ?? 0) + 1; used[name] = n
-            return ChannelVersion(channel: x.0.c, called: n > 1 ? "\(name) \(n)" : name, picture: picture(x.0.p), weight: x.1)
+            return ChannelVersion(channel: x.0.c, called: n > 1 ? "\(name) \(n)" : name, picture: picture(x.0.p), weight: x.1, lines: lines(x.0.p.tags))
         }
     }
 
@@ -55,8 +56,10 @@ enum Versions {
     /// `lines`: how high the picture is that's on, for a name that doesn't say it.
     static func lighter(than c: Channel, comes: Double? = nil, lines: Int = 0, in all: [ChannelVersion]) -> ChannelVersion? {
         let mine = needs(c, lines), less = all.filter { $0.channel.ref.key != c.ref.key && $0.weight < mine * 0.8 }
-        guard let comes else { return less.max { $0.weight < $1.weight } }
-        return less.filter { $0.weight * 1.15 < comes / 1e6 }.max { $0.weight < $1.weight } ?? less.min { $0.weight < $1.weight }
+        // (Full HD in HEVC is a better picture than HD, though it takes less.)
+        func best(_ a: [ChannelVersion]) -> ChannelVersion? { a.max { ($0.lines, $0.weight) < ($1.lines, $1.weight) } }
+        guard let comes else { return best(less) }
+        return best(less.filter { $0.weight * 1.15 < comes / 1e6 }) ?? less.min { $0.weight < $1.weight }
     }
     /// For one that doesn't play at all: the next best, or whichever there is.
     static func instead(of c: Channel, in all: [ChannelVersion]) -> ChannelVersion? {
@@ -69,6 +72,7 @@ enum Versions {
         return weight(tags)
     }
 
+    private static func lines(_ tags: [String]) -> Int { ["8K": 4320, "4K": 2160, "QHD": 1440, "FHD": 1080, "HD": 720, "SD": 576][tags.first { sizes[$0] != nil } ?? ""] ?? 700 }
     private static let sizes: [String: Double] = ["8K": 60, "4K": 24, "QHD": 14, "FHD": 8, "HD": 5, "SD": 2.5]
     private static func weight(_ tags: [String]) -> Double {
         let size = tags.lazy.compactMap { sizes[$0] }.first
