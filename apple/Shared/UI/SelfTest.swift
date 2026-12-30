@@ -235,6 +235,13 @@ enum SelfTest {
         // Channels
         model.playChannel(chans[0], context: chans)
         await moving("a channel starts")
+        // A call comes, and an alarm that nobody tells the app about, and headphones go
+        let audio = AVAudioSession.sharedInstance()
+        func call(_ kind: AVAudioSession.InterruptionType, _ more: [AnyHashable: Any] = [:]) { NotificationCenter.default.post(name: AVAudioSession.interruptionNotification, object: audio, userInfo: [AVAudioSessionInterruptionTypeKey: kind.rawValue].merging(more.map { ($0.key as! String, $0.value as! UInt) }) { a, _ in a }) }
+        call(.began); await sleep(1.5); check(player?.playing == false, "a call pauses")
+        call(.ended, [AVAudioSessionInterruptionOptionKey: AVAudioSession.InterruptionOptions.shouldResume.rawValue]); await moving("and after it it goes on")
+        player?.riggy.trip(); await sleep(4); await moving("the clock was stopped by something else"); check(player?.riggy.facts?.woken == 1, "it was set going again once (\(player?.riggy.facts?.woken ?? -1))")
+        SoundTap.shared.listen(true); player?.riggy.loseSound(); await moving("iOS threw the sound away")
         for i in 1...3 { player?.next(); await moving("next channel \(i)") }
         for _ in 0..<7 { player?.next(); await sleep(0.15) }
         check(player?.index == 10, "seven quick presses end on the right channel")

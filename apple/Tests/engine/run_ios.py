@@ -132,6 +132,10 @@ def idle(most, still):
 def diary(u):
     d = os.path.join(container(u), "downloads.txt")
     print(open(d).read() if os.path.exists(d) else "no diary", flush=True)
+    # And what iOS's own downloader has to say.
+    try: r = subprocess.run(["xcrun", "simctl", "spawn", u, "log", "show", "--style", "compact", "--last", "6m", "--predicate", 'process == "nsurlsessiond" AND (eventMessage CONTAINS "riggy" OR messageType == error)'], capture_output=True, text=True, timeout=120).stdout.split("\n")
+    except subprocess.TimeoutExpired: r = ["(its log can't be read)"]
+    for l in r[:12] + ["…"] + r[-25:]: print("   ", l[:260], flush=True)
 def away(u):
     """Another app is opened while ours has three films to save, and then ours again."""
     urllib.request.urlopen(base + "/_reset").read()

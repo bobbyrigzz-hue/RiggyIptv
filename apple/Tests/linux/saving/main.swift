@@ -9,6 +9,7 @@ func get(_ q: String) -> [String: Any] {
     let d = try? Data(contentsOf: URL(string: base + q)!)
     return d.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
 }
+// (Everything about one film at a time is in Tests/linux/fetch.)
 let plain = "limit=1&linger=0.2&drop=0&rate=5e7&first=0&full=0&whole=0&size=0&refuse=no&busy=0"
 let whole = try! Data(contentsOf: URL(fileURLWithPath: media + "/movie.mkv")), MB = Int64(whole.count) / 1_000_000
 @discardableResult func turn(_ secs: Double, until f: () -> Bool = { false }) -> Double { let t = Date(); while !f(), Date().timeIntervalSince(t) < secs { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }; return Date().timeIntervalSince(t) }
@@ -56,7 +57,7 @@ func test(_ name: String, _ q: String = "", _ f: () -> (Bool, String)) {
     guard only.isEmpty || name.contains(only) else { return }
     for j in Job.all { j.told = true; j.end(nil) }; Job.all = []
     try? FileManager.default.removeItem(at: DownloadManager.folder); try? FileManager.default.removeItem(at: diary)
-    PhoneSession.tellsFirst = true; PhoneSession.namesThoseOver = false; NWPathMonitor.now = NWPath(); BGTaskScheduler.shared.allowed = false; UNUserNotificationCenter.center.said = []
+    PhoneSession.tellsFirst = true; PhoneSession.namesThoseOver = false; NWPathMonitor.now = NWPath(); BGTaskScheduler.shared.allowed = false; Continued.shared.notBefore = .distantPast; Continued.shared.asked = nil; UNUserNotificationCenter.center.said = []
     _ = get("/_set?" + plain); if !q.isEmpty { _ = get("/_set?" + q) }; turn(0.5); _ = get("/_reset")
     let t = Date(), (ok, what) = f()
     print("\(ok ? "ok    " : "FAIL  ")\(name): \(what), \(String(format: "%.1f", Date().timeIntervalSince(t))) s, \(fetched()) MB from the provider, \(most()) at a time")
@@ -78,7 +79,8 @@ for (first, names) in [(true, false), (true, true), (false, false), (false, true
     test("closed while iOS goes on, \(first ? "told at once" : "told later")\(names ? ", still named" : "")", "limit=4&rate=8e6") {
         PhoneSession.tellsFirst = first; PhoneSession.namesThoseOver = names
         var a = App(allowed: 4); a.start([101]); turn(20) { a.lanes(101) == 3 }; turn(1)
-        a.leave(); turn(0.5); let n = Job.all.count; a.close()
+        // (The provider still counts the app's own connections for a moment: iOS gets them all only after that.)
+        a.leave(); turn(6); let n = Job.all.count + (a.m.isBusy ? 1 : 0); a.close()
         turn(30) { Job.all.allSatisfy(\.over) }; let had = fetched()
         a = App(allowed: 4); let took = turn(20) { a.there == 1 }, g = a.good(1)
         a.close(); return (g == nil && n > 1 && fetched() == had && had <= MB + 9 && took < 4, "\(said(g)) \(String(format: "%.1f", took)) s after it was opened again, iOS had \(n) parts")
@@ -147,9 +149,9 @@ test("a film is watched meanwhile") {
 }
 test("somebody else has the only connection") {
     // The provider refuses for a while.
-    let a = App(); _ = get("/_set?busy=1"); a.start([101]); turn(40) { !(a.m.records.first?.failure ?? "").isEmpty }
-    let words = a.m.records.first?.failure ?? ""; _ = get("/_set?busy=0"); a.m.resumeWaiting(); turn(30) { a.there == 1 }
-    let g = a.good(1); a.close(); return (g == nil && words.contains("no connection free"), "\(said(g)), it said: \(words)")
+    let a = App(); _ = get("/_set?busy=1"); a.start([101]); turn(12) { a.m.saying(a.ref(101).key).contains("connection") }
+    let words = a.m.saying(a.ref(101).key); _ = get("/_set?busy=0"); turn(40) { a.there == 1 }
+    let g = a.good(1); a.close(); return (g == nil && words == "Waiting for a free connection", "\(said(g)), it said: \(words)")
 }
 test("iOS is refused, and gets it later") {
     let a = App(); a.start([101]); turn(20) { a.share(101) > 0.3 }

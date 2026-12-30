@@ -153,9 +153,9 @@ final class AVSampleBufferDisplayLayer: CALayer, AVQueuedSampleBufferRendering {
     func fresh() { lock.lock(); all = []; lock.unlock() }
 }
 
-final class AVSampleBufferAudioRenderer: AVQueuedSampleBufferRendering {
+final class AVSampleBufferAudioRenderer: NSObject, AVQueuedSampleBufferRendering {
     nonisolated(unsafe) static weak var last: AVSampleBufferAudioRenderer?
-    init() { Self.last = self }
+    override init() { super.init(); Self.last = self }
     weak var clock: AVSampleBufferRenderSynchronizer?
     var audioTimePitchAlgorithm = AVAudioTimePitchAlgorithm.timeDomain
     var status = AVQueuedSampleBufferRenderingStatus.rendering

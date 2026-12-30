@@ -72,7 +72,7 @@ jobs:
         run: |
           # An older Mac has the new tools as well, beside its own.
           if [ "$(xcodebuild -version | sed -n 's/^Xcode \([0-9]*\).*/\1/p')" -lt 26 ]; then sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"; fi
-          xcodebuild -version; uname -m
+          xcodebuild -version; uname -m; ls -d /Applications/Xcode*.app; xcrun simctl list runtimes | grep iOS || true
           (swiftc -O Shared/Core/*.swift Tests/main.swift -o /tmp/corechecks && /tmp/corechecks) > /tmp/core.log 2>&1 & core=$!
           if [ ! -x ~/tools/xcodegen/bin/xcodegen ]; then
             mkdir -p ~/tools && gh release download 2.44.1 -R yonaskolb/XcodeGen -p xcodegen.zip -D /tmp && unzip -qo /tmp/xcodegen.zip -d ~/tools
@@ -94,10 +94,12 @@ jobs:
           done
           xcodebuild -workspace RiggyIPTV.xcworkspace -scheme RiggyIPTV-iOS -configuration Debug \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/dd -clonedSourcePackagesDirPath /tmp/spm \
-            ARCHS=$(uname -m) CODE_SIGNING_ALLOWED=NO SWIFT_OPTIMIZATION_LEVEL=-O SWIFT_COMPILATION_MODE=wholemodule GCC_OPTIMIZATION_LEVEL=2 build > /tmp/sim.log 2>&1 || true
+            ARCHS=$(uname -m) CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=YES AD_HOC_CODE_SIGNING_ALLOWED=YES SWIFT_OPTIMIZATION_LEVEL=-O SWIFT_COMPILATION_MODE=wholemodule GCC_OPTIMIZATION_LEVEL=2 build > /tmp/sim.log 2>&1 || true
           grep -E "error:|warning: (unre|will never|var)" /tmp/sim.log | sort -u | head -80 || true
           grep -q "BUILD SUCCEEDED" /tmp/sim.log || { grep -E -A4 "error:" /tmp/sim.log | head -260; exit 1; }
           sh Tests/engine/check_link.sh /tmp/dd/Build/Products/Debug-iphonesimulator/RiggyIPTV.app
+          # (iOS's own downloader only works for an app that's signed, if only by itself.)
+          codesign -dv --entitlements - /tmp/dd/Build/Products/Debug-iphonesimulator/RiggyIPTV.app 2>&1 | head -20 || true
           cd /tmp/dd/Build/Products/Debug-iphonesimulator && tar -czf /tmp/app.tgz RiggyIPTV.app && ls -la /tmp/app.tgz
       - uses: actions/download-artifact@v4
         if: steps.first.outcome == 'success'

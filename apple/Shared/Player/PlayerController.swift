@@ -230,9 +230,10 @@ final class PlayerController: ObservableObject {
         // (1: the app was asleep, which it's told only afterwards.)
         if n.userInfo?[AVAudioSessionInterruptionReasonKey] as? UInt == 1 { return }
         if kind == .began {
-            guard !userPaused, error == nil else { return }
+            guard !userPaused, error == nil, enginePlaying || !hidden else { return }
             interrupted = true
-            if enginePlaying { togglePause() }
+            // (Apple's own player has paused already, by itself.)
+            if enginePlaying { togglePause() } else { userPaused = true; if isLive { livePausedAt = nowMs() } }
         } else if interrupted {
             interrupted = false
             let how = AVAudioSession.InterruptionOptions(rawValue: n.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
@@ -241,8 +242,11 @@ final class PlayerController: ObservableObject {
         }
     }
     private func goesOn() {
-        try? AVAudioSession.sharedInstance().setActive(true)
-        if userPaused { togglePause() }
+        // (That can take a moment.)
+        DispatchQueue.global(qos: .userInitiated).async {
+            try? AVAudioSession.sharedInstance().setActive(true)
+            DispatchQueue.main.async { [weak self] in if let self, self.userPaused, !self.hidden { self.togglePause() } }
+        }
     }
 
     /// The headphones are gone: what was only for the ears shouldn't come out of the loudspeaker.

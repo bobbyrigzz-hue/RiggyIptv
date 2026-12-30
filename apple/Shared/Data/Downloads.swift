@@ -43,7 +43,7 @@ final class DownloadManager: NSObject, ObservableObject {
     /// Progress of running downloads, 0...1, or -1 while the size is unknown.
     @Published private(set) var progress: [String: Double] = [:]
     /// How fast the one that's running comes in, in bytes a second, and how much of it is still to come.
-    struct Haste: Equatable { var speed = 0.0, left: Int64 = 0, lanes = 1 }
+    struct Haste: Equatable { var speed = 0.0, left: Int64 = 0, lanes = 1, waits = false }
     @Published private(set) var haste: [String: Haste] = [:]
 
     /// Handed over by the app delegate when iOS wakes the app for finished background downloads.
@@ -324,7 +324,7 @@ final class DownloadManager: NSObject, ObservableObject {
         guard own?.key == key else { return }
         if n.speed > 0 { refusals[key] = nil }
         ownSpeed = ownSpeed == 0 ? n.speed : ownSpeed + (n.speed - ownSpeed) * 0.05
-        haste[key] = Haste(speed: n.speed, left: max(0, n.size - n.bytes), lanes: n.lanes)
+        haste[key] = Haste(speed: n.speed, left: max(0, n.size - n.bytes), lanes: n.lanes, waits: n.waits)
         updateProgress(key: key, written: n.bytes, expected: n.size)
     }
 
@@ -434,7 +434,8 @@ final class DownloadManager: NSObject, ObservableObject {
         #if os(iOS)
         lastingOver()
         #endif
-        guard own == nil, !held else { return }
+        // (Right after a start what iOS finished meanwhile hasn't come in yet: `begins` does this again.)
+        guard ready, own == nil, !held else { return }
         // What iOS has of a part is only to be had when it's complete. If that's hardly anything the app fetches it again itself.
         for key in Array(tasks.keys) where brought(key) < max(24_000_000, idle(key)) { queueAgain(key) }
         guard let key = tasks.keys.first else { return startNext() }
@@ -750,7 +751,9 @@ final class DownloadManager: NSObject, ObservableObject {
 
     /// "43%, 12 MB/s, 3 min left"
     func saying(_ key: String) -> String {
-        guard let p = progress[key], p >= 0 else { return "Starting…" }
+        let waits = haste[key]?.waits == true
+        guard let p = progress[key], p >= 0 else { return waits ? "Waiting for a free connection" : "Starting…" }
+        if waits { return "\(Int(p * 100))%, waiting for a free connection" }
         var all = ["\(Int(p * 100))%"]
         if let h = haste[key] { if h.speed > 1000 { all.append(Lanes.speed(h.speed)) }; if let l = Lanes.left(h.left, at: h.speed) { all.append(l) } }
         return all.joined(separator: ", ")

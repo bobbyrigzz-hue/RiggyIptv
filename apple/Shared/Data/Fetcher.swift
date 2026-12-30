@@ -24,7 +24,8 @@ final class Fetcher: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         /// It isn't a film but a page with a few words, or it isn't there at all.
         case noVideo, gone
     }
-    struct Now: Equatable { var bytes: Int64 = 0, size: Int64 = 0, speed = 0.0, lanes = 0 }
+    /// `waits`: the provider doesn't let it in at the moment.
+    struct Now: Equatable { var bytes: Int64 = 0, size: Int64 = 0, speed = 0.0, lanes = 0, waits = false }
 
     /// One connection, and the part of the file that it brings.
     private final class Lane {
@@ -215,7 +216,7 @@ final class Fetcher: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         if now - savedAt > 2 { save() }
         fill()
         guard !over else { return }
-        let state = Now(bytes: pieces.bytes, size: pieces.size, speed: pace.speed(over: 5, clock: now), lanes: lanes.filter(\.answered).count)
+        let state = Now(bytes: pieces.bytes, size: pieces.size, speed: pace.speed(over: 5, clock: now), lanes: lanes.filter(\.answered).count, waits: refusals > 1 && !lanes.contains(where: \.answered))
         DispatchQueue.main.async { [weak self] in
             guard let self, !self.queue.sync(execute: { self.over }) else { return }
             self.onChange(state)
