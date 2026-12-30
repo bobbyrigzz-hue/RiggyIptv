@@ -1156,7 +1156,7 @@ private final class Session {
         var kind = (byPhone: false, interlaced: false), told = false, lastShown = 0.0, each = 0.0, counted = -1.0
         if live { rule.begins(at: ticking()) }
         #if DEBUG
-        var before = PictureRule.Step.make
+        var stepBefore = PictureRule.Step.make
         #endif
 
         func trouble(_ e: Int32) {
@@ -1222,7 +1222,7 @@ private final class Session {
             guard taken else { return }
             note("the decoder was taken away: \(kept.count) once more")
             d.leave(wait: 0); phone = nil; locked { _underWay = false }
-            order = Order(); bad = false; good = 0
+            order.begin(); bad = false; good = 0
             again.put(before: &kept); notBefore = ticking() + 0.25
             rule.begins(at: ticking())
         }
@@ -1235,10 +1235,8 @@ private final class Session {
         /// It's left behind if it doesn't answer any more, with what it was given.
         func isLost() -> Bool {
             guard let d = phone, d.isStuck else { return false }
-            let atDamaged = d.isStuckAtDamaged
-            note("the phone's decoder doesn't answer any more\(atDamaged ? ", after a damaged picture" : "")")
-            PhoneDecoder.wasStuck(atDamaged: atDamaged)
-            d.leave(wait: 0); phone = nil; locked { _underWay = false }
+            note("the phone's decoder doesn't answer any more")
+            d.giveUp(); phone = nil; locked { _underWay = false }
             rule.failed(.silent, clock: ticking())
             showRest()
             return true
@@ -1269,7 +1267,7 @@ private final class Session {
             if s != serial {
                 serial = s; flushedAtEnd = false; ahead = []; rule.begins(at: ticking()); used = false; hurtNext = false; endsHere = false
                 if let ctx { avcodec_flush_buffers(ctx) }
-                phone?.forget(); order = Order(); bad = false; good = 0; locked { _underWay = false }
+                phone?.forget(); order.begin(); bad = false; good = 0; locked { _underWay = false }
                 kept.clear(); again.clear(); seen = -.infinity; notBefore = 0
             }
             let clock = ticking(), size = Int(pkt.pointee.size)
@@ -1306,7 +1304,7 @@ private final class Session {
             if let t, t <= seen { behind = -1 }
             let step = rule.next(key: key, at: pkt.pointee.pts != NOPTS ? t : nil, behind: behind, clock: clock)
             #if DEBUG
-            if step != before { before = step; note(String(format: "%@ at %.2f, %.2f behind%@", "\(step)", t ?? 0, behind, key ? ", a key" : "")) }
+            if step != stepBefore { stepBefore = step; note(String(format: "%@ at %.2f, %.2f behind%@", "\(step)", t ?? 0, behind, key ? ", a key" : "")) }
             #endif
             if clock - counted > 0.5 { counted = clock; let (a, b, c) = (rule.damaged, rule.skipped, rule.renewed), one = each; locked { _facts.damagedPictures = a; _leftOut = b; _facts.renewed = c; _facts.each = one } }
             switch step {

@@ -215,14 +215,21 @@ struct Rumour {
 
 /// Pictures come in the order in which they can be made, and that's often another than the one they're shown in.
 struct Order<P> {
-    private var held: [(at: Double, what: P)] = []
+    private var held: [(at: Double, what: P)] = [], last = -Double.infinity
+    /// So many more have to wait than the channel says.
+    private(set) var more = 0
     var count: Int { held.count }
     /// One that was made. What can be shown now is returned: `waiting` of them may have to wait for one that comes later.
     mutating func add(_ what: P, at: Double, waiting: Int) -> [(at: Double, what: P)] {
+        // It should have been shown already.
+        if at < last { more = min(more + 1, 6) }
         held.insert((at, what), at: held.firstIndex { $0.at > at } ?? held.count)
-        guard held.count > waiting else { return [] }
-        let out = Array(held.prefix(held.count - waiting)); held.removeFirst(out.count); return out
+        guard held.count > waiting + more else { return [] }
+        let out = Array(held.prefix(held.count - waiting - more)); held.removeFirst(out.count)
+        last = max(last, out.last?.at ?? last); return out
     }
     /// Nothing comes that would have to be shown before any of them.
-    mutating func rest() -> [(at: Double, what: P)] { defer { held = [] }; return held }
+    mutating func rest() -> [(at: Double, what: P)] { defer { last = max(last, held.last?.at ?? last); held = [] }; return held }
+    /// It goes on at another place.
+    mutating func begin() { held = []; last = -.infinity }
 }

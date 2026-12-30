@@ -1290,6 +1290,11 @@ do {
     var o = Order<Int>(), shown: [Int] = []
     for (i, at) in [0, 4, 2, 1, 3, 8, 6, 5, 7].enumerated() { shown += o.add(i, at: Double(at), waiting: 2).map { Int($0.at) } }
     eq(shown, [0, 1, 2, 3, 4, 5, 6], "in the order they're shown in"); eq(o.rest().map { Int($0.at) }, [7, 8], "and the last of them"); eq(o.count, 0, "then there's none left")
+    // A channel says that none has to wait, and two have to
+    var wrong = Order<Int>(), seen: [Int] = [], late = 0
+    for g in 0..<20 { for at in [0, 4, 2, 1, 3] { for x in wrong.add(0, at: Double(g * 5 + at), waiting: 0) { if Int(x.at) < seen.last ?? -1 { late += 1 }; seen.append(Int(x.at)) } } }
+    check((2...3).contains(wrong.more) && late < 3 && Set(seen).count > 95, "a channel that says the wrong order is put right: \(late) too late, \(wrong.more) more have to wait")
+    let n = wrong.more; wrong.begin(); check(wrong.count == 0 && wrong.more == n && wrong.add(1, at: -5, waiting: 0).isEmpty && wrong.more == n, "and that's remembered")
     var plain = Order<Int>(); check((0..<5).allSatisfy { plain.add($0, at: Double($0), waiting: 0).map(\.what) == [$0] }, "nothing waits where nothing has to")
 }
 

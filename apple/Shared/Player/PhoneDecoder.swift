@@ -28,6 +28,8 @@ final class PhoneDecoder: @unchecked Sendable {
     /// Those that Apple has (and whether they came damaged), and since when the first of them could have come back.
     private var there: [Int: Bool] = [:], quiet = 0.0, answered = false
     private var closing = false, ended = false, pace = 0.0
+    /// When it was last asked whether it's stuck, and that it was, and was given up.
+    private var asked = 0.0, givenUp = false
     private var format: CMVideoFormatDescription
     private let attributes: CFDictionary
 
@@ -112,10 +114,12 @@ final class PhoneDecoder: @unchecked Sendable {
     /// It has had something for so long that it won't answer any more. The first one takes longer: the decoder is only made then.
     var isStuck: Bool {
         cond.lock(); defer { cond.unlock() }
-        return !(there.isEmpty && jobs.isEmpty) && Self.clock() - quiet > (answered ? 1 : 3) * Self.patience
+        // Nobody asked for a while: the app itself stood still, as when it's in the background. That's not the decoder's fault.
+        let now = Self.clock(); if now - asked > 0.6 { quiet = now }; asked = now
+        return !(there.isEmpty && jobs.isEmpty) && now - quiet > (answered ? 1 : 3) * Self.patience
     }
     /// And one of those that it has came damaged.
-    var isStuckAtDamaged: Bool { cond.lock(); defer { cond.unlock() }; return there.values.contains(true) }
+    private var isStuckAtDamaged: Bool { cond.lock(); defer { cond.unlock() }; return there.values.contains(true) }
     #if targetEnvironment(simulator)
     nonisolated(unsafe) static var patience = 2.5
     #else
@@ -134,6 +138,9 @@ final class PhoneDecoder: @unchecked Sendable {
     }
     /// Nothing that it still has is wanted any more.
     func forget() { cond.lock(); jobs = []; done = [:]; first = next; cond.unlock() }
+
+    /// It's left behind with all that it holds.
+    func giveUp() { Self.wasStuck(atDamaged: isStuckAtDamaged); cond.lock(); givenUp = true; cond.unlock(); leave(wait: 0) }
 
     /// Nothing more is wanted from it at all. `wait`: so long at most until it has let go of everything, since the phone has only so many of them.
     func leave(wait: Double) {
@@ -191,7 +198,8 @@ final class PhoneDecoder: @unchecked Sendable {
         }
         cond.unlock()
         if let made { VTDecompressionSessionWaitForAsynchronousFrames(made); VTDecompressionSessionInvalidate(made) }
-        cond.lock(); ended = true; there = [:]; cond.broadcast(); cond.unlock()
+        cond.lock(); ended = true; there = [:]; cond.broadcast(); let back = givenUp; cond.unlock()
+        if back { Self.cameBack() }
     }
 }
 
@@ -203,7 +211,7 @@ extension PhoneDecoder {
     private static let key = "decoderFrail", system = ProcessInfo.processInfo.operatingSystemVersionString
 
     /// It didn't answer any more, and was left behind with all that it held.
-    static func wasStuck(atDamaged: Bool) {
+    fileprivate static func wasStuck(atDamaged: Bool) {
         lock.lock(); stuck += 1; if atDamaged { known = true }; lock.unlock()
         if atDamaged { UserDefaults.standard.set(system, forKey: key) }
     }
@@ -216,6 +224,8 @@ extension PhoneDecoder {
     /// Each that was left behind holds on to a lot of memory: there can't be many.
     static var isUsable: Bool { hangs < 6 }
     static var hangs: Int { lock.lock(); defer { lock.unlock() }; return stuck }
+    /// It did in the end, and has let go of it.
+    fileprivate static func cameBack() { lock.lock(); stuck = max(0, stuck - 1); lock.unlock() }
     static func fresh() { lock.lock(); stuck = 0; known = false; lock.unlock(); UserDefaults.standard.removeObject(forKey: key) }
 }
 #endif

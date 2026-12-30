@@ -245,8 +245,8 @@ func look(from: Double, to: Double) -> Seen {
               Way(name: "says so", manner: .init(), still: 4.2, shown: 0.45, hangs: 0...0),
               Way(name: "says nothing about it", manner: .init(lenient: true), still: 0.3, shown: 0.97, hangs: 0...0),
               Way(name: "is gone after it", manner: .init(dies: true), still: 4.2, shown: 0.45, hangs: 0...0),
-              Way(name: "doesn't answer any more", manner: .init(silent: true), still: 3.2, shown: 0.4, hangs: 1...1),
-              Way(name: "doesn't come back", manner: .init(silent: true, blocks: true, back: false), still: 3.2, shown: 0.4, hangs: 1...1)] {
+              Way(name: "doesn't answer any more", manner: .init(silent: true), still: 6.4, shown: 0.4, hangs: 0...0),
+              Way(name: "doesn't come back", manner: .init(silent: true, blocks: true, back: false), still: 6.4, shown: 0.4, hangs: 1...1)] {
         let name = "a damaged channel in HEVC, the decoder \(w.name)"
         guard wanted(name) else { continue }
         for id in [35, 21, 22] {

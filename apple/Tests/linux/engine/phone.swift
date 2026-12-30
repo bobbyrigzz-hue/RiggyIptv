@@ -30,8 +30,8 @@ struct VTDecodeInfoFlags {}
 }
 
 final class VTDecompressionSession: @unchecked Sendable {
-    /// What's wrong with it. `silent`: after a damaged picture it doesn't answer any more, `blocks`: nor does it return; `back`: only when
-    /// it's told to stop. `gone`: it's been taken away, as when the app was in the background. `lenient`: it says nothing about damage.
+    /// What's wrong with it. `silent`: after a damaged picture it doesn't answer any more, `blocks`: nor does it return; `back`: only after
+    /// a few seconds. `gone`: it's been taken away, as when the app was in the background. `lenient`: it says nothing about damage.
     /// `dies`: after a damaged one it's gone. `mild`:
     /// it makes those that come after a damaged one out of what it has.
     struct Manner { var silent = false, blocks = false, back = true, gone = false, lenient = false, dies = false, mild = false, cost = 0.0 }
@@ -59,7 +59,7 @@ final class VTDecompressionSession: @unchecked Sendable {
 
     fileprivate var isOver: Bool { cond.lock(); defer { cond.unlock() }; return over }
     fileprivate func end() { cond.lock(); over = true; cond.broadcast(); cond.unlock() }
-    private func hang() { cond.lock(); while !(over && Self.manner.back) { cond.wait() }; cond.unlock() }
+    private func hang() { let until = Date().addingTimeInterval(Self.manner.back ? 3 : 1e9); cond.lock(); while Date() < until { cond.wait(until: until) }; cond.unlock() }
 
     fileprivate func make(_ s: CMSampleBuffer) -> (OSStatus, CVPixelBuffer?) {
         Self.change { $0.asked += 1 }

@@ -14,6 +14,8 @@ func pictures(_ path: String, lose: Double = 0, seed: UInt64 = 1, hit: Set<Int> 
     for i in 0..<n { count[Int(d[i * 188 + 1] & 31) << 8 | Int(d[i * 188 + 2]), default: 0] += 1 }
     let pid = count.filter { $0.key != 8191 }.max { $0.value < $1.value }!.key
     var r = Random(s: seed), out: [Unit] = []
+    // In the middle of the picture itself: before it there can be notes that nobody misses.
+    let sizes = hit.isEmpty ? [] : pictures(path).map(\.d.count)
     for i in 0..<n {
         let p = i * 188
         guard Int(d[p + 1] & 31) << 8 | Int(d[p + 2]) == pid else { continue }
@@ -28,7 +30,7 @@ func pictures(_ path: String, lose: Double = 0, seed: UInt64 = 1, hit: Set<Int> 
             out.append(Unit(d: [], at: Double(t) / 90000, hurt: false))
             a = b + Int(d[a + 8])
         }
-        if hit.contains(out.count - 1), d[p + 1] & 0x40 == 0, !out[out.count - 1].hurt, out[out.count - 1].d.count > 1200 { out[out.count - 1].hurt = true; continue }
+        if hit.contains(out.count - 1), d[p + 1] & 0x40 == 0, !out[out.count - 1].hurt, out[out.count - 1].d.count > sizes[out.count - 1] / 2 { out[out.count - 1].hurt = true; continue }
         if !out.isEmpty { out[out.count - 1].d += d[a..<p + 188] }
     }
     return out
