@@ -265,6 +265,18 @@ func look(from: Double, to: Double) -> Seen {
         let from = hostNow(); await sleep(8); let seen = look(from: from, to: hostNow())
         check(seen.stops == 0 && seen.silent < 0.1 && seen.still < 2.4 && e.facts?.byPhone == true, String(format: "the decoder is taken away for a second: %@, the same picture for at most %.2f s", seen.text, seen.still))
     }
+    // The app is put away and comes back: what it had ahead of its time may be lost, and the decoder is.
+    for (id, name) in [(35, "HEVC"), (32, "H.264")] where wanted("back in the app") {
+        RiggyEngine.asPhone = id == 32; open(e, "/live/u/p/\(id).ts", live: true); _ = await until(25) { e.isPlaying }; await sleep(3.3)
+        for emptied in [false, true] {
+            e.pause(); e.setBackgrounded(true); await sleep(1.5); Apple.endAll()
+            if emptied { e.view.displayLayer.status = .failed }
+            let from = hostNow(); e.setBackgrounded(false); e.view.displayLayer.status = .rendering; e.play()
+            await sleep(6); let seen = look(from: from, to: hostNow()), f = e.facts
+            check(e.isPlaying && seen.stops == 0 && seen.silent < 0.15 && seen.still < 0.6 && f?.damagedPictures == 0, String(format: "back in the app, %@%@: %@, the same picture for at most %.2f s, %d damaged", name, emptied ? ", the screen was emptied" : "", seen.text, seen.still, f?.damagedPictures ?? -1))
+        }
+        RiggyEngine.asPhone = false
+    }
     // A phone that takes longer for a picture than there is: the sound goes on all the same, and the picture as well as it can.
     if wanted("a slow phone") {
         for (toll, still) in [(0.026, 0.1), (0.09, 2.2)] where ProcessInfo.processInfo.environment["TOLL"].map { Double($0) == toll } ?? true {

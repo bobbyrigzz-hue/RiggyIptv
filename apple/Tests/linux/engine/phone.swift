@@ -39,6 +39,11 @@ final class VTDecompressionSession: @unchecked Sendable {
     private static let lock = NSLock()
     private nonisolated(unsafe) static var count = (made: 0, alive: 0, asked: 0, broke: 0)
     static var counts: (made: Int, alive: Int, asked: Int, broke: Int) { lock.lock(); defer { lock.unlock() }; return count }
+    /// All that there are are gone, as when the app isn't on the screen.
+    private nonisolated(unsafe) static var ago = 0.0
+    static func endAll() { lock.lock(); ago = hostNow(); lock.unlock() }
+    private let born = hostNow()
+    private var isOld: Bool { Self.lock.lock(); defer { Self.lock.unlock() }; return born < Self.ago }
     static func change(_ f: (inout (made: Int, alive: Int, asked: Int, broke: Int)) -> Void) { lock.lock(); f(&count); lock.unlock() }
 
     fileprivate let queue = DispatchQueue(label: "apple"), cond = NSCondition()
@@ -57,7 +62,7 @@ final class VTDecompressionSession: @unchecked Sendable {
     }
     deinit { avcodec_free_context(&ctx); av_frame_free(&frame); Self.change { $0.alive -= 1 } }
 
-    fileprivate var isOver: Bool { cond.lock(); defer { cond.unlock() }; return over }
+    fileprivate var isOver: Bool { if isOld { return true }; cond.lock(); defer { cond.unlock() }; return over }
     fileprivate func end() { cond.lock(); over = true; cond.broadcast(); cond.unlock() }
     private func hang() { let until = Date().addingTimeInterval(Self.manner.back ? 3 : 1e9); cond.lock(); while Date() < until { cond.wait(until: until) }; cond.unlock() }
 

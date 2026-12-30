@@ -14,5 +14,6 @@ S=${ENGINE_SANITIZE:+-sanitize=$ENGINE_SANITIZE}; C=${ENGINE_SANITIZE:+-fsanitiz
 clang -O2 $C -c "$A/iOS/Engine/riggy_io.c" -o "$D/riggy_io.o"; clang -O2 $C -c "$HERE/cut.c" -o "$D/cut.o"
 swiftc -O $S -DDEBUG -swift-version 5 -I "$HERE" -Xcc -I"$A/iOS/Engine" "$D"/s/*.swift "$D/riggy_io.o" "$D/cut.o" -lm -o "$D/engine" > "$D/build.log" 2>&1 || { grep -A4 "error:" "$D/build.log" || tail -20 "$D/build.log"; exit 1; }
 [ -n "$1" ] || exit 0
-python3 "$A/Tests/engine/mock_provider.py" 8799 "$1" > "$D/provider.log" 2>&1 & P=$!; trap "kill $P" EXIT; sleep 1.5
-"$D/engine" http://127.0.0.1:8799 "${@:2}"
+# ENGINE_PORT: for two at the same time.
+W=${ENGINE_PORT:-8799}; python3 "$A/Tests/engine/mock_provider.py" $W "$1" > "$D/provider.log" 2>&1 & P=$!; trap "kill $P" EXIT; sleep 1.5
+"$D/engine" http://127.0.0.1:${ENGINE_PORT:-8799} "${@:2}"

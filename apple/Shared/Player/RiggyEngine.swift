@@ -71,6 +71,8 @@ final class RiggyEngine {
     nonisolated(unsafe) static var toll = 0.0
     /// And what it does, for finding out why.
     nonisolated(unsafe) static var diary: ((String) -> Void)?
+    /// What FFmpeg's decoder makes is taken for the work of the phone's own.
+    nonisolated(unsafe) static var asPhone = false
     #endif
     let view = RiggyVideoView()
     private let audioRenderer = AVSampleBufferAudioRenderer()
@@ -209,9 +211,12 @@ final class RiggyEngine {
     lazy var pipPlayback = RiggyPipPlayback(engine: self)
 
     func setBackgrounded(_ b: Bool) {
-        backgrounded = b
-        // Coming back: the picture layer may have been stopped by the system while in the background.
-        if !b, view.displayLayer.status == .failed { view.displayLayer.flush() }
+        let was = backgrounded; backgrounded = b
+        guard !b else { return }
+        // Coming back: the picture layer may have been stopped by the system while in the background, and its decoder is gone.
+        let failed = view.displayLayer.status == .failed
+        if failed { view.displayLayer.flush() }
+        if was { session?.cameBack(emptied: failed) }
     }
 
     var audioTracks: [Track] { session?.audioTracks ?? [] }
@@ -606,6 +611,10 @@ private final class Session {
         guard started, let sync = synchronizer else { return }
         sync.rate = p ? 0 : rate
     }
+
+    /// The app is on the screen again. `emptied`: and what was handed over ahead of its time is lost.
+    private var _back: Bool?
+    func cameBack(emptied: Bool) { locked { _back = emptied || _back == true } }
 
     func seek(toMs ms: Int) { locked { _seekToMs = ms; _seekTarget = Double(ms) / 1000 } }
     func selectAudio(stream: Int) { locked { _wantedAudio = Int32(stream) } }
@@ -1137,6 +1146,8 @@ private final class Session {
         /// All since the last key picture. When the app was away for a moment its decoder is gone, and a new one can only go on from there:
         /// then they're given once more, and what has been on the screen already isn't shown again.
         var kept = Again(), again = Again(), seen = -Double.infinity, notBefore = 0.0, taken = false, takenAt = -1.0, tries = 0
+        /// Up to where they have been on the screen, while they're given once more.
+        var upTo = -Double.infinity
         var ctx = direct ? nil : openCodec(st, hardware: true, hands: known ? 1 : 0, hw: &hw)
         var sws: UnsafeMutablePointer<SwsContext>?
         var pool: CVPixelBufferPool?
@@ -1157,6 +1168,9 @@ private final class Session {
         if live { rule.begins(at: ticking()) }
         #if DEBUG
         var stepBefore = PictureRule.Step.make
+        let pretends = RiggyEngine.asPhone
+        #else
+        let pretends = false
         #endif
 
         func trouble(_ e: Int32) {
@@ -1182,11 +1196,12 @@ private final class Session {
                 if e == AVERROR_EAGAIN_VALUE || e == AVERROR_EOF_VALUE || abort.isSet { return }
                 if e < 0 { trouble(e); wrong += 1; if wrong > 8 { return }; continue }
                 defer { av_frame_unref(frame) }
-                let byPhone = frame.pointee.format == AV_PIX_FMT_VIDEOTOOLBOX.rawValue
+                let byPhone = frame.pointee.format == AV_PIX_FMT_VIDEOTOOLBOX.rawValue || pretends
                 rule.large = Int(frame.pointee.width) * Int(frame.pointee.height) > 1920 * 1200
                 rule.came(byPhone: byPhone, clock: ticking())
                 let pts = frame.pointee.best_effort_timestamp != NOPTS ? frame.pointee.best_effort_timestamp : frame.pointee.pts
-                guard let t = seconds(pts, st) else { continue }
+                guard let t = seconds(pts, st), t > upTo else { continue }
+                seen = t
                 // 8: AV_FRAME_FLAG_INTERLACED
                 show(t, byPhone: byPhone, interlaced: frame.pointee.flags & 8 != 0) { pixelBuffer(frame, &sws, &pool, &poolSize) }
             }
@@ -1211,7 +1226,7 @@ private final class Session {
                     if PhoneDecoder.isTaken(m.error), kept.isWhole {
                         // It may not be free yet when it begins again. In the middle of it, twice at the same one, it's the picture's fault.
                         tries = abs(m.at - takenAt) < 0.0005 ? tries + 1 : 1; takenAt = m.at
-                        if tries <= (m.number == 0 ? 8 : 1) { taken = true; break }
+                        if tries <= (m.number == 0 ? 8 : 1) { taken = true; notBefore = ticking() + 0.25; break }
                     }
                     rule.failed(gone ? .taken : .picture, clock: ticking())
                 }
@@ -1223,9 +1238,12 @@ private final class Session {
         func retake(_ inHand: UnsafeMutablePointer<AVPacket>? = nil) {
             if let inHand { kept.add(inHand) }
             note("the decoder was taken away: \(kept.count) once more")
-            phone?.leave(wait: 0); phone = nil; locked { _underWay = false }
+            if direct { phone?.leave(wait: 0); phone = nil; locked { _underWay = false } } else {
+                avcodec_free_context(&ctx)
+                ctx = openCodec(st, hardware: true, hands: 1, hw: &hw)
+            }
             order.begin(); bad = false; good = 0; taken = false
-            again.put(before: &kept); notBefore = ticking() + 0.25; flushedAtEnd = false
+            again.put(before: &kept); flushedAtEnd = false; upTo = seen
             rule.begins(at: ticking())
         }
         func present(_ pb: CVPixelBuffer, _ t: Double) {
@@ -1252,6 +1270,11 @@ private final class Session {
         }
 
         while !abort.isSet {
+            // The phone's decoder doesn't outlive that the app isn't on the screen. A new one goes on where that was.
+            if let emptied = locked({ () -> Bool? in defer { _back = nil }; return _back }), known, direct || kind.byPhone, kept.isWhole, vq.serial == serial {
+                if emptied { ahead = []; seen = place() ?? seen }
+                taken = true
+            }
             if taken { retake() }
             // It may be back in a moment.
             if ticking() < notBefore, vq.serial == serial { checkUnderrun(); Thread.sleep(forTimeInterval: 0.01); continue }
@@ -1271,7 +1294,7 @@ private final class Session {
                 serial = s; flushedAtEnd = false; ahead = []; rule.begins(at: ticking()); used = false; hurtNext = false; endsHere = false
                 if let ctx { avcodec_flush_buffers(ctx) }
                 phone?.forget(); order.begin(); bad = false; good = 0; taken = false; locked { _underWay = false }
-                kept.clear(); again.clear(); seen = -.infinity; notBefore = 0
+                kept.clear(); again.clear(); seen = -.infinity; upTo = -.infinity; notBefore = 0
             }
             let clock = ticking(), size = Int(pkt.pointee.size)
             var look: Hevc.Look?, hurt = hurtNext, refused = false
@@ -1347,6 +1370,7 @@ private final class Session {
             }
             guard let vctx = ctx else { return }
             used = true
+            if known { if key { kept.clear() }; kept.add(pkt) }
             vctx.pointee.skip_frame = step == .sparing ? AVDISCARD_NONREF : AVDISCARD_DEFAULT
             let from = ticking()
             let e = avcodec_send_packet(vctx, pkt)
