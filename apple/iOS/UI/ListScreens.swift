@@ -388,7 +388,7 @@ private struct ListGroups: View {
     /// Every category that was found is listed, not only the first few.
     @State private var whole = false
 
-    private enum Line { case group(String), title(String, Int), more(Int), channel(Channel) }
+    private enum Line { case group(String), title(String, Int), more(Int), channel(Channel), lock }
 
     var body: some View {
         let inside = model.lastGroup[section] ?? AppModel.all
@@ -439,15 +439,15 @@ private struct ListGroups: View {
             MessageView(icon: "clock.arrow.circlepath", title: "No catch-up in this playlist", text: "Your provider doesn't keep recordings for these channels.", art: "clock")
         } else {
             let own = section == .catchup ? [] : [AppModel.favouritesGroup] + (section == .live && recent > 0 ? [AppModel.recent] : [])
-            lines((own + [AppModel.all] + Trees.inOrder(groups, model.settings.groupOrder)).map(Line.group), groups,
-                  stamp: "\(section)|\(own.count)|\(model.settings.groupOrder)|\(groups.count)|\(groups.first ?? "")|\(groups.last ?? "")|\(model.settings.tidyNames)")
+            lines((own + [AppModel.all] + Trees.inOrder(groups, model.settings.groupOrder)).map(Line.group) + (locks ? [.lock] : []), groups,
+                  stamp: "\(section)|\(own.count)|\(locks)|\(model.settings.groupOrder)|\(groups.count)|\(groups.first ?? "")|\(groups.last ?? "")|\(model.settings.tidyNames)")
         }
     }
 
     private func lines(_ all: [Line], _ groups: [String], stamp: String) -> some View {
         let tree = Trees.of(groups), pins = Set(groups.map { Names.pin(Tidy.group($0)) }).count > 1
         let chosen = model.lastGroup[section], on = playingGroups, saved = favourites
-        return BigList(count: all.count, stamp: stamp, pulse: "\(model.rowPulse(minute.now))|\(chosen ?? "")|\(saved)|\(recent)|\(model.groupCounts[section]?[AppModel.all] ?? -1)|\(whole)", height: GroupLine.height,
+        return BigList(count: all.count, stamp: stamp, pulse: "\(model.rowPulse(minute.now))|\(chosen ?? "")|\(saved)|\(recent)|\(model.groupCounts[section]?[AppModel.all] ?? -1)|\(whole)|\(model.parentalUnlocked)", height: GroupLine.height,
                        tall: { i in if case .title = all[i] { return 38 } else if case .channel = all[i] { return ChannelLine.boxHeight } else { return nil } },
                        go: { chosen.flatMap { c in all.firstIndex { if case .group(let g) = $0 { return g == c } else { return false } } } },
                        insets: UIEdgeInsets(top: SoftEdge.height, left: 0, bottom: 30, right: 0)) { i in
@@ -456,6 +456,10 @@ private struct ListGroups: View {
                 case .group(let g): group(g, tree, pins: pins, on: g == chosen, playing: on.contains(g), saved: saved)
                 case .title(let t, let n): ListTitle(text: t, count: n)
                 case .more(let n): Button("Show all \(n)") { whole = true }.font(.system(size: 14.5, weight: .semibold)).foregroundColor(Theme.muted).buttonStyle(.plain).frame(maxWidth: .infinity, maxHeight: .infinity)
+                // Those behind the PIN are there once it has been typed.
+                case .lock:
+                    let there = model.parentalUnlocked
+                    GroupLine(title: there ? "Lock the categories again" : "Show locked categories", count: nil, sign: there ? "lock.open.fill" : "lock.fill") { Knock.light(); if there { model.lockAgain() } else { model.requestUnlock() } }
                 case .channel(let c):
                     let context = channels.found ?? []
                     if section == .catchup { RecordingLine(model: model, channel: c, boxed: true) } else { ChannelLine(model: model, channel: c, context: context, beside: true, boxed: true, pulse: model.rowPulse(minute.now)) }
@@ -486,8 +490,12 @@ private struct ListGroups: View {
         model.within = section
     }
 
+    private var kind: CategoryKind { section == .movies ? .movie : section == .series ? .series : .live }
+    /// Some of the categories are behind the PIN.
+    private var locks: Bool { model.hasPin && model.allGroups(kind).contains { model.isLocked(kind, $0) } }
+
     private func hide(_ g: String) {
-        let kind: CategoryKind = section == .movies ? .movie : section == .series ? .series : .live, name = Tidy.group(g).title
+        let name = Tidy.group(g).title
         func now() { model.setHidden(kind, g, true); model.show("“\(name)” is hidden. You'll find it in Settings, under Categories and PIN.") }
         if model.hasPin && !model.parentalUnlocked { model.requestUnlock { now() } } else { now() }
     }
@@ -553,6 +561,10 @@ struct ListInside: View {
     @EnvironmentObject var model: AppModel
     let section: AppSection
     let group: String
+    #if DEBUG
+    /// For a picture of a film's page over this one.
+    @State private var film = false
+    #endif
 
     var body: some View {
         let groups = section == .movies ? model.moviesShown.value?.groups : section == .series ? model.seriesShown.value?.groups : model.liveShown.value?.groups
@@ -571,6 +583,10 @@ struct ListInside: View {
             Gear()
         }
         .channelPages()
+        #if DEBUG
+        .navigationDestination(isPresented: $film) { if let m = model.movies.value?.movies.first { FilmScreen(movie: m) } }
+        .onReceive(NotificationCenter.default.publisher(for: .demoTap)) { if $0.object as? String == "film" { film = true } }
+        #endif
     }
 
     private var order: some View {

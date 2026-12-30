@@ -308,9 +308,11 @@ private struct TitlePage<Words: View, Below: View>: View {
     var body: some View {
         GeometryReader { g in
             let wide = g.size.width > 560
+            // With something playing above it (the "Simple list") the button is still to be seen.
+            let short = !wide && g.size.height < 620
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    FilmHero(image: backdrop, poster: poster)
+                    FilmHero(image: backdrop, poster: poster, short: short)
                     Group {
                         if wide {
                             HStack(alignment: .top, spacing: 30) {
@@ -319,11 +321,11 @@ private struct TitlePage<Words: View, Below: View>: View {
                                 Spacer(minLength: 0)
                             }
                         } else {
-                            VStack(spacing: 15) { art(148).padding(.bottom, 4); heading(true); words(true) }.frame(maxWidth: .infinity)
+                            VStack(spacing: short ? 11 : 15) { art(short ? 100 : 148).padding(.bottom, 4); heading(true); words(true) }.frame(maxWidth: .infinity)
                         }
                     }
                     .padding(.horizontal, wide ? 26 : Theme.pad)
-                    .padding(.top, wide ? -150 : -196)
+                    .padding(.top, wide ? -150 : short ? -164 : -196)
                     below(g.size.width).padding(.top, 26).environment(\.pageMargin, wide ? 26 : Theme.pad)
                 }
                 .padding(.bottom, 40)

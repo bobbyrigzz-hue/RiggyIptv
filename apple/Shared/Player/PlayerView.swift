@@ -174,7 +174,7 @@ struct PlayerView: View {
         }
         #if DEBUG
         .onReceive(NotificationCenter.default.publisher(for: .demoTap)) { n in
-            if n.object as? String == "stage" { return }
+            if ["stage", "film"].contains(n.object as? String) { return }
             if n.object as? String == "details" { details = true } else if n.object as? String == "lips" { c.moveSound(by: 150, everything: false); lips = true; controlsVisible = false }
             else if n.object as? String == "slow" { c.pretendStruggle(); controlsVisible = false } else { showChannels = true; controlsVisible = false }
         }

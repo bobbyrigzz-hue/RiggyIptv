@@ -203,7 +203,7 @@ def opening(u, name, screen):
 
 UPRIGHT = ["home", "home2", "live", "dock", "guide", "card", "catchup", "movies", "movie", "movie2", "moviechoice", "show", "schedule", "recordings", "mini", "series", "search", "searching", "found", "favourites", "sorting", "recent", "homeoffline", "downloads", "downloadsopen", "settings", "settings2", "playlists", "addplaylist", "vpn", "player", "playerup", "slow", "filmplayer", "error", "channels", "details", "lips", "settings3", "settings4", "sending", "scanning", "playlists2", "settings5", "next", "next2"]
 SIDEWAYS = ["home-wide", "dock-wide", "live-wide", "slow-wide", "guide-wide", "movies-wide", "movie-wide", "show-wide", "search-wide", "settings-wide", "filmplayer-wide", "details-wide", "lips-wide", "sending-wide"]
-LIST = ["home", "live", "dock", "insidedock", "stage", "inside", "movies", "films", "look", "looknone", "lookchannels", "typing", "guide", "catchup", "favourites", "downloads", "search", "settings", "settings2", "playlists", "recordings", "mini", "stageerror", "player", "home-wide", "live-wide", "insidedock-wide", "films-wide", "player-wide"]
+LIST = ["home", "live", "dock", "insidedock", "stage", "inside", "movies", "films", "filmpage", "filmbelow", "look", "looknone", "lookchannels", "typing", "guide", "catchup", "favourites", "downloads", "search", "settings", "settings2", "playlists", "recordings", "mini", "stageerror", "player", "home-wide", "live-wide", "insidedock-wide", "films-wide", "player-wide"]
 failed = 0
 if set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "simple", "away", "closed", "perf", "phone", "one", "two", "three", "wide", "box", "list", "films", "opening", "big", "small"}:
     # The tall screens on an ordinary phone, the rest on the largest.

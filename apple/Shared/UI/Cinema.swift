@@ -415,6 +415,8 @@ struct FilmBackground: View {
 struct FilmHero: View {
     let image: String
     let poster: String
+    /// Only part of the screen is there for the page.
+    var short = false
     @Environment(\.verticalSizeClass) private var size
     @State private var near = false
     @State private var sharp = false
@@ -422,7 +424,7 @@ struct FilmHero: View {
 
     var body: some View {
         let low = size == .compact
-        let height: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 520 : low ? 230 : 360
+        let height: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 520 : low || short ? 230 : 360
         let still = UIAccessibility.isReduceMotionEnabled
         GeometryReader { g in
             let y = g.frame(in: .named("page")).minY

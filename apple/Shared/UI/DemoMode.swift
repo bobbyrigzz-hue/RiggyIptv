@@ -138,6 +138,10 @@ struct DemoScreenRunner: ViewModifier {
                 if screen == "stage" { await Self.rest(12); NotificationCenter.default.post(name: .demoTap, object: "stage") }
             }
         case "films": model.section = .movies; await Self.rest(1); model.within = .movies
+        case "filmpage", "filmbelow":
+            model.section = .movies; await Self.rest(1); model.within = .movies; await Self.rest(1.5)
+            if screen == "filmbelow" { watch(scenic); model.playerMini = true; await Self.rest(8) }
+            NotificationCenter.default.post(name: .demoTap, object: "film"); await Self.rest(2)
         case "lookchannels": model.section = .live; await Self.rest(1.5); model.looking = "s"
         case "typing":
             model.section = .live; await Self.rest(1); watch(scenic); model.playerMini = true; model.looking = "sport"; await Self.rest(9)
