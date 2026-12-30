@@ -88,7 +88,8 @@ struct SettingsScreen: View {
 
     var body: some View {
         SoftScroll {
-            VStack(alignment: .leading, spacing: 28) {
+            // Only what's on the screen is made: the page opens at once, however long it has become.
+            LazyVStack(alignment: .leading, spacing: 28) {
                 SettingGroup {
                     go(.playlists, model.activePlaylist?.name ?? "Add your first playlist")
                     RowLine()
