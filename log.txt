@@ -36,3 +36,5 @@ apple/Tests/probe/start.swift:46:53: warning: 'enqueue' was deprecated in macOS 
 48 |     }
 
 [#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+clang: warning: using sysroot for 'MacOSX' but targeting 'iPhone' [-Wincompatible-sysroot]
+-- on the Mac
