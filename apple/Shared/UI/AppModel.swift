@@ -241,6 +241,7 @@ final class AppModel: ObservableObject {
             }
         }
         DownloadManager.shared.wished = settings.lanes
+        DownloadManager.shared.onMobile = settings.savesOnMobile
         DownloadManager.shared.connections = { [weak self] ref in
             guard let self, let p = await self.playlists.first(where: { $0.id == ref.playlistId }), p.type == .xtream, let a = try? await self.repo.auth(p, .fresh) else { return nil }
             return (a.maxConnections, a.activeConnections)
@@ -956,6 +957,7 @@ final class AppModel: ObservableObject {
     func setOpenLast(_ v: Bool) { settings.openLast = v; repo.saveSettings(settings) }
     #if os(iOS)
     func setLanes(_ n: Int) { settings.lanes = n; repo.saveSettings(settings); DownloadManager.shared.wished = n }
+    func setSavesOnMobile(_ on: Bool) { settings.savesOnMobile = on; repo.saveSettings(settings); DownloadManager.shared.onMobile = on }
     /// How many devices the subscription is for, as far as the provider says so.
     var connections: Int { activePlaylist.flatMap { repo.cachedAuth($0.id)?.maxConnections } ?? 0 }
     #endif

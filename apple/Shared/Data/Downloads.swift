@@ -101,7 +101,12 @@ final class DownloadManager: NSObject, ObservableObject {
     private var retries: [String: Int] = [:]
     /// How often a download got no connection, one time after another.
     private var refusals: [String: Int] = [:]
+    /// There's internet, and of a kind that may be used for this.
     private var online = true
+    /// There is, but it's mobile data, and that may not be used.
+    private var onlyMobile = false
+    /// Whether mobile data may be used, or only Wi-Fi.
+    var onMobile = true { didSet { if onMobile != oldValue { looks(at: network.currentPath) } } }
 
     static var folder: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -133,12 +138,7 @@ final class DownloadManager: NSObject, ObservableObject {
         session = URLSession(configuration: cfg, delegate: self, delegateQueue: OperationQueue.main)
         // When the internet comes back, carry on with downloads that stopped part-way.
         network.pathUpdateHandler = { [weak self] path in
-            DispatchQueue.main.async {
-                guard let self else { return }
-                let nowOnline = path.status == .satisfied
-                if nowOnline && !self.online { self.resumeWaiting() }
-                self.online = nowOnline
-            }
+            DispatchQueue.main.async { self?.looks(at: path) }
         }
         network.start(queue: DispatchQueue(label: "riggy.downloads.network"))
         // Reattach to downloads that kept running while the app was closed.
@@ -194,6 +194,17 @@ final class DownloadManager: NSObject, ObservableObject {
         if !away { comesBack() }
         saysReady()
         wokenFor()
+    }
+
+    private func looks(at path: NWPath) {
+        let any = path.status == .satisfied, was = online
+        online = any && (onMobile || !path.usesInterfaceType(.cellular)); onlyMobile = any && !online
+        if online { if !was { resumeWaiting() } } else if onlyMobile, let (key, f) = own {
+            f.stop(); own = nil; asker?.cancel()
+            interrupted(key: key, resume: nil)
+        }
+        // (What iOS fetches it was asked for with or without mobile data. What's asked for without waits by itself; the rest is asked for again.)
+        if onlyMobile { for (key, all) in tasks where all.contains(where: { $0.originalRequest?.allowsCellularAccess != false }) { queueAgain(key) }; startNext() }
     }
 
     // MARK: queries
@@ -252,6 +263,7 @@ final class DownloadManager: NSObject, ObservableObject {
         guard let url = addresses[rec.id] ?? addressFor?(rec.ref) else { return nil }
         if pendingExt[rec.id] == nil { pendingExt[rec.id] = Self.fileExtension(url, fallback: rec.ref.ext) }
         var r = URLRequest(url: url)
+        r.allowsCellularAccess = onMobile
         r.setValue(rec.ref.userAgent.ifBlank(Http.userAgent), forHTTPHeaderField: "User-Agent")
         if !rec.ref.referrer.isBlank { r.setValue(rec.ref.referrer, forHTTPHeaderField: "Referer") }
         return r
@@ -600,7 +612,7 @@ final class DownloadManager: NSObject, ObservableObject {
         progress[key] = nil; haste[key] = nil
         if let i = records.firstIndex(where: { $0.id == key }) {
             records[i].waitingForNetwork = true
-            records[i].failure = online ? because : "Paused. It will carry on when you're online."
+            records[i].failure = online ? because : onlyMobile ? "Waits for Wi-Fi." : "Paused. It will carry on when you're online."
         }
         save()
         // If the internet is still there (a brief drop), carry on in a moment.

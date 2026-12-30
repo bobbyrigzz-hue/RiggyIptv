@@ -200,6 +200,10 @@ struct SettingsScreen: View {
                     .padding(.horizontal, 15).padding(.bottom, 15)
             }
             RowLine()
+            SettingRow(icon: "antenna.radiowaves.left.and.right", title: "Download on mobile data", detail: "When this is off, downloads wait for Wi-Fi") {
+                Toggle("", isOn: Binding(get: { model.settings.savesOnMobile }, set: { model.setSavesOnMobile($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Download on mobile data")
+            }
+            RowLine()
             guideTimes
             VStack(alignment: .leading, spacing: 0) {
                 SettingRow(icon: "play.tv", title: "Player", detail: "Ours changes channel quickest and has picture in picture. Try Standard only if something won't play.") { EmptyView() }
