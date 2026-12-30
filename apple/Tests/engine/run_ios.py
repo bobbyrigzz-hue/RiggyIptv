@@ -143,7 +143,7 @@ def away(u):
     """Another app is opened while ours has three films to save, and then ours again."""
     urllib.request.urlopen(base + "/_reset").read()
     def other():
-        sh("xcrun", "simctl", "launch", u, "com.apple.Preferences", check=False); time.sleep(3); shot(u, "away-1"); idle(200, 20); shot(u, "away-2")
+        sh("xcrun", "simctl", "launch", u, "com.apple.Preferences", check=False); time.sleep(3); shot(u, "away-1"); idle(320, 25); shot(u, "away-2")
         sh("xcrun", "simctl", "launch", u, ID, check=False)
     bad = written(u, "-selfTest", "selftest.txt", "-testOnly", "away", "-continued", "1", keep=True, go=other)
     diary(u); fresh(u)

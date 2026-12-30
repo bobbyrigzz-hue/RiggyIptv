@@ -150,7 +150,7 @@ enum SelfTest {
     }
     /// The same with a single connection, and somebody uses another app until they're there. (Whoever runs this opens one at "GO".)
     private static func away(_ model: AppModel, _ films: [Movie]) async {
-        await set("limit=1&linger=0.3&rate=2e7")
+        await set("limit=1&linger=0.3&rate=6e6")
         let dl = DownloadManager.shared, three = films[1...3]
         for f in three { model.download(PlayItem(ref: f.ref, title: f.name, image: f.poster)) }
         _ = await until(40) { (dl.progress[films[1].ref.key] ?? 0) > 0.3 }
