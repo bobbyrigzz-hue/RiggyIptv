@@ -273,10 +273,10 @@ struct DownloadsScreen: View {
         let used = max(0, whole - free), mine = min(dl.totalBytes, used)
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Text(size(dl.totalBytes)).font(.wide(22, .bold)).foregroundStyle(Theme.metalText)
-                Text("of downloads").font(.system(size: 14)).foregroundColor(Theme.dim).lineLimit(1)
-                Spacer()
-                if free > 0 { Text("\(free > 10_000_000_000 ? "\(free / 1_000_000_000) GB" : size(free)) free").font(.system(size: 14)).foregroundColor(Theme.dim).lineLimit(1) }
+                Text(size(dl.totalBytes)).font(.wide(22, .bold)).foregroundStyle(Theme.metalText).lineLimit(1).fixedSize()
+                Text("of downloads").font(.system(size: 14)).foregroundColor(Theme.dim).lineLimit(1).minimumScaleFactor(0.8)
+                Spacer(minLength: 4)
+                if free > 0 { Text("\(free > 10_000_000_000 ? "\(free / 1_000_000_000) GB" : size(free)) free").font(.system(size: 14)).foregroundColor(Theme.dim).lineLimit(1).fixedSize() }
             }
             if whole > 0 {
                 GeometryReader { g in
