@@ -427,6 +427,32 @@ struct DownloadAction: View {
     }
 }
 
+/// All episodes of a season at once.
+private struct SeasonDownload: View {
+    @EnvironmentObject var model: AppModel
+    @ObservedObject private var dl = DownloadManager.shared
+    @State private var asking = false
+    let series: Series
+    let season: Season
+    var body: some View {
+        let all = season.episodes, had = all.map { dl.record($0.ref) }
+        let done = had.filter { $0?.isDone == true }.count, coming = had.filter { $0 != nil && $0?.isDone == false && $0?.failure.isEmpty != false }.count
+        let left = zip(all, had).filter { $0.1 == nil || $0.1?.failure.isEmpty == false && $0.1?.isDone == false }.map(\.0)
+        Group {
+            if left.isEmpty, coming == 0 {
+                ActionButton(icon: "checkmark.circle.fill", label: "Downloaded") { model.section = .downloads }
+            } else if left.isEmpty {
+                ActionButton(icon: "clock", label: "\(done) of \(all.count)") { model.section = .downloads }.accessibilityLabel("\(done) of \(all.count) episodes downloaded")
+            } else {
+                ActionButton(icon: "arrow.down.to.line", label: "Download") { asking = true }.accessibilityLabel("Download \(season.name)")
+            }
+        }
+        .confirmationDialog("Download \(season.name)?", isPresented: $asking, titleVisibility: .visible) {
+            Button(left.count == all.count ? "Download \(left.count) episode\(left.count == 1 ? "" : "s")" : "Download the other \(left.count)") { model.download(series, left) }
+        } message: { Text("They come one after another. Make sure there's enough room on this phone.") }
+    }
+}
+
 // MARK: a series' page
 
 struct SeriesPage: View {
@@ -453,6 +479,7 @@ struct SeriesPage: View {
                 HStack(spacing: 4) {
                     let saved = model.isFavourite(series.ref)
                     ActionButton(icon: saved ? "heart.fill" : "heart", label: saved ? "Saved" : "Favourite", on: saved) { model.toggleFavourite(series) }
+                    if !seasons.isEmpty { SeasonDownload(series: series, season: seasons[open(seasons)]) }
                     if let u = x.trailerUrl { ActionButton(icon: "play.rectangle", label: "Trailer") { openURL(u) } }
                 }
             }
@@ -479,9 +506,13 @@ struct SeriesPage: View {
         return (all[i], e.progress > 0.95 ? 0 : e.progress)
     }
 
+    /// The season that's open: the one that was chosen, or the one to carry on with.
+    private func open(_ list: [Season]) -> Int {
+        min(season ?? next(list).flatMap { n in list.firstIndex { $0.episodes.contains { $0.ref.id == n.episode.ref.id } } } ?? 0, list.count - 1)
+    }
+
     private func episodes(_ list: [Season], _ width: CGFloat) -> some View {
-        let started = next(list).flatMap { n in list.firstIndex { $0.episodes.contains { $0.ref.id == n.episode.ref.id } } } ?? 0
-        let i = min(season ?? started, list.count - 1)
+        let i = open(list)
         return VStack(alignment: .leading, spacing: 10) {
             SeasonTabs(names: list.map(\.name), chosen: Binding(get: { i }, set: { season = $0 }))
             // The rows are 8 wider than their pictures on each side, for the light behind the one that's playing.
@@ -559,7 +590,7 @@ private struct EpisodeLine: View {
                 .padding(8).contentShape(Rectangle())
             }
             .buttonStyle(RowPress())
-            EpisodeDownloadIcon(item: PlayItem(ref: episode.ref, title: episode.title, subtitle: "\(model.shownFilm(series.name)), S\(episode.season) E\(episode.number)", image: episode.image.ifBlank(series.poster), parentId: series.id))
+            EpisodeDownloadIcon(item: model.episodeItem(series, episode))
         }
         .background { if playing { Chosen(radius: 16) } }
     }

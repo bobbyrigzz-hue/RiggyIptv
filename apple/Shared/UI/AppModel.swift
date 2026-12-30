@@ -1161,6 +1161,20 @@ final class AppModel: ObservableObject {
         }
     }
 
+    func episodeItem(_ s: Series, _ e: Episode) -> PlayItem {
+        PlayItem(ref: e.ref, title: e.title, subtitle: "\(shownFilm(s.name)), S\(e.season) E\(e.number)", image: e.image.ifBlank(s.poster), parentId: s.id)
+    }
+
+    /// A whole season, one episode after another.
+    func download(_ s: Series, _ episodes: [Episode]) {
+        guard let p = playlists.first(where: { $0.id == s.ref.playlistId }) else { return show("The playlist for this item was deleted.", error: true) }
+        var n = 0
+        do {
+            for e in episodes { try DownloadManager.shared.start(episodeItem(s, e), urls: try repo.streamUrls(p, e.ref, format: settings.liveFormat)); n += 1 }
+        } catch { if n == 0 { return show((error as? UserFacingError)?.message ?? "These videos can't be downloaded.", error: true) } }
+        show(player != nil && oneConnection(s.ref) ? "\(n) episode\(n == 1 ? "" : "s") will download when you stop watching." : "Downloading \(n) episode\(n == 1 ? "" : "s"), one after another. That's fastest while the app is open.")
+    }
+
     func playDownload(_ r: DownloadRecord) {
         let it = r.playItem
         open([it], index: 0, startAt: resumePosition(it))

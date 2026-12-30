@@ -226,18 +226,22 @@ final class DownloadManager: NSObject, ObservableObject {
     func startNext() {
         // (Without an address the playlists may still be loading; it's tried again when they're ready.)
         guard ready, !held, tasks.isEmpty, own == nil, placing == 0, let rec = oldestQueued, let request = request(rec) else { return }
-        if let i = records.firstIndex(where: { $0.id == rec.id }) {
-            records[i].queued = nil
-            records[i].waitingForNetwork = nil
-            records[i].failure = ""
-        }
-        progress[rec.id] = -1
-        save()
+        starts(rec.id)
         if let data = resumeData(rec.id) {
             // Part of it was saved by iOS's downloader (or by an earlier version of the app), and only that can go on with it.
             clearResumeData(rec.id)
             send([(useDirect.contains(rec.id) ? direct : session).downloadTask(withResumeData: data)], rec.id)
         } else if away { give(rec, request) } else { fetch(rec, request) }
+    }
+
+    private func starts(_ key: String) {
+        if let i = records.firstIndex(where: { $0.id == key }) {
+            records[i].queued = nil
+            records[i].waitingForNetwork = nil
+            records[i].failure = ""
+        }
+        progress[key] = -1
+        save()
     }
 
     // MARK: fetched by the app itself
@@ -347,6 +351,11 @@ final class DownloadManager: NSObject, ObservableObject {
         let lanes = max(1, haste[key]?.lanes ?? 1)
         f.stop(); own = nil; asker?.cancel(); haste[key] = nil
         give(rec, request, lanes: lanes)
+        // If there are connections left it begins with the next ones as well: later on, in the background, iOS would let them wait.
+        while tasks.values.reduce(0, { $0 + $1.count }) < lanes, let next = oldestQueued, resumeData(next.id) == nil, !useDirect.contains(next.id), let r = self.request(next) {
+            starts(next.id)
+            give(next, r)
+        }
     }
     #if os(iOS)
     private var lasting = UIBackgroundTaskIdentifier.invalid
@@ -361,29 +370,29 @@ final class DownloadManager: NSObject, ObservableObject {
         #if os(iOS)
         lastingOver()
         #endif
-        guard own == nil, !held, let key = tasks.keys.first else { return startNext() }
+        guard own == nil, !held else { return }
         // What iOS has of a part is only to be had when it's complete. If that's hardly anything the app fetches it again itself.
-        if brought(key) < 24_000_000 { takeOver(key); return }
+        for key in Array(tasks.keys) where brought(key) < 24_000_000 { queueAgain(key) }
+        guard let key = tasks.keys.first else { return startNext() }
         cameBack = (Date(), brought(key))
         DispatchQueue.main.asyncAfter(deadline: .now() + 12) { [weak self] in
             guard let self, let c = self.cameBack, !self.away, !self.held, self.own == nil, self.tasks[key] != nil else { return }
             // Or if it would be there sooner all the same.
             let got = self.brought(key), speed = Double(got - c.bytes) / max(1, Date().timeIntervalSince(c.clock)), left = Double(self.missing(key))
-            if left > 0, self.ownSpeed > 0, (left + Double(got)) / self.ownSpeed < 0.7 * left / max(1, speed) { self.takeOver(key) }
+            if left > 0, self.ownSpeed > 0, (left + Double(got)) / self.ownSpeed < 0.7 * left / max(1, speed) { self.queueAgain(key); self.startNext() }
         }
     }
     /// How much iOS has brought of a film so far, and how much it still has to.
     private func brought(_ key: String) -> Int64 { (tasks[key] ?? []).reduce(0) { $0 + $1.countOfBytesReceived } }
     private func missing(_ key: String) -> Int64 { (tasks[key] ?? []).reduce(0) { $0 + max(0, (Self.part($1).span?.count ?? $1.countOfBytesExpectedToReceive) - $1.countOfBytesReceived) } }
 
-    /// The app fetches it itself from here on, and what iOS had begun of a part is lost.
-    private func takeOver(_ key: String) {
+    /// iOS isn't to go on with it, and what it had begun of a part is lost.
+    private func queueAgain(_ key: String) {
         let all = tasks[key] ?? []
         tasks[key] = nil; progress[key] = nil; haste[key] = nil
         for t in all { t.cancel() }
         if let i = records.firstIndex(where: { $0.id == key }) { records[i].queued = true }
         save()
-        startNext()
     }
 
     /// `piece` is a file of our own by now, and its name says what it is.
