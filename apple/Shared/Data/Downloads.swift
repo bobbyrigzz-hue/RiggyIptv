@@ -410,8 +410,10 @@ final class DownloadManager: NSObject, ObservableObject {
         guard let (key, f) = own, let rec = record(key: key), let request = request(rec) else { return }
         #if os(iOS)
         // The provider may still count the last connection: then it's asked again in a moment, and that takes a little time.
-        lasting = UIApplication.shared.beginBackgroundTask(withName: "Handing a download over") { [weak self] in self?.lastingOver() }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 24) { [weak self] in self?.lastingOver() }
+        lastingOver()
+        let time = UIApplication.shared.beginBackgroundTask(withName: "Handing a download over") { [weak self] in self?.lastingOver() }
+        lasting = time
+        DispatchQueue.main.asyncAfter(deadline: .now() + 24) { [weak self] in if let self, self.lasting == time { self.lastingOver() } }
         #endif
         if useDirect.contains(key) { return }
         let lanes = max(1, haste[key]?.lanes ?? 1)
@@ -842,7 +844,8 @@ extension DownloadManager: URLSessionDownloadDelegate {
         guard let key = Self.part(downloadTask).key, tasks[key] != nil else { return }
         // (It's told many times a second.)
         let now = Date(), got = brought(key)
-        if bytesWritten > 0 { refusals[key] = nil }
+        // (What a refusal says is told here as well, and it can be a short film.)
+        if totalBytesWritten > 20_000_000 { refusals[key] = nil }
         if pace.key != key || got < pace.bytes { pace = (key, got, .distantPast, Pace()) }
         guard now.timeIntervalSince(pace.last) > 0.5 else { return }
         pace.of.came(got - pace.bytes, clock: now.timeIntervalSinceReferenceDate); pace.bytes = got; pace.last = now
