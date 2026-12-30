@@ -7,9 +7,10 @@ struct Random { var s: UInt64; mutating func next() -> Double { s = s &* 6364136
 /// A picture as it came, and whether a part of it was lost on the way.
 struct Unit { var d: [UInt8]; var at: Double; var hurt: Bool }
 
-/// The pictures in a .ts file. `lose`: so many of its packets never come; `hit`: or one in the middle of these pictures.
-func pictures(_ path: String, lose: Double = 0, seed: UInt64 = 1, hit: Set<Int> = []) -> [Unit] {
-    let d = [UInt8](FileManager.default.contents(atPath: path)!), n = d.count / 188
+/// The pictures in a .ts file. `lose`: so many of its packets never come; `hit`: or one in the middle of these pictures. `spoil`: they
+/// come all right, but with something else in them.
+func pictures(_ path: String, lose: Double = 0, seed: UInt64 = 1, hit: Set<Int> = [], spoil: Bool = false) -> [Unit] {
+    var d = [UInt8](FileManager.default.contents(atPath: path)!), n = d.count / 188
     var count: [Int: Int] = [:]
     for i in 0..<n { count[Int(d[i * 188 + 1] & 31) << 8 | Int(d[i * 188 + 2]), default: 0] += 1 }
     let pid = count.filter { $0.key != 8191 }.max { $0.value < $1.value }!.key
@@ -19,7 +20,11 @@ func pictures(_ path: String, lose: Double = 0, seed: UInt64 = 1, hit: Set<Int> 
     for i in 0..<n {
         let p = i * 188
         guard Int(d[p + 1] & 31) << 8 | Int(d[p + 2]) == pid else { continue }
-        if i > 1500, r.next() < lose { if !out.isEmpty { out[out.count - 1].hurt = true }; continue }
+        if i > 1500, r.next() < lose {
+            if !out.isEmpty { out[out.count - 1].hurt = true }
+            if !spoil { continue }
+            for k in 60..<100 { d[p + k] = UInt8(r.next() * 255) }
+        }
         var a = p + 4
         if d[p + 3] & 0x20 != 0 { a += 1 + Int(d[a]) }
         guard d[p + 3] & 0x10 != 0, a < p + 188 else { continue }

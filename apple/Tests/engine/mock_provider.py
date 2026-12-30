@@ -23,7 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 port, media = int(sys.argv[1]), sys.argv[2]
-cfg = {"linger": 1.0, "drop": 0, "livedrop": 0, "limit": 1, "big": 0, "vip": 0, "down": 0, "hold": 0, "parts": 0, "uneven": 0, "line": 0, "lose": 0, "shift": 0}
+cfg = {"linger": 1.0, "drop": 0, "livedrop": 0, "limit": 1, "big": 0, "vip": 0, "down": 0, "hold": 0, "parts": 0, "uneven": 0, "line": 0, "lose": 0, "spoil": 0, "shift": 0}
 lock = threading.Lock()
 active, released, tokens = 0, 0.0, {}
 stats = {"connections": 0, "refused": 0, "log": []}
@@ -40,6 +40,13 @@ def take():
 def give():
     global active, released
     with lock: active -= 1; released = time.time()
+
+def spoilt(out, r, share):
+    """Damaged before it came to the provider: nothing is missing, but in some of the packets there's something else."""
+    out = bytearray(out)
+    for i in range(0, len(out) - TS + 1, TS):
+        if r.random() < share: out[i + 60:i + 100] = r.randbytes(40)
+    return bytes(out)
 
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
@@ -109,6 +116,7 @@ class H(BaseHTTPRequestHandler):
                 n = min(int(due) // TS * TS, len(data) - off, 1 << 20)
                 out = data[off:off + n]
                 if cfg["lose"] and sent > rate * 2: out = b"".join(out[i:i + TS] for i in range(0, n, TS) if r.random() >= cfg["lose"])
+                if cfg["spoil"] and sent > rate * 2: out = spoilt(out, r, cfg["spoil"])
                 self.wfile.write(out); sent += n; line -= n; off = (off + n) % len(data)
         if "/timeshift/" in p:
             m = re.search(r"/timeshift/[^/]+/[^/]+/(\d+)/(\d{4}-\d\d-\d\d):(\d\d)-(\d\d)/(\d+)\.(\w+)$", p)

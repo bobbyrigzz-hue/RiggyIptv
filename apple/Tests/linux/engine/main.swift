@@ -207,7 +207,7 @@ func look(from: Double, to: Double) -> Seen {
 /// Channels like those in 4K: many more bytes, their pictures far ahead of their sound, sent in parts that take a while, over a line
 /// that's hardly fast enough or not at all, damaged on their way, and on a phone that can't keep up.
 @MainActor func heavy(_ e: RiggyEngine) async {
-    func plain() { set("parts=0&uneven=0&line=0&lose=0&hold=0&livedrop=0") }
+    func plain() { set("parts=0&uneven=0&line=0&lose=0&spoil=0&hold=0&livedrop=0") }
     plain()
     // The full title of a test is asked for, not "4K" in all of them.
     await watch(e, "4K", "/live/u/p/32.ts", secs: 10)
@@ -249,9 +249,9 @@ func look(from: Double, to: Double) -> Seen {
               Way(name: "doesn't come back", manner: .init(silent: true, blocks: true, back: false), still: 6.4, shown: 0.4, hangs: 1...1)] {
         let name = "a damaged channel in HEVC, the decoder \(w.name)"
         guard wanted(name) else { continue }
-        for id in [35, 21, 22] {
+        for (id, how) in [(35, "lose"), (21, "lose"), (22, "spoil")] {
             PhoneDecoder.fresh(); Apple.manner = w.manner; let was = Apple.counts
-            set("lose=\(id == 35 ? 0.0002 : 0.002)"); SoundTap.shared.listen(true, long: true); open(e, "/live/u/p/\(id).ts", live: true); _ = await until(25) { e.isPlaying }
+            set("\(how)=\(id == 35 ? 0.0002 : 0.002)"); SoundTap.shared.listen(true, long: true); open(e, "/live/u/p/\(id).ts", live: true); _ = await until(25) { e.isPlaying }
             let from = hostNow(), a = e.view.displayLayer.given.count; await sleep(30)
             let seen = look(from: from, to: hostNow()), h = SoundTap.shared.heard(tone: 440), f = e.facts, now = Apple.counts, share = Double(e.view.displayLayer.given.count - a) / 30 / (id == 35 ? 50 : 25); SoundTap.shared.listen(false); plain()
             check(seen.stops == 0 && seen.silent < 0.9 && h.top < 0.3 && seen.still < w.still && share > w.shown && w.hangs.contains(PhoneDecoder.hangs) && now.made - was.made <= (w.manner.dies ? 2 * (now.broke - was.broke) + 1 : 3),
@@ -295,7 +295,7 @@ func look(from: Double, to: Double) -> Seen {
         case 19:
             let m: [VTDecompressionSession.Manner] = [.init(), .init(), .init(silent: true), .init(silent: true, blocks: true, back: false), .init(gone: true), .init(lenient: true), .init(dies: true), .init(mild: true), .init(cost: 0.03)]
             VTDecompressionSession.manner = m[r(m.count)]; if r(2) == 0 { PhoneDecoder.fresh() }; did.append("decoder \(VTDecompressionSession.manner)")
-        case 17: let q = ["lose=0.004", "lose=0", "line=0.6", "line=0", "parts=4&uneven=2", "parts=0", "hold=3", "hold=0", "livedrop=3", "livedrop=0"][r(10)]; did.append(q); set(q)
+        case 17: let q = ["lose=0.004", "lose=0&spoil=0", "line=0.6", "line=0", "parts=4&uneven=2", "parts=0", "hold=3", "hold=0", "livedrop=3", "livedrop=0"][r(10)]; did.append(q); set(q)
         case 18: RiggyEngine.toll = [0, 0, 0.03][r(3)]; did.append("toll \(RiggyEngine.toll)")
         case 0, 1, 2, 3: opens()
         case 4, 5, 6: let to = r(900) * 1000; did.append("seek \(to)"); e.seek(toMs: to)
@@ -313,7 +313,7 @@ func look(from: Double, to: Double) -> Seen {
         await sleep([0, 0.01, 0.05, 0.2, 0.7, 2.5][r(6)])
         if did.count > 40 { did.removeFirst(did.count - 40) }
     }
-    set("limit=1&lose=0&line=0&parts=0&hold=0&livedrop=0"); RiggyEngine.toll = 0; VTDecompressionSession.manner = .init(); e.setBackgrounded(false); e.rate = 1; e.evens = false; e.later = 0; e.close = false; e.speaks = ""
+    set("limit=1&lose=0&spoil=0&line=0&parts=0&hold=0&livedrop=0"); RiggyEngine.toll = 0; VTDecompressionSession.manner = .init(); e.setBackgrounded(false); e.rate = 1; e.evens = false; e.later = 0; e.close = false; e.speaks = ""
     e.stop(); await sleep(1.5); SoundTap.shared.listen(true); open(e, "/movie/u/p/101.mkv", live: false)
     let t = await until(25) { e.isPlaying }, a = hostNow(); await sleep(5)
     let seen = look(from: a, to: hostNow()), h = SoundTap.shared.heard(tone: 660); SoundTap.shared.listen(false)

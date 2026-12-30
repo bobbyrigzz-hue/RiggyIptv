@@ -104,9 +104,9 @@ for path in CommandLine.arguments.dropFirst(2) {
     print("=== \(path.split(separator: "/").last ?? ""), \(ours ? "our way" : "FFmpeg's way")")
     let whole = pictures(path)
     print("-- \(whole.count) pictures, none damaged"); ours ? own(whole, .on) : theirs(whole)
-    for (lose, seed) in [(0.0005, UInt64(1)), (0.004, 2), (0.004, 3)] {
-        let u = pictures(path, lose: lose, seed: seed)
-        print("-- \(u.filter(\.hurt).count) of \(u.count) damaged")
+    for (lose, seed, spoil) in [(0.0005, UInt64(1), false), (0.004, 2, false), (0.004, 3, true), (0.004, 4, true)] {
+        let u = pictures(path, lose: lose, seed: seed, spoil: spoil)
+        print("-- \(u.filter(\.hurt).count) of \(u.count) damaged\(spoil ? ", with something else in them" : "")")
         if !ours { theirs(u); break }
         for w in [Way.on, .all, .without, .wait, .anew] { print("   \(w.rawValue):"); own(u, w) }
     }

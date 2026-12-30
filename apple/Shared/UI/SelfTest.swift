@@ -56,8 +56,8 @@ enum SelfTest {
 
     /// Damaged on their way, as channels in 4K often are: they go on, and nothing that's left of a piece of sound becomes a beep.
     private static func damaged(_ model: AppModel, _ chans: [Channel]) async {
-        await set("lose=0.004")
-        for (id, kind) in [(21, "HEVC"), (22, "HEVC with ten bits"), (25, "E-AC-3 sound")] {
+        for (id, kind, how) in [(21, "HEVC", "lose"), (22, "HEVC with ten bits", "lose"), (21, "HEVC, with something else in it", "spoil"), (25, "E-AC-3 sound", "lose")] {
+            await set("\(how)=0.004")
             var c = chans[0]; c.ref.id = "\(id)"; c.name = kind
             let said = Said(); RiggyEngine.diary = { said.add($0) }
             SoundTap.shared.listen(true, long: true)
@@ -76,8 +76,8 @@ enum SelfTest {
             SoundTap.shared.listen(false); RiggyEngine.diary = nil
             check(player?.error == nil && h.top < 0.25 && f.damagedSound > 1 && went > 14 && went < 25, "a damaged channel in \(kind): \(String(format: "%.1f s of pictures went by in 20, never the same for longer than %.1f s, made by %@, %d damaged, %d left out, %d new decoders, %d pieces of sound damaged, at most %.3f loud", went, still, f.byPhone ? "the phone" : "the app", f.damagedPictures, f.skipped, f.renewed, f.damagedSound, h.top))")
             for l in said.all.prefix(40) { note("      " + l) }
+            await set("lose=0&spoil=0")
         }
-        await set("lose=0")
     }
 
     static func run(_ model: AppModel) async {
