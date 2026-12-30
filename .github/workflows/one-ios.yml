@@ -6,7 +6,8 @@ name: Check RiggyIPTV on one Mac
 on:
   workflow_dispatch:
   push:
-    branches: [riggy-2-one]
+    # On the second one the Mac has Xcode 27, and the simulated phone iOS 27.
+    branches: [riggy-2-one, riggy-2-one27]
 
 permissions:
   contents: read
@@ -35,7 +36,7 @@ jobs:
     needs: media
     strategy:
       fail-fast: false
-      matrix: { mac: [macos-26-intel, macos-15-intel, macos-26, macos-15] }
+      matrix: { mac: "${{ fromJSON(github.ref_name == 'riggy-2-one27' && '[\"xcode-27\"]' || '[\"macos-26-intel\", \"macos-15-intel\", \"macos-26\", \"macos-15\"]') }}" }
     name: one (${{ matrix.mac }})
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 340
