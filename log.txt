@@ -38,3 +38,39 @@ apple/Tests/probe/start.swift:46:53: warning: 'enqueue' was deprecated in macOS 
 [#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
 clang: warning: using sysroot for 'MacOSX' but targeting 'iPhone' [-Wincompatible-sysroot]
 -- on the Mac
+== 1 tenths of sound, 5 pictures; enough: sound false, picture true
+ 0.00 s: the clock says  0.000, pace 1.0, enough: sound no, picture no
+ 0.83 s: the clock runs
+ 1.05 s: the clock says  0.268, pace 1.0, enough: sound no, picture no
+ 2.06 s: the clock says  1.284, pace 1.0, enough: sound no, picture no
+ 3.02 s: the clock says  2.240, pace 1.0, enough: sound no, picture no
+ 4.10 s: the clock says  3.324, pace 1.0, enough: sound no, picture no
+ 4.10 s: the rest comes
+ 5.15 s: the clock says  4.375, pace 1.0, enough: sound no, picture yes
+ 6.08 s: the clock says  5.298, pace 1.0, enough: sound no, picture no
+ran after 0.83 s
+Wed Dec 30 10:34:08 UTC 2026
+/Users/runner/work/_temp/9da9d014-ac3a-4fc1-906a-f1125e039f9b.sh: line 7:  6667 Terminated: 15          ( sleep $s; kill -9 $p 2> /dev/null )
+-- on the Mac
+== 3 tenths of sound, 5 pictures; enough: sound false, picture true
+ 0.00 s: the clock says  0.000, pace 1.0, enough: sound no, picture no
+ 0.17 s: the clock runs
+ 1.04 s: the clock says  0.957, pace 1.0, enough: sound no, picture no
+ 2.02 s: the clock says  1.942, pace 1.0, enough: sound no, picture no
+ 3.04 s: the clock says  2.957, pace 1.0, enough: sound no, picture no
+ 4.01 s: the clock says  3.931, pace 1.0, enough: sound no, picture no
+ 4.01 s: the rest comes
+ 5.02 s: the clock says  4.944, pace 1.0, enough: sound no, picture no
+ 6.12 s: the clock says  6.044, pace 1.0, enough: sound no, picture no
+ran after 0.17 s
+Wed Dec 30 10:34:17 UTC 2026
+/Users/runner/work/_temp/9da9d014-ac3a-4fc1-906a-f1125e039f9b.sh: line 7:  6720 Terminated: 15          ( sleep $s; kill -9 $p 2> /dev/null )
+-- on the Mac
+== 5 tenths of sound, 5 pictures; enough: sound false, picture true
+ 0.00 s: the clock says  0.000, pace 1.0, enough: sound no, picture no
+ 0.34 s: the clock runs
+ 1.00 s: the clock says  0.918, pace 1.0, enough: sound no, picture no
+ 2.13 s: the clock says  2.048, pace 1.0, enough: sound no, picture no
+ 3.04 s: the clock says  2.959, pace 1.0, enough: sound no, picture no
+ 4.04 s: the clock says  3.953, pace 1.0, enough: sound no, picture no
+ 4.04 s: the rest comes
