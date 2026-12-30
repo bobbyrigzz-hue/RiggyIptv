@@ -127,7 +127,11 @@ struct DemoScreenRunner: ViewModifier {
         case "favourites": model.section = .favourites
         case "sorting": model.section = .favourites; await Self.rest(1.5); model.sorting = true
         case "recent": model.section = .recent
-        case "downloads": model.section = .downloads
+        case "downloads":
+            #if os(iOS)
+            if let m = model.movies.value?.movies { DownloadManager.shared.pretend(m) }
+            #endif
+            model.section = .downloads
         case "schedule", "recordings":
             model.section = .live
             await Self.rest(1)

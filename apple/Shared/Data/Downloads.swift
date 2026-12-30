@@ -699,3 +699,16 @@ extension DownloadManager: URLSessionDownloadDelegate {
         wokenFor()
     }
 }
+
+#if DEBUG
+extension DownloadManager {
+    /// For a picture of the page: one that's being saved, one that waits and one that's there.
+    func pretend(_ films: [Movie]) {
+        records = films.prefix(3).enumerated().map { i, m in
+            DownloadRecord(ref: m.ref, title: m.name, image: m.poster, fileName: i == 2 ? "there.mkv" : "", bytes: i == 2 ? 2_140_000_000 : 0, addedAt: nowMs(), queued: i == 1 ? true : nil)
+        }
+        guard let first = records.first else { return }
+        progress = [first.id: 0.43]; haste = [first.id: Haste(speed: 12_400_000, left: 2_230_000_000, lanes: 3)]
+    }
+}
+#endif
