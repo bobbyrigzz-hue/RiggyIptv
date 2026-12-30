@@ -13,13 +13,14 @@ struct ListShell: View {
     @State private var page = AppSection.live
     /// Goes up when a page is asked for from somewhere else: whatever was open then goes with the old ones.
     @State private var stack = 0
-    /// The keyboard is there and needs the room.
+    /// The keyboard is there and needs the room. When it has gone, what was found is looked through: the picture stays small until something is chosen.
     @State private var typing = false
+    @State private var choosing = false
 
     var body: some View {
         GeometryReader { g in
             // Sideways, and on an iPad, the picture stands beside the lists.
-            let wide = height == .compact || g.size.width > 700, on = model.player != nil, small = typing && !wide
+            let wide = height == .compact || g.size.width > 700, on = model.player != nil, small = (typing || choosing) && !wide
             let w = wide ? min(640, g.size.width * 0.47) : small ? 150 : g.size.width, h = w * 9 / 16
             let place = EdgeInsets(top: wide ? 8 : small ? 6 : 0, leading: small ? 12 : 0, bottom: 0, trailing: wide ? 12 : 0)
             ZStack(alignment: wide ? .topTrailing : .topLeading) {
@@ -38,7 +39,7 @@ struct ListShell: View {
             .frame(width: g.size.width, height: g.size.height)
         }
         .animation(.spring(response: 0.36, dampingFraction: 0.9), value: model.player != nil)
-        .animation(.spring(response: 0.36, dampingFraction: 0.9), value: typing)
+        .animation(.spring(response: 0.36, dampingFraction: 0.9), value: typing || choosing)
         .onAppear { if model.section != .home { page = model.section; open = true } }
         .onChange(of: model.section) { s in
             // The menu and the way back to it have seen to it already.
@@ -46,7 +47,9 @@ struct ListShell: View {
             withAnimation(.easeOut(duration: 0.2)) { if s != .home { page = s }; open = s != .home; stack += 1 }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in if typing { choosing = model.seeking }; typing = false }
+        .onChange(of: model.nowPlayingKey) { _ in choosing = false }
+        .onChange(of: model.seeking) { if !$0 { choosing = false } }
     }
 
     /// The light of the picture on what's around it. Beside the lists it begins softly, where they end.
@@ -628,7 +631,6 @@ private struct ListChannels: View {
     @ObservedObject private var minute = Minute.shared
     @StateObject private var shelf = Shelf<Channel>()
     @StateObject private var finder = NameFinder<Channel>()
-    @State private var text = ""
     /// What was watched last stays in this order while the page is open, also when one of them is watched now.
     @State private var opened = UUID().uuidString
     let group: String
@@ -639,14 +641,14 @@ private struct ListChannels: View {
             let key = group == AppModel.recent ? opened : model.channelListKey(lib, group) + (byName ? "|A" : "")
             VStack(spacing: 0) {
                 if shelf.items.count > 20 {
-                    SearchField(text: $text, prompt: "Find a channel here", height: 44).padding(.horizontal, 12).padding(.top, 2).padding(.bottom, 7).zIndex(1)
+                    SearchField(text: $model.lookingWithin, prompt: "Find a channel here", height: 44).padding(.horizontal, 12).padding(.top, 2).padding(.bottom, 7).zIndex(1)
                 }
                 list
             }
             .frame(maxWidth: 760).frame(maxWidth: .infinity)
             .onAppear { model.fill(shelf, lib, group, key, byName: byName) }
-            .onChange(of: key) { k in text = ""; model.fill(shelf, lib, group, k, byName: byName) }
-            .onChange(of: text) { finder.look(for: $0, in: shelf.items, stamp: shelf.key) { $0.name } }
+            .onChange(of: key) { k in model.lookingWithin = ""; model.fill(shelf, lib, group, k, byName: byName) }
+            .onChange(of: model.lookingWithin) { finder.look(for: $0, in: shelf.items, stamp: shelf.key) { $0.name } }
         }
     }
 

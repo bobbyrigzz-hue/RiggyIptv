@@ -175,8 +175,11 @@ final class AppModel: ObservableObject {
     @Published var nowPlayingKey = ""
     @Published var toast: Toast?
     @Published var section: AppSection = .home { didSet { if oldValue != section { looking = ""; within = nil } } }
-    /// The "Simple list": the part of the app that has one of its categories open, the last one chosen there.
-    @Published var within: AppSection?
+    /// The "Simple list": the part of the app that has one of its categories open, the last one chosen there, and what's looked for in it.
+    @Published var within: AppSection? { didSet { if oldValue != within { lookingWithin = "" } } }
+    @Published var lookingWithin = ""
+    /// What was found by its name is on the page.
+    var seeking: Bool { section == .search || !(within == nil ? looking : lookingWithin).isBlank }
     /// What's being looked for on the Movies or Series page. Another page starts with everything again.
     @Published var looking = ""
     /// Everything is being fetched because it was asked for.

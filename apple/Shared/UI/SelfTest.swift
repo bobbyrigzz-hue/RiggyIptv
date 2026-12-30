@@ -631,6 +631,13 @@ enum SelfTest {
         check((model.liveDock?.width ?? 999) < 200, "simple list: it makes room for the keyboard")
         NotificationCenter.default.post(name: UIResponder.keyboardWillHideNotification, object: nil); await sleep(1.5)
         check(model.liveDock == top, "simple list: and is back when that has gone")
+        model.section = .live; await sleep(1); model.looking = String(chans[3].name.prefix(4)); await sleep(1)
+        NotificationCenter.default.post(name: UIResponder.keyboardWillShowNotification, object: nil); await sleep(1)
+        NotificationCenter.default.post(name: UIResponder.keyboardWillHideNotification, object: nil); await sleep(1.5)
+        check((model.liveDock?.width ?? 999) < 200, "simple list: it stays small while there's something to choose from")
+        model.tapChannel(chans[3], context: [chans[3]], beside: true); await sleep(1.5)
+        check(model.liveDock == top && model.looking.count == 4, "simple list: until something is chosen"); await moving("simple list: and that plays there")
+        model.tapChannel(chans[2], context: chans, beside: true); await moving("simple list: the one from before")
         model.tapChannel(chans[2], context: chans, beside: false); await sleep(1)
         check(!model.playerMini, "simple list: the second touch fills the screen"); model.playerMini = true; await sleep(1)
         if UIDevice.current.userInterfaceIdiom == .phone, let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene {
