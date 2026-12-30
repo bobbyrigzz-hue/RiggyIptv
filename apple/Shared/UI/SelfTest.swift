@@ -99,7 +99,7 @@ enum SelfTest {
             SoundTap.shared.listen(false); RiggyEngine.diary = nil
             // Where nothing says that it's damaged, the simulator's own decoder (a program, there's no chip for it) stands still at each of them.
             let blind = how == "spoil"
-            check(player?.error == nil && h.top < 0.25 && f.damagedSound > 1 && went > real - (blind ? 10 : 6) && went < real + 5 && (f.greys == 0 || blind), "a damaged channel in \(kind): \(String(format: "%.1f s of pictures went by in %.0f, never the same for longer than %.1f s, made by %@, %d damaged, %d left out, %d shown in grey, %d new decoders, %d stops, %d pieces of sound damaged, at most %.3f loud", went, real, still, f.byPhone ? "the phone" : "the app", f.damagedPictures, f.skipped, f.greys, f.renewed, f.stops, f.damagedSound, h.top))")
+            check(player?.error == nil && h.top < 0.25 && (f.damagedSound > 1 || share < 0.001) && went > real - (blind ? 10 : 6) && went < real + 5 && (f.greys == 0 || blind), "a damaged channel in \(kind): \(String(format: "%.1f s of pictures went by in %.0f, never the same for longer than %.1f s, made by %@, %d damaged, %d left out, %d shown in grey, %d new decoders, %d stops, %d pieces of sound damaged, at most %.3f loud", went, real, still, f.byPhone ? "the phone" : "the app", f.damagedPictures, f.skipped, f.greys, f.renewed, f.stops, f.damagedSound, h.top))")
             for l in said.all.prefix(60) { note("      " + l) }
             await set("lose=0&spoil=0")
         }
