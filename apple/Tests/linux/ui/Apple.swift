@@ -716,8 +716,8 @@ extension NSValue { public var timeRangeValue: CMTimeRange { nothing() } }
 public final class CMSampleBuffer {}
 public final class CVBuffer {}; public typealias CVPixelBuffer = CVBuffer
 public struct CVPixelBufferLockFlags: OptionSet { public let rawValue: UInt64; public init(rawValue: UInt64) { self.rawValue = rawValue }; public static let readOnly = CVPixelBufferLockFlags(rawValue: 1) }
-public func CVPixelBufferLockBaseAddress(_ b: CVPixelBuffer, _ f: CVPixelBufferLockFlags) -> Int32 { 0 }
-public func CVPixelBufferUnlockBaseAddress(_ b: CVPixelBuffer, _ f: CVPixelBufferLockFlags) -> Int32 { 0 }
+@discardableResult public func CVPixelBufferLockBaseAddress(_ b: CVPixelBuffer, _ f: CVPixelBufferLockFlags) -> Int32 { 0 }
+@discardableResult public func CVPixelBufferUnlockBaseAddress(_ b: CVPixelBuffer, _ f: CVPixelBufferLockFlags) -> Int32 { 0 }
 
 public struct AVLayerVideoGravity: Equatable { public static let resizeAspect = AVLayerVideoGravity(), resizeAspectFill = AVLayerVideoGravity(), resize = AVLayerVideoGravity() }
 open class AVPlayerLayer: CALayer { public convenience init(player: AVPlayer?) { self.init() }; open var player: AVPlayer?, videoGravity = AVLayerVideoGravity.resizeAspect; open var isReadyForDisplay: Bool { false }; open var videoRect: CGRect { .zero } }

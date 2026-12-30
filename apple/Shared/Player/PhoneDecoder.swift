@@ -12,8 +12,9 @@ import VideoToolbox
 /// own hands them over, a few at a time, which is faster as well. Nobody waits for that thread: whoever wants pictures looks at how long
 /// there has been no answer, and leaves it behind.
 final class PhoneDecoder: @unchecked Sendable {
-    /// What became of a picture: itself, or why there's none. `spare`: the others can do without it; `key`: they all go back to it.
-    struct Made { let number: Int, at: Double, spare: Bool, key: Bool; let picture: CVPixelBuffer?; let error: Int32 }
+    /// What became of a picture: itself, or why there's none. `spare`: the others can do without it; `key`: they all go back to it;
+    /// `hurt`: a part of it was lost on its way.
+    struct Made { let number: Int, at: Double, spare: Bool, key: Bool, hurt: Bool; let picture: CVPixelBuffer?; let error: Int32 }
     /// Something's wrong with the decoder itself, not with what it was given.
     static func isGone(_ e: Int32) -> Bool { [kVTInvalidSessionErr, kVTVideoDecoderMalfunctionErr, kVTVideoDecoderNotAvailableNowErr, kVTCouldNotCreateInstanceErr, kVTVideoDecoderUnsupportedDataFormatErr].contains(e) }
 
@@ -27,8 +28,8 @@ final class PhoneDecoder: @unchecked Sendable {
     private var jobs: [Job] = [], done: [Int: Made] = [:]
     /// The next one that's given, and the next one to come out: they come out in the order in which they were given.
     private var next = 0, first = 0
-    /// Those that Apple has, and since when the first of them could have come back.
-    private var there: Set<Int> = [], quiet = 0.0, answered = false
+    /// Those that Apple has, those of them that came damaged, and since when the first of them could have come back.
+    private var there: Set<Int> = [], hurt: Set<Int> = [], quiet = 0.0, answered = false
     private var closing = false, ended = false, pace = 0.0
     /// When it was last asked whether it's stuck, and that it was, and was given up.
     private var asked = 0.0, givenUp = false
@@ -85,7 +86,7 @@ final class PhoneDecoder: @unchecked Sendable {
     private static func clock() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1e9 }
 
     /// The next picture. False if there's no memory for it.
-    func give(_ p: UnsafePointer<UInt8>, _ look: Hevc.Look, at: Double) -> Bool {
+    func give(_ p: UnsafePointer<UInt8>, _ look: Hevc.Look, at: Double, hurt damaged: Bool = false) -> Bool {
         var block: CMBlockBuffer?
         guard look.size > 0, CMBlockBufferCreateWithMemoryBlock(allocator: nil, memoryBlock: nil, blockLength: look.size, blockAllocator: nil, customBlockSource: nil, offsetToData: 0, dataLength: look.size,
                                                                 flags: kCMBlockBufferAssureMemoryNowFlag, blockBufferOut: &block) == noErr, let block else { return false }
@@ -103,6 +104,7 @@ final class PhoneDecoder: @unchecked Sendable {
         guard let sample else { return false }
         cond.lock()
         if there.isEmpty, jobs.isEmpty { quiet = Self.clock() }
+        if damaged { hurt.insert(next) }
         jobs.append(Job(number: next, at: at, spare: look.isSpare || look.isAside, key: look.isKey, light: light, sample: sample, format: format)); next += 1
         cond.broadcast(); cond.unlock()
         return true
@@ -131,13 +133,13 @@ final class PhoneDecoder: @unchecked Sendable {
         cond.lock(); defer { cond.unlock() }
         if wait > 0, done[first] == nil, next > first { cond.wait(until: Date().addingTimeInterval(wait)) }
         // It went on without a word about this one.
-        if done.count >= 8, there.remove(first) != nil { done[first] = Made(number: first, at: 0, spare: true, key: false, picture: nil, error: 0); quiet = Self.clock() }
+        if done.count >= 8, there.remove(first) != nil { done[first] = Made(number: first, at: 0, spare: true, key: false, hurt: hurt.remove(first) != nil, picture: nil, error: 0); quiet = Self.clock() }
         var out: [Made] = []
         while let m = done.removeValue(forKey: first) { out.append(m); first += 1 }
         return out
     }
     /// It's left behind with all that it holds.
-    func giveUp() { Self.wasStuck(); cond.lock(); givenUp = true; cond.unlock(); leave(wait: 0) }
+    func giveUp() { cond.lock(); givenUp = true; let damaged = !there.isDisjoint(with: hurt); cond.unlock(); Self.wasStuck(atDamaged: damaged); leave(wait: 0) }
 
     /// Nothing more is wanted from it at all. `wait`: so long at most until it has let go of everything, since the phone has only so many of them.
     func leave(wait: Double) {
@@ -154,10 +156,10 @@ final class PhoneDecoder: @unchecked Sendable {
         cond.lock()
         // It answers once for each, but better safe than sorry.
         if let one = there.min(), there.remove(j.number) != nil {
-            let now = Self.clock()
+            let now = Self.clock(), damaged = hurt.remove(j.number) != nil
             if one == j.number { let took = min(0.5, now - quiet); if answered { pace += (took - pace) * (pace == 0 ? 1 : 0.02) }; quiet = now }
             answered = true
-            if !closing, j.number >= first { done[j.number] = Made(number: j.number, at: j.at, spare: j.spare, key: j.key, picture: picture, error: picture == nil ? status : 0) }
+            if !closing, j.number >= first { done[j.number] = Made(number: j.number, at: j.at, spare: j.spare, key: j.key, hurt: damaged, picture: picture, error: picture == nil ? status : 0) }
             cond.broadcast()
         }
         cond.unlock()
@@ -206,14 +208,25 @@ final class PhoneDecoder: @unchecked Sendable {
 extension PhoneDecoder {
     private static let lock = NSLock()
     private nonisolated(unsafe) static var stuck = 0
+    private nonisolated(unsafe) static var known: Bool?
+    private static let key = "decoderFrail", system = ProcessInfo.processInfo.operatingSystemVersionString
 
     /// It didn't answer any more, and was left behind with all that it held.
-    fileprivate static func wasStuck() { lock.lock(); stuck += 1; lock.unlock() }
+    fileprivate static func wasStuck(atDamaged: Bool) {
+        lock.lock(); stuck += 1; if atDamaged { known = true }; lock.unlock()
+        if atDamaged { UserDefaults.standard.set(system, forKey: key) }
+    }
+    /// On this phone and with this system it didn't come back from a damaged picture before.
+    static var isFrail: Bool {
+        lock.lock(); defer { lock.unlock() }
+        if known == nil { known = UserDefaults.standard.string(forKey: key) == system }
+        return known == true
+    }
     /// It did in the end, and has let go of it.
     fileprivate static func cameBack() { lock.lock(); stuck = max(0, stuck - 1); lock.unlock() }
     /// Each that was left behind holds on to a lot of memory: there can't be many.
     static var isUsable: Bool { hangs < 6 }
     static var hangs: Int { lock.lock(); defer { lock.unlock() }; return stuck }
-    static func fresh() { lock.lock(); stuck = 0; lock.unlock() }
+    static func fresh() { lock.lock(); stuck = 0; known = false; lock.unlock(); UserDefaults.standard.removeObject(forKey: key) }
 }
 #endif

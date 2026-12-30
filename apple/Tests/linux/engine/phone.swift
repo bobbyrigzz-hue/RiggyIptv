@@ -32,9 +32,9 @@ struct VTDecodeInfoFlags {}
 final class VTDecompressionSession: @unchecked Sendable {
     /// What's wrong with it. `silent`: after a damaged picture it doesn't answer any more, `blocks`: nor does it return; `back`: only after
     /// a few seconds. `gone`: it's been taken away, as when the app was in the background. `lenient`: it says nothing about damage.
-    /// `dies`: after a damaged one it's gone. `strange`: it doesn't know HEVC. `mild`:
-    /// it makes those that come after a damaged one out of what it has.
-    struct Manner { var silent = false, blocks = false, back = true, gone = false, lenient = false, dies = false, mild = false, strange = false, cost = 0.0 }
+    /// `dies`: after a damaged one it's gone. `strange`: it doesn't know HEVC. `mild`, as the real one is: it makes those that come after
+    /// a damaged one out of what it has, and says nothing of a key picture that's damaged; `grey`: it paints those after a damaged one grey.
+    struct Manner { var silent = false, blocks = false, back = true, gone = false, lenient = false, dies = false, mild = false, grey = false, strange = false, cost = 0.0 }
     nonisolated(unsafe) static var manner = Manner()
     private static let lock = NSLock()
     private nonisolated(unsafe) static var count = (made: 0, alive: 0, asked: 0, broke: 0)
@@ -47,7 +47,7 @@ final class VTDecompressionSession: @unchecked Sendable {
     static func change(_ f: (inout (made: Int, alive: Int, asked: Int, broke: Int)) -> Void) { lock.lock(); f(&count); lock.unlock() }
 
     fileprivate let queue = DispatchQueue(label: "apple"), cond = NSCondition()
-    private var over = false, ctx: UnsafeMutablePointer<AVCodecContext>?, frame = av_frame_alloc(), broken = true, chain = false, made = false
+    private var over = false, ctx: UnsafeMutablePointer<AVCodecContext>?, frame = av_frame_alloc(), broken = true, chain = false, made = false, hit = false
     fileprivate let shape: Hevc.Shape?
 
     init(_ f: CMFormat) {
@@ -80,15 +80,19 @@ final class VTDecompressionSession: @unchecked Sendable {
         var p = av_packet_alloc(); av_new_packet(p, Int32(d.count)); d.withUnsafeBufferPointer { p!.pointee.data.update(from: $0.baseAddress!, count: d.count) }
         var bad = avcodec_send_packet(ctx, p) < 0; av_packet_free(&p)
         while true { let e = avcodec_receive_frame(ctx, frame); if e == -11 || e == AVERROR_END { break }; if e < 0 { bad = true; break }; if frame!.pointee.decode_error_flags != 0 { bad = true }; av_frame_unref(frame) }
-        if bad, !Self.manner.lenient {
+        if bad, !Self.manner.lenient, !(Self.manner.mild && key) {
             Self.change { $0.broke += 1 }
-            if !spare && !aside && !(Self.manner.mild && !key) { broken = true; chain = false }
+            if !spare && !aside && !Self.manner.mild { broken = true; chain = false }
+            if !spare && !aside { hit = true }
             if Self.manner.silent { hang(); return (kVTInvalidSessionErr, nil) }
             if Self.manner.dies { end(); return (kVTInvalidSessionErr, nil) }
             return (-12909, nil)
         }
         made = true
-        return (0, CVPixelBuffer(shape?.width ?? 16, shape?.height ?? 16))
+        let out = CVPixelBuffer(shape?.width ?? 16, shape?.height ?? 16)
+        if key { hit = false }
+        out.paint(Self.manner.grey && hit ? 128 : 40)
+        return (0, out)
     }
 }
 private let AVERROR_END: Int32 = -541478725

@@ -64,6 +64,10 @@ final class RiggyEngine {
         var louder: Float?
         /// When the last picture is shown, and when that would have been if the sound weren't moved.
         var shown = 0.0, meant = 0.0
+        #if DEBUG
+        /// How many were largely of that grey that a decoder puts where it knows nothing.
+        var greys = 0
+        #endif
     }
 
     #if DEBUG
@@ -1127,12 +1131,16 @@ private final class Session {
         let unmarked = par.pointee.codec_id == AV_CODEC_ID_H264 && !(par.pointee.extradata_size > 0 && par.pointee.extradata?.pointee == 1)
         /// Something went into the decoder since it was made or emptied.
         var used = false
-        var rule = PictureRule(known: known, large: Int(par.pointee.width) * Int(par.pointee.height) > 1920 * 1200)
+        /// These are a lot of work for FFmpeg's, and what it makes of damaged ones in HEVC isn't any better than what the phone's does.
+        func isLarge(_ w: Int, _ h: Int) -> Bool { hevc || w * h > 1920 * 1200 }
+        var rule = PictureRule(known: known, large: isLarge(Int(par.pointee.width), Int(par.pointee.height)))
         let hands = Int32(max(2, ProcessInfo.processInfo.activeProcessorCount - 1))
         var hw: UnsafeMutablePointer<AVBufferRef>?
         /// Pictures in HEVC, as in nearly every channel in 4K, go to the phone's decoder directly.
         var direct = hevc && PhoneDecoder.isUsable, phone: PhoneDecoder?
         var (sets, lengths) = hevc ? Hevc.Sets.from(Array(UnsafeBufferPointer(start: par.pointee.extradata, count: Int(par.pointee.extradata_size)))) : (Hevc.Sets(), 0)
+        /// Pictures were made with these: when others come that are of no use, it's not the channel's kind but something that went wrong on the way.
+        var proven = Hevc.Sets()
         var light = Hevc.Light()
         /// Those that were made and wait for one that's shown earlier.
         var order = Order<CVPixelBuffer>()
@@ -1141,8 +1149,15 @@ private final class Session {
         /// How many came to nothing one after another. Where it has to begin again the decoder was given a few more before that was known:
         /// what it makes of those isn't shown, up to the one that it begins again with.
         var row = 0, bad = false, good = 0
-        /// Where the last one belongs, and that everything ends with it.
-        var lastAt = 0.0, endsHere = false
+        /// From these on something was missing, up to the next whole key picture. Where a decoder has nothing to go by it paints a picture
+        /// grey, and those aren't shown. How much of that grey there usually is, and when that was looked at.
+        var doubts: [Int] = [], usual = 0.0, looked = -9.0
+        /// How many of them come damaged lately. And that it's better to go on with another decoder.
+        var flawed = 0.0, broken = false
+        /// FFmpeg's was begun without a key picture: up to then it's looked at whether it knows enough by now.
+        var blind = 0.0
+        /// Where the last one belongs that was given to the decoder, or the first of all; and that everything ends with it.
+        var lastAt: Double?, endsHere = false
         /// All since the last key picture. When the app was away for a moment its decoder is gone, and a new one can only go on from there:
         /// then they're given once more, and what has been on the screen already isn't shown again.
         var kept = Again(), again = Again(), seen = -Double.infinity, notBefore = 0.0, taken = false, strange = false, takenAt = -1.0, tries = 0
@@ -1197,13 +1212,19 @@ private final class Session {
                 if e < 0 { trouble(e); wrong += 1; if wrong > 8 { return }; continue }
                 defer { av_frame_unref(frame) }
                 let byPhone = frame.pointee.format == AV_PIX_FMT_VIDEOTOOLBOX.rawValue || pretends
-                rule.large = Int(frame.pointee.width) * Int(frame.pointee.height) > 1920 * 1200
+                rule.large = isLarge(Int(frame.pointee.width), Int(frame.pointee.height))
                 rule.came(byPhone: byPhone, clock: ticking())
                 let pts = frame.pointee.best_effort_timestamp != NOPTS ? frame.pointee.best_effort_timestamp : frame.pointee.pts
                 guard let t = seconds(pts, st), t > upTo else { continue }
                 seen = t
                 // 8: AV_FRAME_FLAG_INTERLACED
-                show(t, byPhone: byPhone, interlaced: frame.pointee.flags & 8 != 0) { pixelBuffer(frame, &sws, &pool, &poolSize) }
+                show(t, byPhone: byPhone, interlaced: frame.pointee.flags & 8 != 0) {
+                    let pb = pixelBuffer(frame, &sws, &pool, &poolSize)
+                    guard blind > 0, let pb else { return pb }
+                    // 2: AV_FRAME_FLAG_KEY
+                    if frame.pointee.flags & 2 != 0 || ticking() > blind { blind = 0 }
+                    return blind > 0 && grey(pb) > 0.12 ? nil : pb
+                }
             }
         }
         /// What the phone's decoder has done by now. Doesn't wait longer than that for it.
@@ -1211,20 +1232,35 @@ private final class Session {
             guard let d = phone, !taken else { return }
             for m in d.take(wait: wait) where !abort.isSet && vq.serial == serial {
                 if bad { if m.number < good { continue }; bad = false }
+                if m.key, !m.hurt { doubts.removeAll { $0 < m.number } }
                 if let pb = m.picture {
+                    let unsure = doubts.contains { $0 <= m.number }, now = ticking()
+                    if unsure || m.key || now - looked > 0.5 {
+                        let g = grey(pb)
+                        if !unsure { usual = g; looked = now } else if g > max(0.12, 2 * usual + 0.05) {
+                            note(String(format: "%.0f %% of the picture at %.2f is grey%@", g * 100, m.at, m.spare ? ", and it isn't needed" : ""))
+                            // Those that are needed may be all right.
+                            if m.spare { rule.missed() } else { bad = true; good = .max; rule.failed(.picture, clock: now) }
+                            continue
+                        }
+                    }
                     row = 0
-                    rule.large = d.shape.width * d.shape.height > 1920 * 1200
-                    rule.came(byPhone: true, clock: ticking())
+                    if m.key, !unsure { proven = d.sets }
+                    rule.large = isLarge(d.shape.width, d.shape.height)
+                    rule.came(byPhone: true, clock: now)
+                    // It's good enough for the others to go by, but it isn't shown itself, unless most of them are like that.
+                    flawed += ((m.hurt ? 1 : 0) - flawed) * 0.1
+                    if m.hurt, !m.key, flawed < 0.35 { rule.missed(); continue }
                     for o in order.add(pb, at: m.at, waiting: d.shape.waiting) { present(o.what, o.at) }
-                } else if m.error != 0 {
+                } else {
                     // It says so with the first one: FFmpeg's makes them.
-                    if PhoneDecoder.isStrange(m.error), m.number == 0, kept.isWhole { taken = true; strange = true; break }
+                    if PhoneDecoder.isStrange(m.error), m.number == 0, kept.isWhole, !proven.isComplete { taken = true; strange = true; break }
                     let gone = PhoneDecoder.isGone(m.error)
                     note("a picture\(m.spare ? " that isn't needed" : "") at \(String(format: "%.2f", m.at)) came to nothing: \(m.error)")
-                    // Those after it are made all the same, out of the ones before it: that's hardly seen, and the picture doesn't stand
-                    // still. Unless it's the one that they all go back to, or nothing comes of them either.
-                    if !gone { row += 1; if m.spare || (!m.key && row < 6) { rule.missed(); continue } }
-                    bad = true; good = .max
+                    // Those after it are made all the same, and nearly right: the picture doesn't stand still. Unless it's the one that they
+                    // all go back to, or nothing comes of them either.
+                    if !gone { row += 1; doubts.append(m.number); if m.spare || (!m.key && row < 6) { rule.missed(); continue } }
+                    bad = true; good = .max; broken = true
                     if PhoneDecoder.isTaken(m.error), kept.isWhole {
                         // It may not be free yet when it begins again. In the middle of it, twice at the same one, it's the picture's fault.
                         tries = abs(m.at - takenAt) < 0.0005 ? tries + 1 : 1; takenAt = m.at
@@ -1294,10 +1330,11 @@ private final class Session {
             if s != serial {
                 serial = s; flushedAtEnd = false; ahead = []; rule.begins(at: ticking()); used = false; hurtNext = false; endsHere = false
                 if let ctx { avcodec_flush_buffers(ctx) }
-                phone?.leave(wait: 0.3); phone = nil; order.begin(); bad = false; good = 0; taken = false; locked { _underWay = false }
+                phone?.leave(wait: 0.3); phone = nil; order.begin(); bad = false; good = 0; taken = false; lastAt = nil; blind = 0; locked { _underWay = false }
                 kept.clear(); again.clear(); seen = -.infinity; upTo = -.infinity; notBefore = 0
             }
-            let clock = ticking(), size = Int(pkt.pointee.size)
+            let clock = ticking(), size = Int(pkt.pointee.size), t = seconds(pkt.pointee.pts != NOPTS ? pkt.pointee.pts : pkt.pointee.dts, st)
+            if lastAt == nil { lastAt = t }
             var look: Hevc.Look?, hurt = hurtNext, refused = false
             // The word that a part is missing comes with the picture before. (2: AV_PKT_FLAG_CORRUPT)
             hurtNext = rumour.holds(pkt.pointee.flags & 2 != 0) && live
@@ -1307,22 +1344,29 @@ private final class Session {
                 func part(_ r: Range<Int>) -> [UInt8] { Array(UnsafeBufferPointer(start: d + r.lowerBound, count: r.count)) }
                 if !hurt || !sets.isComplete { for r in l.sets where sets.take(part(r)) { light = .init() } }
                 if l.isKey, !hurt, !l.notes.isEmpty { var new = Hevc.Light(); for r in l.notes { new.read(part(r)) }; if !new.isEmpty { light = new } }
+                if direct, hurt || l.parts.isEmpty, let n = phone?.number, doubts.last != n { doubts.append(n) }
                 if direct, l.parts.isEmpty { continue }
                 look = l
+                if l.isKey { rule.saw(keyAt: t) }
                 // Those beside the next key picture can't be made.
                 if l.isCut || endsHere { rule.begins(at: clock) }
                 endsHere = l.ends
                 if direct, hurt {
-                    // What the decoder makes of it can be a black bar right across, which stays until the next key picture, and it doesn't
-                    // say a word. Left out, the ones after it are made of those before it, and that's hardly seen (Tests/probe/look.swift).
-                    note("a damaged picture is left out\(l.isKey ? ", a key" : "")")
-                    if !rule.isWaiting { rule.missed(); continue }
-                    refused = true
+                    // The others can do without it.
+                    if l.isSpare || l.isAside { rule.missed(); continue }
+                    // Any other is given to the decoder all the same: the ones after it are nearly right then, and without it they'd be full
+                    // of grey (Tests/probe/look.swift). But a key picture that's damaged makes a black bar right across, and that stays until
+                    // the next one: rather the last good picture, unless that would be there for too long or too often. And that's how it is
+                    // with any of them where the decoder once didn't come back from one.
+                    if PhoneDecoder.isFrail || (l.isKey ? rule.waitsOver(still: (t ?? 0) - (lastAt ?? 0), clock: clock) : rule.isWaiting) {
+                        if !rule.isWaiting { note("a damaged picture is left out\(l.isKey ? ", a key" : "")"); rule.failed(.picture, clock: clock) }
+                        refused = true
+                    }
                 }
             }
             // 1: AV_PKT_FLAG_KEY
             let key = !refused && (look.map(\.isKey) ?? (pkt.pointee.flags & 1 != 0 || (unmarked && pkt.pointee.data.map { WholePicture.h264($0, count: size) } == true)))
-            let t = seconds(pkt.pointee.pts != NOPTS ? pkt.pointee.pts : pkt.pointee.dts, st)
+            if look == nil, key { rule.saw(keyAt: t) }
             var behind = -1.0
             if let t, let now = place() { behind = now - (t - later) }
             // Those that it still has come first.
@@ -1333,7 +1377,7 @@ private final class Session {
             var step = rule.next(key: key, at: pkt.pointee.pts != NOPTS ? t : nil, behind: behind, clock: clock)
             // No key picture for a long time, or none that's whole. The phone's decoder doesn't come back from one that has nothing to go by;
             // FFmpeg's makes something of it.
-            if step == .begin, direct, !key { step = .renew(byPhone: false); rule.soft() }
+            if step == .begin, direct, !key { step = .renew(byPhone: false); rule.soft(); blind = clock + 10 }
             #if DEBUG
             if step != stepBefore { stepBefore = step; note(String(format: "%@ at %.2f, %.2f behind%@", "\(step)", t ?? 0, behind, key ? ", a key" : "")) }
             #endif
@@ -1350,20 +1394,26 @@ private final class Session {
                 if hevc, byPhone, !direct { rule.settles() }
                 if !direct { ctx = openCodec(st, hardware: byPhone && !hevc, hands: byPhone && !hevc ? 1 : hands, hw: &hw) ?? openCodec(st, hardware: false, hands: hands, hw: &hw) }
             case .begin:
-                if direct { settle(0.3); if taken { retake(pkt); continue } } else if used, let vctx = ctx { avcodec_send_packet(vctx, nil); emit(); avcodec_flush_buffers(vctx) }
+                if direct {
+                    settle(0.3); if taken { retake(pkt); continue }
+                    if broken { phone?.leave(wait: 0.3); phone = nil }
+                } else if used, let vctx = ctx { avcodec_send_packet(vctx, nil); emit(); avcodec_flush_buffers(vctx) }
             case .make, .sparing: break
             }
             if direct, let look, let data = pkt.pointee.data {
                 if step == .sparing, look.isSpare { rule.spared(); continue }
                 if let d = phone, d.sets != sets, !d.take(sets) { settle(0.3); if taken { retake(pkt); continue }; d.leave(wait: 0.3); phone = nil }
-                if phone == nil { phone = PhoneDecoder(sets); good = 0; bad = false }
+                if phone == nil {
+                    phone = PhoneDecoder(sets); good = 0; bad = false; broken = false; doubts = hurt ? [0] : []
+                    if phone == nil, proven.isComplete, proven != sets { sets = proven; phone = PhoneDecoder(sets) }
+                }
                 if let d = phone {
                     if step == .begin { good = d.number }
                     d.light = light
-                    let at = t ?? lastAt + 0.04; lastAt = at
+                    let at = t ?? (lastAt ?? 0) + 0.04; lastAt = at
                     if key { kept.clear() }
                     kept.add(pkt)
-                    _ = d.give(data, look, at: at)
+                    _ = d.give(data, look, at: at, hurt: hurt)
                     collect()
                     // A few at a time: more would only take up room.
                     while let d = phone, !taken, d.underWay >= (d.shape.bits > 8 ? 3 : 4), !abort.isSet, vq.serial == serial { collect(0.02); if isLost() { break } }
@@ -1388,6 +1438,28 @@ private final class Session {
             if e < 0, e != AVERROR_EAGAIN_VALUE, e != AVERROR_EOF_VALUE { trouble(e) }
             emit()
         }
+    }
+
+    /// How much of a picture is of the grey that a decoder puts where it knows nothing: right in the middle, and without any colour.
+    private func grey(_ pb: CVPixelBuffer) -> Double {
+        let f = CVPixelBufferGetPixelFormatType(pb), deep = f == kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange || f == kCVPixelFormatType_420YpCbCr10BiPlanarFullRange
+        guard deep || f == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange || f == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange else { return 0 }
+        CVPixelBufferLockBaseAddress(pb, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
+        guard let y = CVPixelBufferGetBaseAddressOfPlane(pb, 0), let c = CVPixelBufferGetBaseAddressOfPlane(pb, 1) else { return 0 }
+        let w = CVPixelBufferGetWidth(pb), h = CVPixelBufferGetHeight(pb), ys = CVPixelBufferGetBytesPerRowOfPlane(pb, 0), cs = CVPixelBufferGetBytesPerRowOfPlane(pb, 1)
+        // Ten bits lie in the upper part of two bytes: the second byte is enough.
+        let step = deep ? 2 : 1, off = deep ? 1 : 0
+        guard w > 64, h > 48 else { return 0 }
+        func middle(_ p: UnsafeMutableRawPointer, _ at: Int) -> Bool { (127...129).contains(p.load(fromByteOffset: at + off, as: UInt8.self)) }
+        var n = 0
+        for r in 0..<24 {
+            for k in 0..<32 {
+                let px = (2 * k + 1) * w / 64, py = (2 * r + 1) * h / 48, at = py / 2 * cs + px / 2 * 2 * step
+                if middle(y, py * ys + px * step), middle(c, at), middle(c, at + step) { n += 1 }
+            }
+        }
+        return Double(n) / 768
     }
 
     private func pixelBuffer(_ frame: UnsafeMutablePointer<AVFrame>, _ sws: inout UnsafeMutablePointer<SwsContext>?,
@@ -1438,6 +1510,9 @@ private final class Session {
         var sb: CMSampleBuffer?
         CMSampleBufferCreateReadyWithImageBuffer(allocator: nil, imageBuffer: pb, formatDescription: desc, sampleTiming: &timing, sampleBufferOut: &sb)
         guard let sb, let layer else { return }
+        #if DEBUG
+        if RiggyEngine.diary != nil, grey(pb) > 0.12 { locked { _facts.greys += 1 } }
+        #endif
         if abs(t - lastSpots) > 0.45, wantsSpots, let s = Spots.read(pb) {
             lastSpots = t
             locked { _spots.append((t, s)); if _spots.count > 30 { _spots.removeFirst(_spots.count - 30) } }

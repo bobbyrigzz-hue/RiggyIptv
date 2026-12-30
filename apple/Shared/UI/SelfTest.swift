@@ -56,14 +56,14 @@ enum SelfTest {
 
     /// Damaged on their way, as channels in 4K often are: they go on, and nothing that's left of a piece of sound becomes a beep.
     private static func damaged(_ model: AppModel, _ chans: [Channel]) async {
-        for (id, kind, how) in [(21, "HEVC", "lose"), (22, "HEVC with ten bits", "lose"), (21, "HEVC, with something else in it", "spoil"), (25, "E-AC-3 sound", "lose")] {
-            await set("\(how)=0.004")
+        for (id, kind, how, share) in [(21, "HEVC", "lose", 0.004), (22, "HEVC with ten bits", "lose", 0.004), (35, "HEVC, fifty in a second", "lose", 0.0003), (21, "HEVC, with something else in it", "spoil", 0.004), (25, "E-AC-3 sound", "lose", 0.004)] {
+            await set("\(how)=\(share)")
             var c = chans[0]; c.ref.id = "\(id)"; c.name = kind
             let said = Said(); RiggyEngine.diary = { said.add($0) }
             SoundTap.shared.listen(true, long: true)
             model.playChannel(c, context: [c]); await moving("a damaged channel in \(kind)")
             let a = player?.riggy.facts?.shown ?? 0
-            var last = a, since = Date(), still = 0.0, told = false
+            var last = a, since = Date(), still = 0.0, told = false; let from = Date()
             for _ in 0..<100 {
                 await sleep(0.2)
                 let now = player?.riggy.facts?.shown ?? 0
@@ -72,10 +72,10 @@ enum SelfTest {
                 // Whoever runs this has a look at what every thread is doing.
                 if still > 5, !told { told = true; note("STUCK at \(String(format: "%.2f", last))"); await sleep(12) }
             }
-            let f = player?.riggy.facts ?? .init(), h = SoundTap.shared.heard(tone: 440), went = f.shown - a
+            let f = player?.riggy.facts ?? .init(), h = SoundTap.shared.heard(tone: 440), went = f.shown - a, real = Date().timeIntervalSince(from)
             SoundTap.shared.listen(false); RiggyEngine.diary = nil
-            check(player?.error == nil && h.top < 0.25 && f.damagedSound > 1 && went > 14 && went < 25, "a damaged channel in \(kind): \(String(format: "%.1f s of pictures went by in 20, never the same for longer than %.1f s, made by %@, %d damaged, %d left out, %d new decoders, %d pieces of sound damaged, at most %.3f loud", went, still, f.byPhone ? "the phone" : "the app", f.damagedPictures, f.skipped, f.renewed, f.damagedSound, h.top))")
-            for l in said.all.prefix(40) { note("      " + l) }
+            check(player?.error == nil && h.top < 0.25 && f.damagedSound > 1 && went > real - 6 && went < real + 5 && f.greys == 0, "a damaged channel in \(kind): \(String(format: "%.1f s of pictures went by in %.0f, never the same for longer than %.1f s, made by %@, %d damaged, %d left out, %d shown in grey, %d new decoders, %d stops, %d pieces of sound damaged, at most %.3f loud", went, real, still, f.byPhone ? "the phone" : "the app", f.damagedPictures, f.skipped, f.greys, f.renewed, f.stops, f.damagedSound, h.top))")
+            for l in said.all.prefix(60) { note("      " + l) }
             await set("lose=0&spoil=0")
         }
     }
@@ -164,8 +164,9 @@ enum SelfTest {
             await sleep(id == 29 ? 16 : 11)
             let went = Double((player?.riggy.timeMs ?? 0) - a) / 1000, real = Date().timeIntervalSince(t), h = SoundTap.shared.heard(tone: 440)
             SoundTap.shared.listen(false)
-            // Picture and sound of the loop aren't equally long, so the sound may have to be put right once.
-            let holes = id == 28 ? h.holes == 1 : id == 29 ? h.holes <= 1 : h.holes == 0, far = went - real - (id == 28 ? 4 : 0)
+            // Picture and sound of the loop aren't equally long, so the sound may have to be put right once. Where it took long to begin,
+            // the four seconds, which are missing after eight, were over before anyone looked.
+            let holes = id == 28 ? h.holes == 1 : id == 29 ? h.holes <= 1 : h.holes == 0, far = went - real - (id == 28 && a < 7_800 ? 4 : 0)
             check(h.seconds > real - 1 && holes && h.late < 0.3 && abs(far) < 1.6,
                   "a channel \(kind): \(String(format: "%.1f s went by in %.1f s, %.1f s of sound, %d holes, %.2f s too late", went, real, h.seconds, h.holes, h.late))")
         }

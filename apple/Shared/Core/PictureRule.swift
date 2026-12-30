@@ -70,10 +70,12 @@ struct PictureRule {
 
     /// The key picture it began with, while those that are shown before it may still come.
     private var first: Double?
+    /// How far apart the key pictures are in the stream, and where the last one was. When one was last waited over.
+    private var apart = 0.0, lastKey: Double?, waited = -100.0
 
     /// A channel, or another place in a film: it begins with the next key picture.
     mutating func begins(at clock: Double) {
-        failures = 0; fromKey = false; fed = 0; behindSince = nil; saving = false; first = nil
+        failures = 0; fromKey = false; fed = 0; behindSince = nil; saving = false; first = nil; lastKey = nil
         awaits = known ? .damage : nil; since = clock
     }
 
@@ -90,7 +92,7 @@ struct PictureRule {
         saving = behind > (saving ? -0.16 : -0.06)
         if let why = awaits {
             // Some channels hardly ever have a key picture, or never say so.
-            let long = clock - since > (why == .damage ? 6 : 12)
+            let long = clock - since > (why == .damage ? max(6, 1.5 * apart) : 12)
             guard (key && (why == .damage || behind < 0.2)) || long else { if any { skipped += 1 }; return .skip }
             awaits = nil; behindSince = nil; starts = true; first = key ? at : nil
         } else if let f = first, let at {
@@ -134,6 +136,18 @@ struct PictureRule {
     }
     /// One came to nothing that no other needs: the last one stays a moment longer, and that's all.
     mutating func missed() { damaged += 1; fed = 0 }
+    /// There's a key picture, whether it came whole or not.
+    mutating func saw(keyAt t: Double?) {
+        guard let t else { return }
+        if let l = lastKey, t > l + 0.05, t < l + 20 { apart = max(t - l, apart / 2) }
+        lastKey = t
+    }
+    /// One that came damaged spoils everything up to the next: whether that one is waited for, with the last good picture on the screen.
+    /// `still`: for so long it has been there already. Not for long, and not again and again: then a flawed picture that moves is better.
+    mutating func waitsOver(still: Double, clock: Double) -> Bool {
+        guard still + (apart > 0 ? apart : 2) <= 3, still > 0.5 || clock - waited > 20 else { return false }
+        waited = clock; return true
+    }
     /// One wasn't even given to the decoder.
     mutating func spared() { skipped += 1 }
     /// FFmpeg's makes them for now.

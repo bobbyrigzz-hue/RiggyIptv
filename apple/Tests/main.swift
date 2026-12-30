@@ -1068,6 +1068,16 @@ do {
         let there: PictureRule.Step = r.next(key: true, at: 9, behind: -1, clock: 9)
         check(there == (large ? PictureRule.Step.renew(byPhone: true) : .make), "with FFmpeg's until there's one: \(there)")
         r = rule(large); r.settles(); r.failed(.silent, clock: 1); check(r.next(key: true, at: 2, behind: -1, clock: 2) == .begin, "it stays with what it has")
+        // A key picture that's damaged: the last good one stays until the next, if that isn't far.
+        r = rule(large); check(r.waitsOver(still: 0.04, clock: 1), "how far apart they are isn't known yet"); r = rule(large); check(!r.waitsOver(still: 1.1, clock: 1), "nor here")
+        r = rule(large); for t in [0.0, 2, 4] { r.saw(keyAt: t) }
+        check(r.waitsOver(still: 0.04, clock: 4) && !r.waitsOver(still: 2.04, clock: 6), "two seconds apart: one is waited over, not two")
+        check(!r.waitsOver(still: 0.04, clock: 10) && !r.waitsOver(still: 0.04, clock: 23) && r.waitsOver(still: 0.04, clock: 25), "and not again so soon")
+        r = rule(large); for t in [0.0, 1, 2, 3] { r.saw(keyAt: t) }; check(r.waitsOver(still: 0.04, clock: 3) && r.waitsOver(still: 1.04, clock: 4) && !r.waitsOver(still: 2.04, clock: 5), "one second apart: two of them")
+        r = rule(large); for t in [0.0, 10, 20] { r.saw(keyAt: t) }; check(!r.waitsOver(still: 0.04, clock: 20), "ten seconds apart: it's taken as it is")
+        r.failed(.picture, clock: 1); check(r.next(key: false, at: 30, behind: -1, clock: 15.9) == .skip && r.next(key: false, at: 31, behind: -1, clock: 16.1) == .begin, "and there it waits for longer")
+        // The stream begins again somewhere else: that says nothing.
+        r = rule(large); for t in [50.0, 52, 0, 2, nil, 4] as [Double?] { r.saw(keyAt: t) }; check(r.waitsOver(still: 0.9, clock: 1), "still two seconds apart")
     }
     // Whole pictures in H.264, whether they're marked or not: IDR, I (7 and 2), P (5 and 0), B (6 and 1).
     for (slice, whole) in [([0x65, 0x88, 0x84, 0x26], true), ([0x41, 0x88, 0xBB, 0x02], true), ([0x61, 0xB0, 0x11, 0x22], true), ([0x41, 0x98, 0x23, 0x6C], false), ([0x41, 0xC0, 0x23, 0x6C], false), ([0x01, 0x9C, 0x23, 0x6C], false), ([0x01, 0xA0, 0x23, 0x6C], false)] as [([UInt8], Bool)] {
