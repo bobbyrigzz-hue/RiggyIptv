@@ -349,6 +349,10 @@ final class PlayerController: ObservableObject {
             pip.invalidate()
             #endif
         } else {
+            #if os(iOS)
+            // Another app had the sound, and nobody said that it's done with it.
+            if interrupted { interrupted = false; DispatchQueue.global(qos: .userInitiated).async { try? AVAudioSession.sharedInstance().setActive(true) } }
+            #endif
             userPaused = false
             lastPosAt = Date()
             // Paused a live channel for a while: carry on from the paused moment using catch-up, if it has it.

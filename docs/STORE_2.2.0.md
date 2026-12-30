@@ -35,7 +35,8 @@ RiggyIPTV has been redesigned from top to bottom.
 - 4K channels play on when a piece of them is lost on its way, instead of stopping
 - Any channel goes on at once after a gap
 - Faster downloads: several connections at the same time where your subscription has them to spare, with the speed and the time left
-- Download a whole season with one tap
+- Download a whole season with one tap, over Wi-Fi only if you like
+- What you watch pauses for a call and goes on after it, and it pauses when your headphones are gone
 - Flick across the small picture to change channel
 
 ## Promotional text
@@ -45,6 +46,10 @@ A new look, a TV guide you can swipe through, and a second layout for people who
 ## If Apple asks about the camera
 
 It's used for one thing: reading the QR code that RiggyIPTV shows on a TV, on the page "Send to your TV" (Playlists). Nothing is recorded or sent. To try it without a TV: open Playlists on a second iPhone or iPad with RiggyIPTV; "Add from another phone" shows the same kind of code.
+
+## If Apple asks about background processing
+
+It's used for one thing: a film or an episode that somebody chose to download goes on downloading after they leave the app (BGContinuedProcessingTask, on iOS 27 and later). iOS shows its progress, and it can be stopped there. To try it: open a movie, tap Download, and go to the Home Screen.
 
 ## Before you submit
 
