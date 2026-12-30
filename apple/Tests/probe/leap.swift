@@ -1,0 +1,41 @@
+// Whether the clock of Apple's renderers can leap over a part that's missing, while it runs: leap [how]
+// how: "same" sets the time and leaves the pace, "stop" stops it first, "late" hands the sound after the gap over only then.
+import AVFoundation
+import Foundation
+
+setvbuf(stdout, nil, _IOLBF, 0)
+let how = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "same"
+let sync = AVSampleBufferRenderSynchronizer(), audio = AVSampleBufferAudioRenderer()
+sync.addRenderer(audio)
+var asbd = AudioStreamBasicDescription(mSampleRate: 48_000, mFormatID: kAudioFormatLinearPCM, mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked, mBytesPerPacket: 8, mFramesPerPacket: 1, mBytesPerFrame: 8, mChannelsPerFrame: 2, mBitsPerChannel: 32, mReserved: 0)
+var format: CMAudioFormatDescription?
+CMAudioFormatDescriptionCreate(allocator: nil, asbd: &asbd, layoutSize: 0, layout: nil, magicCookieSize: 0, magicCookie: nil, extensions: nil, formatDescriptionOut: &format)
+func sound(_ tenth: Int) -> CMSampleBuffer {
+    let n = 4_800, len = n * 8
+    var block: CMBlockBuffer?, out: CMSampleBuffer?, size = 8
+    CMBlockBufferCreateWithMemoryBlock(allocator: nil, memoryBlock: nil, blockLength: len, blockAllocator: nil, customBlockSource: nil, offsetToData: 0, dataLength: len, flags: kCMBlockBufferAssureMemoryNowFlag, blockBufferOut: &block)
+    let a = (0..<2 * n).map { Float(0.05 * sin(Double($0 / 2) / 48_000 * 2 * .pi * 440)) }
+    _ = a.withUnsafeBytes { CMBlockBufferReplaceDataBytes(with: $0.baseAddress!, blockBuffer: block!, offsetIntoDestination: 0, dataLength: len) }
+    var timing = CMSampleTimingInfo(duration: CMTime(value: 1, timescale: 48_000), presentationTimeStamp: CMTime(value: CMTimeValue(tenth * n), timescale: 48_000), decodeTimeStamp: .invalid)
+    CMSampleBufferCreate(allocator: nil, dataBuffer: block, dataReady: true, makeDataReadyCallback: nil, refcon: nil, formatDescription: format, sampleCount: n, sampleTimingEntryCount: 1, sampleTimingArray: &timing, sampleSizeEntryCount: 1, sampleSizeArray: &size, sampleBufferOut: &out)
+    return out!
+}
+// Three seconds of it, four are missing, and then it goes on.
+let before = Array(0..<30), after = Array(70..<140)
+for i in before { audio.enqueue(sound(i)) }
+if how != "late" { for i in after { audio.enqueue(sound(i)) } }
+sync.setRate(1, time: .zero)
+let t0 = CACurrentMediaTime(); var leapt = false, next = 0.0
+print("== \(how)")
+while CACurrentMediaTime() - t0 < 9 {
+    let clock = CACurrentMediaTime() - t0, now = sync.currentTime().seconds
+    if clock >= next { next += 0.5; print(String(format: "%5.2f s: the clock says %6.3f, pace %.1f, ready %@, state %d %@", clock, now, sync.rate, audio.isReadyForMoreMediaData ? "yes" : "no", audio.status.rawValue, audio.error.map { "\($0)" } ?? "")) }
+    if !leapt, now > 2.96 {
+        leapt = true
+        if how == "stop" { sync.rate = 0 }
+        sync.setRate(1, time: CMTime(value: 7 * 90_000, timescale: 90_000))
+        print(String(format: "%5.2f s: leap; the clock says %.3f", CACurrentMediaTime() - t0, sync.currentTime().seconds))
+        if how == "late" { for i in after { audio.enqueue(sound(i)) } }
+    }
+    RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+}

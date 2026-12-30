@@ -1,4 +1,5 @@
 # Asks Apple's own parts something that's nowhere written down (apple/Tests/probe), on the first Mac that's free.
+# "[ask: leap same, leap stop]" in the commit message: only these, on the Mac and in the simulator.
 name: Ask a Mac
 on:
   workflow_dispatch:
@@ -38,7 +39,7 @@ jobs:
         with: { name: probe-media, path: /tmp/probe }
       - if: steps.first.outcome == 'success'
         timeout-minutes: 22
-        env: { TOKEN: "${{ github.token }}" }
+        env: { TOKEN: "${{ github.token }}", MESSAGE: "${{ github.event.head_commit.message }}" }
         run: |
           mkdir -p /tmp/out/mac /tmp/out/sim; exec > >(tee /tmp/out/log.txt) 2>&1
           # What there is goes to a branch of its own as it comes: a log can only be read when all is over, and that may never be.
@@ -47,6 +48,18 @@ jobs:
           uname -m; sw_vers; sysctl -n machdep.cpu.brand_string
           for k in hang look avc; do mkdir -p /tmp/$k; cp apple/Tests/probe/$k.swift /tmp/$k/main.swift; cp apple/Tests/probe/units.swift apple/Shared/Core/Hevc.swift apple/Shared/Player/PhoneDecoder.swift /tmp/$k/; done
           within() { s=$1; shift; "$@" & p=$!; (sleep $s; kill -9 $p 2>/dev/null) & w=$!; e=0; wait $p || e=$?; kill $w 2>/dev/null; [ $e = 0 ] || echo "   ended with $e"; date; }
+          ask=$(printf '%s' "$MESSAGE" | sed -n 's/.*\[ask: \([a-z0-9 ,]*\)\].*/\1/p' | head -1)
+          if [ -n "$ask" ]; then
+            d=$(xcrun simctl list devices available | grep iPhone | tail -1 | sed 's/.*(\([0-9A-F-]*\)) (.*/\1/'); xcrun simctl boot $d
+            for k in $(echo "$ask" | tr , '\n' | awk '{print $1}' | sort -u); do
+              swiftc -O apple/Tests/probe/$k.swift -o /tmp/mac-$k || true
+              swiftc -O -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target $(uname -m)-apple-ios17.0-simulator apple/Tests/probe/$k.swift -o /tmp/sim-$k || true
+            done
+            echo "$ask" | tr , '\n' | while read -r k a; do echo "-- on the Mac"; within 100 /tmp/mac-$k $a < /dev/null; done
+            within 400 xcrun simctl bootstatus $d > /dev/null
+            echo "$ask" | tr , '\n' | while read -r k a; do echo "-- in the simulator"; within 100 xcrun simctl spawn $d /tmp/sim-$k $a < /dev/null; done
+            sleep 25; exit 0
+          fi
           echo "== on the Mac"
           for k in look avc; do swiftc -O /tmp/$k/*.swift -o /tmp/mac-$k || true; done; date
           within 120 /tmp/mac-look /tmp/out/mac /tmp/probe/scene.ts
