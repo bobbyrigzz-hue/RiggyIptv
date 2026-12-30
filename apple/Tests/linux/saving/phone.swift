@@ -13,10 +13,14 @@ final class Job: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     let file = FileManager.default.temporaryDirectory.appendingPathComponent("job-\(UUID().uuidString)")
     private var out: FileHandle?, session: URLSession?, tries = 0
     weak var handle: PhoneTask?
+    /// It's not to begin before that. (Here a minute is a second.)
+    var notBefore: Date?
     init(_ r: URLRequest, mine: Bool) { request = r; self.mine = mine; id = Job.next; Job.next += 1; super.init(); Job.all.append(self) }
     func go() {
         guard !begun else { return }
-        begun = true; ask()
+        begun = true
+        let wait = (notBefore?.timeIntervalSinceNow ?? 0) / 60
+        if wait > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [self] in if !over { ask() } } } else { ask() }
     }
     private func ask() {
         FileManager.default.createFile(atPath: file.path, contents: nil); out = try? FileHandle(forWritingTo: file); received = 0
@@ -65,6 +69,7 @@ class PhoneTask: NSObject {
     var countOfBytesReceived: Int64 { job.received }
     var countOfBytesExpectedToReceive: Int64 { job.expected }
     var countOfBytesClientExpectsToReceive: Int64 = -1
+    var earliestBeginDate: Date? { get { job.notBefore } set { job.notBefore = newValue } }
     func resume() { state = .running; job.go() }
     func cancel() { state = .canceling; job.end(NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled)) }
     func cancel(byProducingResumeData f: @escaping (Data?) -> Void) { cancel(); f(nil) }

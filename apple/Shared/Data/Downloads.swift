@@ -381,13 +381,16 @@ final class DownloadManager: NSObject, ObservableObject {
         for t in all { t.resume() }
     }
 
-    /// iOS's downloader is to fetch it, or what's still missing of it: that goes on when the app is closed.
-    private func give(_ rec: DownloadRecord, _ request: URLRequest, lanes: Int = 1) {
+    /// iOS's downloader is to fetch it, or what's still missing of it: that goes on when the app is closed. `later`: not before so many
+    /// seconds from now.
+    private func give(_ rec: DownloadRecord, _ request: URLRequest, lanes: Int = 1, later: Double = 0) {
         var request = request
         request.networkServiceType = .responsiveData
         let p = Fetcher.pieces(Self.notes(rec.id), of: Self.partial(rec.id)), via = useDirect.contains(rec.id) ? direct : session!
-        guard p.bytes > 0, !p.isWhole else { return p.isWhole ? complete(rec.id) : send([via.downloadTask(with: request)], rec.id) }
-        send(p.gaps.prefix(max(1, lanes)).map { ask(rec, request, $0) }, rec.id)
+        if p.isWhole { return complete(rec.id) }
+        let all = p.bytes > 0 ? p.gaps.prefix(max(1, lanes)).map { ask(rec, request, $0) } : [via.downloadTask(with: request)]
+        if later > 0 { for t in all { t.earliestBeginDate = Date().addingTimeInterval(later) } }
+        send(all, rec.id)
     }
     private func ask(_ rec: DownloadRecord, _ request: URLRequest, _ g: Pieces.Span) -> URLSessionDownloadTask {
         var r = request
@@ -468,6 +471,12 @@ final class DownloadManager: NSObject, ObservableObject {
             guard n <= (Fetcher.pieces(Self.notes(key), of: Self.partial(key)).bytes > 0 ? 80 : 6) else {
                 return failed(key: key, message: status < 400 || status == 416 ? "Your provider sent a notice instead of the film. Try again later."
                     : "Your provider refused the download (\(status)). It may be busy with something else you're watching, or your subscription doesn't allow downloads.")
+            }
+            // The app is asleep in a moment: iOS is to try it again, less and less often, and wakes the app when it's there.
+            if away, !staysOn, n > 1, let rec = record(key: key), let request = request(rec) {
+                starts(key)
+                Self.trace("refused \(n) times: iOS tries it again later")
+                return give(rec, request, later: min(1200, 30 * Double(n * n)))
             }
             interrupted(key: key, resume: nil, because: "Your provider has no connection free at the moment. It's tried again by itself.", after: min(60, 5 * Double(n)))
         }
