@@ -6,3 +6,5 @@ load 68 372 295 | 95.1 diagnosticd, 61.9 apsd, 48.8 diagnosticd, 39.4 provjobd28
 calm after 242 s, load 75
 phone-live 14.4 s 
 phone-card 12.5 s 
+phone-movie 28.5 s 
+phone-show 27.6 s 
