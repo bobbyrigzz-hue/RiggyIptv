@@ -70,8 +70,11 @@ struct PictureRule {
 
     /// The key picture it began with, while those that are shown before it may still come.
     private var first: Double?
-    /// How far apart the key pictures are in the stream, and where the last one was. When one was last waited over.
-    private var apart = 0.0, lastKey: Double?, waited = -100.0
+    /// How far apart the key pictures are in the stream, and where the last one was. When one was last waited over, how many came whole
+    /// one after another, and how many had before the last one.
+    private var apart = 0.0, lastKey: Double?, waited = -100.0, wholes = 0, before = 0
+    /// Others that were said to be damaged lately.
+    private var others = 0.0
 
     /// A channel, or another place in a film: it begins with the next key picture.
     mutating func begins(at clock: Double) {
@@ -136,16 +139,22 @@ struct PictureRule {
     }
     /// One came to nothing that no other needs: the last one stays a moment longer, and that's all.
     mutating func missed() { damaged += 1; fed = 0 }
-    /// There's a key picture, whether it came whole or not.
-    mutating func saw(keyAt t: Double?) {
+    /// There's a key picture.
+    mutating func saw(keyAt t: Double?, whole: Bool = true) {
+        before = wholes; wholes = whole ? wholes + 1 : 0; others /= 2
         guard let t else { return }
         if let l = lastKey, t > l + 0.05, t < l + 20 { apart = max(t - l, apart / 2) }
         lastKey = t
     }
-    /// One that came damaged spoils everything up to the next: whether that one is waited for, with the last good picture on the screen.
-    /// `still`: for so long it has been there already. Not for long, and not again and again: then a flawed picture that moves is better.
+    /// One that isn't a key picture is said to be damaged.
+    mutating func sawDamage() { others += 1 }
+    /// The last key picture is said to be damaged, and that's believed: those before it weren't, or there are others. Some channels say it
+    /// of every key picture, and nothing's wrong with them.
+    var believes: Bool { before >= 2 || others > 0.2 }
+    /// It spoils everything up to the next one: whether that's waited for, with the last good picture on the screen. `still`: for so long
+    /// it has been there already. Not for long, and not again and again: then a flawed picture that moves is better.
     mutating func waitsOver(still: Double, clock: Double) -> Bool {
-        guard still + (apart > 0 ? apart : 2) <= 3, still > 0.5 || clock - waited > 20 else { return false }
+        guard before >= 2, still + (apart > 0 ? apart : 2) <= 3, clock - waited > 20 else { return false }
         waited = clock; return true
     }
     /// One wasn't even given to the decoder.

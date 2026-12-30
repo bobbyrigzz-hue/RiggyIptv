@@ -1152,8 +1152,8 @@ private final class Session {
         /// From these on something was missing, up to the next whole key picture. Where a decoder has nothing to go by it paints a picture
         /// grey, and those aren't shown. How much of that grey there usually is, and when that was looked at.
         var doubts: [Int] = [], usual = 0.0, looked = -9.0
-        /// How many of them come damaged lately. And that it's better to go on with another decoder.
-        var flawed = 0.0, broken = false
+        /// It's better to go on with another decoder.
+        var broken = false
         /// FFmpeg's was begun without a key picture: up to then it's looked at whether it knows enough by now.
         var blind = 0.0
         /// Where the last one belongs that was given to the decoder, or the first of all; and that everything ends with it.
@@ -1243,7 +1243,7 @@ private final class Session {
                     let unsure = doubts.contains { $0 <= m.number }, now = ticking()
                     if unsure || m.key || now - looked > 0.5 {
                         let g = grey(pb)
-                        if !unsure { usual = g; looked = now } else if g > max(0.12, 2 * usual + 0.05) {
+                        if !unsure || m.key { usual = g; looked = now } else if g > max(0.12, 2 * usual + 0.05) {
                             note(String(format: "%.0f %% of the picture at %.2f is grey%@", g * 100, m.at, m.spare ? ", and it isn't needed" : ""))
                             // Those that are needed may be all right.
                             if m.spare { rule.missed() } else { bad = true; good = .max; rule.failed(.picture, clock: now) }
@@ -1254,9 +1254,6 @@ private final class Session {
                     if m.key, !unsure { proven = d.sets }
                     rule.large = isLarge(d.shape.width, d.shape.height)
                     rule.came(byPhone: true, clock: now)
-                    // It's good enough for the others to go by, but it isn't shown itself, unless most of them are like that.
-                    flawed += ((m.hurt ? 1 : 0) - flawed) * 0.1
-                    if m.hurt, !m.key, flawed < 0.35 { rule.missed(); continue }
                     for o in order.add(pb, at: m.at, waiting: d.shape.waiting) { present(o.what, o.at) }
                 } else {
                     // It says so with the first one: FFmpeg's makes them.
@@ -1353,18 +1350,18 @@ private final class Session {
                 if direct, hurt || l.parts.isEmpty, let n = phone?.number, doubts.last != n { doubts.append(n) }
                 if direct, l.parts.isEmpty { continue }
                 look = l
-                if l.isKey { rule.saw(keyAt: t) }
+                if l.isKey { rule.saw(keyAt: t, whole: !hurt) } else if hurt { rule.sawDamage() }
                 // Those beside the next key picture can't be made.
                 if l.isCut || endsHere { rule.begins(at: clock) }
                 endsHere = l.ends
                 if direct, hurt {
-                    // The others can do without it.
-                    if l.isSpare || l.isAside { rule.missed(); continue }
-                    // Any other is given to the decoder all the same: the ones after it are nearly right then, and without it they'd be full
-                    // of grey (Tests/probe/look.swift). But a key picture that's damaged makes a black bar right across, and that stays until
-                    // the next one: rather the last good picture, unless that would be there for too long or too often. And that's how it is
-                    // with any of them where the decoder once didn't come back from one.
-                    if PhoneDecoder.isFrail || (l.isKey ? rule.waitsOver(still: (t ?? 0) - (lastAt ?? 0), clock: clock) : rule.isWaiting) {
+                    // It's given to the decoder all the same, which says so if it makes nothing of it. The ones after it are nearly right
+                    // then, and without it they'd be full of grey (Tests/probe/look.swift). But a key picture that's damaged makes a black bar
+                    // right across, and that stays until the next one: rather the last good picture, unless that would be there for too long
+                    // or too often. Where the decoder once didn't come back from a damaged one it doesn't get any.
+                    let frail = PhoneDecoder.isFrail
+                    if frail, l.isSpare || l.isAside { rule.missed(); continue }
+                    if l.isKey ? frail && rule.believes || rule.waitsOver(still: (t ?? 0) - (lastAt ?? 0), clock: clock) : frail {
                         if !rule.isWaiting { note("a damaged picture is left out\(l.isKey ? ", a key" : "")"); rule.failed(.picture, clock: clock) }
                         refused = true
                     }

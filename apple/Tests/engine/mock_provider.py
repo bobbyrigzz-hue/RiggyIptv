@@ -23,7 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 port, media = int(sys.argv[1]), sys.argv[2]
-cfg = {"linger": 1.0, "drop": 0, "livedrop": 0, "limit": 1, "big": 0, "vip": 0, "down": 0, "hold": 0, "parts": 0, "uneven": 0, "line": 0, "lose": 0, "spoil": 0, "shift": 0}
+cfg = {"linger": 1.0, "drop": 0, "livedrop": 0, "limit": 1, "big": 0, "vip": 0, "down": 0, "hold": 0, "parts": 0, "uneven": 0, "line": 0, "lose": 0, "spoil": 0, "recount": 0, "shift": 0}
 lock = threading.Lock()
 active, released, tokens = 0, 0.0, {}
 stats = {"connections": 0, "refused": 0, "log": []}
@@ -46,6 +46,14 @@ def spoilt(out, r, share):
     out = bytearray(out)
     for i in range(0, len(out) - TS + 1, TS):
         if r.random() < share: out[i + 60:i + 100] = r.randbytes(40)
+    return bytes(out)
+
+def recounted(out, by):
+    """Put together from pieces: at every key picture all the counters go on from somewhere else, though nothing is missing."""
+    out = bytearray(out)
+    for i in range(0, len(out) - TS + 1, TS):
+        if out[i + 1] & 95 == 65 and out[i + 2] == 0 and out[i + 3] & 32 and out[i + 4] and out[i + 5] & 64: by[0] += 5
+        out[i + 3] = out[i + 3] & 0xF0 | (out[i + 3] + by[0]) & 15
     return bytes(out)
 
 class H(BaseHTTPRequestHandler):
@@ -102,7 +110,7 @@ class H(BaseHTTPRequestHandler):
             off = 0 if scenic or kind else int((began - cfg["shift"]) % secs * rate) // TS * TS
             # In the middle of it there's always some of its sound as well.
             if kind in ("uhd", "uhdh"): off = int(5.3 * rate) // TS * TS
-            r, whole, ready, line, last = random.Random(sid), 0, 0.0, 0.0, began
+            r, whole, ready, line, last, by = random.Random(sid), 0, 0.0, 0.0, began, [0]
             if cfg["parts"]: burst = rate
             while True:
                 if cfg["livedrop"] and time.time() - began > cfg["livedrop"]: return
@@ -113,10 +121,11 @@ class H(BaseHTTPRequestHandler):
                     due = burst + (whole - 1) * cfg["parts"] * rate - sent
                 if cfg["line"]: line = min(line + (now - last) * rate * cfg["line"], rate); last = now; due = min(due, line)
                 if due < TS * 50: time.sleep(0.03); continue
-                n = min(int(due) // TS * TS, len(data) - off, 1 << 20)
+                n = min(int(due) // TS * TS, len(data) - off, (1 << 20) // TS * TS)
                 out = data[off:off + n]
                 if cfg["lose"] and sent > rate * 2: out = b"".join(out[i:i + TS] for i in range(0, n, TS) if r.random() >= cfg["lose"])
                 if cfg["spoil"] and sent > rate * 2: out = spoilt(out, r, cfg["spoil"])
+                if cfg["recount"]: out = recounted(out, by)
                 self.wfile.write(out); sent += n; line -= n; off = (off + n) % len(data)
         if "/timeshift/" in p:
             m = re.search(r"/timeshift/[^/]+/[^/]+/(\d+)/(\d{4}-\d\d-\d\d):(\d\d)-(\d\d)/(\d+)\.(\w+)$", p)

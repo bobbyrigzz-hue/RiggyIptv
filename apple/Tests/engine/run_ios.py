@@ -100,23 +100,21 @@ def written(u, flag, file, *more):
     calm(480)
     sh("xcrun", "simctl", "launch", "--terminate-running-process", "--stdout=" + os.path.join(out, "app.log"), "--stderr=" + os.path.join(out, "app.err"), u, ID, flag, base, *more)
     f = os.path.join(container(u), file); seen = 0; quiet = began = time.time(); sampled = 0; failed = 0
-    while time.time() - quiet < 150:
+    while True:
         text = open(f).read().split("\n") if os.path.exists(f) else []
         for l in text[seen:]:
             print(l, flush=True); quiet = time.time(); failed += l.startswith("FAIL")
-        seen = len(text)
+        seen = len(text); turn = time.time()
         if text and text[-1] == "done": break
+        if time.time() - quiet > 150: print("FAIL  the test stopped", flush=True); failed += 1; shot(u, "stuck"); crashes(); break
         if time.time() - began > 20 and not running(): print("FAIL  the app stopped", flush=True); failed += 1; shot(u, "stuck"); crashes(); break
         if time.time() - quiet > 30 and time.time() - sampled > 40:
-            # Nothing for half a minute: note what the app is doing.
+            # Nothing for half a minute: how busy the Mac is. (What the app is doing it writes down itself, see Whereabouts in SelfTest.swift.)
             sampled = time.time()
-            try: subprocess.run(["sample", "RiggyIPTV", "2", "-file", f"{out}/stall-{int(sampled)}.txt"], capture_output=True, timeout=40)
-            except subprocess.TimeoutExpired: pass
             subprocess.run(["bash", "-c", "uptime; ps -Ao pcpu,comm -r | head -4 | cut -c1-120"])
-            # Looking can take a while on a busy Mac; that's not the app's fault.
-            quiet += time.time() - sampled
+        # Looking can take minutes on a busy Mac; that's not the app's fault.
+        quiet += time.time() - turn
         time.sleep(1)
-    else: print("FAIL  the test stopped", flush=True); failed += 1; shot(u, "stuck"); crashes()
     subprocess.run(["bash", "-c", f"cp '{os.path.dirname(f)}/ffmpeg.log' {out}/ffmpeg.txt 2>/dev/null; cp '{os.path.dirname(f)}/threads.txt' {out}/threads-{int(began)}.txt 2>/dev/null; df -h /tmp | tail -1"])
     fresh(u)
     return failed

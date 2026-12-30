@@ -207,7 +207,7 @@ func look(from: Double, to: Double) -> Seen {
 /// Channels like those in 4K: many more bytes, their pictures far ahead of their sound, sent in parts that take a while, over a line
 /// that's hardly fast enough or not at all, damaged on their way, and on a phone that can't keep up.
 @MainActor func heavy(_ e: RiggyEngine) async {
-    func plain() { set("parts=0&uneven=0&line=0&lose=0&spoil=0&hold=0&livedrop=0") }
+    func plain() { set("parts=0&uneven=0&line=0&lose=0&spoil=0&recount=0&hold=0&livedrop=0") }
     plain()
     // The full title of a test is asked for, not "4K" in all of them.
     await watch(e, "4K", "/live/u/p/32.ts", secs: 10)
@@ -252,7 +252,8 @@ func look(from: Double, to: Double) -> Seen {
               Way(name: "doesn't come back", manner: .init(silent: true, blocks: true, back: false), still: 6.4, shown: 0.4, hangs: 1...1)] {
         let name = "a damaged channel in HEVC, the decoder \(w.name)"
         guard wanted(name) else { continue }
-        for (id, how, many) in [(35, "lose", 0.0002), (21, "lose", 0.002), (22, "lose", 0.006), (22, "spoil", 0.002), (21, "spoil", 0.004)] {
+        for (id, how, many) in [(35, "lose", 0.0002), (21, "lose", 0.002), (22, "lose", 0.006), (22, "spoil", 0.002), (21, "spoil", 0.004)] where !(w.manner.silent && many == 0.006) {
+            // (Nearly every key picture is damaged there: a decoder that doesn't come back from one can't show much.)
             PhoneDecoder.fresh(); Apple.manner = w.manner; let was = Apple.counts; CVPixelBuffer.greyShown = 0
             set("\(how)=\(many)"); SoundTap.shared.listen(true, long: true); open(e, "/live/u/p/\(id).ts", live: true); _ = await until(25) { e.isPlaying }
             let from = hostNow(), a = e.view.displayLayer.given.count; await sleep(30)
@@ -261,6 +262,12 @@ func look(from: Double, to: Double) -> Seen {
                   String(format: "%@, channel %d, %@ %.4f: %@, the same picture for at most %.2f s, %.0f %% shown, %d decoders, %d broke, %d left behind, %d damaged, %d left out, %d in grey, at most %.3f loud", name, id, how, many, seen.text, seen.still, share * 100, now.made - was.made, now.broke - was.broke, PhoneDecoder.hangs, f?.damagedPictures ?? -1, f?.skipped ?? -1, CVPixelBuffer.greyShown, h.top))
         }
         Apple.manner = .init(); PhoneDecoder.fresh()
+    }
+    // Put together from pieces: something seems to be missing before every key picture, and nothing is.
+    for id in [35, 21] where wanted("a channel in pieces") {
+        PhoneDecoder.fresh(); Apple.manner.mild = true; set("recount=1"); SoundTap.shared.listen(true, long: true); open(e, "/live/u/p/\(id).ts", live: true); let t = await until(25) { e.isPlaying }, from = hostNow(); await sleep(16)
+        let seen = look(from: from, to: hostNow()), h = SoundTap.shared.heard(tone: 440), f = e.facts; SoundTap.shared.listen(false); Apple.manner = .init(); plain()
+        check(t != nil && t! < 5 && seen.stops == 0 && seen.still < 0.12 && seen.silent < 0.1 && h.holes == 0 && f?.skipped == 0 && f?.damagedPictures == 0, String(format: "a channel in pieces, %d: begins after %.1f s, %@, the same picture for at most %.2f s, %d damaged, %d left out, %d holes, %d pieces of sound damaged", id, t ?? -1, seen.text, seen.still, f?.damagedPictures ?? -1, f?.skipped ?? -1, h.holes, f?.damagedSound ?? -1))
     }
     if wanted("a phone that doesn't know HEVC") {
         Apple.manner.strange = true; open(e, "/live/u/p/21.ts", live: true); let t = await until(25) { e.isPlaying }, from = hostNow(); await sleep(5); let seen = look(from: from, to: hostNow()); Apple.manner = .init()
@@ -319,7 +326,7 @@ func look(from: Double, to: Double) -> Seen {
         case 19:
             let m: [VTDecompressionSession.Manner] = [.init(), .init(), .init(silent: true), .init(silent: true, blocks: true, back: false), .init(gone: true), .init(lenient: true), .init(dies: true), .init(mild: true), .init(mild: true, grey: true), .init(strange: true), .init(cost: 0.03)]
             VTDecompressionSession.manner = m[r(m.count)]; if r(2) == 0 { PhoneDecoder.fresh() }; did.append("decoder \(VTDecompressionSession.manner)")
-        case 17: let q = ["lose=0.004", "lose=0&spoil=0", "line=0.6", "line=0", "parts=4&uneven=2", "parts=0", "hold=3", "hold=0", "livedrop=3", "livedrop=0"][r(10)]; did.append(q); set(q)
+        case 17: let q = ["lose=0.004", "lose=0&spoil=0&recount=0", "line=0.6", "line=0", "parts=4&uneven=2", "parts=0", "hold=3", "hold=0", "livedrop=3", "livedrop=0"][r(10)]; did.append(q); set(q)
         case 18: RiggyEngine.toll = [0, 0, 0.03][r(3)]; did.append("toll \(RiggyEngine.toll)")
         case 0, 1, 2, 3: opens()
         case 4, 5, 6: let to = r(900) * 1000; did.append("seek \(to)"); e.seek(toMs: to)
@@ -337,7 +344,7 @@ func look(from: Double, to: Double) -> Seen {
         await sleep([0, 0.01, 0.05, 0.2, 0.7, 2.5][r(6)])
         if did.count > 40 { did.removeFirst(did.count - 40) }
     }
-    set("limit=1&lose=0&spoil=0&line=0&parts=0&hold=0&livedrop=0"); RiggyEngine.toll = 0; VTDecompressionSession.manner = .init(); RiggyEngine.asPhone = false; e.setBackgrounded(false); e.rate = 1; e.evens = false; e.later = 0; e.close = false; e.speaks = ""
+    set("limit=1&lose=0&spoil=0&recount=0&line=0&parts=0&hold=0&livedrop=0"); RiggyEngine.toll = 0; VTDecompressionSession.manner = .init(); RiggyEngine.asPhone = false; e.setBackgrounded(false); e.rate = 1; e.evens = false; e.later = 0; e.close = false; e.speaks = ""
     e.stop(); await sleep(1.5); SoundTap.shared.listen(true); open(e, "/movie/u/p/101.mkv", live: false)
     let t = await until(25) { e.isPlaying }, a = hostNow(); await sleep(5)
     let seen = look(from: a, to: hostNow()), h = SoundTap.shared.heard(tone: 660); SoundTap.shared.listen(false)
