@@ -173,13 +173,12 @@ struct HomeScreen: View {
 
     /// The channels watched most recently, then favourites; before any, the first few of the playlist.
     private func channels(_ watched: [WatchEntry]) -> [WatchEntry] {
-        var out = Array(watched.prefix(6))
-        for f in model.visibleFavourites where out.count < 6 && f.ref.kind == .live && !out.contains(where: { $0.ref.key == f.ref.key }) {
-            out.append(WatchEntry(ref: f.ref, title: f.title, subtitle: f.group, image: f.image))
-        }
-        for c in (model.liveShown.value?.channels.prefix(40) ?? []) where out.count < 6 && !Names.isHeading(c.name) && !out.contains(where: { $0.ref.id == c.ref.id }) {
-            out.append(WatchEntry(ref: c.ref, title: c.name, subtitle: c.group, image: c.logo))
-        }
+        // In 4K and in HD it's still the same channel: the one that was on last stands for both.
+        var out: [WatchEntry] = [], seen = Set<String>()
+        func add(_ e: WatchEntry) { if out.count < 6, seen.insert(Versions.same(e.title, e.subtitle)).inserted { out.append(e) } }
+        for e in watched { if out.count == 6 { break }; add(e) }
+        for f in model.visibleFavourites where out.count < 6 && f.ref.kind == .live { add(WatchEntry(ref: f.ref, title: f.title, subtitle: f.group, image: f.image)) }
+        for c in (model.liveShown.value?.channels.prefix(40) ?? []) where out.count < 6 && !Names.isHeading(c.name) { add(WatchEntry(ref: c.ref, title: c.name, subtitle: c.group, image: c.logo)) }
         return out
     }
 }

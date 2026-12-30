@@ -1440,6 +1440,12 @@ do {
     let back = try? JSONDecoder().decode([DownloadRecord].self, from: saved); check(back?.first?.isDone == true && back?.first?.poster == nil, "older downloads are still there")
 }
 
+do {
+    let k = Versions.same("UK| SKY SPORTS 1 ᵁᴴᴰ", "UK| SPORTS")
+    for n in ["UK: Sky Sports 1 HD", "UK| SKY SPORTS 1 FHD", "Sky Sports 1"] { eq(Versions.same(n, "UK| SPORTS"), k, "\(n) is the same channel") }
+    for (n, g) in [("UK| SKY SPORTS 2 HD", "UK| SPORTS"), ("DE| SKY SPORTS 1 HD", "DE| SPORT"), ("UK| SKY SPORTS 1 +1", "UK| SPORTS")] { check(Versions.same(n, g) != k, "\(n) is another") }
+}
+
 // What comes next in a series
 do {
     func ep(_ s: String, _ season: Int, _ n: Int, _ far: Int = 0, at: Int = 0, id: String? = nil) -> WatchEntry {

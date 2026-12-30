@@ -24,6 +24,12 @@ struct FilmVersion: Identifiable, Equatable {
 }
 
 enum Versions {
+    /// The same for all the versions of a channel: its name without the signs, and where it's from.
+    static func same(_ name: String, _ group: String) -> String {
+        let p = Names.channel(name), t = plain(p.title)
+        return (t.isEmpty ? name : t) + "|" + land(p, group)
+    }
+
     /// All of them, this one included, the best picture first. Empty when it's there only once.
     static func of(_ c: Channel, in all: [Channel]) -> [ChannelVersion] {
         let mine = Names.channel(c.name), key = plain(mine.title), words = parts(mine.title)
