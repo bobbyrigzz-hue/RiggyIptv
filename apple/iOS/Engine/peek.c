@@ -1,8 +1,11 @@
 #include "peek.h"
 #ifdef DEBUG
 #include <execinfo.h>
+#include <fcntl.h>
+#include <mach/mach.h>
 #include <pthread.h>
 #include <signal.h>
+#include <stdio.h>
 #include <string.h>
 #include <unistd.h>
 static void *frames[160];
@@ -18,7 +21,32 @@ int peek(void **out, int max) {
     memcpy(out, frames, n * sizeof *out);
     return n;
 }
+static volatile sig_atomic_t told;
+static int out_fd = -1;
+static void on_ask(int s) { void *f[64]; int n = backtrace(f, 64); backtrace_symbols_fd(f, n, out_fd); told = 1; }
+void peek_all(const char *path, const char *why) {
+    thread_act_array_t list; mach_msg_type_number_t n = 0;
+    if ((out_fd = open(path, O_WRONLY | O_CREAT | O_APPEND, 0644)) < 0) return;
+    signal(SIGUSR1, on_ask);
+    dprintf(out_fd, "\n=== %s\n", why);
+    if (task_threads(mach_task_self(), &list, &n) == KERN_SUCCESS) for (mach_msg_type_number_t i = 0; i < n; i++) {
+        pthread_t p = pthread_from_mach_thread_np(list[i]);
+        thread_basic_info_data_t b; mach_msg_type_number_t c = THREAD_BASIC_INFO_COUNT;
+        int busy = thread_info(list[i], THREAD_BASIC_INFO, (thread_info_t)&b, &c) == KERN_SUCCESS ? b.cpu_usage * 100 / TH_USAGE_SCALE : -1;
+        char name[64] = "";
+        if (p) pthread_getname_np(p, name, sizeof name);
+        dprintf(out_fd, "-- %d %s, %d %%\n", i, p == main_thread ? "main" : name, busy);
+        if (!p || p == pthread_self()) continue;
+        // Those of the system's own pool can't be asked.
+        told = 0;
+        if (pthread_kill(p, SIGUSR1)) continue;
+        for (int k = 0; k < 300 && !told; k++) usleep(1000);
+        if (!told) dprintf(out_fd, "   no answer\n");
+    }
+    close(out_fd);
+}
 #else
+void peek_all(const char *path, const char *why) {}
 void peek_start(void) {}
 int peek(void **out, int max) { return 0; }
 #endif

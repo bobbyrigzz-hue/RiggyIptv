@@ -104,9 +104,6 @@ def written(u, flag, file, *more):
         text = open(f).read().split("\n") if os.path.exists(f) else []
         for l in text[seen:]:
             print(l, flush=True); quiet = time.time(); failed += l.startswith("FAIL")
-            if l.startswith("STUCK"):
-                try: subprocess.run(["sample", "RiggyIPTV", "2", "-file", f"{out}/stuck-{int(quiet)}.txt"], capture_output=True, timeout=60)
-                except subprocess.TimeoutExpired: print("no sample", flush=True)
         seen = len(text)
         if text and text[-1] == "done": break
         if time.time() - began > 20 and not running(): print("FAIL  the app stopped", flush=True); failed += 1; shot(u, "stuck"); crashes(); break
@@ -120,7 +117,7 @@ def written(u, flag, file, *more):
             quiet += time.time() - sampled
         time.sleep(1)
     else: print("FAIL  the test stopped", flush=True); failed += 1; shot(u, "stuck"); crashes()
-    subprocess.run(["bash", "-c", f"cp '{os.path.dirname(f)}/ffmpeg.log' {out}/ffmpeg.txt 2>/dev/null; df -h /tmp | tail -1"])
+    subprocess.run(["bash", "-c", f"cp '{os.path.dirname(f)}/ffmpeg.log' {out}/ffmpeg.txt 2>/dev/null; cp '{os.path.dirname(f)}/threads.txt' {out}/threads-{int(began)}.txt 2>/dev/null; df -h /tmp | tail -1"])
     fresh(u)
     return failed
 def opening(u, name, screen):

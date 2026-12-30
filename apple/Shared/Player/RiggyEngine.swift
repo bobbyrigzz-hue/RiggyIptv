@@ -1292,7 +1292,7 @@ private final class Session {
         /// It's left behind if it doesn't answer any more, with what it was given.
         func isLost() -> Bool {
             guard let d = phone, d.isStuck else { return false }
-            note("the phone's decoder doesn't answer any more")
+            note("the phone's decoder doesn't answer any more: \(d.story)")
             d.giveUp(); phone = nil; locked { _underWay = false }
             rule.failed(.silent, clock: ticking())
             showRest()

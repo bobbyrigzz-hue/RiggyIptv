@@ -9,6 +9,28 @@ private final class Said: @unchecked Sendable {
     func add(_ s: String) { lock.lock(); if lines.count < 400 { lines.append(String(format: "%.2f ", Date().timeIntervalSince(from)) + s) }; lock.unlock() }
 }
 
+/// Looks whether the main thread still answers. If not, what every thread is doing is written down (Documents/threads.txt).
+private final class Whereabouts: @unchecked Sendable {
+    static let shared = Whereabouts()
+    private let lock = NSLock(), path = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("threads.txt").path
+    private var beat = Date(), why: String?
+    func start() {
+        peek_start()
+        let t = Thread { [self] in
+            var told = 0
+            while true {
+                Thread.sleep(forTimeInterval: 1)
+                DispatchQueue.main.async { [self] in lock.lock(); beat = Date(); lock.unlock() }
+                lock.lock(); let still = Date().timeIntervalSince(beat), asked = why; why = nil; lock.unlock()
+                if let asked { peek_all(path, asked) }
+                if still < 3 { told = 0 } else if still > Double(15 + 30 * told), told < 4 { told += 1; peek_all(path, String(format: "the main thread hasn't answered for %.0f s", still)) }
+            }
+        }
+        t.name = "whereabouts"; t.start()
+    }
+    func note(_ s: String) { lock.lock(); why = s; lock.unlock() }
+}
+
 /// Drives the real app against the pretend provider (Tests/engine/mock_provider.py), the way a person would,
 /// and writes what happened to Documents/selftest.txt. Only in Debug builds. Launch argument: -selfTest URL
 @MainActor
@@ -70,7 +92,7 @@ enum SelfTest {
                 if now != last { last = now; since = Date() }
                 still = max(still, Date().timeIntervalSince(since))
                 // Whoever runs this has a look at what every thread is doing.
-                if still > 5, !told { told = true; note("STUCK at \(String(format: "%.2f", last))"); await sleep(12) }
+                if still > 5, !told { told = true; note("STUCK at \(String(format: "%.2f", last))"); Whereabouts.shared.note("STUCK, \(kind)"); await sleep(12) }
             }
             let f = player?.riggy.facts ?? .init(), h = SoundTap.shared.heard(tone: 440), went = f.shown - a, real = Date().timeIntervalSince(from)
             SoundTap.shared.listen(false); RiggyEngine.diary = nil
@@ -82,6 +104,7 @@ enum SelfTest {
 
     static func run(_ model: AppModel) async {
         guard let server else { return }
+        Whereabouts.shared.start()
         note("engine: \(model.settings.playerEngine)")
         riggy_log_to(file.deletingLastPathComponent().appendingPathComponent("ffmpeg.log").path)
         if let e = await model.saveXtream(editing: nil, name: "Test TV", server: server.replacingOccurrences(of: "http://", with: "Http://"), username: "u", password: "p", epgUrl: "") { note("FAIL  login: \(e)"); note("done"); return }

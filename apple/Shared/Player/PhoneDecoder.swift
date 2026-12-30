@@ -31,6 +31,8 @@ final class PhoneDecoder: @unchecked Sendable {
     /// Those that Apple has, those of them that came damaged, and since when the first of them could have come back.
     private var there: Set<Int> = [], hurt: Set<Int> = [], quiet = 0.0, answered = false
     private var closing = false, ended = false, pace = 0.0
+    /// Its thread is with Apple at the moment.
+    private var inside = false
     /// When it was last asked whether it's stuck, and that it was, and was given up.
     private var asked = 0.0, givenUp = false
     private var format: CMVideoFormatDescription
@@ -138,6 +140,8 @@ final class PhoneDecoder: @unchecked Sendable {
         while let m = done.removeValue(forKey: first) { out.append(m); first += 1 }
         return out
     }
+    /// What it has at the moment, for finding out why it doesn't answer.
+    var story: String { cond.lock(); defer { cond.unlock() }; return "it has \(there.sorted()), damaged \(hurt.sorted()), \(jobs.count) wait, its thread is \(inside ? "with Apple" : "free"), \(Self.hangs) were left behind" }
     /// It's left behind with all that it holds.
     func giveUp() { cond.lock(); givenUp = true; let damaged = !there.isDisjoint(with: hurt); cond.unlock(); Self.wasStuck(atDamaged: damaged); leave(wait: 0) }
 
@@ -174,7 +178,7 @@ final class PhoneDecoder: @unchecked Sendable {
             if closing { break }
             let j = jobs.removeFirst()
             if there.isEmpty, answered { quiet = Self.clock() }
-            there.insert(j.number)
+            there.insert(j.number); inside = true
             cond.unlock()
             if current !== j.format {
                 if let old = made, !VTDecompressionSessionCanAcceptFormatDescription(old, formatDescription: j.format) {
@@ -195,7 +199,7 @@ final class PhoneDecoder: @unchecked Sendable {
                 }
                 if s != noErr { came(j, s, nil) }
             } else { came(j, error, nil) }
-            cond.lock()
+            cond.lock(); inside = false
         }
         cond.unlock()
         if let made { VTDecompressionSessionWaitForAsynchronousFrames(made); VTDecompressionSessionInvalidate(made) }

@@ -4,4 +4,6 @@
 /// Call peek_start on the main thread, then peek from another one; gives the addresses it's in, innermost first.
 void peek_start(void);
 int peek(void **out, int max);
+/// What every thread is doing, written to the end of a file: on a busy Mac `sample` never comes to an end. (peek_start first.)
+void peek_all(const char *path, const char *why);
 #endif

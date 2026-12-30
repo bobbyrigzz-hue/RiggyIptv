@@ -7,3 +7,4 @@
 #include <libswresample/swresample.h>
 #include <libswscale/swscale.h>
 #include "riggy_io.h"
+#include "peek.h"
