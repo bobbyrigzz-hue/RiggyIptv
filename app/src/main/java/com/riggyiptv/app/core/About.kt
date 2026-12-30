@@ -15,6 +15,12 @@ data class About(
     /** The trailer's number on YouTube. */
     val trailer: String = ""
 ) {
+    /** What isn't said here, as it's said about the other: two versions of the same film. */
+    fun or(o: About?): About = if (o == null) this else copy(
+        plot = plot.ifBlank { o.plot }, genres = genres.ifEmpty { o.genres }, cast = cast.ifEmpty { o.cast }, director = director.ifBlank { o.director }, runtime = runtime.ifBlank { o.runtime },
+        age = age.ifBlank { o.age }, year = year.ifBlank { o.year }, backdrop = backdrop.ifBlank { o.backdrop }, trailer = trailer.ifBlank { o.trailer }
+    )
+
     companion object {
         /** From the "info" of get_vod_info or get_series_info. */
         fun of(info: JsonValue): About {

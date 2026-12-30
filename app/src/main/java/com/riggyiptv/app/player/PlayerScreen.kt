@@ -458,7 +458,7 @@ private fun BetterCard(v: com.riggyiptv.app.core.ChannelVersion, blind: Boolean,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text("OK", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Text(if (v.picture.isEmpty()) "Watch it" else "Watch in ${v.picture}", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (v.picture.isEmpty()) "Watch the lighter one" else "Watch in ${v.picture}", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
             if (!blind) Text("Back  stay with this one", color = Riggy.Muted, fontSize = 14.sp, modifier = Modifier.pointerInput(Unit) { detectTapGestures { leave() } })
         }

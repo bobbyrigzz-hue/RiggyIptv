@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -206,6 +208,7 @@ private fun Facts(rating: String, items: List<String>, signs: List<String>) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Words(title: String, rating: String, facts: List<String>, signs: List<String>, genres: String, plot: String, lines: Int, credit: String, left: Pair<Float, String>?, buttons: @Composable RowScope.(first: Modifier) -> Unit) {
     Column(Modifier.widthIn(max = 520.dp)) {
@@ -227,7 +230,7 @@ private fun Words(title: String, rating: String, facts: List<String>, signs: Lis
         Spacer(Modifier.height(16.dp))
         // From below the remote always comes to the first one.
         val door = remember { Door() }
-        Row(Modifier.door(door), horizontalArrangement = Arrangement.spacedBy(10.dp)) { buttons(Modifier.behind(door)) }
+        FlowRow(Modifier.door(door), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { buttons(Modifier.behind(door)) }
     }
 }
 
@@ -293,7 +296,7 @@ fun MovieDetailScreen(vm: AppViewModel, movie: Movie) {
     val first = vm.movieInfo[key] ?: movie
     // What the provider doesn't say about that one is taken from the one that was opened.
     val m = if (on.ref.key == key) first else (vm.movieInfo[on.ref.key] ?: on).let { it.copy(poster = it.poster.ifBlank { first.poster }, plot = it.plot.ifBlank { first.plot }, rating = it.rating.ifBlank { first.rating }, year = it.year.ifBlank { first.year }) }
-    val about = vm.about[on.ref.key]?.takeIf { on.ref.key == key || it.cast.isNotEmpty() || it.genres.isNotEmpty() } ?: vm.about[key]
+    val about = vm.about[on.ref.key]?.or(vm.about[key]) ?: vm.about[key]
     val name = remember(m.name) { Tidy.film(m.name) }
     val entry = vm.history.firstOrNull { it.ref.key == on.ref.key }
     val resume = Library.resumePosition(entry)
@@ -317,7 +320,7 @@ fun MovieDetailScreen(vm: AppViewModel, movie: Movie) {
                 TvButton("Quality: ${versions[i].called}", { on = versions[(i + 1) % versions.size].movie }, icon = Icons.Outlined.HighQuality, focusKey = "movie:version")
             }
             Trailer(vm, about, "movie:trailer")
-            TvButton(if (fav) "Remove favourite" else "Add to favourites", { vm.toggleFavourite(m) }, icon = if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, focusKey = "movie:fav")
+            TvButton(if (fav) "Saved" else "Favourite", { vm.toggleFavourite(m) }, icon = if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, focusKey = "movie:fav")
         }
     }) {
         if (more.isNotEmpty()) item(key = "more") {
@@ -372,7 +375,7 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
                 first, icon = Icons.Filled.PlayArrow, focusKey = "first:$screenKey", style = ButtonStyle.Primary
             )
             Trailer(vm, about, "series:trailer")
-            TvButton(if (fav) "Remove favourite" else "Add to favourites", { vm.toggleFavourite(series) }, icon = if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, focusKey = "series:fav")
+            TvButton(if (fav) "Saved" else "Favourite", { vm.toggleFavourite(series) }, icon = if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, focusKey = "series:fav")
         }
     }) {
         when (load) {

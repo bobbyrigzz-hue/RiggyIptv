@@ -19,6 +19,12 @@ class AboutTest {
         assertEquals(About(), of("""{"backdrop_path":[""],"duration":"0","episode_run_time":"0","age":"0","genre":"null"}"""))
     }
 
+    @Test fun twoVersionsOfAFilm() {
+        val a = About("A night.", listOf("Drama"), listOf("Ava"), "Lena", "2h", "12", "2025", "http://p/wide.jpg", "dQw4w9WgXcQ")
+        assertEquals(a, About().or(a)); assertEquals(a, a.or(About())); assertEquals(a, a.or(null))
+        assertEquals(a.copy(runtime = "2h 1m", backdrop = "http://p/other.jpg"), About(runtime = "2h 1m", backdrop = "http://p/other.jpg").or(a))
+    }
+
     @Test fun trailers() {
         for ((said, id) in listOf(
             "dQw4w9WgXcQ" to "dQw4w9WgXcQ", " https://www.youtube.com/watch?v=a-B_9Xyz123&t=5 " to "a-B_9Xyz123", "https://youtu.be/a-B_9Xyz123?si=x" to "a-B_9Xyz123",

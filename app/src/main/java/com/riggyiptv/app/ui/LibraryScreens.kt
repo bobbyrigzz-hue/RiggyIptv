@@ -72,7 +72,7 @@ fun FavouritesScreen(vm: AppViewModel) {
         if (favs.isEmpty()) {
             MessageState(
                 "No favourites yet",
-                "Press the heart beside a channel in Live TV, or \"Add to favourites\" on a movie or series.",
+                "Press the heart beside a channel in Live TV, or \"Favourite\" on a movie or series.",
                 icon = sectionIcon(Section.FAVOURITES)
             ) { TvButton("Go to Live TV", { vm.go(Section.LIVE, focusContent = true) }, focusKey = "first:FAVOURITES", style = ButtonStyle.Primary) }
             return@Column
