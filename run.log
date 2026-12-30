@@ -33,3 +33,4 @@ ok    simple list: it opens with the last channel on top and its category below
 ok    simple list: and that plays (1.7 s, clock +1686 ms)
 done
 /dev/disk1s1   325Gi   178Gi   130Gi    58%    1.9M  1.4G    0%   /System/Volumes/Data
+load 58 171 199 | 79.1 diagnosticd, 60.9 apsd, 44.1 diagnosticd, 38.6 STExtractionService.privileg, 38.1 provjobd3964315435, 4.9 trustd, 3.8 fseventsd, 3.5 logd, 3.0 securityd, 2.5 identityservicesd, 2.4 mds, 2.0 logd, 1.6 cfprefsd, 1.6 coreaudiod
