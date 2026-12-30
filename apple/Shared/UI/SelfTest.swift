@@ -104,6 +104,40 @@ enum SelfTest {
         }
     }
 
+    /// Films that are saved: one waits while something plays, one comes in several pieces, and both play afterwards.
+    private static func downloads(_ model: AppModel, _ films: [Movie]) async {
+        let film = films[0]
+        let item = PlayItem(ref: film.ref, title: film.name, image: film.poster)
+        model.download(item); await sleep(3)
+        check(DownloadManager.shared.record(film.ref)?.isQueued == true, "download waits while watching")
+        await moving("watching isn't disturbed by the download")
+        model.closePlayer()
+        let dl = DownloadManager.shared
+        check(await until(90) { dl.record(film.ref)?.isDone == true } != nil, "download finishes (\(dl.record(film.ref)?.failure ?? "") {\(dl.lastFailure)})")
+        // Several connections, where the subscription has them. The app is left in the middle of it, and comes back.
+        await set("limit=4&linger=0.3&rate=6e6")
+        let other = films[1], whole = dl.record(film.ref)?.bytes ?? 0
+        model.download(PlayItem(ref: other.ref, title: other.name, image: other.poster))
+        var most = 0, fastest = 0.0; let began = Date()
+        func look() { if let h = dl.haste[other.ref.key] { most = max(most, h.lanes); fastest = max(fastest, h.speed) } }
+        _ = await until(5) { look(); return false }
+        let half = dl.progress[other.ref.key] ?? -1
+        NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: nil); await sleep(2.5)
+        let there = dl.progress[other.ref.key] ?? -1, failure = dl.lastFailure
+        NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        let done = await until(60) { look(); return dl.record(other.ref)?.isDone == true } != nil
+        check(done && most >= 3 && fastest > 1.1e7 && half > 0.1 && abs((dl.record(other.ref)?.bytes ?? 0) - whole) < whole / 10, "a download with several connections: \(String(format: "%d of them, %.0f MB/s, %.0f %% there after five seconds, %.0f %% while the app was away, done after %.0f s", most, fastest / 1e6, half * 100, there * 100, Date().timeIntervalSince(began))) (\(dl.record(other.ref)?.failure ?? "") {\(failure)})")
+        await set("limit=1&linger=100000&rate=0")
+        model.playMovie(other); await moving("what came in several pieces plays")
+        player?.seek(toFraction: 0.7); await moving("skip in it")
+        model.closePlayer()
+        await set("limit=1&linger=100000")
+        model.playMovie(film); await moving("download plays offline")
+        player?.seek(toFraction: 0.6); await moving("skip in a download")
+        model.closePlayer()
+        await set("linger=1")
+    }
+
     static func run(_ model: AppModel) async {
         guard let server else { return }
         Whereabouts.shared.start()
@@ -116,6 +150,10 @@ enum SelfTest {
         guard let chans = model.live.value?.channels, let films = model.movies.value?.movies, chans.count > 8, films.count > 5 else { note("FAIL  catalogue"); note("done"); return }
 
         if DemoMode.value("-testOnly") == "damaged" { await damaged(model, chans); note("done"); return }
+        if DemoMode.value("-testOnly") == "downloads" {
+            model.playChannel(chans[0], context: chans); await moving("a channel")
+            await downloads(model, films); note("done"); return
+        }
 
         // Lists saved for the next start
         if let p = model.activePlaylist {
@@ -315,37 +353,7 @@ enum SelfTest {
             player?.goLive(); await moving("go live")
         } else { check(false, "start over offered") }
 
-        // Downloads
-        let film = films[0]
-        let item = PlayItem(ref: film.ref, title: film.name, image: film.poster)
-        model.download(item); await sleep(3)
-        check(DownloadManager.shared.record(film.ref)?.isQueued == true, "download waits while watching")
-        await moving("watching isn't disturbed by the download")
-        model.closePlayer()
-        let dl = DownloadManager.shared
-        check(await until(90) { dl.record(film.ref)?.isDone == true } != nil, "download finishes (\(dl.record(film.ref)?.failure ?? "") {\(dl.lastFailure)})")
-        // Several connections, where the subscription has them. The app is left in the middle of it, and comes back.
-        await set("limit=4&linger=0.3&rate=1.2e7")
-        let other = films[1], whole = dl.record(film.ref)?.bytes ?? 0
-        model.download(PlayItem(ref: other.ref, title: other.name, image: other.poster))
-        var most = 0, fastest = 0.0; let began = Date()
-        func look() { if let h = dl.haste[other.ref.key] { most = max(most, h.lanes); fastest = max(fastest, h.speed) } }
-        _ = await until(5) { look(); return false }
-        let half = dl.progress[other.ref.key] ?? -1
-        NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: nil); await sleep(2.5)
-        let there = dl.progress[other.ref.key] ?? -1, failure = dl.lastFailure
-        NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
-        let done = await until(60) { look(); return dl.record(other.ref)?.isDone == true } != nil
-        check(done && most >= 3 && fastest > 2.4e7 && half > 0.1 && abs((dl.record(other.ref)?.bytes ?? 0) - whole) < whole / 10, "a download with several connections: \(String(format: "%d of them, %.0f MB/s, %.0f %% there after five seconds, %.0f %% while the app was away, done after %.0f s", most, fastest / 1e6, half * 100, there * 100, Date().timeIntervalSince(began))) (\(dl.record(other.ref)?.failure ?? "") {\(failure)})")
-        await set("limit=1&linger=100000&rate=0")
-        model.playMovie(other); await moving("what came in several pieces plays")
-        player?.seek(toFraction: 0.7); await moving("skip in it")
-        model.closePlayer()
-        await set("limit=1&linger=100000")
-        model.playMovie(film); await moving("download plays offline")
-        player?.seek(toFraction: 0.6); await moving("skip in a download")
-        model.closePlayer()
-        await set("linger=1")
+        await downloads(model, films)
 
         // The Classic box layout
         model.setLayout(.classic); model.section = .home; await sleep(1)

@@ -1014,7 +1014,7 @@ private final class Session {
                 // All at once: with nothing there for a moment it would seem to have run dry.
                 renderLock.lock()
                 aq.clear()
-                audio?.flush()
+                audio?.flush(); handed = []
                 bring(a)
                 renderLock.unlock()
             } else if seek == nil, let sync = synchronizer {
@@ -1054,7 +1054,7 @@ private final class Session {
         }
         synchronizer?.rate = 0
         layer?.flush()
-        audio?.flush()
+        audio?.flush(); handed = []
         return true
     }
 
@@ -1750,12 +1750,16 @@ private final class Session {
         renderLock.lock()
         defer { renderLock.unlock() }
         if abort.isSet || aq.serial != serial { return }
-        if audio.status == .failed || (before && full) { audio.flush() }
+        if audio.status == .failed || (before && full) { audio.flush(); handed = [] }
         let now = synchronizer?.currentTime().seconds
         // Its time has begun already. The rest of it alone would be a buzz, with one such rest after another: it's left out whole.
         let late = !before && now.map { n in from < n - ClockRule.slack && locked { _clockStarted && !_paused } } == true
         rises = late
-        if !before && !late { audio.enqueue(sb) }
+        if !before && !late {
+            audio.enqueue(sb)
+            if let now, handed.count > 20 { handed.removeAll { $0.to < now } }
+            handed.append((to, sb))
+        }
         #if DEBUG
         if before { SoundTap.shared.fresh() } else { SoundTap.shared.add(s, now: clockStarted ? now : nil) }
         #endif
@@ -1783,6 +1787,20 @@ private final class Session {
          ClockRule.Side(exists: aIndex >= 0, first: _firstAudio, last: _lastAudio, waiting: aq.count > 0, full: _fullAudio, ended: aq.isDrained, gaps: _gapsAudio, read: _readSound))
     }
 
+    /// The sound that was given to its renderer and may not have been heard yet; under `renderLock`.
+    private var handed: [(to: Double, sb: CMSampleBuffer)] = []
+    /// Sets the clock to another time while something was played already; under `renderLock`. The sound's renderer counts on from where it
+    /// was all the same, and the clock would stand still at the new time for as long as the leap is (Tests/probe/leap.swift). So that one
+    /// is emptied first, and given what comes from there on once more.
+    private func set(_ sync: AVSampleBufferRenderSynchronizer, to t: Double, rate: Float, leaps: Bool) {
+        if leaps { audio?.flush() }
+        // The clock is set before anyone may read it, so the old stream's time never shows.
+        sync.setRate(rate, time: CMTime(seconds: t, preferredTimescale: 90000))
+        guard leaps else { return }
+        handed.removeAll { $0.to <= t }
+        for h in handed { audio?.enqueue(h.sb) }
+    }
+
     /// While the phone has no room for more: the clock may have to start, or to leap over a part that's missing.
     private func tick() { if clockStarted { leap() } else { maybeStartClock(force: false) } }
 
@@ -1798,7 +1816,7 @@ private final class Session {
             let (v, s) = sides()
             return _rule.leap(at: now, picture: v, sound: s).map { ($0, _rate) }
         }
-        if let go { sync.setRate(go.1, time: CMTime(seconds: go.0, preferredTimescale: 90000)) }
+        if let go { note(String(format: "leaps from %.2f to %.2f", now, go.0)); set(sync, to: go.0, rate: go.1, leaps: true) }
     }
 
     /// Starts the shared clock once there's a little picture and sound queued, so they begin together. `force`: nothing more comes.
@@ -1806,19 +1824,18 @@ private final class Session {
         guard let sync = synchronizer else { return }
         renderLock.lock()
         defer { renderLock.unlock() }
-        let go: (Double, Float)? = locked {
+        let go: (Double, Float, Bool)? = locked {
             guard !_clockStarted else { return nil }
             let waited = Date().timeIntervalSince(_startWait), rate = _paused ? 0 : _rate, (v, s) = sides()
             if let at = _resumeAt {
                 // Carrying on after running dry: it gathers a bit more first, so it doesn't stop again.
-                let from = _rule.leap(at: at, picture: v, sound: s) ?? at
-                return _rule.goesOn(from: from, picture: v, sound: s, waited: waited, end: force, brim: _brim) ? (from, rate) : nil
+                let leap = _rule.leap(at: at, picture: v, sound: s), from = leap ?? at
+                return _rule.goesOn(from: from, picture: v, sound: s, waited: waited, end: force, brim: _brim) ? (from, rate, leap != nil) : nil
             }
-            return _rule.start(picture: v, sound: s, read: _readTo, waited: waited, end: force, brim: _brim).map { ($0, rate) }
+            return _rule.start(picture: v, sound: s, read: _readTo, waited: waited, end: force, brim: _brim).map { ($0, rate, false) }
         }
         guard let go else { return }
-        // The clock is set before anyone may read it, so the old stream's time never shows.
-        sync.setRate(go.1, time: CMTime(seconds: go.0, preferredTimescale: 90000))
+        set(sync, to: go.0, rate: go.1, leaps: go.2)
         let rate = locked { () -> Float in
             _clockStarted = true
             _buffering = false

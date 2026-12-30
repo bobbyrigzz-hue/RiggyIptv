@@ -137,11 +137,12 @@ def opening(u, name, screen):
 UPRIGHT = ["home", "home2", "live", "dock", "guide", "card", "catchup", "movies", "movie", "movie2", "show", "schedule", "recordings", "mini", "series", "search", "searching", "found", "favourites", "sorting", "recent", "downloads", "settings", "settings2", "playlists", "addplaylist", "vpn", "player", "playerup", "filmplayer", "error", "channels", "details", "lips", "settings3", "settings4", "sending", "scanning", "playlists2"]
 SIDEWAYS = ["home-wide", "dock-wide", "live-wide", "guide-wide", "movies-wide", "movie-wide", "show-wide", "search-wide", "settings-wide", "filmplayer-wide", "details-wide", "lips-wide", "sending-wide"]
 failed = 0
-if set(SETS) & {"test", "damaged", "perf", "phone", "one", "two", "three", "wide", "box", "films", "opening", "big", "small"}:
+if set(SETS) & {"test", "damaged", "downloads", "perf", "phone", "one", "two", "three", "wide", "box", "films", "opening", "big", "small"}:
     # The tall screens on an ordinary phone, the rest on the largest.
     u = boot(newest("iPhone SE (3rd generation)", "iPhone 16e", "iPhone 17e") if "small" in SETS else newest("iPhone 17 Pro", "iPhone 16 Pro", "iPhone 17") if set(SETS) & {"phone", "one", "two", "three", "big"} else newest("iPhone 17 Pro Max", "iPhone 16 Pro Max"))
     if "test" in SETS: failed += written(u, "-selfTest", "selftest.txt")
-    if "damaged" in SETS: failed += written(u, "-selfTest", "selftest.txt", "-testOnly", "damaged")
+    for part in ("damaged", "downloads"):
+        if part in SETS: failed += written(u, "-selfTest", "selftest.txt", "-testOnly", part)
     if set(SETS) & {"perf", "big", "small"}:
         # The very large lists are written before anyone asks for them.
         q = "/player_api.php?username=u&password=p&action="

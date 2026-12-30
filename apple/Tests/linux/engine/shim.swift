@@ -99,15 +99,28 @@ final class AVSampleBufferRenderSynchronizer {
     init() { Self.last = self }
     private let lock = NSLock()
     private var host = hostNow(), media = 0.0, pace: Float = 0
+    /// The sound's renderer counts on from where it was: after a leap the clock stands still until then, unless that one was emptied.
+    private var until = 0.0, counts = false
+    private weak var sound: AVSampleBufferAudioRenderer?
     /// Every change of the clock: when, what it showed from then on, and how fast it went.
     private(set) var turns: [(host: Double, media: Double, rate: Float)] = []
-    func addRenderer(_ r: AVQueuedSampleBufferRendering) { r.clock = self }
-    private func now(_ h: Double) -> Double { media + (h - host) * Double(pace) }
+    func addRenderer(_ r: AVQueuedSampleBufferRendering) { r.clock = self; if let s = r as? AVSampleBufferAudioRenderer { sound = s } }
+    fileprivate func emptied() { lock.lock(); counts = false; lock.unlock() }
+    private func now(_ h: Double) -> Double { media + max(0, h - max(host, until)) * Double(pace) }
     func currentTime() -> CMTime { lock.lock(); defer { lock.unlock() }; return CMTime(seconds: now(hostNow()), preferredTimescale: 1) }
-    func setRate(_ r: Float, time: CMTime) { lock.lock(); host = hostNow(); media = time.seconds; pace = r; turns.append((host, media, pace)); lock.unlock() }
+    private func turned(_ h: Double) {
+        turns.removeAll { $0.host > h }
+        if until > h { turns.append((h, media, 0)); turns.append((until, media, pace)) } else { turns.append((h, media, pace)) }
+        if pace > 0, sound != nil { counts = true }
+    }
+    func setRate(_ r: Float, time: CMTime) {
+        lock.lock(); let h = hostNow(), far = time.seconds - now(h)
+        until = r > 0 && counts && far > 0.02 ? h + far / Double(r) : 0
+        host = h; media = time.seconds; pace = r; turned(h); lock.unlock()
+    }
     var rate: Float {
         get { lock.lock(); defer { lock.unlock() }; return pace }
-        set { lock.lock(); let h = hostNow(); media = now(h); host = h; pace = newValue; turns.append((host, media, pace)); lock.unlock() }
+        set { lock.lock(); let h = hostNow(); media = now(h); host = h; pace = newValue; until = 0; turned(h); lock.unlock() }
     }
     func fresh() { lock.lock(); turns = [(hostNow(), now(hostNow()), pace)]; lock.unlock() }
 }
@@ -149,7 +162,7 @@ final class AVSampleBufferAudioRenderer: AVQueuedSampleBufferRendering {
         return waiting.reduce(0) { $0 + $1.lasts } < Self.room
     }
     func enqueue(_ s: CMSampleBuffer) { let g = Given(at: s.at, lasts: s.lasts, came: hostNow()); lock.lock(); waiting.append(g); all.append(g); lock.unlock() }
-    func flush() { lock.lock(); let now = clock?.currentTime().seconds ?? 0; all.removeAll { $0.at > now }; waiting = []; lock.unlock() }
+    func flush() { clock?.emptied(); lock.lock(); let now = clock?.currentTime().seconds ?? 0; all.removeAll { $0.at > now }; waiting = []; lock.unlock() }
     func fresh() { lock.lock(); all = []; lock.unlock() }
 }
 
