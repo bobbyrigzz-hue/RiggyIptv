@@ -76,8 +76,8 @@ for s in home live guide catchup catchupday movies movie series show favourites 
     movie) key 22; shot $n-movie-quality; key 23; sleep 2.5; shot $n-movie-4k; key 23; sleep 2; shot $n-movie-back;;
     # OK takes the lighter one; the button with the kind of picture goes on to the next.
     slow) key 23; sleep 5; shot $n-slow-lighter; key 23; sleep 1; shot $n-slow-controls; key 22 22 22 22; shot $n-slow-quality; key 23 23; sleep 6; shot $n-slow-round; key 4 4; sleep 1.5; shot $n-slow-closed;;
-    # The next episode, a new one, and the first of them taken away with OK held down.
-    going) key 20 20 20; shot $n-going-row; key 22; shot $n-going-second; key 21; adb shell input keyevent --longpress 23; sleep 1.5; shot $n-going-away;;
+    # The next episode, a new one, and one of them taken away.
+    going) key 20 20 20; shot $n-going-row; key 22; shot $n-going-second; key 21; key 82; sleep 1.5; shot $n-going-away;;
     boxgoing) key 22 22; sleep 1; shot $n-box-going-series; key 21; sleep 1; shot $n-box-going-movies;;
     boxsettings) key 20; shot $n-box-update; key 23; sleep 0.7; shot $n-box-updating; sleep 14; shot $n-box-updated;;
   esac
