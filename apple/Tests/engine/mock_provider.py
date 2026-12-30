@@ -16,6 +16,10 @@ list of categories, 2 with a line for each, 3 only when asked for the package, 4
 "parts=8&uneven=2": a channel comes in parts of eight seconds, each up to two seconds later than it should, as 4K often does.
 "line=0.8": no more comes through than eight tenths of what the channel needs. "lose=0.002": so many of its packets never come.
 "shift=1767000000": a channel's film, which is a minute long and goes round and round, begins at that moment instead of with every minute.
+"rate=3e6&first=0.2&full=2e7": the first fifth of what's asked for of a film comes with twenty million bytes a second (without `full` as
+fast as it goes), the rest with three.
+"whole=1": a film only comes as a whole, "size=5": it's another file since then. "refuse=page": one connection too many gets a page with
+a few words, "refuse=oldest": the oldest is cut for it.
 GET /_stats  -> {"connections":…, "refused":…, "overlaps":…}     GET /_set?linger=1.5&drop=0
 """
 import base64, datetime, json, os, random, re, secrets, sys, threading, time
@@ -23,23 +27,26 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 port, media = int(sys.argv[1]), sys.argv[2]
-cfg = {"linger": 1.0, "drop": 0, "livedrop": 0, "limit": 1, "big": 0, "vip": 0, "down": 0, "hold": 0, "parts": 0, "uneven": 0, "line": 0, "lose": 0, "spoil": 0, "recount": 0, "shift": 0}
+cfg = {"linger": 1.0, "drop": 0, "livedrop": 0, "limit": 1, "big": 0, "vip": 0, "down": 0, "hold": 0, "parts": 0, "uneven": 0, "line": 0, "lose": 0, "spoil": 0, "recount": 0, "shift": 0, "rate": 0, "first": 0, "full": 0, "whole": 0, "size": 0, "refuse": ""}
 lock = threading.Lock()
-active, released, tokens = 0, 0.0, {}
-stats = {"connections": 0, "refused": 0, "log": []}
+active, released, tokens = [], [], {}
+stats = {"connections": 0, "refused": 0, "most": 0, "log": []}
 TS = 188
 CATCHUP_SECS = 600   # length of catchup.ts
 
-def take():
-    global active
+def take(who):
     with lock:
-        if cfg["limit"] and (active >= cfg["limit"] or time.time() - released < cfg["linger"]):
-            stats["refused"] += 1; return False
-        active += 1; stats["connections"] += 1; return True
+        released[:] = [t for t in released if time.time() - t < cfg["linger"]]
+        if cfg["limit"] and len(active) + len(released) >= cfg["limit"]:
+            if cfg["refuse"] == "oldest" and active:
+                try: active.pop(0).connection.shutdown(2)
+                except OSError: pass
+            else: stats["refused"] += 1; return False
+        active.append(who); stats["connections"] += 1; stats["most"] = max(stats["most"], len(active)); return True
 
-def give():
-    global active, released
-    with lock: active -= 1; released = time.time()
+def give(who):
+    with lock:
+        if who in active: active.remove(who); released.append(time.time())
 
 def spoilt(out, r, share):
     """Damaged before it came to the provider: nothing is missing, but in some of the packets there's something else."""
@@ -69,10 +76,10 @@ class H(BaseHTTPRequestHandler):
 
     def do_GET(self):
         u = urlparse(self.path); q = {k: v[0] for k, v in parse_qs(u.query).items()}; p = u.path
-        if p == "/_stats": return self.js(stats | {"active": active})
-        if p == "/_reset": stats.update(connections=0, refused=0, log=[]); return self.js(cfg)
+        if p == "/_stats": return self.js(stats | {"active": len(active)})
+        if p == "/_reset": stats.update(connections=0, refused=0, most=0, log=[]); return self.js(cfg)
         if p == "/_set":
-            for k, v in q.items(): cfg[k] = float(v)
+            for k, v in q.items(): cfg[k] = v if k == "refuse" else float(v)
             return self.js(cfg)
         if p == "/player_api.php": return self.api(q)
         if p == "/xmltv.php": return self.guide()
@@ -88,10 +95,12 @@ class H(BaseHTTPRequestHandler):
         if p.startswith("/t/"):
             real = tokens.pop(p.split("/")[2], None)
             if not real: return self.no(403)
-            if not take(): return self.no(401)
+            if not take(self):
+                if cfg["refuse"] != "page": return self.no(401)
+                self.close_connection = True; return self.raw(b"<html>Too many connections</html>", "text/html")
             try: self.stream(urlparse(real).path)
-            except (BrokenPipeError, ConnectionResetError): pass
-            finally: give(); self.close_connection = True
+            except (BrokenPipeError, ConnectionResetError, OSError): pass
+            finally: give(self); self.close_connection = True
             return
         self.no(404)
 
@@ -141,21 +150,23 @@ class H(BaseHTTPRequestHandler):
         # Films and episodes in several languages.
         if re.search(r"/9[05][12]\.mkv$", p): f = os.path.join(media, "words.mkv")
         if re.search(r"/930\.", p): f = os.path.join(media, "hevc." + ext)
-        size = os.path.getsize(f); a = 0
-        r = re.match(r"bytes=(\d+)-", self.headers.get("Range", ""))
-        if r: a = int(r.group(1))
-        if a >= size: self.send_response(416); self.end_headers(); return
+        size = os.path.getsize(f) - int(cfg["size"]); a, z = 0, size
+        r = re.match(r"bytes=(\d+)-(\d*)", self.headers.get("Range", "")) if not cfg["whole"] else None
+        if r: a = int(r.group(1)); z = min(size, int(r.group(2)) + 1) if r.group(2) else size
+        if a >= size: self.send_response(416); self.send_header("Content-Length", "0"); self.send_header("Connection", "close"); self.end_headers(); return
         self.send_response(206 if r else 200)
         self.send_header("Content-Type", "video/mp4"); self.send_header("Accept-Ranges", "bytes")
-        if r: self.send_header("Content-Range", f"bytes {a}-{size-1}/{size}")
-        self.send_header("Content-Length", str(size - a)); self.send_header("Connection", "close"); self.end_headers()
+        if r: self.send_header("Content-Range", f"bytes {a}-{z-1}/{size}")
+        self.send_header("Content-Length", str(z - a)); self.send_header("Connection", "close"); self.end_headers()
         with open(f, "rb") as fh:
-            fh.seek(a); sent = 0
-            while True:
-                b = fh.read(65536)
+            fh.seek(a); sent = 0; due = time.time()
+            while sent < z - a:
+                b = fh.read(min(65536, z - a - sent))
                 if not b: return
                 if cfg["drop"] and sent > cfg["drop"]: self.connection.close(); return
                 self.wfile.write(b); sent += len(b)
+                rate = cfg["rate"] if sent >= (z - a) * cfg["first"] else cfg["full"]
+                if rate: due = max(due, time.time() - 0.1) + len(b) / rate; time.sleep(max(0, due - time.time()))
 
     # ---- catalogue ----
     CH = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../Screenshots/catalogue.json")))

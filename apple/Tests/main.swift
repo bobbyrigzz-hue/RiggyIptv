@@ -1106,6 +1106,56 @@ do {
     var jump = flow(1, 25e6); jump.came(1_000, at: 5, clock: 40.1); check(jump.speeds(clock: 41) == nil, "another place begins anew"); jump.rested(); check(jump.speeds(clock: 60) == nil, "nothing was wanted")
 }
 
+// A film that comes in several pieces at a time
+do {
+    typealias S = Pieces.Span
+    var p = Pieces(size: 1_000); eq(p.gaps, [S(from: 0, to: 1_000)], "nothing is there")
+    p.add(S(from: 100, to: 200)); p.add(S(from: 400, to: 500)); p.add(S(from: 200, to: 250)); p.add(S(from: 7, to: 7))
+    eq(p.done, [S(from: 100, to: 250), S(from: 400, to: 500)], "two that touch are one"); eq(p.gaps, [S(from: 0, to: 100), S(from: 250, to: 400), S(from: 500, to: 1_000)], "what's missing")
+    check(p.bytes == 250 && !p.isWhole, "a quarter of it")
+    // The next connection takes the first part that nobody is at, and then half of the longest.
+    let a = p.next(busy: [S(from: 20, to: 100)], least: 50), b = p.next(busy: [S(from: 0, to: 100), S(from: 250, to: 400), S(from: 500, to: 1_000)], least: 50)
+    check(a?.span == S(from: 0, to: 20) && a?.from == nil, "the first that nobody is at: \(String(describing: a))"); check(b?.span == S(from: 750, to: 1_000) && b?.from == 2, "half of the longest: \(String(describing: b))")
+    check(p.next(busy: [S(from: 0, to: 100), S(from: 250, to: 400), S(from: 910, to: 1_000)], least: 100)?.span == S(from: 500, to: 910), "that one"); var q = p; q.add(S(from: 0, to: 900))
+    check(q.next(busy: [S(from: 900, to: 1_000)], least: 60) == nil && q.next(busy: [], least: 60)?.span == S(from: 900, to: 1_000), "it isn't worth it for a little"); q.add(S(from: 890, to: 1_000)); check(q.isWhole && q.gaps.isEmpty, "all of it")
+    check(Pieces().next(busy: [], least: 1) == nil && !Pieces().isWhole, "how large it is isn't known"); eq((try? JSONDecoder().decode(Pieces.self, from: JSONEncoder().encode(p))) ?? Pieces(), p, "written down and read again")
+    // Whatever the order in which they come, in the end it's whole, and every byte is counted once.
+    var seed: UInt64 = 7; func die(_ n: Int64) -> Int64 { seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407; return Int64((seed >> 33) % UInt64(n)) }
+    for _ in 0..<40 {
+        var r = Pieces(size: 5_000), map = [Bool](repeating: false, count: 5_000)
+        for _ in 0..<60 { let f = die(5_000), t = min(5_000, f + die(400)); r.add(S(from: f, to: t)); for i in f..<t { map[Int(i)] = true } }
+        check(r.bytes == Int64(map.filter { $0 }.count) && r.gaps.reduce(0) { $0 + $1.count } == 5_000 - r.bytes, "counted once")
+        while let n = r.next(busy: [], least: 1) { r.add(n.span) }; check(r.isWhole && r.done == [S(from: 0, to: 5_000)], "whole")
+    }
+    for (s, r) in [("bytes 100-199/1000", (100, 1_000)), ("bytes=0-9/10", (0, 10)), ("Bytes 5-6/ 70", (5, 70))] as [(String, (Int64, Int64))] { let g = Pieces.read(s); check(g?.from == r.0 && g?.size == r.1, s) }
+    for s in [nil, "", "bytes */1000", "bytes 1-2/*", "bytes 900-/800", "1/2-3"] as [String?] { check(Pieces.read(s) == nil, "\(s ?? "nothing") says nothing") }
+
+    var pace = Pace(); for i in 0...100 { pace.came(100_000, clock: Double(i) / 10) }; let even = pace.speed(over: 5, clock: 10); check(abs(even - 1e6) < 6e4, "a million a second: \(even)")
+    check(pace.speed(over: 5, clock: 13) < 5e5 && pace.speed(over: 5, clock: 40) < 1e5 && Pace().speed(over: 5, clock: 3) == 0, "nothing came any more")
+
+    /// A provider that slows down: how long it takes for so much, and how often it was asked. `share`: of what's asked for comes fast.
+    func fetch(_ size: Double, fast: Double, slow: Double, share: Double, line: Double = .infinity, wait: Double = 2.5, asks: Bool = true) -> (took: Double, asked: Int) {
+        var s = Slowdown(), t = 0.0, got = 0.0, asked = 1, began = 0.0, from = 0.0, pace = Pace(), best = 0.0
+        while got < size, t < 20_000 {
+            t += 0.5; if t < began { continue }
+            let n = min(line, got - from < share * (size - from) ? fast : slow) * 0.5; got += n; pace.came(Int64(n), clock: t)
+            if t - began > 3 { best = max(best, pace.speed(over: 4, clock: t)) }
+            if asks, s.asksAgain(now: pace.speed(over: 6, clock: t), just: pace.speed(over: 2, clock: t), best: best, age: t - began, brought: Int64(got - from), left: Int64(size - got), clock: t) { asked += 1; began = t + wait; from = got; pace = Pace(); best = 0 }
+        }
+        return (t, asked)
+    }
+    let slows = fetch(2e9, fast: 1.2e7, slow: 1.2e6, share: 0.2), was = fetch(2e9, fast: 1.2e7, slow: 1.2e6, share: 0.2, asks: false)
+    print("  a film of 2 GB, a fifth of it fast: \(slows), without asking again: \(was)"); check(slows.took < was.took / 4 && slows.asked < 30, "it's asked for again: \(slows)")
+    let steady = fetch(1e9, fast: 5e6, slow: 5e6, share: 1); check(steady.asked == 1, "as fast as ever: \(steady)")
+    // One that lets nobody in again for minutes: that's not worth it, and it isn't tried again and again.
+    let strict = fetch(2e9, fast: 1.2e7, slow: 5e6, share: 0.05, wait: 90), left = fetch(2e9, fast: 1.2e7, slow: 5e6, share: 0.05, asks: false)
+    print("  one that lets nobody in for a minute and a half: \(strict), without asking again: \(left)"); check(strict.asked <= 4 && strict.took < left.took + 200, "it isn't asked again and again: \(strict)")
+
+    eq([1, 2, 2, 3, 3, 4, 5, 8, 0, 100].enumerated().map { Lanes.count(allowed: $0.element, others: [0, 0, 1, 0, 2, 0, 0, 1, 0, 0][$0.offset]) }, [1, 2, 1, 2, 1, 3, 4, 4, 1, 4], "how many at a time")
+    eq([Lanes.left(9_000_000, at: 1_000_000), Lanes.left(600_000_000, at: 10_000_000), Lanes.left(6_100_000_000, at: 1_000_000), Lanes.left(5, at: 0)], ["less than a minute left", "1 min left", "1 h 42 min left", nil], "how long it still takes")
+    eq([950, 480_000, 994_000, 1_240_000, 9_800_000, 24_600_000].map { Lanes.speed($0) }, ["1 KB/s", "480 KB/s", "994 KB/s", "1.2 MB/s", "9.8 MB/s", "25 MB/s"], "how fast")
+}
+
 // Loud and quiet channels, equally loud
 do {
     struct Dice { var state: UInt64; mutating func next() -> Double { state &+= 0x9E37_79B9_7F4A_7C15; var z = state; z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9; z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB; return Double((z ^ (z >> 31)) >> 11) / 9_007_199_254_740_992 } }

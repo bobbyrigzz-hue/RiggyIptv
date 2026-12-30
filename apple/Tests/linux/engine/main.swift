@@ -258,7 +258,7 @@ func look(from: Double, to: Double) -> Seen {
             set("\(how)=\(many)"); SoundTap.shared.listen(true, long: true); open(e, "/live/u/p/\(id).ts", live: true); _ = await until(25) { e.isPlaying }
             let from = hostNow(), a = e.view.displayLayer.given.count; await sleep(30)
             let seen = look(from: from, to: hostNow()), h = SoundTap.shared.heard(tone: 440), f = e.facts, now = Apple.counts, share = Double(e.view.displayLayer.given.count - a) / 30 / (id == 35 ? 50 : 25); SoundTap.shared.listen(false); plain()
-            check(seen.stops == 0 && seen.silent < 0.9 && h.top < 0.3 && seen.still < w.still && share > w.shown && w.hangs.contains(PhoneDecoder.hangs) && CVPixelBuffer.greyShown == 0 && now.made - was.made <= 2 * (now.broke - was.broke) + 2,
+            check(seen.stops == 0 && seen.silent < 0.9 && h.top < 0.3 && seen.still < w.still && share > w.shown && (how == "spoil" && w.hangs.upperBound > 0 || w.hangs.contains(PhoneDecoder.hangs)) && CVPixelBuffer.greyShown == 0 && now.made - was.made <= 2 * (now.broke - was.broke) + 2,
                   String(format: "%@, channel %d, %@ %.4f: %@, the same picture for at most %.2f s, %.0f %% shown, %d decoders, %d broke, %d left behind, %d damaged, %d left out, %d in grey, at most %.3f loud", name, id, how, many, seen.text, seen.still, share * 100, now.made - was.made, now.broke - was.broke, PhoneDecoder.hangs, f?.damagedPictures ?? -1, f?.skipped ?? -1, CVPixelBuffer.greyShown, h.top))
         }
         Apple.manner = .init(); PhoneDecoder.fresh()

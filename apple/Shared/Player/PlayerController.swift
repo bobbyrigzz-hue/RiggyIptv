@@ -188,6 +188,7 @@ final class PlayerController: ObservableObject {
         loadTask?.cancel()
         stopEngines()
         #if os(iOS)
+        DownloadManager.shared.watches(false, by: self)
         DownloadManager.shared.hold(false, by: self)
         #endif
     }
@@ -647,6 +648,7 @@ final class PlayerController: ObservableObject {
         #if os(iOS)
         // One connection at a time: a running download waits while something plays from the same provider.
         let online = candidates.first?.hasPrefix("file:") != true
+        DownloadManager.shared.watches(online, by: self)
         DownloadManager.shared.hold(online && model.oneConnection(item.ref), by: self)
         #endif
         // Pressing "next channel" quickly only opens the channel it ends on.

@@ -196,15 +196,29 @@ struct DownloadsScreen: View {
             SoftScroll {
                 VStack(alignment: .leading, spacing: 14) {
                     storage
+                    if dl.isBusy { Text("Downloads are fastest while this app is open. They go on when you leave it.").font(.system(size: 13)).foregroundColor(Theme.dim).padding(.horizontal, 8) }
                     LazyVStack(spacing: 2) { ForEach(dl.records) { row($0) } }
                 }
                 .padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 40)
                 .frame(maxWidth: 820).frame(maxWidth: .infinity)
             }
+            // The phone would go to sleep, and then iOS takes over, which is slower.
+            .onAppear { stayAwake() }.onDisappear { if model.player == nil { UIApplication.shared.isIdleTimerDisabled = false } }
+            .onChange(of: dl.isBusy) { _ in stayAwake() }
             .confirmationDialog("Delete “\(throwing?.title ?? "")”?", isPresented: Binding(get: { throwing != nil }, set: { if !$0 { throwing = nil } }), titleVisibility: .visible) {
                 Button("Delete download", role: .destructive) { if let t = throwing { dl.delete(t.ref) }; throwing = nil }
             }
         }
+    }
+
+    private func stayAwake() { if dl.isBusy { UIApplication.shared.isIdleTimerDisabled = true } else if model.player == nil { UIApplication.shared.isIdleTimerDisabled = false } }
+
+    /// "43%, 12 MB/s, 3 min left"
+    private func saving(_ r: DownloadRecord, _ p: Double) -> String {
+        guard p >= 0 else { return "Starting…" }
+        var all = ["\(Int(p * 100))%"]
+        if let h = dl.haste[r.id] { if h.speed > 1000 { all.append(Lanes.speed(h.speed)) }; if let l = Lanes.left(h.left, at: h.speed) { all.append(l) } }
+        return all.joined(separator: ", ")
     }
 
     /// How much room the downloads take, and how much is left.
@@ -248,7 +262,7 @@ struct DownloadsScreen: View {
                         if !r.subtitle.isEmpty { Text(r.subtitle.plainFacts).font(.system(size: 13)).foregroundColor(Theme.dim).lineLimit(1) }
                         if let p {
                             if p >= 0 { Meter(value: p, lit: true, height: 4) }
-                            Text(p >= 0 ? "Saving, \(Int(p * 100))%" : "Saving…").font(.system(size: 13)).monospacedDigit().foregroundColor(Theme.muted)
+                            Text(saving(r, p)).font(.system(size: 13)).monospacedDigit().foregroundColor(Theme.muted)
                         } else if r.isQueued {
                             Text(dl.isHeld ? "Waits while you watch" : "In the queue").font(.system(size: 13)).foregroundColor(Theme.muted)
                         } else if r.isDone {

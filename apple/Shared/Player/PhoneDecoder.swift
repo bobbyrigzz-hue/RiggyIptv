@@ -213,17 +213,20 @@ extension PhoneDecoder {
     private static let lock = NSLock()
     private nonisolated(unsafe) static var stuck = 0
     private nonisolated(unsafe) static var known: Bool?
-    private static let key = "decoderFrail", system = ProcessInfo.processInfo.operatingSystemVersionString
+    /// How often that was, with this system and this version of the app.
+    private static let key = "decoderFrail", here = "\(ProcessInfo.processInfo.operatingSystemVersionString), \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "")"
+    private static var times: Int { let a = UserDefaults.standard.stringArray(forKey: key) ?? []; return a.first == here ? Int(a.last ?? "") ?? 0 : 0 }
 
     /// It didn't answer any more, and was left behind with all that it held.
     fileprivate static func wasStuck(atDamaged: Bool) {
-        lock.lock(); stuck += 1; if atDamaged { known = true }; lock.unlock()
-        if atDamaged { UserDefaults.standard.set(system, forKey: key) }
+        lock.lock(); defer { lock.unlock() }
+        stuck += 1
+        if atDamaged { known = true; UserDefaults.standard.set([here, "\(times + 1)"], forKey: key) }
     }
-    /// On this phone and with this system it didn't come back from a damaged picture before.
+    /// It didn't come back from a damaged picture: since the app was started, or twice before.
     static var isFrail: Bool {
         lock.lock(); defer { lock.unlock() }
-        if known == nil { known = UserDefaults.standard.string(forKey: key) == system }
+        if known == nil { known = times >= 2 }
         return known == true
     }
     /// It did in the end, and has let go of it.

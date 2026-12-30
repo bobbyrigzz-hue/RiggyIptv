@@ -240,6 +240,10 @@ final class AppModel: ObservableObject {
                 return (try? self.repo.streamUrls(p, ref, format: self.settings.liveFormat))?.first.flatMap(URL.init(string:))
             }
         }
+        DownloadManager.shared.connections = { [weak self] ref in
+            guard let self, let p = await self.playlists.first(where: { $0.id == ref.playlistId }), p.type == .xtream, let a = try? await self.repo.auth(p, .fresh) else { return nil }
+            return (a.maxConnections, a.activeConnections)
+        }
         DownloadManager.shared.startNext()
         #endif
     }
@@ -1145,7 +1149,7 @@ final class AppModel: ObservableObject {
                 throw UserFacingError("The playlist for this item was deleted.")
             }
             try DownloadManager.shared.start(item, urls: try repo.streamUrls(p, item.ref, format: settings.liveFormat))
-            show(player != nil && oneConnection(item.ref) ? "“\(item.title)” will download when you stop watching." : "Downloading “\(item.title)”. It keeps going if you leave the app.")
+            show(player != nil && oneConnection(item.ref) ? "“\(item.title)” will download when you stop watching." : "Downloading “\(item.title)”. That's fastest while the app is open, and it goes on when you leave.")
         } catch {
             show((error as? UserFacingError)?.message ?? "This video can't be downloaded.", error: true)
         }

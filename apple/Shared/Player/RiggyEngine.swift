@@ -1132,7 +1132,8 @@ private final class Session {
         /// Something went into the decoder since it was made or emptied.
         var used = false
         /// These are a lot of work for FFmpeg's, and what it makes of damaged ones in HEVC isn't any better than what the phone's does.
-        func isLarge(_ w: Int, _ h: Int) -> Bool { hevc || w * h > 1920 * 1200 }
+        /// Where that one doesn't get any it's the other way round, as long as they aren't too large for FFmpeg's.
+        func isLarge(_ w: Int, _ h: Int) -> Bool { w * h > 1920 * 1200 || hevc && !PhoneDecoder.isFrail }
         var rule = PictureRule(known: known, large: isLarge(Int(par.pointee.width), Int(par.pointee.height)))
         let hands = Int32(max(2, ProcessInfo.processInfo.activeProcessorCount - 1))
         var hw: UnsafeMutablePointer<AVBufferRef>?
@@ -1154,8 +1155,8 @@ private final class Session {
         var doubts: [Int] = [], usual = 0.0, looked = -9.0
         /// It's better to go on with another decoder.
         var broken = false
-        /// FFmpeg's was begun without a key picture: up to then it's looked at whether it knows enough by now.
-        var blind = 0.0
+        /// Since when all that FFmpeg's makes has been grey.
+        var greySince = 0.0
         /// Where the last one belongs that was given to the decoder, or the first of all; and that everything ends with it.
         var lastAt: Double?, endsHere = false
         /// All since the last key picture. When the app was away for a moment its decoder is gone, and a new one can only go on from there:
@@ -1226,10 +1227,14 @@ private final class Session {
                 // 8: AV_FRAME_FLAG_INTERLACED
                 show(t, byPhone: byPhone, interlaced: frame.pointee.flags & 8 != 0) {
                     let pb = pixelBuffer(frame, &sws, &pool, &poolSize)
-                    guard blind > 0, let pb else { return pb }
+                    guard hevc, let pb else { return pb }
+                    // It paints them grey as well where it doesn't know enough: after a damaged one, or without a key picture at first.
+                    let g = grey(pb), now = ticking()
                     // 2: AV_FRAME_FLAG_KEY
-                    if frame.pointee.flags & 2 != 0 || ticking() > blind { blind = 0 }
-                    return blind > 0 && grey(pb) > 0.12 ? nil : pb
+                    if frame.pointee.flags & 2 != 0 { usual = g }
+                    if g <= max(0.12, 2 * usual + 0.05) { greySince = 0; return pb }
+                    if greySince == 0 { greySince = now }
+                    return now - greySince < 10 ? nil : pb
                 }
             }
         }
@@ -1333,7 +1338,7 @@ private final class Session {
             if s != serial {
                 serial = s; flushedAtEnd = false; ahead = []; rule.begins(at: ticking()); used = false; hurtNext = false; endsHere = false
                 if let ctx { avcodec_flush_buffers(ctx) }
-                phone?.leave(wait: 0.3); phone = nil; order.begin(); bad = false; good = 0; taken = false; lastAt = nil; blind = 0; locked { _underWay = false }
+                phone?.leave(wait: 0.3); phone = nil; order.begin(); bad = false; good = 0; taken = false; lastAt = nil; greySince = 0; locked { _underWay = false }
                 kept.clear(); again.clear(); seen = -.infinity; upTo = -.infinity; notBefore = 0
             }
             let clock = ticking(), size = Int(pkt.pointee.size), t = seconds(pkt.pointee.pts != NOPTS ? pkt.pointee.pts : pkt.pointee.dts, st)
@@ -1380,7 +1385,7 @@ private final class Session {
             var step = rule.next(key: key, at: pkt.pointee.pts != NOPTS ? t : nil, behind: behind, clock: clock)
             // No key picture for a long time, or none that's whole. The phone's decoder doesn't come back from one that has nothing to go by;
             // FFmpeg's makes something of it.
-            if step == .begin, direct, !key { step = .renew(byPhone: false); rule.soft(); blind = clock + 10 }
+            if step == .begin, direct, !key { step = .renew(byPhone: false); rule.soft() }
             #if DEBUG
             if step != stepBefore { stepBefore = step; note(String(format: "%@ at %.2f, %.2f behind%@", "\(step)", t ?? 0, behind, key ? ", a key" : "")) }
             #endif
