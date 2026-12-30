@@ -3,3 +3,4 @@ iPhone 17 Pro
 of 379 programs 59 were sent away in 49 s
 load 221 443 276 | 69.6 amsengagementd, 49.6 mds, 32.3 diagnosticd, 26.7 provjobd3964315435, 22.8 duetexpertd, 21.1 apsd, 18.8 triald, 18.6 diagnosticd, 15.6 IntelligencePlatformComputeS, 14.9 trustd, 14.4  14.4 xpcproxy_sim, 12.9 spindump, 12.5 logd, 3.2 TrialArchivingService
 load 69 333 250 | 47.2 apsd, 44.5 diagnosticd, 36.2 diagnosticd, 35.1 provjobd3964315435, 22.7 amsengagementd, 18.0  18.0 (diskutil), 4.8 trustd, 4.3 diskarbitrationd, 3.5 storagekitd, 3.0 nsurlsessiond, 2.4 securityd, 1.8 logd, 1.8 launchd, 1.4 cfprefsd
+load 42 257 229 | 100.5 diagnosticd, 64.4 apsd, 49.8 diagnosticd, 39.5 nanotimekitcompaniond, 7.0 trustd, 3.2 securityd, 2.4 identityservicesd, 2.4 logd, 2.1 logd_helper, 2.0 dataaccessd, 1.5 cfprefsd, 1.5 diskimagesiod, 1.4 mDNSResponder, 1.2 symptomsd
