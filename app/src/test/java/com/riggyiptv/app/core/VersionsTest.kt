@@ -43,6 +43,8 @@ class VersionsTest {
         assertEquals(listOf("Normal", "HD"), pair.map { it.called })
         assertEquals(small, Versions.lighter(bare, pair, 2160)?.channel)
         assertNull(Versions.lighter(bare, pair, 576))
+        val hdr = ch("UK| LONE STAR FHD HEVC"); val star = listOf(small, hdr, ch("UK| LONE STAR SD"), ch("UK| LONE STAR 4K"))
+        assertEquals("Full HD HEVC", Versions.lighter(star[3], Versions.of(star[3], star))?.called)
     }
 
     @Test fun whereNobodySaysWhoseItIs() {

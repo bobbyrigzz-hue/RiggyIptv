@@ -10,8 +10,9 @@ data class ChannelVersion(
     val called: String,
     /** "4K", "Full HD HEVC". Empty where the name doesn't say. */
     val picture: String,
-    /** About how many megabits a second such a picture takes. */
-    val weight: Double
+    /** About how many megabits a second such a picture takes, and how many lines it has. */
+    val weight: Double,
+    val lines: Int
 )
 
 /** A film that's there with more than one kind of picture. [called]: "4K", "Full HD", or "Normal" where the name doesn't say. */
@@ -50,7 +51,7 @@ object Versions {
             if (n in twice) Names.category(x.c.group).title.let { if (it.isNotEmpty()) name += ", $it" }
             val count = (used[name] ?: 0) + 1
             used[name] = count
-            ChannelVersion(x.c, if (count > 1) "$name $count" else name, picture(x.p), w)
+            ChannelVersion(x.c, if (count > 1) "$name $count" else name, picture(x.p), w, lines(x.p.tags))
         }
     }
 
@@ -61,7 +62,8 @@ object Versions {
     fun lighter(than: Channel, all: List<ChannelVersion>, lines: Int = 0): ChannelVersion? {
         val mine = needs(than, lines)
         val less = all.filter { it.channel.ref.key != than.ref.key && it.weight < mine * 0.8 }
-        return less.filterNot { "RAW" in it.picture }.ifEmpty { less }.maxByOrNull { it.weight }
+        // (Full HD in HEVC is a better picture than HD, though it takes less.)
+        return less.filterNot { "RAW" in it.picture }.ifEmpty { less }.maxWithOrNull(compareBy({ it.lines }, { it.weight }))
     }
 
     /** For one that doesn't play at all: the next best, or whichever there is. */
@@ -107,6 +109,8 @@ object Versions {
         return weight(tags + when { lines > 3000 -> "8K"; lines > 1600 -> "4K"; lines > 1200 -> "QHD"; lines > 900 -> "FHD"; lines > 650 -> "HD"; else -> "SD" })
     }
 
+    private val LINES = mapOf("8K" to 4320, "4K" to 2160, "QHD" to 1440, "FHD" to 1080, "HD" to 720, "SD" to 576)
+    private fun lines(tags: List<String>): Int = tags.firstNotNullOfOrNull { LINES[it] } ?: 700
     private val SIZES = mapOf("8K" to 60.0, "4K" to 24.0, "QHD" to 14.0, "FHD" to 8.0, "HD" to 5.0, "SD" to 2.5)
     private fun weight(tags: List<String>): Double {
         var w = tags.firstNotNullOfOrNull { SIZES[it] } ?: 6.0
