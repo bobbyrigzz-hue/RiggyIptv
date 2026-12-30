@@ -72,6 +72,9 @@ struct RiggyApp: App {
         }
         .onChange(of: phase) { p in
             if p == .active { model.refreshVpn(); model.refreshReminders(); model.freshen() }
+            #if os(iOS)
+            if p == .active { model.clearWatched() }
+            #endif
             // Locked categories lock again when the app is left (but not while something is playing in picture in picture).
             if p == .background && model.player == nil { model.lockAgain() }
         }

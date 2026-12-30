@@ -337,6 +337,8 @@ struct AppSettings: Codable, Equatable {
     var lanes: Int = 0
     /// Films are saved over mobile data as well, not only over Wi-Fi.
     var savesOnMobile: Bool = true
+    /// A day after a download was watched to the end it's deleted.
+    var clearsWatched: Bool = false
     /// By how many milliseconds the sound is later than the picture, for everything and for some channels and films besides.
     var lips: Int = 0
     var lipsOf: [String: Int] = [:]
@@ -373,6 +375,7 @@ extension AppSettings {
         openLast = try c.decodeIfPresent(Bool.self, forKey: .openLast) ?? openLast
         lanes = min(Lanes.most, max(0, try c.decodeIfPresent(Int.self, forKey: .lanes) ?? 0))
         savesOnMobile = try c.decodeIfPresent(Bool.self, forKey: .savesOnMobile) ?? savesOnMobile
+        clearsWatched = try c.decodeIfPresent(Bool.self, forKey: .clearsWatched) ?? clearsWatched
         lips = try c.decodeIfPresent(Int.self, forKey: .lips) ?? 0
         lipsOf = try c.decodeIfPresent([String: Int].self, forKey: .lipsOf) ?? [:]
         soundIn = try c.decodeIfPresent(String.self, forKey: .soundIn) ?? ""

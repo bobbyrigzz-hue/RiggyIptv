@@ -5,29 +5,9 @@ import UIKit
 import UserNotifications
 #endif
 
-/// A movie or episode saved on the device for watching without internet.
-struct DownloadRecord: Codable, Identifiable, Equatable {
-    var ref: MediaRef
-    var title: String
-    var subtitle: String = ""
-    var image: String = ""
-    var parentId: String = ""
-    /// File name inside the downloads folder. Empty until the download has finished.
-    var fileName: String = ""
-    var bytes: Int64 = 0
-    var addedAt: Int = 0
-    /// Set when the last attempt failed; cleared when it is retried.
-    var failure: String = ""
-    /// Waiting for its turn (one download at a time), or for the player to finish.
-    var queued: Bool? = nil
-    /// True when the connection dropped part-way and the download will carry on from where it stopped.
-    var waitingForNetwork: Bool? = nil
-
-    var id: String { ref.key }
-    var isDone: Bool { !fileName.isEmpty }
-    var isQueued: Bool { queued == true && !isDone }
-
-    var playItem: PlayItem { PlayItem(ref: ref, title: title, subtitle: subtitle, image: image, parentId: parentId) }
+extension DownloadRecord {
+    /// For the player, and for asking for it again.
+    var playItem: PlayItem { PlayItem(ref: ref, title: title, subtitle: subtitle, image: image, parentId: parentId, poster: poster ?? "") }
 }
 
 /// Saves movies and episodes on the phone. Files live in Application Support (not backed up to iCloud) and play with no network.
@@ -239,6 +219,7 @@ final class DownloadManager: NSObject, ObservableObject {
         if isRunning(item.ref.key) { return }
         var rec = record(item.ref) ?? DownloadRecord(ref: item.ref, title: item.title, subtitle: item.subtitle,
                                                      image: item.image, parentId: item.parentId, addedAt: nowMs())
+        rec.poster = item.poster.isBlank ? nil : item.poster
         rec.failure = ""
         rec.fileName = ""
         rec.waitingForNetwork = nil
@@ -622,27 +603,26 @@ final class DownloadManager: NSObject, ObservableObject {
         came[key] = nil
     }
 
-    func cancel(_ ref: MediaRef) {
-        drop(ref.key)
-        records.removeAll { $0.id == ref.key && !$0.isDone }
-        save()
-        startNext()
-        settles()
-    }
+    /// Stops these, and what there is of them is gone. Those that are finished stay.
+    func cancel(_ refs: MediaRef...) { cancel(refs) }
+    func cancel(_ refs: [MediaRef]) { remove(Set(refs.map(\.key)), finished: false) }
+    func delete(_ refs: MediaRef...) { delete(refs) }
+    func delete(_ refs: [MediaRef]) { remove(Set(refs.map(\.key)), finished: true) }
+    func deleteAll() { delete(records.map(\.ref)) }
 
-    func delete(_ ref: MediaRef) {
-        drop(ref.key)
-        if let r = record(ref), r.isDone {
-            try? FileManager.default.removeItem(at: Self.folder.appendingPathComponent(r.fileName))
+    private func remove(_ keys: Set<String>, finished: Bool) {
+        let gone = records.filter { keys.contains($0.id) && (finished || !$0.isDone) }
+        guard !gone.isEmpty else { return }
+        // (All of them first: the next one only starts when it's known which are left.)
+        for r in gone {
+            drop(r.id)
+            if r.isDone { try? FileManager.default.removeItem(at: Self.folder.appendingPathComponent(r.fileName)) }
         }
-        records.removeAll { $0.id == ref.key }
+        let ids = Set(gone.map(\.id))
+        records.removeAll { ids.contains($0.id) }
         save()
         startNext()
         settles()
-    }
-
-    func deleteAll() {
-        for r in records { delete(r.ref) }
     }
 
     // MARK: resuming
@@ -914,11 +894,15 @@ extension DownloadManager {
 
 #if DEBUG
 extension DownloadManager {
-    /// For a picture of the page: one that's being saved, one that waits and one that's there.
-    func pretend(_ films: [Movie]) {
+    /// For a picture of the page: one that's being saved, one that waits, one that's there, and a series of which the last episode waits.
+    func pretend(_ films: [Movie], _ episodes: [PlayItem]) {
         records = films.prefix(3).enumerated().map { i, m in
             DownloadRecord(ref: m.ref, title: m.name, image: m.poster, fileName: i == 2 ? "there.mkv" : "", bytes: i == 2 ? 2_140_000_000 : 0, addedAt: nowMs(), queued: i == 1 ? true : nil)
         }
+        let show = episodes.enumerated().map { i, e in
+            DownloadRecord(ref: e.ref, title: e.title, subtitle: e.subtitle, image: e.image, parentId: e.parentId, poster: e.poster, fileName: i < episodes.count - 1 ? "there.mkv" : "", bytes: 640_000_000 + Int64(i % 3) * 31_000_000, addedAt: nowMs(), queued: i == episodes.count - 1 ? true : nil)
+        }
+        records.insert(contentsOf: show.reversed(), at: min(2, records.count))
         guard let first = records.first else { return }
         progress = [first.id: 0.43]; haste = [first.id: Haste(speed: 12_400_000, left: 2_230_000_000, lanes: 3)]
     }

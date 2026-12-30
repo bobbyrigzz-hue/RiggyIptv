@@ -139,7 +139,33 @@ enum SelfTest {
         model.playMovie(film); await moving("download plays offline")
         player?.seek(toFraction: 0.6); await moving("skip in a download")
         model.closePlayer()
+        await offline(model)
         await set("linger=1")
+    }
+    /// The first and the third episode of a series are downloaded, and then there's no internet: one follows the other.
+    private static func offline(_ model: AppModel) async {
+        let dl = DownloadManager.shared
+        guard let s = model.series.value?.series.first else { return check(false, "a series") }
+        await set("limit=1&linger=0.3&rate=0")
+        model.ensureSeasons(s); _ = await until(20) { model.seasons[s.id]?.value != nil }
+        let all = (model.seasons[s.id]?.value ?? []).flatMap(\.episodes)
+        guard all.count > 2 else { return check(false, "its episodes") }
+        model.download(s, [all[0], all[2]])
+        let there = await until(90) { [all[0], all[2]].allSatisfy { dl.record($0.ref)?.isDone == true } }
+        let line = Kept.lines(dl.records).first { $0.id == s.id }
+        check(there != nil && line?.records.map(\.id) == [all[0].ref.key, all[2].ref.key], "two episodes are downloaded, and together on the page (\(dl.records.map { $0.failure }) {\(dl.lastFailure)})")
+        await set("down=1"); model.seasons = [:]
+        guard let first = dl.record(all[0].ref) else { return }
+        model.playDownload(first); await moving("a downloaded episode without internet")
+        let known = await until(45) { player?.items.count == 2 }
+        player?.seek(toFraction: 0.97)
+        let next = await until(60) { player?.current?.ref.key == all[2].ref.key }
+        await moving("the next downloaded episode follows by itself, without internet")
+        check(known != nil && next != nil && Kept.watched(dl.records, model.history).map(\.id) == [all[0].ref.key], "it was the third, and the first counts as watched")
+        model.closePlayer()
+        await set("down=0")
+        dl.delete([all[0].ref, all[2].ref])
+        check(!dl.records.contains { $0.parentId == s.id }, "both are deleted at once")
     }
 
     /// Three films are begun, and the app is left with one of them half done. Then whoever runs this ends the app (see `closed` in Tests/engine/run_ios.py).

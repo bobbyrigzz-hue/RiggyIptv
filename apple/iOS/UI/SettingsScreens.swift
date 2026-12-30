@@ -216,6 +216,10 @@ struct SettingsScreen: View {
                 Toggle("", isOn: Binding(get: { model.settings.savesOnMobile }, set: { model.setSavesOnMobile($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Download on mobile data")
             }
             RowLine()
+            SettingRow(icon: "trash", title: "Delete after watching", detail: "A day after you've watched a download to the end") {
+                Toggle("", isOn: Binding(get: { model.settings.clearsWatched }, set: { model.setClearsWatched($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Delete after watching")
+            }
+            RowLine()
             VStack(alignment: .leading, spacing: 0) {
                 SettingRow(icon: "arrow.down.circle", title: "Connections for downloads", detail: lanes) { EmptyView() }
                 Segments(options: (0...Lanes.most).map { ($0, $0 == 0 ? "Auto" : "\($0)") }, chosen: model.settings.lanes) { model.setLanes($0) }

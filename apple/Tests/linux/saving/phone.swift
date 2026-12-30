@@ -153,7 +153,7 @@ struct NameParts2 { var title: String }
 @MainActor enum Tidy { static func film(_ n: String) -> NameParts2 { .init(title: n) } }
 extension String { var plainFacts: String { self } }
 enum Http { static let userAgent = "RiggyIPTV"; static func friendly(_ e: Error) -> Error { e } }
-struct PlayItem { var ref: MediaRef, title: String, subtitle = "", image = "", parentId = "" }
+struct PlayItem { var ref: MediaRef, title: String, subtitle = "", image = "", parentId = "", poster = "" }
 enum DemoMode { static func value(_ s: String) -> String? { nil } }
 
 // MARK: going on after the app is left

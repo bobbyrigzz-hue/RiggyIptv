@@ -203,7 +203,7 @@ class H(BaseHTTPRequestHandler):
         if a == "get_series_categories": return self.rows(a, [{"category_id": "1", "category_name": "Drama"}], q)
         if a == "get_series": return self.rows(a, [{"series_id": 200 + i, "name": s[0], "category_id": "1", "cover": f"{base}/art/series-{i+1}.png", "rating": "8.1", "plot": "A coastal town, a missing ship, and a radio that only answers at night."} for i, s in enumerate(self.CH["series"])], q)
         if a == "get_series_info":
-            return self.js({"info": {"plot": "A coastal town, a missing ship, and a radio that only answers at night.", "genre": "Mystery, Drama"}, "seasons": [{"season_number": 1, "name": "Season 1"}], "episodes": {"1": [{"id": str(300 + i), "episode_num": i + 1, "title": t, "season": 1, "container_extension": "mp4", "info": {"duration_secs": 3000, "plot": "New evidence washes ashore."}} for i, t in enumerate(["Pilot", "The Relay", "Dead Air", "Static"])]}})
+            return self.js({"info": {"plot": "A coastal town, a missing ship, and a radio that only answers at night.", "genre": "Mystery, Drama"}, "seasons": [{"season_number": 1, "name": "Season 1"}, {"season_number": 2, "name": "Season 2"}], "episodes": {str(s): [{"id": str(200 + 100 * s + i), "episode_num": i + 1, "title": t, "season": s, "container_extension": "mp4", "info": {"duration_secs": 3000, "plot": "New evidence washes ashore."}} for i, t in enumerate(names)] for s, names in ((1, ["Pilot", "The Relay", "Dead Air", "Static"]), (2, ["Undertow", "Night Tide", "Landfall"]))}})
         if a == "get_simple_data_table":
             i = int(q.get("stream_id", 1)); e = lambda s: base64.b64encode(s.encode()).decode(); out = []
             for s, t, title in shows(i, 5): 

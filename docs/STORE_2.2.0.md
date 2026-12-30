@@ -35,7 +35,8 @@ RiggyIPTV has been redesigned from top to bottom.
 - 4K channels play on when a piece of them is lost on its way, instead of stopping
 - Any channel goes on at once after a gap
 - Faster downloads: several connections at the same time where your subscription has them to spare, with the speed and the time left
-- Download a whole season with one tap, over Wi-Fi only if you like
+- Download a season or a whole series with one tap, over Wi-Fi only if you like
+- Downloaded episodes are together by series and play one after another, without internet too
 - What you watch pauses for a call and goes on after it, and it pauses when your headphones are gone
 - Flick across the small picture to change channel
 

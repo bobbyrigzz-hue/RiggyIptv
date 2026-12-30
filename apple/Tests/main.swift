@@ -1374,6 +1374,31 @@ do {
     var plain = Order<Int>(); check((0..<5).allSatisfy { plain.add($0, at: Double($0), waiting: 0).map(\.what) == [$0] }, "nothing waits where nothing has to")
 }
 
+// Downloads the way they're shown: a series' episodes together, in their order
+do {
+    func film(_ id: Int, _ there: Bool = true) -> DownloadRecord { DownloadRecord(ref: MediaRef(playlistId: "p", kind: .movie, id: "\(id)"), title: "Film \(id)", image: "f\(id)", fileName: there ? "f" : "", bytes: 10, addedAt: 1000) }
+    func part(_ s: String, _ season: Int, _ n: Int, _ there: Bool = true, says: String? = nil) -> DownloadRecord {
+        DownloadRecord(ref: MediaRef(playlistId: "p", kind: .episode, id: "\(s)\(season)\(n)"), title: "E\(n)", subtitle: says ?? "\(s), S\(season) E\(n)", image: "still", parentId: "p|series|\(s)", poster: n == 2 ? "poster" : nil, fileName: there ? "f" : "", bytes: 100, addedAt: 1000)
+    }
+    let p = Kept.place(part("Harbour, South", 2, 13)), old = Kept.place(part("x", 1, 4, says: "Cold Water  ·  S1 E4"))
+    check(p?.series == "Harbour, South" && p?.season == 2 && p?.number == 13 && old?.series == "Cold Water" && old?.season == 1 && old?.number == 4, "which episode it is")
+    check(Kept.place(film(1)) == nil && Kept.place(part("x", 1, 1, says: "The Show")) == nil && Kept.place(part("x", 1, 1, says: "The Show, Sx E1")) == nil, "and where nothing says so")
+    let all = [film(9, false), part("Relay", 2, 1, false), part("Tide", 1, 1), film(8), part("Relay", 1, 10), part("Relay", 1, 2), part("Relay", 1, 1), film(7)], l = Kept.lines(all)
+    eq(l.map(\.series), ["", "Relay", "", "", ""], "a series is one line, where the newest of its episodes is"); eq(l.map(\.id), ["p|movie|9", "p|series|Relay", "p|episode|Tide11", "p|movie|8", "p|movie|7"], "films and a single episode are lines of their own")
+    eq(l[1].records.map(\.title), ["E1", "E2", "E10", "E1"], "its episodes follow one another"); check(l[1].bytes == 300 && l[1].poster == "poster" && l[2].poster == "still", "how much of it is there, and its poster")
+    eq(Kept.episodes(of: "p|series|Relay", in: all).map { Kept.place($0)!.number }, [1, 2, 10], "what can be watched without internet"); check(Kept.episodes(of: "", in: all).isEmpty && Kept.lines([]).isEmpty, "nothing of nothing")
+    // Two that don't say which one they are: the older one first, after the others
+    let odd = [part("A", 1, 7, says: "Something"), part("A", 1, 8, says: "Something"), part("A", 3, 1)]
+    eq(Kept.lines(odd)[0].records.map(\.title), ["E1", "E8", "E7"], "those that don't say come last"); eq(Kept.lines(odd)[0].series, "A", "the name from the one that does")
+    // Watched to the end since it was asked for
+    func seen(_ r: DownloadRecord, _ to: Int, _ at: Int) -> WatchEntry { WatchEntry(ref: r.ref, title: "", positionMs: to, durationMs: 100, updatedAt: at) }
+    let h = [seen(all[3], 97, 2000), seen(all[4], 60, 2000), seen(all[5], 100, 900), seen(all[6], 96, 5000), seen(all[1], 99, 3000)]
+    eq(Kept.watched(all, h).map(\.id), [all[3].id, all[6].id], "watched to the end, not half, not before, and there"); eq(Kept.watched(all, h, before: 2500).map(\.id), [all[3].id], "a while ago"); check(Kept.watched(all, []).isEmpty, "nothing watched")
+    // What older versions saved opens
+    let saved = Data(#"[{"ref":{"playlistId":"p","kind":"movie","id":"3","ext":"","directUrl":"","userAgent":"","referrer":""},"title":"T","subtitle":"","image":"","parentId":"","fileName":"a.mkv","bytes":5,"addedAt":7,"failure":""}]"#.utf8)
+    let back = try? JSONDecoder().decode([DownloadRecord].self, from: saved); check(back?.first?.isDone == true && back?.first?.poster == nil, "older downloads are still there")
+}
+
 #if canImport(CryptoKit)
 // From this phone to the TV
 do {

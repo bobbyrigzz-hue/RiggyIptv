@@ -427,12 +427,13 @@ struct DownloadAction: View {
     }
 }
 
-/// All episodes of a season at once.
+/// All episodes of a season at once, or of all seasons.
 private struct SeasonDownload: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject private var dl = DownloadManager.shared
     @State private var asking = false
     let series: Series
+    let seasons: [Season]
     let season: Season
     var body: some View {
         let all = season.episodes, had = all.map { dl.record($0.ref) }
@@ -449,6 +450,10 @@ private struct SeasonDownload: View {
         }
         .confirmationDialog("Download \(season.name)?", isPresented: $asking, titleVisibility: .visible) {
             Button(left.count == all.count ? "Download \(left.count) episode\(left.count == 1 ? "" : "s")" : "Download the other \(left.count)") { model.download(series, left) }
+            if seasons.count > 1 {
+                let had = Set(dl.records.filter { $0.isDone || $0.failure.isEmpty }.map(\.id)), rest = seasons.flatMap(\.episodes).filter { !had.contains($0.ref.key) }
+                if rest.count > left.count { Button("All \(seasons.count) seasons, \(rest.count) episodes") { model.download(series, rest) } }
+            }
         } message: { Text("They come one after another. Make sure there's enough room on this phone.") }
     }
 }
@@ -479,7 +484,7 @@ struct SeriesPage: View {
                 HStack(spacing: 4) {
                     let saved = model.isFavourite(series.ref)
                     ActionButton(icon: saved ? "heart.fill" : "heart", label: saved ? "Saved" : "Favourite", on: saved) { model.toggleFavourite(series) }
-                    if !seasons.isEmpty { SeasonDownload(series: series, season: seasons[open(seasons)]) }
+                    if !seasons.isEmpty { SeasonDownload(series: series, seasons: seasons, season: seasons[open(seasons)]) }
                     if let u = x.trailerUrl { ActionButton(icon: "play.rectangle", label: "Trailer") { openURL(u) } }
                 }
             }

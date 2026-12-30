@@ -127,11 +127,19 @@ struct DemoScreenRunner: ViewModifier {
         case "favourites": model.section = .favourites
         case "sorting": model.section = .favourites; await Self.rest(1.5); model.sorting = true
         case "recent": model.section = .recent
-        case "downloads":
+        case "downloads", "downloadsopen":
             #if os(iOS)
-            if let m = model.movies.value?.movies { DownloadManager.shared.pretend(m) }
+            if let m = model.movies.value?.movies, let s = model.series.value?.series.first {
+                model.ensureSeasons(s)
+                for _ in 0..<80 where model.seasons[s.id]?.value == nil { await Self.rest(0.25) }
+                let all = (model.seasons[s.id]?.value ?? []).flatMap(\.episodes).prefix(6).map { model.episodeItem(s, $0) }
+                DownloadManager.shared.pretend(m, all)
+                // The first was watched, and half of the second.
+                for (e, far) in zip(all, [99, 45]) where !model.history.contains(where: { $0.ref.key == e.ref.key }) { model.history.append(WatchEntry(ref: e.ref, title: e.title, subtitle: e.subtitle, image: e.image, positionMs: far * 30_000, durationMs: 3_000_000, updatedAt: nowMs() + 1000, parentId: e.parentId)) }
+            }
             #endif
             model.section = .downloads
+            if screen == "downloadsopen" { await Self.rest(2); NotificationCenter.default.post(name: .demoTap, object: nil) }
         case "schedule", "recordings":
             model.section = .live
             await Self.rest(1)

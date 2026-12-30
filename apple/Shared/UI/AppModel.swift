@@ -59,6 +59,8 @@ struct PlayItem: Identifiable, Equatable {
     var subtitle: String = ""
     var image: String = ""
     var parentId: String = ""
+    /// For episodes: the series' poster.
+    var poster: String = ""
     /// Catch-up: when the programme started (ms), if known, so skipping can't go past "now".
     var airedFrom: Int = 0
     var id: String { ref.key }
@@ -958,6 +960,13 @@ final class AppModel: ObservableObject {
     #if os(iOS)
     func setLanes(_ n: Int) { settings.lanes = n; repo.saveSettings(settings); DownloadManager.shared.wished = n }
     func setSavesOnMobile(_ on: Bool) { settings.savesOnMobile = on; repo.saveSettings(settings); DownloadManager.shared.onMobile = on }
+    func setClearsWatched(_ on: Bool) { settings.clearsWatched = on; repo.saveSettings(settings) }
+    /// A day after a download was watched to the end it's thrown away, for those who want that.
+    func clearWatched() {
+        guard settings.clearsWatched else { return }
+        let dl = DownloadManager.shared, on = player == nil ? "" : nowPlayingKey
+        dl.delete(Kept.watched(dl.records, history, before: nowMs() - 86_400_000).filter { $0.id != on }.map(\.ref))
+    }
     /// How many devices the subscription is for, as far as the provider says so.
     var connections: Int { activePlaylist.flatMap { repo.cachedAuth($0.id)?.maxConnections } ?? 0 }
     #endif
@@ -1096,14 +1105,20 @@ final class AppModel: ObservableObject {
         all.flatMap { season in
             season.episodes.map { e in
                 PlayItem(ref: e.ref, title: e.title, subtitle: "\(shownFilm(s.name)), S\(season.number) E\(e.number)",
-                         image: e.image.ifBlank(s.poster), parentId: s.id)
+                         image: e.image.ifBlank(s.poster), parentId: s.id, poster: s.poster)
             }
         }
     }
 
-    /// All the episodes of the series that one belongs to, for one that was opened by itself.
+    /// All the episodes of the series that one belongs to, for one that was opened by itself. Without internet it's those that are downloaded.
     func episodes(around item: PlayItem) async -> [PlayItem]? {
-        guard item.ref.kind == .episode, !item.parentId.isEmpty, let p = playlists.first(where: { $0.id == item.ref.playlistId }) else { return nil }
+        guard item.ref.kind == .episode, !item.parentId.isEmpty else { return nil }
+        if let all = await allEpisodes(around: item) { return all }
+        let there = Kept.episodes(of: item.parentId, in: DownloadManager.shared.records)
+        return there.count > 1 && !Task.isCancelled ? there.map(\.playItem) : nil
+    }
+    private func allEpisodes(around item: PlayItem) async -> [PlayItem]? {
+        guard let p = playlists.first(where: { $0.id == item.ref.playlistId }) else { return nil }
         if p.id == activePlaylist?.id {
             ensureSeries()
             for _ in 0..<120 where series.isLoading { try? await Task.sleep(nanoseconds: 250_000_000) }
@@ -1164,7 +1179,7 @@ final class AppModel: ObservableObject {
     }
 
     func episodeItem(_ s: Series, _ e: Episode) -> PlayItem {
-        PlayItem(ref: e.ref, title: e.title, subtitle: "\(shownFilm(s.name)), S\(e.season) E\(e.number)", image: e.image.ifBlank(s.poster), parentId: s.id)
+        PlayItem(ref: e.ref, title: e.title, subtitle: "\(shownFilm(s.name)), S\(e.season) E\(e.number)", image: e.image.ifBlank(s.poster), parentId: s.id, poster: s.poster)
     }
 
     /// A whole season, one episode after another.
