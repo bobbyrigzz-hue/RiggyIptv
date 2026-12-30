@@ -164,3 +164,28 @@ ran after 0.08 s
 Wed Dec 30 10:35:14 UTC 2026
 /Users/runner/work/_temp/9da9d014-ac3a-4fc1-906a-f1125e039f9b.sh: line 7:  8018 Terminated: 15          ( sleep $s; kill -9 $p 2> /dev/null )
 -- on the Mac
+== 10 tenths of sound, 0 pictures, at once; enough: sound true, picture false
+ 0.00 s: the clock says  0.000, pace 1.0, enough: sound no, picture no
+ 0.18 s: the clock runs
+ 1.06 s: the clock says  0.970, pace 1.0, enough: sound no, picture no
+ 2.01 s: the clock says  1.922, pace 1.0, enough: sound no, picture no
+ 3.06 s: the clock says  2.970, pace 1.0, enough: sound no, picture no
+ 4.06 s: the clock says  3.970, pace 1.0, enough: sound no, picture no
+ 4.06 s: the rest comes
+ 5.08 s: the clock says  4.996, pace 1.0, enough: sound no, picture no
+ 6.01 s: the clock says  5.920, pace 1.0, enough: sound no, picture no
+ran after 0.18 s
+Wed Dec 30 10:35:24 UTC 2026
+/Users/runner/work/_temp/9da9d014-ac3a-4fc1-906a-f1125e039f9b.sh: line 7:  8038 Terminated: 15          ( sleep $s; kill -9 $p 2> /dev/null )
+/Users/runner/work/_temp/9da9d014-ac3a-4fc1-906a-f1125e039f9b.sh: line 7:  8126 Terminated: 15          ( sleep $s; kill -9 $p 2> /dev/null )
+-- in the simulator
+== 1 tenths of sound, 5 pictures; enough: sound false, picture true
+ 0.00 s: the clock says  0.000, pace 1.0, enough: sound no, picture no
+ 0.07 s: the clock runs
+ 1.00 s: the clock says  0.946, pace 1.0, enough: sound no, picture no
+ 2.03 s: the clock says  1.974, pace 1.0, enough: sound no, picture no
+ 3.01 s: the clock says  2.955, pace 1.0, enough: sound no, picture no
+ 4.01 s: the clock says  3.955, pace 1.0, enough: sound no, picture no
+ 4.01 s: the rest comes
+ 5.01 s: the clock says  4.952, pace 1.0, enough: sound no, picture no
+ 6.01 s: the clock says  5.955, pace 1.0, enough: sound no, picture no
