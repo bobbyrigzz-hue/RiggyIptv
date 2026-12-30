@@ -112,3 +112,55 @@ Wed Dec 30 10:34:40 UTC 2026
  0.00 s: the clock says  0.000, pace 1.0, enough: sound no, picture no
  0.15 s: the clock runs
  1.01 s: the clock says  0.923, pace 1.0, enough: sound no, picture no
+ 2.01 s: the clock says  1.923, pace 1.0, enough: sound no, picture no
+ 3.01 s: the clock says  2.922, pace 1.0, enough: sound no, picture no
+ 4.05 s: the clock says  3.958, pace 1.0, enough: sound no, picture no
+ 4.05 s: the rest comes
+ 5.01 s: the clock says  4.923, pace 1.0, enough: sound no, picture no
+ 6.05 s: the clock says  5.956, pace 1.0, enough: sound no, picture no
+ran after 0.15 s
+Wed Dec 30 10:34:51 UTC 2026
+/Users/runner/work/_temp/9da9d014-ac3a-4fc1-906a-f1125e039f9b.sh: line 7:  7423 Terminated: 15          ( sleep $s; kill -9 $p 2> /dev/null )
+-- on the Mac
+== 0 tenths of sound, 10 pictures; enough: sound false, picture true
+ 0.00 s: the clock says  0.002, pace 1.0, enough: sound no, picture yes
+ 0.07 s: the clock runs
+ 1.05 s: the clock says  1.056, pace 1.0, enough: sound no, picture no
+ 2.00 s: the clock says  2.007, pace 1.0, enough: sound no, picture no
+ 3.04 s: the clock says  3.042, pace 1.0, enough: sound no, picture no
+ 4.07 s: the clock says  4.075, pace 1.0, enough: sound no, picture no
+ 4.07 s: the rest comes
+ 5.02 s: the clock says  5.022, pace 1.0, enough: sound no, picture no
+ 6.09 s: the clock says  6.088, pace 1.0, enough: sound no, picture no
+ran after 0.07 s
+Wed Dec 30 10:34:59 UTC 2026
+/Users/runner/work/_temp/9da9d014-ac3a-4fc1-906a-f1125e039f9b.sh: line 7:  7580 Terminated: 15          ( sleep $s; kill -9 $p 2> /dev/null )
+-- on the Mac
+== 3 tenths of sound, 5 pictures, at once; enough: sound false, picture true
+ 0.00 s: the clock says  0.000, pace 1.0, enough: sound no, picture no
+ 0.12 s: the clock runs
+ 1.11 s: the clock says  1.020, pace 1.0, enough: sound no, picture no
+ 2.08 s: the clock says  1.991, pace 1.0, enough: sound no, picture no
+ 3.04 s: the clock says  2.951, pace 1.0, enough: sound no, picture no
+ 4.07 s: the clock says  3.980, pace 1.0, enough: sound no, picture no
+ 4.07 s: the rest comes
+ 5.01 s: the clock says  4.924, pace 1.0, enough: sound no, picture yes
+ 6.06 s: the clock says  5.972, pace 1.0, enough: sound no, picture no
+ran after 0.12 s
+Wed Dec 30 10:35:06 UTC 2026
+/Users/runner/work/_temp/9da9d014-ac3a-4fc1-906a-f1125e039f9b.sh: line 7:  7999 Terminated: 15          ( sleep $s; kill -9 $p 2> /dev/null )
+-- on the Mac
+== 0 tenths of sound, 10 pictures, at once; enough: sound false, picture true
+ 0.00 s: the clock says  0.001, pace 1.0, enough: sound no, picture yes
+ 0.08 s: the clock runs
+ 1.04 s: the clock says  1.041, pace 1.0, enough: sound no, picture no
+ 2.10 s: the clock says  2.096, pace 1.0, enough: sound no, picture no
+ 3.07 s: the clock says  3.069, pace 1.0, enough: sound no, picture no
+ 4.03 s: the clock says  4.035, pace 1.0, enough: sound no, picture no
+ 4.03 s: the rest comes
+ 5.04 s: the clock says  5.040, pace 1.0, enough: sound no, picture yes
+ 6.65 s: the clock says  6.654, pace 1.0, enough: sound no, picture no
+ran after 0.08 s
+Wed Dec 30 10:35:14 UTC 2026
+/Users/runner/work/_temp/9da9d014-ac3a-4fc1-906a-f1125e039f9b.sh: line 7:  8018 Terminated: 15          ( sleep $s; kill -9 $p 2> /dev/null )
+-- on the Mac
