@@ -1,44 +1,12 @@
 // What Apple's decoder does with pictures in HEVC that came damaged: whether it says so, goes on, or never comes back; and what helps then.
-// hang.swift is compiled together with Shared/Core/Hevc.swift and Shared/Player/PhoneDecoder.swift (probe-mac.yml). Arguments: the .ts files.
+// Compiled together with units.swift, Shared/Core/Hevc.swift and Shared/Player/PhoneDecoder.swift (probe-mac.yml). Arguments: "ours" or
+// "theirs" (FFmpeg's way, which spoils it for whatever comes after in the same process), and the .ts files.
 import CoreMedia
 import CoreVideo
 import Foundation
 import VideoToolbox
 
 setvbuf(stdout, nil, _IOLBF, 0)
-func now() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1e9 }
-struct Random { var s: UInt64; mutating func next() -> Double { s = s &* 6364136223846793005 &+ 1442695040888963407; return Double(s >> 33) / Double(1 << 31) } }
-
-/// A picture as it came, and whether a part of it was lost on the way.
-struct Unit { var d: [UInt8]; var at: Double; var hurt: Bool }
-
-/// The pictures in a .ts file, of which so many packets in a thousand are lost.
-func pictures(_ path: String, lose: Double, seed: UInt64) -> [Unit] {
-    let d = [UInt8](FileManager.default.contents(atPath: path)!), n = d.count / 188
-    var count: [Int: Int] = [:]
-    for i in 0..<n { count[Int(d[i * 188 + 1] & 31) << 8 | Int(d[i * 188 + 2]), default: 0] += 1 }
-    let pid = count.filter { $0.key != 8191 }.max { $0.value < $1.value }!.key
-    var r = Random(s: seed), out: [Unit] = []
-    for i in 0..<n {
-        let p = i * 188
-        guard Int(d[p + 1] & 31) << 8 | Int(d[p + 2]) == pid else { continue }
-        if i > 1500, r.next() < lose { if !out.isEmpty { out[out.count - 1].hurt = true }; continue }
-        var a = p + 4
-        if d[p + 3] & 0x20 != 0 { a += 1 + Int(d[a]) }
-        guard d[p + 3] & 0x10 != 0, a < p + 188 else { continue }
-        if d[p + 1] & 0x40 != 0 {
-            let b = a + 9
-            var t = 0
-            if d[a + 7] & 0x80 != 0 { t = Int(d[b] >> 1 & 7) << 30 | Int(d[b + 1]) << 22 | Int(d[b + 2] >> 1) << 15 | Int(d[b + 3]) << 7 | Int(d[b + 4] >> 1) }
-            out.append(Unit(d: [], at: Double(t) / 90000, hurt: false))
-            a = b + Int(d[a + 8])
-        }
-        if !out.isEmpty { out[out.count - 1].d += d[a..<p + 188] }
-    }
-    return out
-}
-func looked(_ u: Unit) -> Hevc.Look { u.d.withUnsafeBufferPointer { Hevc.look($0.baseAddress!, Hevc.parts($0.baseAddress!, u.d.count, lengthSize: 0)) } }
-
 enum Way: String { case on = "all are given, and it goes on after an error", all = "all are given, and after an error it waits for the next key picture", without = "damaged ones are left out", wait = "after a damaged one it waits for the next key picture", anew = "the same with a new decoder each time" }
 
 PhoneDecoder.patience = 3
@@ -131,15 +99,16 @@ func theirs(_ units: [Unit]) {
     }
 }
 
-for path in CommandLine.arguments.dropFirst() {
-    print("=== \(path.split(separator: "/").last ?? "")")
-    let whole = pictures(path, lose: 0, seed: 1)
-    print("-- \(whole.count) pictures, none damaged, our way"); own(whole, .all)
-    print("-- FFmpeg's way"); theirs(whole)
+let ours = CommandLine.arguments[1] == "ours"
+for path in CommandLine.arguments.dropFirst(2) {
+    print("=== \(path.split(separator: "/").last ?? ""), \(ours ? "our way" : "FFmpeg's way")")
+    let whole = pictures(path)
+    print("-- \(whole.count) pictures, none damaged"); ours ? own(whole, .on) : theirs(whole)
     for (lose, seed) in [(0.0005, UInt64(1)), (0.004, 2), (0.004, 3)] {
         let u = pictures(path, lose: lose, seed: seed)
-        print("-- \(u.filter(\.hurt).count) of \(u.count) damaged, FFmpeg's way"); theirs(u)
-        for w in [Way.on, .all, .without, .wait, .anew] { print("-- our way, \(w.rawValue)"); own(u, w) }
+        print("-- \(u.filter(\.hurt).count) of \(u.count) damaged")
+        if !ours { theirs(u); break }
+        for w in [Way.on, .all, .without, .wait, .anew] { print("   \(w.rawValue):"); own(u, w) }
     }
 }
 print("done")
