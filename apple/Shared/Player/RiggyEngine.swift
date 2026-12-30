@@ -1293,7 +1293,7 @@ private final class Session {
             if s != serial {
                 serial = s; flushedAtEnd = false; ahead = []; rule.begins(at: ticking()); used = false; hurtNext = false; endsHere = false
                 if let ctx { avcodec_flush_buffers(ctx) }
-                phone?.forget(); order.begin(); bad = false; good = 0; taken = false; locked { _underWay = false }
+                phone?.leave(wait: 0.3); phone = nil; order.begin(); bad = false; good = 0; taken = false; locked { _underWay = false }
                 kept.clear(); again.clear(); seen = -.infinity; upTo = -.infinity; notBefore = 0
             }
             let clock = ticking(), size = Int(pkt.pointee.size)
@@ -1311,11 +1311,12 @@ private final class Session {
                 // Those beside the next key picture can't be made.
                 if l.isCut || endsHere { rule.begins(at: clock) }
                 endsHere = l.ends
-                if direct, hurt, PhoneDecoder.isFrail {
-                    // It wouldn't come back from this one.
-                    note("a damaged picture is left out\(l.isSpare || l.isAside ? ", the others can do without it" : "")")
-                    if l.isSpare || l.isAside { rule.missed(); continue }
-                    rule.failed(.picture, clock: clock); refused = true
+                if direct, hurt {
+                    // What the decoder makes of it can be a black bar right across, which stays until the next key picture, and it doesn't
+                    // say a word. Left out, the ones after it are made of those before it, and that's hardly seen (Tests/probe/look.swift).
+                    note("a damaged picture is left out\(l.isKey ? ", a key" : "")")
+                    if !rule.isWaiting { rule.missed(); continue }
+                    refused = true
                 }
             }
             // 1: AV_PKT_FLAG_KEY
@@ -1358,7 +1359,7 @@ private final class Session {
                     let at = t ?? lastAt + 0.04; lastAt = at
                     if key { kept.clear() }
                     kept.add(pkt)
-                    _ = d.give(data, look, at: at, hurt: hurt)
+                    _ = d.give(data, look, at: at)
                     collect()
                     // A few at a time: more would only take up room.
                     while let d = phone, !taken, d.underWay >= (d.shape.bits > 8 ? 3 : 4), !abort.isSet, vq.serial == serial { collect(0.02); if isLost() { break } }

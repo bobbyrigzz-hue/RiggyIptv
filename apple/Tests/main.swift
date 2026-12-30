@@ -1043,6 +1043,7 @@ do {
             check(r.next(key: false, at: 1.1, behind: -1, clock: 1.1) == .skip && r.next(key: true, at: 2, behind: -1, clock: 1.2) == then, "after \(what): \(then)")
             check(r.next(key: false, at: 2.1, behind: -1, clock: 1.3) == .make, "and it goes on after \(what)")
         }
+        var w = PictureRule(known: true, large: large); w.begins(at: 0); check(w.isWaiting, "it waits for the first key picture"); _ = w.next(key: true, at: 0, behind: -1, clock: 0); check(!w.isWaiting, "and begins with it")
         var r = rule(large); r.missed(); check(r.next(key: false, at: 0.1, behind: -1, clock: 0.1) == .make && r.damaged == 1, "one that no other needs is missed")
         r.spared(); check(r.skipped == 1, "and one left out")
         // An app that was away for a while: that says nothing against the phone's decoder.

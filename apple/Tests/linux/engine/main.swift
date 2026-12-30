@@ -241,9 +241,9 @@ func look(from: Double, to: Double) -> Seen {
     if wanted("4K in HEVC"), let f = e.facts { check(f.byPhone && f.damagedPictures == 0 && f.skipped == 0 && f.renewed == 0, "4K in HEVC: nothing was damaged or left out: \(f.damagedPictures), \(f.skipped), \(f.renewed)") }
     typealias Apple = VTDecompressionSession
     struct Way { let name: String, manner: Apple.Manner, still: Double, shown: Double, hangs: ClosedRange<Int> }
-    for w in [Way(name: "says so and goes on", manner: .init(mild: true), still: 2.3, shown: 0.94, hangs: 0...0),
+    for w in [Way(name: "says so and goes on", manner: .init(mild: true), still: 0.35, shown: 0.9, hangs: 0...0),
               Way(name: "says so", manner: .init(), still: 4.2, shown: 0.45, hangs: 0...0),
-              Way(name: "says nothing about it", manner: .init(lenient: true), still: 0.3, shown: 0.97, hangs: 0...0),
+              Way(name: "says nothing about it", manner: .init(lenient: true), still: 0.35, shown: 0.9, hangs: 0...0),
               Way(name: "is gone after it", manner: .init(dies: true), still: 4.2, shown: 0.45, hangs: 0...0),
               Way(name: "doesn't answer any more", manner: .init(silent: true), still: 6.4, shown: 0.4, hangs: 0...0),
               Way(name: "doesn't come back", manner: .init(silent: true, blocks: true, back: false), still: 6.4, shown: 0.4, hangs: 1...1)] {

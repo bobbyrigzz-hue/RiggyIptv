@@ -16,7 +16,7 @@ func all(_ units: [Unit]) -> (made: [Int: (w: Int, h: Int, d: [UInt8])], said: [
         let l = looked(u); for r in l.sets where !u.hurt || !sets.isComplete { sets.take(Array(u.d[r])) }
         if dec == nil { dec = PhoneDecoder(sets) }
         guard let d = dec else { print("no decoder"); break }
-        _ = u.d.withUnsafeBufferPointer { d.give($0.baseAddress!, l, at: u.at, hurt: u.hurt) }
+        _ = u.d.withUnsafeBufferPointer { d.give($0.baseAddress!, l, at: u.at) }
         take(0); while d.underWay >= 4, !d.isStuck { take(0.02) }
     }
     let t = now(); while let d = dec, d.underWay > 0, now() - t < 5 { take(0.02) }

@@ -23,7 +23,7 @@ func own(_ units: [Unit], _ way: Way) {
         if dec == nil { dec = PhoneDecoder(sets); news += 1; if dec == nil { print("   no decoder for it"); return } }
         guard let d = dec else { return }
         let t = now()
-        _ = u.d.withUnsafeBufferPointer { d.give($0.baseAddress!, l, at: u.at, hurt: u.hurt) }; given += 1
+        _ = u.d.withUnsafeBufferPointer { d.give($0.baseAddress!, l, at: u.at) }; given += 1
         var gone = false
         repeat {
             for m in d.take(wait: 0.005) {
