@@ -35,6 +35,8 @@ struct PictureRule {
         case decoder
         /// It doesn't answer any more: there has to be a new one.
         case silent
+        /// It was taken away, as when the app was in the background: a new one as well, and that says nothing about the pictures.
+        case taken
     }
 
     /// More than the phone can make in time without its own decoder.
@@ -120,6 +122,7 @@ struct PictureRule {
         case .picture: waits(clock)
         case .decoder: waits(clock); if failures >= 3, !settled { anew = anew ?? true }
         case .silent: waits(clock); if !settled { anew = anew ?? true }
+        case .taken: if awaits == nil { awaits = .damage; since = clock }; if !settled { anew = anew ?? true }
         }
     }
     /// One came to nothing that no other needs: the last one stays a moment longer, and that's all.

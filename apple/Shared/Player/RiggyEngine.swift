@@ -386,6 +386,28 @@ private final class PacketQueue {
     }
 }
 
+/// What was given to the phone's decoder since it could last begin (picture thread only).
+private struct Again {
+    private var all: [UnsafeMutablePointer<AVPacket>] = [], head = 0, bytes = 0, tooMuch = false
+    var count: Int { all.count - head }
+    /// It begins with a key picture, and nothing is missing.
+    var isWhole: Bool { count > 0 && !tooMuch }
+    mutating func add(_ p: UnsafeMutablePointer<AVPacket>) {
+        guard !tooMuch, let c = av_packet_clone(p) else { return }
+        all.append(c); bytes += Int(c.pointee.size)
+        if bytes > 32 << 20 || all.count > 600 { clear(); tooMuch = true }
+    }
+    mutating func pop() -> UnsafeMutablePointer<AVPacket>? {
+        guard head < all.count else { return nil }
+        head += 1; let p = all[head - 1]; bytes -= Int(p.pointee.size)
+        if head == all.count { all = []; head = 0 }
+        return p
+    }
+    /// These come first, and then what's still here.
+    mutating func put(before: inout Again) { all = before.all + all[head...]; bytes += before.bytes; head = 0; before = Again() }
+    mutating func clear() { for i in head..<all.count { var p: UnsafeMutablePointer<AVPacket>? = all[i]; av_packet_free(&p) }; self = Again() }
+}
+
 /// What channels and films were played with, so that they're right at once when they come on again.
 private enum Loudness {
     private static let lock = NSLock()
@@ -1111,6 +1133,9 @@ private final class Session {
         var bad = false, good = 0
         /// Where the last one belongs, and that everything ends with it.
         var lastAt = 0.0, endsHere = false
+        /// All since the last key picture. When the app was away for a moment its decoder is gone, and a new one can only go on from there:
+        /// then they're given once more, and what has been on the screen already isn't shown again.
+        var kept = Again(), again = Again(), seen = -Double.infinity, notBefore = 0.0, takenAt = -1.0, tries = 0
         var ctx = direct ? nil : openCodec(st, hardware: true, hands: known ? 1 : 0, hw: &hw)
         var sws: UnsafeMutablePointer<SwsContext>?
         var pool: CVPixelBufferPool?
@@ -1118,7 +1143,7 @@ private final class Session {
         var framePtr = av_frame_alloc()
         defer {
             // The next channel wants it.
-            phone?.leave(wait: 0.4)
+            phone?.leave(wait: 0.4); kept.clear(); again.clear()
             if ctx != nil { avcodec_free_context(&ctx) }
             if hw != nil { av_buffer_unref(&hw) }
             if let s = sws { sws_freeContext(s) }
@@ -1168,25 +1193,41 @@ private final class Session {
         /// What the phone's decoder has done by now. Doesn't wait longer than that for it.
         func collect(_ wait: Double = 0) {
             guard let d = phone else { return }
+            var taken = false
             for m in d.take(wait: wait) where !abort.isSet && vq.serial == serial {
                 if bad { if m.number < good { continue }; bad = false }
                 if let pb = m.picture {
                     rule.large = d.shape.width * d.shape.height > 1920 * 1200
                     rule.came(byPhone: true, clock: ticking())
-                    for o in order.add(pb, at: m.at, waiting: d.shape.waiting) { show(o.at, byPhone: true, interlaced: false) { o.what } }
+                    for o in order.add(pb, at: m.at, waiting: d.shape.waiting) { present(o.what, o.at) }
                 } else if m.error != 0 {
                     let gone = PhoneDecoder.isGone(m.error)
                     note("a picture\(m.spare ? " that isn't needed" : "") at \(String(format: "%.2f", m.at)) came to nothing: \(m.error)")
                     if m.spare, !gone { rule.missed(); continue }
                     bad = true; good = .max
-                    rule.failed(gone ? .silent : .picture, clock: ticking())
+                    if PhoneDecoder.isTaken(m.error), kept.isWhole {
+                        // It may not be free yet when it begins again. In the middle of it, twice at the same one, it's the picture's fault.
+                        tries = abs(m.at - takenAt) < 0.0005 ? tries + 1 : 1; takenAt = m.at
+                        if tries <= (m.number == 0 ? 8 : 1) { taken = true; break }
+                    }
+                    rule.failed(gone ? .taken : .picture, clock: ticking())
                 }
             }
             each = d.each
             locked { _underWay = d.underWay > 0 }
+            guard taken else { return }
+            note("the decoder was taken away: \(kept.count) once more")
+            d.leave(wait: 0); phone = nil; locked { _underWay = false }
+            order = Order(); bad = false; good = 0
+            again.put(before: &kept); notBefore = ticking() + 0.25
+            rule.begins(at: ticking())
+        }
+        func present(_ pb: CVPixelBuffer, _ t: Double) {
+            guard t > seen else { return }
+            seen = t; show(t, byPhone: true, interlaced: false) { pb }
         }
         /// Nothing comes any more that would be shown before these.
-        func showRest() { for o in order.rest() where !abort.isSet && vq.serial == serial { show(o.at, byPhone: true, interlaced: false) { o.what } } }
+        func showRest() { for o in order.rest() where !abort.isSet && vq.serial == serial { present(o.what, o.at) } }
         /// It's left behind if it doesn't answer any more, with what it was given.
         func isLost() -> Bool {
             guard let d = phone, d.isStuck else { return false }
@@ -1207,7 +1248,9 @@ private final class Session {
         }
 
         while !abort.isSet {
-            guard let (pkt, s) = vq.pop() else {
+            // It may be back in a moment.
+            if ticking() < notBefore, vq.serial == serial { checkUnderrun(); Thread.sleep(forTimeInterval: 0.01); continue }
+            guard let (pkt, s) = vq.serial == serial ? again.pop().map({ ($0, serial) }) ?? vq.pop() : vq.pop() else {
                 if direct { collect(); _ = isLost() }
                 checkUnderrun()
                 if vq.isDrained && !flushedAtEnd {
@@ -1223,6 +1266,7 @@ private final class Session {
                 serial = s; flushedAtEnd = false; ahead = []; rule.begins(at: ticking()); used = false; hurtNext = false; endsHere = false
                 if let ctx { avcodec_flush_buffers(ctx) }
                 phone?.forget(); order = Order(); bad = false; good = 0; locked { _underWay = false }
+                kept.clear(); again.clear(); seen = -.infinity; notBefore = 0
             }
             let clock = ticking(), size = Int(pkt.pointee.size)
             var look: Hevc.Look?, hurt = hurtNext, refused = false
@@ -1249,8 +1293,11 @@ private final class Session {
             let t = seconds(pkt.pointee.pts != NOPTS ? pkt.pointee.pts : pkt.pointee.dts, st)
             var behind = -1.0
             if let t, let now = place() { behind = now - (t - later) }
+            // Those that it still has come first.
+            if let d = phone { behind += Double(d.underWay) * d.each }
             // A film begins again at a key picture before the place that was asked for: all up to there is made as fast as it goes.
             if let t, let d = locked({ _dropBefore }), t < d { behind = -1 }
+            if let t, t <= seen { behind = -1 }
             let step = rule.next(key: key, at: pkt.pointee.pts != NOPTS ? t : nil, behind: behind, clock: clock)
             #if DEBUG
             if step != before { before = step; note(String(format: "%@ at %.2f, %.2f behind%@", "\(step)", t ?? 0, behind, key ? ", a key" : "")) }
@@ -1278,6 +1325,8 @@ private final class Session {
                 if let d = phone {
                     if step == .begin { good = d.number }
                     let at = t ?? lastAt + 0.04; lastAt = at
+                    if key { kept.clear() }
+                    kept.add(pkt)
                     _ = d.give(data, look, at: at, hurt: hurt)
                     collect()
                     // A few at a time: more would only take up room.

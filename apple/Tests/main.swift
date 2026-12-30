@@ -1035,6 +1035,28 @@ do {
     // An HD channel that's damaged again and again is better off with FFmpeg's decoder, which makes something of nearly everything.
     let rough = play(Channel(fps: 25, gop: 50, every: 60, large: false)); check(rough.renewed == 1 && rough.soft > 700 && rough.worst < 2.1, "an HD channel that's damaged again and again: \(rough)")
     let seldom = play(Channel(fps: 25, gop: 50, every: 510, large: false, long: 80)); check(seldom.renewed == 0 && seldom.soft == 0, "one that's damaged now and then stays with the phone's: \(seldom)")
+    // What becomes of the decoder. Taken away, or silent: a new one with the next key picture. After a damaged one it goes on with the same.
+    func rule(_ large: Bool) -> PictureRule { var r = PictureRule(known: true, large: large); r.begins(at: 0); _ = r.next(key: true, at: 0, behind: -1, clock: 0); r.came(byPhone: true, clock: 0.01); return r }
+    for large in [true, false] {
+        for (what, then) in [(PictureRule.Trouble.taken, PictureRule.Step.renew(byPhone: true)), (.silent, .renew(byPhone: true)), (.picture, .begin)] {
+            var r = rule(large); r.failed(what, clock: 1)
+            check(r.next(key: false, at: 1.1, behind: -1, clock: 1.1) == .skip && r.next(key: true, at: 2, behind: -1, clock: 1.2) == then, "after \(what): \(then)")
+            check(r.next(key: false, at: 2.1, behind: -1, clock: 1.3) == .make, "and it goes on after \(what)")
+        }
+        var r = rule(large); r.missed(); check(r.next(key: false, at: 0.1, behind: -1, clock: 0.1) == .make && r.damaged == 1, "one that no other needs is missed")
+        r.spared(); check(r.skipped == 1, "and one left out")
+        // An app that was away for a while: that says nothing against the phone's decoder.
+        for i in 1...9 { r.failed(.taken, clock: Double(i)); _ = r.next(key: true, at: Double(i), behind: -1, clock: Double(i) + 0.1); r.came(byPhone: true, clock: Double(i) + 0.2) }
+        r.failed(.picture, clock: 10); check(r.next(key: true, at: 11, behind: -1, clock: 11) == .begin, "taken away again and again, it's still the phone's")
+        r = rule(large); var by: [Bool] = []
+        for i in 1...4 {
+            r.failed(.silent, clock: Double(i)); let s = r.next(key: true, at: Double(i), behind: -1, clock: Double(i) + 0.1)
+            if case .renew(let b) = s { by.append(b) }
+            r.came(byPhone: by.last ?? true, clock: Double(i) + 0.2)
+        }
+        eq(by, large ? [true, true, true, true] : [true, true, false], "silent again and again: \(large ? "there's no other for 4K" : "FFmpeg's from then on")")
+        r = rule(large); r.settles(); r.failed(.silent, clock: 1); check(r.next(key: true, at: 2, behind: -1, clock: 2) == .begin, "it stays with what it has")
+    }
     // Whole pictures in H.264, whether they're marked or not: IDR, I (7 and 2), P (5 and 0), B (6 and 1).
     for (slice, whole) in [([0x65, 0x88, 0x84, 0x26], true), ([0x41, 0x88, 0xBB, 0x02], true), ([0x61, 0xB0, 0x11, 0x22], true), ([0x41, 0x98, 0x23, 0x6C], false), ([0x41, 0xC0, 0x23, 0x6C], false), ([0x01, 0x9C, 0x23, 0x6C], false), ([0x01, 0xA0, 0x23, 0x6C], false)] as [([UInt8], Bool)] {
         for before in [[], [0, 0, 0, 1, 9, 0x10], [0, 0, 1, 9, 0xF0, 0, 0, 1, 0x67, 0x64, 0, 0x0A, 0xAC, 0, 0, 1, 0x68, 0xEB, 0, 0, 1, 6, 5, 0xFF, 7]] as [[UInt8]] {

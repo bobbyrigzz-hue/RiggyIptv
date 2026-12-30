@@ -27,7 +27,8 @@ struct VTDecodeInfoFlags {}
 final class VTDecompressionSession: @unchecked Sendable {
     /// What's wrong with it. `silent`: after a damaged picture it doesn't answer any more, `blocks`: nor does it return; `back`: only when
     /// it's told to stop. `gone`: it's been taken away, as when the app was in the background. `lenient`: it says nothing about damage.
-    struct Manner { var silent = false, blocks = false, back = true, gone = false, lenient = false, cost = 0.0 }
+    /// `dies`: after a damaged one it's gone.
+    struct Manner { var silent = false, blocks = false, back = true, gone = false, lenient = false, dies = false, cost = 0.0 }
     nonisolated(unsafe) static var manner = Manner()
     private static let lock = NSLock()
     private nonisolated(unsafe) static var count = (made: 0, alive: 0, asked: 0, broke: 0)
@@ -70,6 +71,7 @@ final class VTDecompressionSession: @unchecked Sendable {
             Self.change { $0.broke += 1 }
             if !spare && !aside { broken = true; chain = false }
             if Self.manner.silent { hang(); return (kVTInvalidSessionErr, nil) }
+            if Self.manner.dies { end(); return (kVTInvalidSessionErr, nil) }
             return (-12909, nil)
         }
         return (0, CVPixelBuffer(shape?.width ?? 16, shape?.height ?? 16))

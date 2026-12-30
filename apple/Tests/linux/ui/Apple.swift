@@ -833,6 +833,22 @@ public enum AVQueuedSampleBufferRenderingStatus: Int { case unknown, rendering, 
 public final class AVSampleBufferAudioRenderer: NSObject, AVQueuedSampleBufferRendering { public var isReadyForMoreMediaData: Bool { true }; public func enqueue(_ b: CMSampleBuffer) {}; public func flush() {}; public var status: AVQueuedSampleBufferRenderingStatus { .unknown }; public var error: (any Error)? { nil }; public var volume: Float = 1; public var isMuted = false; public var audioTimePitchAlgorithm = AVAudioTimePitchAlgorithm.timeDomain; public var allowedAudioSpatializationFormats = 0 }
 public final class AVSampleBufferRenderSynchronizer: NSObject { public var rate: Float = 0; public func setRate(_ r: Float, time: CMTime) {}; public func currentTime() -> CMTime { .zero }; public func addRenderer(_ r: any AVQueuedSampleBufferRendering) {}; public func removeRenderer(_ r: any AVQueuedSampleBufferRendering, at t: CMTime, completionHandler: ((Bool) -> Void)? = nil) {}; public var delaysRateChangeUntilHasSufficientMediaData = true }
 
+// The phone's own decoder
+public final class VTDecompressionSession {}
+public struct VTDecodeFrameFlags: OptionSet { public let rawValue: UInt32; public init(rawValue: UInt32) { self.rawValue = rawValue }; public static let _EnableAsynchronousDecompression = VTDecodeFrameFlags(rawValue: 1) }
+public struct VTDecodeInfoFlags: OptionSet { public let rawValue: UInt32; public init(rawValue: UInt32) { self.rawValue = rawValue } }
+public let noErr: OSStatus = 0, kCFBooleanTrue: Bool! = true, kCMBlockBufferAssureMemoryNowFlag: UInt32 = 1, kVTDecompressionPropertyKey_RealTime: CFString = ""
+public let kVTInvalidSessionErr: OSStatus = 0, kVTVideoDecoderMalfunctionErr: OSStatus = 0, kVTVideoDecoderNotAvailableNowErr: OSStatus = 0, kVTCouldNotCreateInstanceErr: OSStatus = 0, kVTVideoDecoderUnsupportedDataFormatErr: OSStatus = 0
+public typealias VTDecompressionOutputHandler = (OSStatus, VTDecodeInfoFlags, CVPixelBuffer?, CMTime, CMTime) -> Void
+public func VTDecompressionSessionCreate(allocator: Any?, formatDescription: CMVideoFormatDescription, decoderSpecification: CFDictionary?, imageBufferAttributes: CFDictionary?, outputCallback: UnsafePointer<Int>?, decompressionSessionOut: UnsafeMutablePointer<VTDecompressionSession?>) -> OSStatus { 0 }
+@discardableResult public func VTSessionSetProperty(_ s: VTDecompressionSession, key: CFString, value: Any?) -> OSStatus { 0 }
+public func VTDecompressionSessionCanAcceptFormatDescription(_ s: VTDecompressionSession, formatDescription: CMFormatDescription) -> Bool { false }
+@discardableResult public func VTDecompressionSessionWaitForAsynchronousFrames(_ s: VTDecompressionSession) -> OSStatus { 0 }
+public func VTDecompressionSessionInvalidate(_ s: VTDecompressionSession) {}
+public func VTDecompressionSessionDecodeFrame(_ s: VTDecompressionSession, sampleBuffer: CMSampleBuffer, flags: VTDecodeFrameFlags, infoFlagsOut: UnsafeMutablePointer<VTDecodeInfoFlags>?, outputHandler: @escaping VTDecompressionOutputHandler) -> OSStatus { 0 }
+public func CMVideoFormatDescriptionCreateFromHEVCParameterSets(allocator: Any?, parameterSetCount: Int, parameterSetPointers: UnsafePointer<UnsafePointer<UInt8>>, parameterSetSizes: UnsafePointer<Int>, nalUnitHeaderLength: Int32, extensions: CFDictionary?, formatDescriptionOut: UnsafeMutablePointer<CMFormatDescription?>) -> OSStatus { 0 }
+public func CMSampleBufferCreateReady(allocator: Any?, dataBuffer: CMBlockBuffer?, formatDescription: CMFormatDescription?, sampleCount: Int, sampleTimingEntryCount: Int, sampleTimingArray: UnsafePointer<CMSampleTimingInfo>?, sampleSizeEntryCount: Int, sampleSizeArray: UnsafePointer<Int>?, sampleBufferOut: UnsafeMutablePointer<CMSampleBuffer?>) -> OSStatus { 0 }
+
 public enum VLCMediaPlayerState { case stopped, opening, buffering, ended, error, playing, paused, esAdded }
 public final class VLCTime: NSObject { public init(int: Int32) { super.init() }; public var intValue: Int32 { 0 }; public var stringValue: String { "" } }
 public final class VLCMedia: NSObject { public init(url: URL) { super.init() }; public var length: VLCTime { nothing() }; public func addOption(_ o: String) {} }

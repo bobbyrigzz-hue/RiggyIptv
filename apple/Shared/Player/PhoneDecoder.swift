@@ -7,14 +7,18 @@ import VideoToolbox
 /// The phone's own decoder for pictures in HEVC, spoken to directly.
 ///
 /// FFmpeg knows a way to it as well, and that's what the others go by. But it hands over one picture and waits until that's done, for
-/// each of them. Given a damaged one the decoder may never answer, and then the picture stands still for good; and with fifty pictures
-/// of 4K in a second there's hardly time to wait for every single one. So here a thread of its own hands them over, a few at a time,
-/// and nobody waits for that: whoever wants pictures looks at how long there has been no answer, and leaves it behind.
+/// each of them, and at the first one that came damaged Apple's decoder never comes back from that (Tests/probe/hang.swift): the picture
+/// stands still for good. Asked not to wait, it says that it couldn't make that one, and goes on with the next. So here a thread of its
+/// own hands them over, a few at a time, which is faster as well. Nobody waits for that thread: whoever wants pictures looks at how long
+/// there has been no answer, and leaves it behind.
 final class PhoneDecoder: @unchecked Sendable {
     /// What became of a picture: itself, or why there's none. `spare`: the others can do without it.
     struct Made { let number: Int, at: Double, spare: Bool; let picture: CVPixelBuffer?; let error: Int32 }
     /// Something's wrong with the decoder itself, not with what it was given.
     static func isGone(_ e: Int32) -> Bool { [kVTInvalidSessionErr, kVTVideoDecoderMalfunctionErr, kVTVideoDecoderNotAvailableNowErr, kVTCouldNotCreateInstanceErr, kVTVideoDecoderUnsupportedDataFormatErr].contains(e) }
+
+    /// It isn't there at the moment, and may be again soon.
+    static func isTaken(_ e: Int32) -> Bool { [kVTInvalidSessionErr, kVTVideoDecoderNotAvailableNowErr, kVTCouldNotCreateInstanceErr].contains(e) }
 
     private struct Job { let number: Int, at: Double, spare: Bool, hurt: Bool; let sample: CMSampleBuffer; let format: CMVideoFormatDescription }
     private let cond = NSCondition()
@@ -24,7 +28,6 @@ final class PhoneDecoder: @unchecked Sendable {
     /// Those that Apple has (and whether they came damaged), and since when the first of them could have come back.
     private var there: [Int: Bool] = [:], quiet = 0.0, answered = false
     private var closing = false, ended = false, pace = 0.0
-    private var session: VTDecompressionSession?
     private var format: CMVideoFormatDescription
     private let attributes: CFDictionary
 
@@ -129,10 +132,8 @@ final class PhoneDecoder: @unchecked Sendable {
         closing = true; jobs = []; done = [:]; cond.broadcast()
         let until = Date().addingTimeInterval(wait)
         while !ended, Date() < until { cond.wait(until: until) }
-        let held = ended ? nil : session
+        // Ending it from here while its thread is still busy with it brings the app down; that thread does it when it comes back.
         cond.unlock()
-        // It doesn't answer. This may bring it back, or not come back either.
-        if let held { Thread.detachNewThread { VTDecompressionSessionInvalidate(held) } }
     }
 
     private func came(_ j: Job, _ status: OSStatus, _ picture: CVPixelBuffer?) {
@@ -167,7 +168,6 @@ final class PhoneDecoder: @unchecked Sendable {
                     error = VTDecompressionSessionCreate(allocator: nil, formatDescription: j.format, decoderSpecification: nil, imageBufferAttributes: attributes, outputCallback: nil, decompressionSessionOut: &made)
                     if error == noErr, made == nil { error = kVTCouldNotCreateInstanceErr }
                     if let made { VTSessionSetProperty(made, key: kVTDecompressionPropertyKey_RealTime, value: kCFBooleanTrue) }
-                    cond.lock(); session = made; cond.unlock()
                 }
                 current = j.format
             }
@@ -181,7 +181,7 @@ final class PhoneDecoder: @unchecked Sendable {
         }
         cond.unlock()
         if let made { VTDecompressionSessionWaitForAsynchronousFrames(made); VTDecompressionSessionInvalidate(made) }
-        cond.lock(); session = nil; ended = true; there = [:]; cond.broadcast(); cond.unlock()
+        cond.lock(); ended = true; there = [:]; cond.broadcast(); cond.unlock()
     }
 }
 
