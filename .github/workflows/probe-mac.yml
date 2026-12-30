@@ -48,13 +48,10 @@ jobs:
           for k in hang look avc; do mkdir -p /tmp/$k; cp apple/Tests/probe/$k.swift /tmp/$k/main.swift; cp apple/Tests/probe/units.swift apple/Shared/Core/Hevc.swift apple/Shared/Player/PhoneDecoder.swift /tmp/$k/; done
           within() { s=$1; shift; "$@" & p=$!; (sleep $s; kill -9 $p 2>/dev/null) & w=$!; e=0; wait $p || e=$?; kill $w 2>/dev/null; [ $e = 0 ] || echo "   ended with $e"; date; }
           echo "== on the Mac"
-          for k in look hang avc; do swiftc -O /tmp/$k/*.swift -o /tmp/mac-$k || true; done; date
+          for k in look hang; do swiftc -O /tmp/$k/*.swift -o /tmp/mac-$k || true; done; date
           within 120 /tmp/mac-look /tmp/out/mac /tmp/probe/scene.ts
-          within 60 /tmp/mac-avc ours /tmp/probe/avc.ts /tmp/probe/avci.ts
-          within 150 /tmp/mac-hang ours /tmp/probe/hevc8.ts /tmp/probe/hevc10.ts
-          within 30 /tmp/mac-avc theirs /tmp/probe/avc.ts
-          within 30 /tmp/mac-avc theirs /tmp/probe/avci.ts
-          within 30 /tmp/mac-hang theirs /tmp/probe/hevc8.ts
+          # "hang theirs" isn't asked any more: after it the whole Mac stood still.
+          within 100 /tmp/mac-hang ours /tmp/probe/hevc8.ts
           ls ~/Library/Logs/DiagnosticReports | head; for f in ~/Library/Logs/DiagnosticReports/mac-*.ips; do [ -f "$f" ] && cp "$f" /tmp/out/; done
           echo "== in the simulator"
           for k in look hang avc; do swiftc -O -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target $(uname -m)-apple-ios17.0-simulator /tmp/$k/*.swift -o /tmp/sim-$k || true; done; date
@@ -62,6 +59,5 @@ jobs:
           xcrun simctl boot $d; within 300 xcrun simctl bootstatus $d > /dev/null; date
           within 120 xcrun simctl spawn $d /tmp/sim-look /tmp/out/sim /tmp/probe/scene.ts
           within 200 xcrun simctl spawn $d /tmp/sim-hang ours /tmp/probe/hevc8.ts
-          within 60 xcrun simctl spawn $d /tmp/sim-avc ours /tmp/probe/avc.ts
-          within 60 xcrun simctl spawn $d /tmp/sim-avc theirs /tmp/probe/avc.ts
+          within 100 xcrun simctl spawn $d /tmp/sim-avc theirs /tmp/probe/avc.ts
           sleep 25
