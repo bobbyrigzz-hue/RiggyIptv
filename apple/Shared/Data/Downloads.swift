@@ -84,6 +84,8 @@ final class DownloadManager: NSObject, ObservableObject {
     /// False until downloads that kept running while the app was closed are found again.
     private var ready = false
     private var retries: [String: Int] = [:]
+    /// How often a download got no connection, one time after another.
+    private var refusals: [String: Int] = [:]
     private var online = true
 
     static var folder: URL {
@@ -199,7 +201,7 @@ final class DownloadManager: NSObject, ObservableObject {
         rec.queued = true
         addresses[rec.id] = url
         pendingExt[rec.id] = Self.fileExtension(url, fallback: item.ref.ext)
-        retries[rec.id] = 0
+        retries[rec.id] = 0; refusals[rec.id] = nil
         // New ones go to the end of the queue; the list shows the newest first.
         records = [rec] + records.filter { $0.id != rec.id }
         save()
@@ -273,6 +275,7 @@ final class DownloadManager: NSObject, ObservableObject {
 
     private func goesOn(_ key: String, _ n: Fetcher.Now) {
         guard own?.key == key else { return }
+        if n.speed > 0 { refusals[key] = nil }
         ownSpeed = ownSpeed == 0 ? n.speed : ownSpeed + (n.speed - ownSpeed) * 0.05
         haste[key] = Haste(speed: n.speed, left: max(0, n.size - n.bytes), lanes: n.lanes)
         updateProgress(key: key, written: n.bytes, expected: n.size)
@@ -284,6 +287,11 @@ final class DownloadManager: NSObject, ObservableObject {
         switch end {
         case .whole: complete(key)
         case .refused(let code):
+            // Somebody may be watching on another device. Where some of it came already it's only a matter of waiting.
+            let n = (refusals[key] ?? 0) + 1; refusals[key] = n
+            if [401, 403, 429].contains(code), n <= (Fetcher.pieces(Self.notes(key), of: Self.partial(key)).bytes > 0 ? 80 : 3) {
+                return interrupted(key: key, resume: nil, because: "Your provider has no connection free at the moment. It's tried again by itself.", after: 90)
+            }
             failed(key: key, message: code == 401 || code == 403 ? "Your provider refused the download (\(code)). It may be busy with something else you're watching, or your subscription doesn't allow downloads."
                 : "Your provider's server answered \(code). Try again later.")
         case .lost(let offline):
@@ -494,7 +502,7 @@ final class DownloadManager: NSObject, ObservableObject {
     private func drop(_ key: String) {
         if own?.key == key { own?.fetcher.stop(); own = nil; asker?.cancel() }
         let all = tasks[key] ?? []
-        tasks[key] = nil; progress[key] = nil; haste[key] = nil; retries[key] = nil
+        tasks[key] = nil; progress[key] = nil; haste[key] = nil; retries[key] = nil; refusals[key] = nil
         for t in all { t.cancel() }
         clearResumeData(key)
         try? FileManager.default.removeItem(at: Self.partial(key)); try? FileManager.default.removeItem(at: Self.notes(key))
@@ -540,17 +548,17 @@ final class DownloadManager: NSObject, ObservableObject {
     }
 
     /// The connection dropped: keep what has been downloaded so far and wait for the internet.
-    fileprivate func interrupted(key: String, resume: Data?) {
+    fileprivate func interrupted(key: String, resume: Data?, because: String = "Trying again in a moment…", after: Double = 5) {
         if let resume { saveResumeData(resume, key: key) }
         tasks[key] = nil
         progress[key] = nil; haste[key] = nil
         if let i = records.firstIndex(where: { $0.id == key }) {
             records[i].waitingForNetwork = true
-            records[i].failure = online ? "Trying again in a moment…" : "Paused. It will carry on when you're online."
+            records[i].failure = online ? because : "Paused. It will carry on when you're online."
         }
         save()
         // If the internet is still there (a brief drop), carry on in a moment.
-        if online { DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.resumeWaiting() } }
+        if online { DispatchQueue.main.asyncAfter(deadline: .now() + after) { [weak self] in self?.resumeWaiting() } }
     }
 
     /// Whether a failed download is worth another go by itself (up to 6 in a row).
