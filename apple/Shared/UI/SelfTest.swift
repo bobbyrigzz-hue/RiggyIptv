@@ -1,4 +1,5 @@
 #if DEBUG && os(iOS)
+import AVFoundation
 import SwiftUI
 
 /// What the engine says it does, from whichever thread.

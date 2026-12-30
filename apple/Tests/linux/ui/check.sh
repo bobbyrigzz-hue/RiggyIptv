@@ -26,6 +26,7 @@ sed -i -E -e 's/^import Lib.*$/import CFF/; s/UnsafeMutablePointer<SwsContext>/O
 sed -i -E 's/^( *attributes = ).* as \[CFString: Any\]$/\1NSDictionary()/' "$D/s/PhoneDecoder.swift"
 # As it's tested, and as people get it.
 all=0
+python3 "$HERE/imports.py" "$A" || all=1
 for kind in -DDEBUG -DRELEASE; do
   swiftc -swift-version 5 -wmo -typecheck $kind -I "$HERE/../engine" -Xcc -I"$A/iOS/Engine" -module-name RiggyIPTV -I "$D/m" "$D"/s/*.swift > "$D/ui$kind.log" 2>&1 || all=1
   grep -E "error:" "$D/ui$kind.log" | grep "^/" | sed "s#$D/s/##" | sort -u | head -${1:-60}
