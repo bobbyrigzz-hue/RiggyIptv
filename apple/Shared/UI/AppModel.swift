@@ -95,6 +95,8 @@ struct PlaylistDraft { var link = false, name = "", server = "", username = "", 
 @MainActor
 final class AppModel: ObservableObject {
     nonisolated static let all = "All"
+    /// The channels that were watched last, as a category of their own in the "Simple list".
+    nonisolated static let recent = "★ Recent"
     let repo = Repository()
 
     @Published var playlists: [Playlist] = []
@@ -954,7 +956,11 @@ final class AppModel: ObservableObject {
 
     func setPlayerEngine(_ e: PlayerEngine) { settings.playerEngine = e; repo.saveSettings(settings) }
 
-    func setLayout(_ v: AppLayout) { settings.layout = v; repo.saveSettings(settings) }
+    func setLayout(_ v: AppLayout) {
+        // Only the simple list has that one.
+        if lastGroup[.live] == Self.recent { lastGroup[.live] = nil }
+        settings.layout = v; repo.saveSettings(settings)
+    }
     func setGroupOrder(_ v: GroupOrder) { settings.groupOrder = v; repo.saveSettings(settings) }
     func setChannelsByName(_ v: Bool) { settings.channelsByName = v; repo.saveSettings(settings) }
     func setUse24h(_ v: Bool) { settings.use24h = v; repo.saveSettings(settings) }
@@ -1150,6 +1156,11 @@ final class AppModel: ObservableObject {
         let items = self.items(s, all)
         let idx = items.firstIndex { $0.ref.key == ep.ref.key } ?? 0
         open(items, index: idx, startAt: items.isEmpty ? 0 : resumePosition(items[idx]))
+    }
+
+    /// The channels that were watched, the last one first.
+    var recentChannels: [Channel] {
+        visibleHistory.filter { $0.ref.kind == .live && $0.ref.playlistId == settings.activePlaylistId }.sorted { $0.updatedAt > $1.updatedAt }.compactMap { channel(for: $0.ref) }
     }
 
     /// The channel that was on last, if the playlist still has it.

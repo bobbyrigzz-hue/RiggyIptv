@@ -620,6 +620,8 @@ enum SelfTest {
         check(model.playerMini && top.map { abs($0.width - wide) < 1 && abs($0.height - wide * 9 / 16) < 1 } == true, "simple list: from edge to edge (\(top.map { "\($0)" } ?? "-"))")
         model.lastGroup[.live] = chans[2].group; model.within = .live; await sleep(1.5)
         check(model.within == .live && model.liveDock == top, "simple list: it stays there while a category opens")
+        model.lastGroup[.live] = AppModel.recent; await sleep(1.5)
+        check(model.recentChannels.first?.id == chans[2].id && Set(model.recentChannels.map(\.id)).count == model.recentChannels.count, "simple list: the channels that were watched last (\(model.recentChannels.count)), the one that's on first")
         model.section = .movies; await sleep(1.5); model.within = .movies; await sleep(1.5)
         check(model.within == .movies && model.liveDock == top && model.player != nil, "simple list: and while films are looked through")
         model.section = .home; await sleep(1.5)

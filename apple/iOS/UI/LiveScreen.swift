@@ -79,6 +79,7 @@ extension AppModel {
     /// Puts the channels of a category on the shelf, in the provider's order or from A to Z (without the titles that stand between them).
     func fill(_ shelf: Shelf<Channel>, _ lib: LiveLibrary, _ g: String, _ key: String, byName: Bool = false) {
         if g == Self.favouritesGroup { shelf.want(key, quick: favouriteChannels) { [] }; return }
+        if g == Self.recent { shelf.want(key, quick: recentChannels) { [] }; return }
         let all = lib.channels
         if byName {
             shelf.want(key) {

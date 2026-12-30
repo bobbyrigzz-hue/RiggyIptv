@@ -35,6 +35,7 @@ extension AppModel {
             }
         }
         if g == Self.favouritesGroup { return "Favourites" }
+        if g == Self.recent { return "Recently watched" }
         return Tidy.group(g).title
     }
 }

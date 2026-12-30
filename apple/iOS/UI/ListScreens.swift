@@ -147,13 +147,15 @@ struct GroupLine: View {
     let title: String
     var pin = "", tag = ""
     var count: Int?
-    var heart = false, on = false, playing = false
+    /// A sign in front of the name, for the lists that are the viewer's own.
+    var sign = ""
+    var on = false, playing = false
     let tap: () -> Void
 
     var body: some View {
         Button(action: tap) {
             HStack(spacing: 11) {
-                if heart { Image(systemName: "heart.fill").font(.system(size: 15.5)).foregroundColor(on ? .white : Theme.accentBright).frame(width: 21) }
+                if !sign.isEmpty { Image(systemName: sign).font(.system(size: 15.5)).foregroundColor(on ? .white : Theme.accentBright).frame(width: 21) }
                 else if !pin.isEmpty { PlacePin(place: pin, size: 21) }
                 HStack(spacing: 7) {
                     // A long name is set a little smaller, and then has two lines.
@@ -436,16 +438,16 @@ private struct ListGroups: View {
         if section == .catchup, whole == 0 {
             MessageView(icon: "clock.arrow.circlepath", title: "No catch-up in this playlist", text: "Your provider doesn't keep recordings for these channels.", art: "clock")
         } else {
-            let own = section == .catchup ? [] : [AppModel.favouritesGroup]
+            let own = section == .catchup ? [] : [AppModel.favouritesGroup] + (section == .live && recent > 0 ? [AppModel.recent] : [])
             lines((own + [AppModel.all] + Trees.inOrder(groups, model.settings.groupOrder)).map(Line.group), groups,
-                  stamp: "\(section)|\(model.settings.groupOrder)|\(groups.count)|\(groups.first ?? "")|\(groups.last ?? "")|\(model.settings.tidyNames)")
+                  stamp: "\(section)|\(own.count)|\(model.settings.groupOrder)|\(groups.count)|\(groups.first ?? "")|\(groups.last ?? "")|\(model.settings.tidyNames)")
         }
     }
 
     private func lines(_ all: [Line], _ groups: [String], stamp: String) -> some View {
         let tree = Trees.of(groups), pins = Set(groups.map { Names.pin(Tidy.group($0)) }).count > 1
         let chosen = model.lastGroup[section], on = playingGroups, saved = favourites
-        return BigList(count: all.count, stamp: stamp, pulse: "\(model.rowPulse(minute.now))|\(chosen ?? "")|\(saved)|\(model.groupCounts[section]?[AppModel.all] ?? -1)|\(whole)", height: GroupLine.height,
+        return BigList(count: all.count, stamp: stamp, pulse: "\(model.rowPulse(minute.now))|\(chosen ?? "")|\(saved)|\(recent)|\(model.groupCounts[section]?[AppModel.all] ?? -1)|\(whole)", height: GroupLine.height,
                        tall: { i in if case .title = all[i] { return 38 } else if case .channel = all[i] { return ChannelLine.boxHeight } else { return nil } },
                        go: { chosen.flatMap { c in all.firstIndex { if case .group(let g) = $0 { return g == c } else { return false } } } },
                        insets: UIEdgeInsets(top: SoftEdge.height, left: 0, bottom: 30, right: 0)) { i in
@@ -465,9 +467,10 @@ private struct ListGroups: View {
     }
 
     @ViewBuilder private func group(_ g: String, _ tree: CategoryTree, pins: Bool, on: Bool, playing: Bool, saved: Int) -> some View {
-        let own = g == AppModel.all || g == AppModel.favouritesGroup, p = Tidy.group(g), title = own ? model.groupTitle(g, in: section) : tree.plain(g)
-        let line = GroupLine(title: title, pin: own || !pins ? "" : Names.pin(p), tag: p.tags.first.flatMap { title.hasSuffix($0) ? nil : $0 } ?? "",
-                             count: g == AppModel.favouritesGroup ? saved : model.groupCounts[section]?[g], heart: g == AppModel.favouritesGroup, on: on, playing: playing) { open(g) }
+        let own = Self.own.contains(g), p = Tidy.group(g), title = own ? model.groupTitle(g, in: section) : tree.plain(g)
+        let line = GroupLine(title: title, pin: own || !pins ? "" : Names.pin(p), tag: own ? "" : p.tags.first.flatMap { title.hasSuffix($0) ? nil : $0 } ?? "",
+                             count: g == AppModel.favouritesGroup ? saved : g == AppModel.recent ? recent : model.groupCounts[section]?[g],
+                             sign: g == AppModel.favouritesGroup ? "heart.fill" : g == AppModel.recent ? "clock.fill" : "", on: on, playing: playing) { open(g) }
         if own { line } else {
             line.contextMenu {
                 Button { open(g) } label: { Label("Open", systemImage: "list.bullet") }
@@ -497,6 +500,9 @@ private struct ListGroups: View {
         return [c.group]
     }
 
+    /// The ones that aren't the provider's.
+    static let own: Set<String> = [AppModel.all, AppModel.favouritesGroup, AppModel.recent]
+    private var recent: Int { section == .live ? model.recentChannels.count : 0 }
     private var favourites: Int {
         let kind: ContentKind = section == .movies ? .movie : section == .series ? .series : .live
         return kind == .live ? model.favouriteChannels.count : model.visibleFavourites.reduce(0) { $0 + ($1.ref.kind == kind ? 1 : 0) }
@@ -550,7 +556,7 @@ struct ListInside: View {
 
     var body: some View {
         let groups = section == .movies ? model.moviesShown.value?.groups : section == .series ? model.seriesShown.value?.groups : model.liveShown.value?.groups
-        let own = group == AppModel.all || group == AppModel.favouritesGroup
+        let own = ListGroups.own.contains(group)
         Group {
             switch section {
             case .movies: FilmsScreen(inside: true)
@@ -561,7 +567,7 @@ struct ListInside: View {
         }
         .listBar(own ? model.groupTitle(group, in: section) : Trees.of(groups ?? []).plain(group)) {
             if section == .live, group == AppModel.favouritesGroup { if model.favouriteChannels.count > 1 { Button { model.sorting = true } label: { ListSign(icon: "arrow.up.arrow.down") }.accessibilityLabel("Change the order") } }
-            else if section != .catchup { order }
+            else if section != .catchup, group != AppModel.recent { order }
             Gear()
         }
         .channelPages()
@@ -588,12 +594,14 @@ private struct ListChannels: View {
     @StateObject private var shelf = Shelf<Channel>()
     @StateObject private var finder = NameFinder<Channel>()
     @State private var text = ""
+    /// What was watched last stays in this order while the page is open, also when one of them is watched now.
+    @State private var opened = UUID().uuidString
     let group: String
 
     var body: some View {
         LoadSwitch(load: model.liveShown, loadingText: "Loading channels…", retry: model.retryLive) { lib in
-            let byName = model.settings.channelsByName && group != AppModel.favouritesGroup
-            let key = model.channelListKey(lib, group) + (byName ? "|A" : "")
+            let byName = model.settings.channelsByName && !ListGroups.own.subtracting([AppModel.all]).contains(group)
+            let key = group == AppModel.recent ? opened : model.channelListKey(lib, group) + (byName ? "|A" : "")
             VStack(spacing: 0) {
                 if shelf.items.count > 20 {
                     SearchField(text: $text, prompt: "Find a channel here", height: 44).padding(.horizontal, 12).padding(.top, 2).padding(.bottom, 7).zIndex(1)
