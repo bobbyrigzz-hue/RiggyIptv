@@ -6,3 +6,8 @@ load 41 267 255 | 49.5 diagnosticd, 49.1 amsengagementd, 35.2 provjobd3024575571
 calm after 237 s, load 30
 box-home 16.4 s 
 box-live 6.5 s 
+box-dock 75.8 s 
+box-categories 7.4 s 
+box-keypad 5.9 s 
+box-movies 6.0 s 
+box-settings 6.1 s 
