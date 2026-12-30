@@ -131,13 +131,35 @@ private struct ListStage: View {
 
 /// A line's box: black lacquer, or dark red glass for the chosen one.
 struct ListBox: View {
+    static let radius: CGFloat = 14
     var on = false
-    var radius: CGFloat = 14
     var body: some View {
-        if on { Chosen(radius: radius) } else {
-            RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Theme.lacquer)
-                .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Color.white.opacity(0.085), lineWidth: 0.8))
+        if on { Chosen(radius: Self.radius) } else {
+            let r = Self.radius + 2
+            Image(uiImage: Self.lacquer).resizable(capInsets: EdgeInsets(top: r, leading: r, bottom: r, trailing: r), resizingMode: .stretch)
         }
+    }
+
+    /// Every line has one, so it's painted once, and then only stretched: that costs nothing while a list flies by.
+    private static let lacquer: UIImage = {
+        let size = CGSize(width: radius * 2 + 12, height: 60), format = UIGraphicsImageRendererFormat()
+        format.scale = 3; format.opaque = false
+        return UIGraphicsImageRenderer(size: size, format: format).image { paint($0.cgContext, size) }
+    }()
+    private static func paint(_ c: CGContext, _ size: CGSize) {
+        let edge = UIBezierPath(roundedRect: CGRect(origin: .zero, size: size).insetBy(dx: 0.4, dy: 0.4), cornerRadius: radius)
+        // The same as Theme.lacquer, a line at a time.
+        c.saveGState(); edge.addClip()
+        let shades: [[CGFloat]] = [[29, 25, 27], [19, 16, 17], [14, 12, 13]], lines = Int(size.height) * 3
+        for y in 0..<lines {
+            let at: CGFloat = CGFloat(y) / CGFloat(lines - 1) * 2
+            let k: Int = min(1, Int(at)), f: CGFloat = at - CGFloat(k)
+            func shade(_ i: Int) -> CGFloat { let from: CGFloat = shades[k][i], to: CGFloat = shades[k + 1][i]; return (from + (to - from) * f) / 255 }
+            UIColor(red: shade(0), green: shade(1), blue: shade(2), alpha: 1).setFill()
+            c.fill(CGRect(x: 0, y: CGFloat(y) / 3, width: size.width, height: 1))
+        }
+        c.restoreGState()
+        UIColor(white: 1, alpha: 0.085).setStroke(); edge.lineWidth = 0.8; edge.stroke()
     }
 }
 
@@ -159,11 +181,9 @@ struct GroupLine: View {
                 else if !pin.isEmpty { PlacePin(place: pin, size: 21) }
                 HStack(spacing: 7) {
                     // A long name is set a little smaller, and then has two lines.
-                    ViewThatFits(in: .horizontal) {
-                        words(16.5).lineLimit(1)
-                        words(15).lineLimit(1)
-                        words(14).lineLimit(2).minimumScaleFactor(0.85).fixedSize(horizontal: false, vertical: true)
-                    }
+                    let n = title.count
+                    Text(title).font(.system(size: n > 34 ? 14 : n > 27 ? 15 : 16.5, weight: .semibold)).foregroundColor(on ? .white : Theme.ivory)
+                        .lineLimit(n > 27 ? 2 : 1).minimumScaleFactor(0.8).multilineTextAlignment(.leading)
                     if !tag.isEmpty { Tag(text: tag) }
                 }
                 Spacer(minLength: 4)
@@ -179,7 +199,6 @@ struct GroupLine: View {
         .padding(.horizontal, 12).padding(.vertical, 3.5)
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
-    private func words(_ size: CGFloat) -> some View { Text(title).font(.system(size: size, weight: .semibold)).foregroundColor(on ? .white : Theme.ivory).multilineTextAlignment(.leading) }
 }
 
 /// "Channels 14" between the lines of a list.
@@ -528,7 +547,7 @@ private struct ListGroups: View {
 
     /// The categories with these words in their name, in their order.
     private func found(in groups: [String]) -> [String] {
-        model.looking.isBlank ? [] : CategoryTree.found(model.looking, in: Trees.inOrder(groups, model.settings.groupOrder), Tidy.group)
+        model.looking.isBlank ? [] : Trees.found(model.looking, in: Trees.inOrder(groups, model.settings.groupOrder))
     }
 
     /// The categories that were found, over the posters.

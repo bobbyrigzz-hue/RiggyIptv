@@ -20,6 +20,12 @@ import SwiftUI
         if sorted.count > 4 { sorted.removeFirst() }
         return all
     }
+    /// Those with what was typed in their name or their country's. What they're found by is made once.
+    static func found(_ text: String, in groups: [String]) -> [String] {
+        if said.groups != groups || said.tidy != Tidy.on { said = (groups, Tidy.on, groups.map { CategoryTree.words($0, Tidy.group($0)) }) }
+        return CategoryTree.found(text, in: groups, said: said.words)
+    }
+    private static var said: (groups: [String], tidy: Bool, words: [String]) = ([], true, [])
 }
 
 extension AppModel {

@@ -35,6 +35,7 @@ struct BigList<Row: View>: UIViewRepresentable {
         t.dataSource = context.coordinator; t.delegate = context.coordinator
         context.coordinator.table = t
         t.resized = { [weak k = context.coordinator] old in k?.keepInSight(old) }
+        t.shown = { [weak k = context.coordinator] in if k?.stale == true { k?.redraw() } }
         return t
     }
 
@@ -53,6 +54,8 @@ struct BigList<Row: View>: UIViewRepresentable {
         var list: BigList
         weak var table: RowTable?
         var gone = "\u{0}", shown = false
+        /// Something changed while another page lay over the list; it's drawn again when it's back.
+        var stale = false
         private var due = false
         init(_ l: BigList) { list = l }
 
@@ -71,6 +74,8 @@ struct BigList<Row: View>: UIViewRepresentable {
                 guard let self else { return }
                 self.due = false
                 guard let t = self.table else { return }
+                self.stale = t.window == nil
+                if self.stale { return }
                 for c in t.visibleCells { if let p = t.indexPath(for: c), p.row < self.list.count { self.fill(c, p.row) } }
             }
         }
@@ -115,6 +120,9 @@ final class RowTable: UITableView {
     private(set) var busy = false
     /// Told what was to be seen of it before it became a good deal shorter.
     var resized: ((CGRect) -> Void)?
+    /// It's on the screen (again).
+    var shown: (() -> Void)?
+    override func didMoveToWindow() { super.didMoveToWindow(); if window != nil { shown?() } }
     /// What was to be seen the last time its height was at rest. (On its way to another one it changes a little with every picture drawn.)
     private var settled = CGRect.zero, height: CGFloat = 0, due: DispatchWorkItem?
     override func layoutSubviews() {

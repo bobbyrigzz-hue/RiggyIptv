@@ -484,9 +484,10 @@ do {
     eq(order(.country).filter { !$0.hasPrefix("XX") }, ["VIP| MOVIES", "DE| NEWS", "DE| KINO", "UK| NEWS", "UK| ÉTÉ", "UK| BOX", "US| SPORT 10", "US| SPORT 2", "US| KIDS"], "by country, and there in the provider's order")
     eq(Set(t.inOrder(names, .name)), Set(names), "none is lost by name"); eq(t.inOrder(names, .country).count, names.count, "nor by country")
     eq(few.inOrder(["SPORT", "NEWS ᴴᴰ", "NEWS"], .name), ["NEWS", "NEWS ᴴᴰ", "SPORT"], "a list without countries")
-    eq(CategoryTree.found("uk spo", in: names), ["UK| SPORT", "UK| SPORT ⱽᴵᴾ", "UK| SPORT ᵁᴴᴰ"], "every word has to be there")
-    check(CategoryTree.found(Names.country("NL"), in: names).filter { $0.hasPrefix("NL|") }.count == 4 && CategoryTree.found("vip", in: names).count == 3, "found by the country's name, and by raised letters")
-    check(CategoryTree.found("  ", in: names).isEmpty && CategoryTree.found("zzz", in: names).isEmpty, "nothing is found where nothing is")
+    func found(_ s: String) -> [String] { CategoryTree.found(s, in: names, said: names.map { CategoryTree.words($0, Names.category($0)) }) }
+    eq(found("uk spo"), ["UK| SPORT", "UK| SPORT ⱽᴵᴾ", "UK| SPORT ᵁᴴᴰ"], "every word has to be there")
+    check(found(Names.country("NL")).filter { $0.hasPrefix("NL|") }.count == 4 && found("vip").count == 3, "found by the country's name, and by raised letters")
+    check(found("  ").isEmpty && found("zzz").isEmpty, "nothing is found where nothing is")
     eq(["SPORT 10", "Sport 2", "sport", "Été"].sorted { Names.inLine($0) < Names.inLine($1) }, ["Été", "sport", "Sport 2", "SPORT 10"], "in the order people look for names")
 }
 

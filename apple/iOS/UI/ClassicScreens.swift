@@ -130,7 +130,7 @@ struct ClassicHome: View {
             if low { EndingNote().lineLimit(2).padding(.trailing, 10) }
             VStack(alignment: .trailing, spacing: 0) {
                 ClassicClock(size: low ? 24 : 30)
-                if !low { Text(Date(), format: .dateTime.weekday(.wide).day().month(.wide)).font(.system(size: 13)).foregroundColor(Theme.dim).lineLimit(1) }
+                if !low { Text(Date(), format: .dateTime.weekday(.wide).day().month(.wide)).font(.system(size: 13)).foregroundColor(Theme.dim).lineLimit(1).fixedSize() }
             }
         }
         .padding(.horizontal, 18).padding(.top, 8)

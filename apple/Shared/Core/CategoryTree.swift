@@ -34,15 +34,13 @@ struct CategoryTree {
         return all.sorted { ($0.key, $0.at) < ($1.key, $1.at) }.map(\.group)
     }
 
-    /// Those with every word of what was typed in their name or their country's.
-    static func found(_ text: String, in groups: [String], _ parts: (String) -> NameParts = Names.category) -> [String] {
+    /// Those with every word of what was typed in their name or their country's. `said` is what each of them is found by (see `words`).
+    static func found(_ text: String, in groups: [String], said: [String]) -> [String] {
         let words = Names.fold(text).split(separator: " ").map(String.init)
-        guard !words.isEmpty else { return [] }
-        return groups.filter { g in
-            let p = parts(g), hay = Names.fold("\(g) \(p.title) \(Names.country(Names.pin(p)))")
-            return words.allSatisfy { hay.contains($0) }
-        }
+        guard !words.isEmpty, said.count == groups.count else { return [] }
+        return zip(groups, said).filter { _, s in words.allSatisfy { s.contains($0) } }.map(\.0)
     }
+    static func words(_ g: String, _ p: NameParts) -> String { Names.fold("\(g) \(p.title) \(Names.country(Names.pin(p)))") }
 
     init(_ groups: [String], _ parts: (String) -> NameParts = Names.category) {
         var known: [String: NameParts] = [:]
