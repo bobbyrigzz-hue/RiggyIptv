@@ -29,7 +29,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 port, media = int(sys.argv[1]), sys.argv[2]
-cfg = {"linger": 1.0, "drop": 0, "livedrop": 0, "limit": 1, "big": 0, "vip": 0, "down": 0, "hold": 0, "parts": 0, "uneven": 0, "line": 0, "lose": 0, "spoil": 0, "recount": 0, "shift": 0, "rate": 0, "first": 0, "full": 0, "whole": 0, "size": 0, "busy": 0, "refuse": ""}
+cfg = {"linger": 1.0, "drop": 0, "livedrop": 0, "limit": 1, "big": 0, "vip": 0, "down": 0, "hold": 0, "parts": 0, "uneven": 0, "line": 0, "lose": 0, "spoil": 0, "recount": 0, "shift": 0, "rate": 0, "first": 0, "full": 0, "whole": 0, "size": 0, "busy": 0, "more": 0, "refuse": ""}
 lock = threading.Lock()
 active, released, tokens = [], [], {}
 stats = {"connections": 0, "refused": 0, "most": 0, "films": 0, "log": []}
@@ -205,9 +205,11 @@ class H(BaseHTTPRequestHandler):
             return self.js({"info": {"plot": "A harbour master who hasn't slept since the ferry went down sees its lights come in, a year late.", "genre": "Mystery, Drama", "cast": "Noah Lindqvist, Ines Carvalho, Omar Haddad", "director": "Ruth Amsel", "duration_secs": 6660, "releasedate": "2024-10-04", "backdrop_path": [f"{base}/art/backdrop-2.png"]}, "movie_data": {}})
         if a == "get_vod_info": return self.js({"info": {"plot": "When a deep-space relay station picks up a message that shouldn't exist, its last engineer has one night to decide whether to answer.", "genre": "Sci-Fi, Thriller", "cast": "Ava Morgan, Daniel Reyes, Priya Shah", "director": "Lena Hart", "duration_secs": 7440, "releasedate": "2025-03-14", "backdrop_path": [f"{base}/art/backdrop-1.png"]}, "movie_data": {}})
         if a == "get_series_categories": return self.rows(a, [{"category_id": "1", "category_name": "Drama"}], q)
-        if a == "get_series": return self.rows(a, [{"series_id": 200 + i, "name": s[0], "category_id": "1", "cover": f"{base}/art/series-{i+1}.png", "rating": "8.1", "plot": "A coastal town, a missing ship, and a radio that only answers at night."} for i, s in enumerate(self.CH["series"])], q)
+        if a == "get_series": return self.rows(a, [{"series_id": 200 + i, "name": s[0], "category_id": "1", "cover": f"{base}/art/series-{i+1}.png", "rating": "8.1", "plot": "A coastal town, a missing ship, and a radio that only answers at night.", "last_modified": str(1766000000 - 86400 * i + int(cfg["more"]) * 86400 * (i == 0))} for i, s in enumerate(self.CH["series"])], q)
         if a == "get_series_info":
-            return self.js({"info": {"plot": "A coastal town, a missing ship, and a radio that only answers at night.", "genre": "Mystery, Drama"}, "seasons": [{"season_number": 1, "name": "Season 1"}, {"season_number": 2, "name": "Season 2"}], "episodes": {str(s): [{"id": str(200 + 100 * s + i), "episode_num": i + 1, "title": t, "season": s, "container_extension": "mp4", "info": {"duration_secs": 3000, "plot": "New evidence washes ashore."}} for i, t in enumerate(names)] for s, names in ((1, ["Pilot", "The Relay", "Dead Air", "Static"]), (2, ["Undertow", "Night Tide", "Landfall"]))}})
+            # Every series has episodes of its own. New ones come out for the first ("/_set?more=1").
+            own, more = 1000 * (int(q.get("series_id", 200)) - 200), ["Low Water", "The Long Way Home"][:int(cfg["more"])] if q.get("series_id") == "200" else []
+            return self.js({"info": {"plot": "A coastal town, a missing ship, and a radio that only answers at night.", "genre": "Mystery, Drama"}, "seasons": [{"season_number": 1, "name": "Season 1"}, {"season_number": 2, "name": "Season 2"}], "episodes": {str(s): [{"id": str(200 + 100 * s + i + own), "episode_num": i + 1, "title": t, "season": s, "container_extension": "mp4", "info": {"duration_secs": 3000, "plot": "New evidence washes ashore."}} for i, t in enumerate(names)] for s, names in ((1, ["Pilot", "The Relay", "Dead Air", "Static"]), (2, ["Undertow", "Night Tide", "Landfall"] + more))}})
         if a == "get_simple_data_table":
             i = int(q.get("stream_id", 1)); e = lambda s: base64.b64encode(s.encode()).decode(); out = []
             for s, t, title in shows(i, 5): 

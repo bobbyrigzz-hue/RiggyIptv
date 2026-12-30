@@ -169,8 +169,8 @@ struct RecentScreen: View {
                         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.white.opacity(0.12), lineWidth: 0.8))
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    if live { ChannelName(name: e.title, size: 16) } else { Text(Tidy.film(e.title).title).font(.system(size: 16, weight: .semibold)).foregroundColor(.white).lineLimit(1) }
-                    Text(live ? Tidy.group(e.subtitle).title : e.subtitle.plainFacts).font(.system(size: 13)).foregroundColor(Theme.dim).lineLimit(1)
+                    if live { ChannelName(name: e.title, size: 16) } else { Text(e.called.title).font(.system(size: 16, weight: .semibold)).foregroundColor(.white).lineLimit(1) }
+                    Text(live ? Tidy.group(e.subtitle).title : e.called.detail).font(.system(size: 13)).foregroundColor(Theme.dim).lineLimit(1)
                     if e.progress > 0.01 && e.progress < 0.97 { Meter(value: e.progress, height: 2.5).frame(maxWidth: 220) }
                 }
                 Spacer(minLength: 0)

@@ -46,9 +46,8 @@ struct HomeScreen: View {
     }
 
     private func page(_ size: CGSize) -> some View {
-        let history = model.visibleHistory
-        let going = history.filter { $0.ref.kind != .live && $0.progress > 0.01 && $0.progress < 0.95 }
-        let watched = history.filter { $0.ref.kind == .live }
+        let going = model.goingOn
+        let watched = model.visibleHistory.filter { $0.ref.kind == .live }
         // A small phone held sideways is wide too.
         let wide = size.width > 620 || size.width > size.height * 1.3
         return SoftScroll(bars: false) {
@@ -79,7 +78,7 @@ struct HomeScreen: View {
                 if going.count > 1 {
                     part("Continue watching", .recent) {
                         ScrollView(.horizontal, showsIndicators: false) {
-                            LazyHStack(spacing: 12) { ForEach(going.prefix(20)) { ContinueCard(entry: $0).inRow() } }.padding(.horizontal, Theme.pad).padding(.vertical, 2)
+                            LazyHStack(spacing: 12) { ForEach(going.prefix(20)) { ContinueCard(line: $0).inRow() } }.padding(.horizontal, Theme.pad).padding(.vertical, 2)
                         }
                     }
                 }
@@ -157,9 +156,9 @@ struct HomeScreen: View {
     // MARK: carrying on
 
     /// Whichever was watched last, or the first favourite, or the first channel.
-    @ViewBuilder private func resume(_ going: [WatchEntry], _ watched: [WatchEntry]) -> some View {
-        if let e = [going.first, watched.first].compactMap({ $0 }).max(by: { $0.updatedAt < $1.updatedAt }) ?? channels([]).first {
-            ResumeStrip(entry: e)
+    @ViewBuilder private func resume(_ going: [GoingOn], _ watched: [WatchEntry]) -> some View {
+        if let e = [going.first, watched.first.map { GoingOn(entry: $0, why: .begun) }].compactMap({ $0 }).max(by: { $0.entry.updatedAt < $1.entry.updatedAt }) ?? channels([]).first.map({ GoingOn(entry: $0, why: .begun) }) {
+            ResumeStrip(line: e)
         } else if case .failed(let m) = model.live {
             HStack(spacing: 12) {
                 Text(m).font(.system(size: 14)).foregroundColor(Theme.muted).lineLimit(3)
@@ -223,13 +222,12 @@ struct SceneCard: View {
 struct ResumeStrip: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject private var minute = Minute.shared
-    let entry: WatchEntry
+    let line: GoingOn
 
     var body: some View {
-        let live = entry.ref.kind == .live
+        let entry = line.entry, live = entry.ref.kind == .live
         let on = live ? model.channel(for: entry.ref).flatMap { model.nowNext($0, now: minute.now).0 } : nil
-        let left = entry.durationMs > 0 ? max(1, (entry.durationMs - entry.positionMs) / 60_000) : 0
-        let title = live ? Tidy.channel(entry.title).title : Tidy.film(entry.title).title
+        let title = live ? Tidy.channel(entry.title).title : entry.called.title
         Button { Knock.light(); model.playEntry(entry) } label: {
             HStack(spacing: 13) {
                 if live || entry.ref.kind == .catchup { LogoPlate(url: entry.image, name: entry.title, size: 50) }
@@ -239,8 +237,8 @@ struct ResumeStrip: View {
                 }
                 VStack(alignment: .leading, spacing: 5) {
                     Text(on?.title ?? title).font(.system(size: 15.5, weight: .semibold)).foregroundColor(.white).lineLimit(1)
-                    Text(live ? (on == nil ? "Carry on watching" : title) : left > 0 ? (left >= 60 ? "\(left / 60) h \(left % 60) min left" : "\(left) min left") : entry.subtitle.plainFacts)
-                        .font(.system(size: 13)).foregroundColor(Theme.dim).lineLimit(1)
+                    Text(live ? (on == nil ? "Carry on watching" : title) : line.short)
+                        .font(.system(size: 13)).foregroundColor(line.why == .new ? Theme.accentBright : Theme.dim).lineLimit(1)
                     if on != nil || (!live && entry.progress > 0) { Meter(value: on?.progress(at: minute.now) ?? entry.progress, lit: true, height: 3) }
                 }
                 Spacer(minLength: 0)
@@ -255,27 +253,58 @@ struct ResumeStrip: View {
             .contentShape(RoundedRectangle(cornerRadius: 21, style: .continuous))
         }
         .buttonStyle(CardButtonStyle())
-        .accessibilityLabel("\(live ? "Watch" : "Resume") \(entry.title)")
+        .contextMenu { if !live { GoingOnActions(model: model, line: line) } }
+        .accessibilityLabel(live ? "Watch \(entry.title)" : "\(line.why == .begun ? "Resume" : "Play") \(title), \(line.short)")
     }
 }
 
-/// Something half watched: its poster, lit by its own colours.
+extension GoingOn {
+    /// "58 min left", or which episode comes next.
+    var left: String {
+        switch why {
+        case .new: return "New episode"
+        case .next: return "Next episode"
+        case .begun:
+            let m = entry.durationMs > 0 ? max(1, (entry.durationMs - entry.positionMs) / 60_000) : 0
+            return m == 0 ? "" : m >= 60 ? "\(m / 60) h \(m % 60) min left" : "\(m) min left"
+        }
+    }
+    /// The same with the episode it's about, in one line.
+    var short: String {
+        guard entry.ref.kind == .episode, let p = Kept.place(entry.subtitle) else { return left.isEmpty ? entry.subtitle.plainFacts : left }
+        let which = "S\(p.season) E\(p.number)"
+        return why == .begun ? [which, left].filter { !$0.isEmpty }.joined(separator: ", ") : "\(left): \(which)"
+    }
+}
+
+/// What can be done with something under "Continue watching", from a long press.
+struct GoingOnActions: View {
+    @ObservedObject var model: AppModel
+    let line: GoingOn
+    var body: some View {
+        Button { model.playEntry(line.entry) } label: { Label(line.why == .begun ? "Resume" : "Play", systemImage: "play.fill") }
+        if line.why == .begun { Button { model.playEntry(line.entry, fromStart: true) } label: { Label("Start over", systemImage: "arrow.counterclockwise") } }
+        Button(role: .destructive) { withAnimation(.easeOut(duration: 0.25)) { model.setAside(line) } } label: { Label("Remove from Continue watching", systemImage: "minus.circle") }
+    }
+}
+
+/// Something half watched, or the next episode of a series: its poster, lit by its own colours.
 struct ContinueCard: View {
     @EnvironmentObject var model: AppModel
-    let entry: WatchEntry
+    let line: GoingOn
     var body: some View {
-        let left = entry.durationMs > 0 ? max(1, (entry.durationMs - entry.positionMs) / 60_000) : 0
+        let entry = line.entry, called = entry.called
         Button { Knock.light(); model.playEntry(entry) } label: {
             HStack(spacing: 14) {
                 RemoteImage(url: entry.image, placeholder: "film").frame(width: 74, height: 108).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white.opacity(0.2), lineWidth: 0.8))
                     .shadow(color: .black.opacity(0.5), radius: 8, y: 4)
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(Tidy.film(entry.title).title).font(.system(size: 15.5, weight: .semibold)).foregroundColor(.white).lineLimit(2).multilineTextAlignment(.leading)
-                    if !entry.subtitle.isBlank { Text(entry.subtitle.plainFacts).font(.system(size: 12.5)).foregroundColor(Theme.muted).lineLimit(1) }
+                    Text(called.title).font(.system(size: 15.5, weight: .semibold)).foregroundColor(.white).lineLimit(2).multilineTextAlignment(.leading)
+                    if !called.detail.isBlank { Text(called.detail).font(.system(size: 12.5)).foregroundColor(Theme.muted).lineLimit(1) }
                     Spacer(minLength: 0)
-                    if left > 0 { Text(left >= 60 ? "\(left / 60) h \(left % 60) min left" : "\(left) min left").font(.system(size: 12.5)).monospacedDigit().foregroundColor(Theme.muted) }
-                    Meter(value: entry.progress, lit: true, height: 3)
+                    if !line.left.isEmpty { Text(line.left).font(.system(size: 12.5, weight: line.why == .begun ? .regular : .semibold)).monospacedDigit().foregroundColor(line.why == .new ? Theme.accentBright : line.why == .next ? .white : Theme.muted) }
+                    if line.why == .begun { Meter(value: entry.progress, lit: true, height: 3) }
                 }
                 .padding(.vertical, 5)
                 Spacer(minLength: 0)
@@ -292,6 +321,7 @@ struct ContinueCard: View {
             .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
         .buttonStyle(CardButtonStyle())
-        .accessibilityLabel("Resume \(entry.title)")
+        .contextMenu { GoingOnActions(model: model, line: line) }
+        .accessibilityLabel("\(line.why == .begun ? "Resume" : "Play") \(called.title), \(line.short)")
     }
 }

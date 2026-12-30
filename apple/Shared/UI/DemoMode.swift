@@ -68,11 +68,26 @@ extension AppModel {
             h.append(WatchEntry(ref: c.ref, title: c.name, subtitle: c.group, image: c.logo, updatedAt: now - ageMs(i)))
         }
         history = h
+        await followsTwo(shows, now)
         favourites = channels.dropFirst(1).prefix(3).map { Favourite(ref: $0.ref, title: $0.name, image: $0.logo, group: $0.group, addedAt: now) }
             + films.suffix(2).map { Favourite(ref: $0.ref, title: $0.name, image: $0.poster, group: $0.group, addedAt: now) }
     }
 
     private func ageMs(_ i: Int) -> Int { 7_200_000 + i * 600_000 }
+
+    /// One series to go on with, and one that has a new episode.
+    private func followsTwo(_ shows: [Series], _ now: Int) async {
+        for (i, s) in shows.prefix(2).enumerated() {
+            ensureSeasons(s)
+            for _ in 0..<80 where seasons[s.id]?.value == nil { try? await Task.sleep(nanoseconds: 250_000_000) }
+            let all = (seasons[s.id]?.value ?? []).flatMap(\.episodes).map { episodeItem(s, $0).entry }
+            guard all.count > 4 else { continue }
+            var e = all[i == 0 ? 2 : all.count - 2]
+            e.positionMs = 2_970_000; e.durationMs = 3_000_000; e.updatedAt = now - 600_000 * (i + 1)
+            history.append(e)
+            nexts[s.id] = Following.answer(e, all, was: i == 0 ? nil : NextUp(after: e.id), changed: s.added, now: e.updatedAt)
+        }
+    }
 }
 
 /// Shows the requested screen for a screenshot.

@@ -219,6 +219,15 @@ struct SoftScroll<V: View>: View {
     }
 }
 
+extension WatchEntry {
+    /// A film by its name, an episode by its series' name and which one it is: "Signal Lost" and "S1 E4, Static".
+    @MainActor var called: (title: String, detail: String) {
+        guard ref.kind == .episode, let p = Kept.place(subtitle) else { return (Tidy.film(title).title, subtitle.plainFacts) }
+        let own = Tidy.episode(title, of: p.series, number: p.number), which = "S\(p.season) E\(p.number)"
+        return (p.series, own == "Episode \(p.number)" ? which : "\(which), \(own)")
+    }
+}
+
 extension String {
     /// Older versions of the app joined facts with dots.
     var plainFacts: String { contains("  ·  ") ? replacingOccurrences(of: "  ·  ", with: ", ") : self }

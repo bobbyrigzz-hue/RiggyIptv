@@ -109,6 +109,9 @@ final class AppModel: ObservableObject {
         }
     }
     @Published var history: [WatchEntry] = []
+    /// What comes after the episodes that were watched to their end, by series (see AppModel+Following).
+    @Published var nexts: [String: NextUp] = [:]
+    var asking: Task<Void, Never>?
     @Published var favourites: [Favourite] = [] { didSet { favouriteKeys = Set(favourites.map(\.ref.key)) } }
     private(set) var favouriteKeys: Set<String> = []
     /// Favourites that came with a playlist from another phone, until the lists they're in are here: ids, by playlist and kind.
@@ -117,7 +120,7 @@ final class AppModel: ObservableObject {
     /// Full catalogues from the provider.
     @Published var live: Load<LiveLibrary> = .idle { didSet { changed(.live); placeChannels(); openPendingChannel(); bring(.live) } }
     @Published var movies: Load<VodLibrary> = .idle { didSet { changed(.movie); bring(.movie) } }
-    @Published var series: Load<SeriesLibrary> = .idle { didSet { changed(.series); bring(.series) } }
+    @Published var series: Load<SeriesLibrary> = .idle { didSet { changed(.series); bring(.series); if series.value != nil { asksForMore() } } }
     /// Where each channel is in the list, to find one by its key at once.
     private var channelPlaces: [String: Int] = [:]
     private var placing: Task<Void, Never>?
@@ -216,6 +219,7 @@ final class AppModel: ObservableObject {
         Tidy.on = kept.tidyNames
         #endif
         history = repo.loadHistory()
+        nexts = repo.loadNexts()
         favourites = saved
         favouriteKeys = Set(saved.map(\.ref.key))
         comingFavourites = repo.loadComing()
@@ -349,7 +353,8 @@ final class AppModel: ObservableObject {
         repo.savePlaylists(playlists)
         history.removeAll { $0.ref.playlistId == p.id }
         favourites.removeAll { $0.ref.playlistId == p.id }
-        repo.saveHistory(history)
+        nexts = nexts.filter { !$0.key.hasPrefix(p.id + "|") }
+        repo.saveHistory(history); repo.saveNexts(nexts)
         repo.saveFavourites(favourites)
         if settings.activePlaylistId == p.id {
             settings.activePlaylistId = playlists.first?.id ?? ""
@@ -961,6 +966,7 @@ final class AppModel: ObservableObject {
     func setLanes(_ n: Int) { settings.lanes = n; repo.saveSettings(settings); DownloadManager.shared.wished = n }
     func setSavesOnMobile(_ on: Bool) { settings.savesOnMobile = on; repo.saveSettings(settings); DownloadManager.shared.onMobile = on }
     func setClearsWatched(_ on: Bool) { settings.clearsWatched = on; repo.saveSettings(settings) }
+    func setKeepsNext(_ n: Int) { settings.keepsNext = n; repo.saveSettings(settings) }
     /// A day after a download was watched to the end it's thrown away, for those who want that.
     func clearWatched() {
         guard settings.clearsWatched else { return }
@@ -972,13 +978,13 @@ final class AppModel: ObservableObject {
     #endif
     /// The sound of one channel or film, or of everything, so many milliseconds later (or sooner).
     func moveLips(_ item: PlayItem?, by ms: Int) { settings.moveLips(item?.soundKey, by: ms); repo.saveSettings(settings) }
-    func clearHistory() { history = []; repo.saveHistory(history); show("Watch history cleared") }
+    func clearHistory() { history = []; nexts = [:]; repo.saveHistory(history); repo.saveNexts(nexts); show("Watch history cleared") }
     func clearFavourites() { favourites = []; repo.saveFavourites(favourites); show("Favourites cleared") }
 
     func eraseEverything() {
         player = nil
         repo.eraseEverything()
-        playlists = []; history = []; favourites = []; comingFavourites = [:]; settings = AppSettings()
+        playlists = []; history = []; nexts = [:]; favourites = []; comingFavourites = [:]; settings = AppSettings()
         clearCatalogues()
         pairing = Pairing.generate()
         pairingSince = ""
@@ -1117,7 +1123,8 @@ final class AppModel: ObservableObject {
         let there = Kept.episodes(of: item.parentId, in: DownloadManager.shared.records)
         return there.count > 1 && !Task.isCancelled ? there.map(\.playItem) : nil
     }
-    private func allEpisodes(around item: PlayItem) async -> [PlayItem]? {
+    /// `anew`: as the provider has them now, not as they were when somebody looked at them before.
+    func allEpisodes(around item: PlayItem, anew: Bool = false) async -> [PlayItem]? {
         guard let p = playlists.first(where: { $0.id == item.ref.playlistId }) else { return nil }
         if p.id == activePlaylist?.id {
             ensureSeries()
@@ -1127,7 +1134,7 @@ final class AppModel: ObservableObject {
         guard !Task.isCancelled, !id.isEmpty else { return nil }
         let s = series.value?.series.first { $0.id == item.parentId }
             ?? Series(ref: MediaRef(playlistId: p.id, kind: .series, id: id), name: item.subtitle.components(separatedBy: ", S").dropLast().joined(separator: ", S").ifBlank(item.title), group: "", poster: item.image)
-        if let all = seasons[s.id]?.value { return items(s, all) }
+        if !anew, let all = seasons[s.id]?.value { return items(s, all) }
         guard let (all, extras) = try? await repo.seriesInfo(p, s), !all.isEmpty else { return nil }
         seasons[s.id] = .ready(all); seriesExtras[s.id] = extras
         return items(s, all)
@@ -1144,13 +1151,13 @@ final class AppModel: ObservableObject {
         visibleHistory.filter { $0.ref.kind == .live && $0.ref.playlistId == settings.activePlaylistId }.max { $0.updatedAt < $1.updatedAt }.flatMap { channel(for: $0.ref) == nil ? nil : $0 }
     }
 
-    func playEntry(_ e: WatchEntry) {
+    func playEntry(_ e: WatchEntry, fromStart: Bool = false) {
         if e.ref.kind == .live, let lib = live.value, let c = channel(for: e.ref) {
             playChannel(c, context: lib.channels.filter { $0.isIn(c.group) })
             return
         }
         let it = PlayItem(ref: e.ref, title: e.title, subtitle: e.subtitle, image: e.image, parentId: e.parentId)
-        open([it], index: 0, startAt: resumePosition(it))
+        open([it], index: 0, startAt: fromStart ? 0 : resumePosition(it))
     }
 
     /// Addresses to try for an item, best first. A downloaded copy comes first, so it plays offline.
@@ -1221,9 +1228,12 @@ final class AppModel: ObservableObject {
         let entry = WatchEntry(ref: item.ref, title: item.title, subtitle: item.subtitle, image: item.image,
                                positionMs: existing?.positionMs ?? 0, durationMs: existing?.durationMs ?? 0,
                                updatedAt: nowMs(), parentId: item.parentId)
-        history = Array(([entry] + history.filter { $0.ref.key != item.ref.key }).prefix(150))
+        history = Following.trimmed([entry] + history.filter { $0.ref.key != item.ref.key })
         repo.saveHistory(history)
         lastHistorySave = Date()
+        #if os(iOS)
+        readies(item)
+        #endif
     }
 
     func onProgress(_ item: PlayItem, positionMs: Int, durationMs: Int, final: Bool) {
@@ -1235,6 +1245,7 @@ final class AppModel: ObservableObject {
             repo.saveHistory(history)
             lastHistorySave = Date()
         }
+        if final { follows(history[i]) }
     }
 }
 

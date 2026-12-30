@@ -35,7 +35,12 @@ final class Repository {
     func loadComing() -> [String: [String]] { load("coming", [:]) }
     func saveComing(_ v: [String: [String]]) { save("coming", v) }
     func savePlaylists(_ v: [Playlist]) { save("playlists", v) }
-    func saveHistory(_ v: [WatchEntry]) { save("history", v) }
+    /// While something plays this is saved again and again, so not on the thread that draws.
+    private let pen = DispatchQueue(label: "history", qos: .utility)
+    func saveHistory(_ v: [WatchEntry]) { pen.async { [self] in save("history", v) } }
+    /// What comes after the episodes that were watched, by series.
+    func loadNexts() -> [String: NextUp] { load("nexts", [:]) }
+    func saveNexts(_ v: [String: NextUp]) { pen.async { [self] in save("nexts", v) } }
     func saveFavourites(_ v: [Favourite]) { save("favourites", v) }
     func saveSettings(_ v: AppSettings) { save("settings", v) }
 
@@ -49,6 +54,7 @@ final class Repository {
     func savePairing(_ id: PairingIdentity, since: String) { store.write("pairing", Pairing.identityToJson(id, since: since)) }
 
     func eraseEverything() {
+        pen.sync {}
         store.wipe()
         try? FileManager.default.removeItem(at: playlistDir())
         try? FileManager.default.removeItem(at: savedDir())

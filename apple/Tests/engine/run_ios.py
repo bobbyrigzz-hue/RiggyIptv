@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs the app in the simulator: run_ios.py APP BASE_URL OUT_DIR SET [SET …] [--names home,live]
 What it prints goes to run.log; the pictures go to OUT_DIR.
-Sets: test (the self test), damaged (only its part about damaged channels), downloads, lighter (a channel that comes in too slowly), away (another app is used meanwhile), closed (the app is ended in the middle of them), perf (a very large playlist), phone (or a third of it: one, two, three), wide, ipad, box, ipadbox, ipadwide (pictures of every screen),
+Sets: test (the self test), damaged (only its part about damaged channels), downloads, lighter (a channel that comes in too slowly), following (the next episode of a series), away (another app is used meanwhile), closed (the app is ended in the middle of them), perf (a very large playlist), phone (or a third of it: one, two, three), wide, ipad, box, ipadbox, ipadwide (pictures of every screen),
 films (Home, a film's page and the Classic box's row, filmed), opening (the opening, stopped at a few points),
 big (pictures with a very large, untidy playlist), small (the screens with most on them, on the smallest phone)."""
 import json, os, re, subprocess, sys, time, urllib.request
@@ -181,11 +181,11 @@ def opening(u, name, screen):
 UPRIGHT = ["home", "home2", "live", "dock", "guide", "card", "catchup", "movies", "movie", "movie2", "moviechoice", "show", "schedule", "recordings", "mini", "series", "search", "searching", "found", "favourites", "sorting", "recent", "homeoffline", "downloads", "downloadsopen", "settings", "settings2", "playlists", "addplaylist", "vpn", "player", "playerup", "slow", "filmplayer", "error", "channels", "details", "lips", "settings3", "settings4", "sending", "scanning", "playlists2"]
 SIDEWAYS = ["home-wide", "dock-wide", "live-wide", "slow-wide", "guide-wide", "movies-wide", "movie-wide", "show-wide", "search-wide", "settings-wide", "filmplayer-wide", "details-wide", "lips-wide", "sending-wide"]
 failed = 0
-if set(SETS) & {"test", "damaged", "downloads", "lighter", "away", "closed", "perf", "phone", "one", "two", "three", "wide", "box", "films", "opening", "big", "small"}:
+if set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "away", "closed", "perf", "phone", "one", "two", "three", "wide", "box", "films", "opening", "big", "small"}:
     # The tall screens on an ordinary phone, the rest on the largest.
     u = boot(newest("iPhone SE (3rd generation)", "iPhone 16e", "iPhone 17e") if "small" in SETS else newest("iPhone 17 Pro", "iPhone 16 Pro", "iPhone 17") if set(SETS) & {"phone", "one", "two", "three", "big"} else newest("iPhone 17 Pro Max", "iPhone 16 Pro Max"))
     if "test" in SETS: failed += written(u, "-selfTest", "selftest.txt")
-    for part in ("damaged", "downloads", "lighter"):
+    for part in ("damaged", "downloads", "lighter", "following"):
         if part in SETS: failed += written(u, "-selfTest", "selftest.txt", "-testOnly", part)
     if "away" in SETS: failed += away(u)
     if "closed" in SETS: failed += closed(u)

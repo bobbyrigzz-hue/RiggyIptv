@@ -113,7 +113,7 @@ struct ClassicHome: View {
                 name.padding(.top, low ? 0 : 2)
                 Spacer(minLength: 0)
                 if low {
-                    if let e = resume { ResumeStrip(entry: e).padding(.horizontal, 16).padding(.bottom, 8).frame(maxWidth: 560) }
+                    if let e = resume { ResumeStrip(line: e).padding(.horizontal, 16).padding(.bottom, 8).frame(maxWidth: 560) }
                 } else {
                     recent(rows: max(1, min(5, Int((g.size.height * 0.52 - side) / 60)))).padding(.horizontal, 16).padding(.bottom, 14).frame(maxWidth: 700)
                 }
@@ -185,10 +185,10 @@ struct ClassicHome: View {
 
     // MARK: what you were watching
 
-    private var resume: WatchEntry? { model.visibleHistory.max { $0.updatedAt < $1.updatedAt } }
+    private var resume: GoingOn? { model.visibleHistory.max { $0.updatedAt < $1.updatedAt }.map(model.onwards) }
 
     private func recent(rows: Int) -> some View {
-        let list = Array(model.visibleHistory.sorted { $0.updatedAt > $1.updatedAt }.prefix(rows))
+        let list = model.visibleHistory.sorted { $0.updatedAt > $1.updatedAt }.prefix(rows).map(model.onwards)
         return VStack(alignment: .leading, spacing: 9) {
             if !list.isEmpty {
                 Text("Last watched").font(.wide(14, .semibold)).foregroundColor(Theme.dim).padding(.leading, 4).accessibilityAddTraits(.isHeader)
@@ -204,8 +204,8 @@ struct ClassicHome: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func recentRow(_ e: WatchEntry) -> some View {
-        let live = e.ref.kind == .live
+    private func recentRow(_ g: GoingOn) -> some View {
+        let e = g.entry, live = e.ref.kind == .live
         let ch = live ? model.channel(for: e.ref) : nil
         let on = ch.flatMap { model.nowNext($0).0 }
         return Button { Knock.light(); model.playEntry(e) } label: {
@@ -213,8 +213,8 @@ struct ClassicHome: View {
                 if live || e.ref.kind == .catchup { LogoPlate(url: e.image, name: e.title, size: 40) }
                 else { RemoteImage(url: e.image, placeholder: "film").frame(width: 40, height: 40).clipShape(RoundedRectangle(cornerRadius: 9.5, style: .continuous)) }
                 VStack(alignment: .leading, spacing: 3) {
-                    if live { ChannelName(name: e.title, size: 15.5) } else { Text(Tidy.film(e.title).title).font(.system(size: 15.5, weight: .semibold)).foregroundColor(.white) }
-                    Text(on?.title ?? (live ? Tidy.group(e.subtitle).title : e.subtitle.plainFacts)).font(.system(size: 13)).foregroundColor(Theme.dim)
+                    if live { ChannelName(name: e.title, size: 15.5) } else { Text(e.called.title).font(.system(size: 15.5, weight: .semibold)).foregroundColor(.white) }
+                    Text(on?.title ?? (live ? Tidy.group(e.subtitle).title : g.why == .begun ? e.called.detail : g.short)).font(.system(size: 13)).foregroundColor(g.why == .new ? Theme.accentBright : Theme.dim)
                 }
                 .lineLimit(1)
                 Spacer(minLength: 0)

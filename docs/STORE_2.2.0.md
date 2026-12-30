@@ -28,7 +28,7 @@ RiggyIPTV has been redesigned from top to bottom.
 - Subtitles in four sizes, with a black outline or a dark box
 - The TV guide can be moved by half hours if your provider's times are wrong
 - Open the app with the channel you watched last, if you like
-- Continue watching goes on with the next episode by itself
+- Continue watching has the next episode of each series ready, and says when a new one has come out
 - Details of the picture and sound, in the player's menu
 - Channel changes and skipping are steadier: the app waits exactly as long as your provider needs, and no longer
 - Channels on https servers play
@@ -38,6 +38,7 @@ RiggyIPTV has been redesigned from top to bottom.
 - Faster downloads: several connections at the same time where your subscription has them to spare, with the speed and the time left
 - Download a season or a whole series with one tap, over Wi-Fi only if you like
 - Downloaded episodes are together by series and play one after another, without internet too
+- The next episodes can download by themselves while you watch
 - Choose the quality of a film before you download it, and clear away what you've watched
 - What you watch pauses for a call and goes on after it, and it pauses when your headphones are gone
 - Flick across the small picture to change channel

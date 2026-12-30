@@ -150,7 +150,7 @@ struct Shortcuts: ViewModifier {
             guard let e = model.visibleHistory.max(by: { $0.updatedAt < $1.updatedAt }) else { break }
             // A channel needs the list of channels first.
             if e.ref.kind == .live && model.live.value == nil { return }
-            model.playEntry(e)
+            model.playEntry(model.onwards(e).entry)
         }
         SceneDelegate.waiting = nil
     }

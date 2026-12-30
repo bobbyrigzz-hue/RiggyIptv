@@ -1440,6 +1440,47 @@ do {
     let back = try? JSONDecoder().decode([DownloadRecord].self, from: saved); check(back?.first?.isDone == true && back?.first?.poster == nil, "older downloads are still there")
 }
 
+// What comes next in a series
+do {
+    func ep(_ s: String, _ season: Int, _ n: Int, _ far: Int = 0, at: Int = 0, id: String? = nil) -> WatchEntry {
+        WatchEntry(ref: MediaRef(playlistId: "p", kind: .episode, id: id ?? "\(s)\(season)\(n)"), title: "E\(n)", subtitle: "\(s), S\(season) E\(n)", positionMs: far * 1000, durationMs: far > 0 ? 100_000 : 0, updatedAt: at, parentId: "p|series|\(s)")
+    }
+    func film(_ id: String, _ far: Int, at: Int) -> WatchEntry { WatchEntry(ref: MediaRef(playlistId: "p", kind: .movie, id: id), title: id, positionMs: far * 1000, durationMs: 100_000, updatedAt: at) }
+    func channel(_ id: Int, at: Int) -> WatchEntry { WatchEntry(ref: MediaRef(playlistId: "p", kind: .live, id: "\(id)"), title: "C\(id)", updatedAt: at) }
+    let relay = [ep("Relay", 1, 1), ep("Relay", 1, 2), ep("Relay", 2, 1)], tide = [ep("Tide", 1, 1), ep("Tide", 1, 2)]
+    // The first of Relay is over, the second of Tide is half watched, and so is a film.
+    var h = [channel(1, at: 900), ep("Relay", 1, 1, 97, at: 800), film("dune", 40, at: 700), ep("Tide", 1, 2, 50, at: 600), ep("Tide", 1, 1, 30, at: 500), film("over", 98, at: 400), film("begun", 1, at: 300)]
+    eq(Following.lines(h, [:]).map(\.entry.title), ["dune", "E2"], "what was begun, once for each series"); eq(Following.toAsk(h, [:], now: 1000) { _ in 5 }.map(\.title), ["E1"], "the next one after the one that's over isn't known yet")
+    check(Following.toAsk(h, [:], now: 1000) { _ in nil }.isEmpty, "a series that's gone isn't asked for")
+    var n = Following.answer(h[1], relay, was: nil, changed: 5, now: 1000); check(n.next?.id == relay[1].id && !n.isNew && n.after == h[1].id, "the one after it")
+    var l = Following.lines(h, ["p|series|Relay": n]); eq(l.map(\.entry.id), [relay[1].id, h[2].id, h[3].id], "it's in the place of the one that's over"); eq(l.map(\.why), [.next, .begun, .begun], "and it's the next one"); eq(l[0].entry.updatedAt, 800, "as long ago as that")
+    check(Following.toAsk(h, ["p|series|Relay": n], now: 99_000_000_000) { _ in 9 }.isEmpty, "then there's nothing to ask")
+    // From one season to the next, and at the end of it all
+    n = Following.answer(ep("Relay", 1, 2, 96), relay, was: n, changed: 5, now: 1000); check(n.next?.id == relay[2].id && !n.isNew, "on with the next season")
+    let last = ep("Relay", 2, 1, 99, at: 2000); n = Following.answer(last, relay, was: n, changed: 5, now: 2100); check(n.next == nil && !n.isNew, "that was the last one")
+    h = [last] + h; var known = ["p|series|Relay": n]; eq(Following.lines(h, known).map(\.entry.title), ["dune", "E2"], "nothing more of it for now")
+    check(Following.toAsk(h, known, now: 3000) { _ in 5 }.isEmpty, "not asked again for nothing"); eq(Following.toAsk(h, known, now: 3000) { _ in 6 }.map(\.id), [last.id], "the provider changed the series")
+    check(Following.toAsk(h, known, now: 3000) { _ in 0 }.isEmpty, "it doesn't say when: not every minute"); eq(Following.toAsk(h, known, now: 90_000_000) { _ in 0 }.map(\.id), [last.id], "but once a day")
+    n = Following.answer(last, relay, was: n, changed: 6, now: 4000); check(n.next == nil && n.changed == 6, "changed, but no more of it")
+    n = Following.answer(last, relay + [ep("Relay", 2, 2)], was: n, changed: 7, now: 9000); known["p|series|Relay"] = n; check(n.next?.title == "E2" && n.isNew, "a new one")
+    l = Following.lines(h, known); check(l.first?.why == .new && l.first?.entry.updatedAt == 9000 && l.count == 3, "it's the first of all")
+    // It was watched for a moment, then to its end
+    var new = ep("Relay", 2, 2, 0, at: 9500); l = Following.lines([new] + h, known); check(l.first?.entry.id == new.id && l.first?.why == .next, "hardly begun, it's still the next one"); check(Following.lines([ep("Else", 1, 1, 0, at: 9500)], [:]).isEmpty, "but one that was only looked at isn't")
+    new = ep("Relay", 2, 2, 99, at: 9600); check(!Following.lines([new] + h, known).contains { $0.entry.parentId == "p|series|Relay" }, "that one is over too"); eq(Following.toAsk([new] + h, known, now: 9700) { _ in 7 }.map(\.id), [new.id], "and what comes after it is asked for")
+    // Taken away
+    var gone = h; gone[0].aside = true; check(Following.lines(gone, known).map(\.entry.title) == ["dune", "E2"] && Following.toAsk(gone, known, now: 99_000_000_000) { _ in 9 }.isEmpty, "taken away, it stays away"); gone[3].aside = true; eq(Following.lines(gone, known).map(\.entry.title), ["E2"], "a film too")
+    // A provider that put the series in anew: other numbers, the same episodes
+    let anew = [ep("Relay", 1, 1, id: "901"), ep("Relay", 1, 2, id: "902")]; eq(Following.answer(ep("Relay", 1, 1, 97), anew, was: nil, changed: 1, now: 1).next?.ref.id, "902", "found by season and number")
+    check(Following.answer(ep("Tide", 4, 4, 97), tide, was: nil, changed: 1, now: 1).next == nil, "not where it isn't")
+    // Kept ready on the phone
+    let many = (1...6).map { ep("Long", 1, $0) }; eq(Following.wanted(after: many[1], 3, in: many, have: [many[3].id]).map(\.title), ["E3", "E5"], "the next three, without the one that's there"); check(Following.wanted(after: many[5], 3, in: many, have: []).isEmpty && Following.wanted(after: many[0], 0, in: many, have: []).isEmpty, "none after the last, and none when it's off")
+    // A hundred channels don't push a film out
+    let long = (0..<100).map { channel($0, at: 10_000 - $0) } + [film("dune", 40, at: 1)] + (0..<600).map { film("f\($0)", 50, at: 0) }, kept = Following.trimmed(long)
+    eq(kept.filter { $0.ref.kind == .live }.count, 60, "the last sixty channels"); check(kept.contains { $0.title == "dune" } && kept.count == 560, "and five hundred others")
+    let old = Data(#"[{"ref":{"playlistId":"p","kind":"movie","id":"3","ext":"","directUrl":"","userAgent":"","referrer":""},"title":"T","subtitle":"","image":"","positionMs":5,"durationMs":9,"updatedAt":7,"parentId":""}]"#.utf8)
+    check((try? JSONDecoder().decode([WatchEntry].self, from: old))?.first?.title == "T", "older histories open"); check((try? JSONDecoder().decode([String: NextUp].self, from: JSONEncoder().encode(known))) == known, "and what comes next is kept")
+}
+
 #if canImport(CryptoKit)
 // From this phone to the TV
 do {

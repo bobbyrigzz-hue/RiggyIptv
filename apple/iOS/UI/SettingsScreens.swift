@@ -221,6 +221,12 @@ struct SettingsScreen: View {
             }
             RowLine()
             VStack(alignment: .leading, spacing: 0) {
+                SettingRow(icon: "forward.end", title: "Next episodes by themselves", detail: "When you watch a downloaded episode, so many of the next ones are downloaded. New ones too, as they come out.") { EmptyView() }
+                Segments(options: [(0, "Off"), (1, "1"), (2, "2"), (3, "3")], chosen: model.settings.keepsNext) { model.setKeepsNext($0) }
+                    .padding(.horizontal, 15).padding(.bottom, 15)
+            }
+            RowLine()
+            VStack(alignment: .leading, spacing: 0) {
                 SettingRow(icon: "arrow.down.circle", title: "Connections for downloads", detail: lanes) { EmptyView() }
                 Segments(options: (0...Lanes.most).map { ($0, $0 == 0 ? "Auto" : "\($0)") }, chosen: model.settings.lanes) { model.setLanes($0) }
                     .padding(.horizontal, 15).padding(.bottom, 15)

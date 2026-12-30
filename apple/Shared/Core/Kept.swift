@@ -39,9 +39,9 @@ struct KeptLine: Identifiable, Equatable {
 /// What's kept on the phone, in the order in which it's shown and watched.
 enum Kept {
     /// "Harbour Lights, S2 E5": whose episode it is, and which one. (Older versions of the app put a dot there.)
-    static func place(_ r: DownloadRecord) -> (series: String, season: Int, number: Int)? {
-        guard r.ref.kind == .episode else { return nil }
-        let s = r.subtitle.replacingOccurrences(of: "  ·  ", with: ", ")
+    static func place(_ r: DownloadRecord) -> (series: String, season: Int, number: Int)? { r.ref.kind == .episode ? place(r.subtitle) : nil }
+    static func place(_ subtitle: String) -> (series: String, season: Int, number: Int)? {
+        let s = subtitle.replacingOccurrences(of: "  ·  ", with: ", ")
         guard let i = s.range(of: ", S", options: .backwards) else { return nil }
         let n = s[i.upperBound...].components(separatedBy: " E")
         guard n.count == 2, let season = Int(n[0]), let number = Int(n[1]) else { return nil }
