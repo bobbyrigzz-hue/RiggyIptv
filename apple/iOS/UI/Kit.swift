@@ -414,10 +414,13 @@ struct ActionFace: View {
     let label: String
     var on = false
     var progress: Double?
+    /// A word where the icon would be: "4K".
+    var word = ""
     var body: some View {
         VStack(spacing: 7) {
             ZStack {
                 if let progress { DownloadRing(progress: progress).scaleEffect(1.15) }
+                else if !word.isEmpty { Text(word).font(.wide(16.5, .bold)).foregroundColor(.white).lineLimit(1) }
                 else { Image(systemName: icon).font(.system(size: 20, weight: .medium)).foregroundColor(on ? Theme.accentBright : .white).morphs(icon) }
             }
             .frame(height: 26)

@@ -347,9 +347,9 @@ struct FilmScreen: View {
                     let saved = model.isFavourite(m.ref)
                     ActionButton(icon: saved ? "heart.fill" : "heart", label: saved ? "Saved" : "Favourite", on: saved) { model.toggleFavourite(m) }
                     DownloadAction(item: item, choose: versions.isEmpty ? nil : { choosing = true })
-                        .confirmationDialog("Which picture do you want to download?", isPresented: $choosing, titleVisibility: .visible) {
+                        .confirmationDialog("Which quality do you want?", isPresented: $choosing, titleVisibility: .visible) {
                             ForEach(versions) { v in Button(v.called) { change(to: v); model.download(self.item(v.movie)) } }
-                        } message: { Text("A smaller picture is here sooner, and takes less room.") }
+                        } message: { Text("A lower one is here sooner and takes less room.") }
                     if !versions.isEmpty {
                         Menu {
                             Section("This film in") {
@@ -357,8 +357,8 @@ struct FilmScreen: View {
                                     Button { Knock.chosen(); change(to: v) } label: { if v.id == m.id { Label(v.called, systemImage: "checkmark") } else { Text(v.called) } }
                                 }
                             }
-                        } label: { ActionFace(icon: "rectangle.stack", label: versions.first { $0.id == m.id }?.called ?? "Picture") }
-                            .accessibilityLabel("Kind of picture, now \(versions.first { $0.id == m.id }?.called ?? "")")
+                        } label: { ActionFace(icon: "rectangle.stack", label: "Quality", word: p.tags.first { $0 == "4K" || $0 == "8K" || $0 == "FHD" || $0 == "HD" || $0 == "SD" } ?? "") }
+                            .accessibilityLabel("Quality, now \(versions.first { $0.id == m.id }?.called ?? "")")
                     }
                     if let u = m.extras.trailerUrl { ActionButton(icon: "play.rectangle", label: "Trailer") { openURL(u) } }
                     if resume > 0 { ActionButton(icon: "arrow.counterclockwise", label: "Start over") { model.open([item], index: 0, startAt: 0) } }
