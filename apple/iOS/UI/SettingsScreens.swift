@@ -99,6 +99,7 @@ struct SettingsScreen: View {
                 }
                 looks
                 watching
+                saving
                 speech
                 SettingGroup(title: "Family") {
                     NavigationLink { CategoryManagerView().screenBackground() } label: {
@@ -194,16 +195,6 @@ struct SettingsScreen: View {
                 Toggle("", isOn: Binding(get: { model.settings.openLast }, set: { model.setOpenLast($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Open with the last channel")
             }
             RowLine()
-            VStack(alignment: .leading, spacing: 0) {
-                SettingRow(icon: "arrow.down.circle", title: "Connections for downloads", detail: lanes) { EmptyView() }
-                Segments(options: (0...Lanes.most).map { ($0, $0 == 0 ? "Auto" : "\($0)") }, chosen: model.settings.lanes) { model.setLanes($0) }
-                    .padding(.horizontal, 15).padding(.bottom, 15)
-            }
-            RowLine()
-            SettingRow(icon: "antenna.radiowaves.left.and.right", title: "Download on mobile data", detail: "When this is off, downloads wait for Wi-Fi") {
-                Toggle("", isOn: Binding(get: { model.settings.savesOnMobile }, set: { model.setSavesOnMobile($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Download on mobile data")
-            }
-            RowLine()
             guideTimes
             VStack(alignment: .leading, spacing: 0) {
                 SettingRow(icon: "play.tv", title: "Player", detail: "Ours changes channel quickest and has picture in picture. Try Standard only if something won't play.") { EmptyView() }
@@ -214,6 +205,20 @@ struct SettingsScreen: View {
             VStack(alignment: .leading, spacing: 0) {
                 SettingRow(icon: "dot.radiowaves.left.and.right", title: "Live stream format", detail: "Try HLS if channels stutter or don't start.") { EmptyView() }
                 Segments(options: LiveFormat.allCases.map { ($0, $0.label) }, chosen: model.settings.liveFormat) { model.setLiveFormat($0) }
+                    .padding(.horizontal, 15).padding(.bottom, 15)
+            }
+        }
+    }
+
+    private var saving: some View {
+        SettingGroup(title: "Downloads") {
+            SettingRow(icon: "antenna.radiowaves.left.and.right", title: "Download on mobile data", detail: "When this is off, downloads wait for Wi-Fi") {
+                Toggle("", isOn: Binding(get: { model.settings.savesOnMobile }, set: { model.setSavesOnMobile($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Download on mobile data")
+            }
+            RowLine()
+            VStack(alignment: .leading, spacing: 0) {
+                SettingRow(icon: "arrow.down.circle", title: "Connections for downloads", detail: lanes) { EmptyView() }
+                Segments(options: (0...Lanes.most).map { ($0, $0 == 0 ? "Auto" : "\($0)") }, chosen: model.settings.lanes) { model.setLanes($0) }
                     .padding(.horizontal, 15).padding(.bottom, 15)
             }
         }
