@@ -112,6 +112,7 @@ final class AppModel: ObservableObject {
     /// What comes after the episodes that were watched to their end, by series (see AppModel+Following).
     @Published var nexts: [String: NextUp] = [:]
     var asking: Task<Void, Never>?
+    var asksAgain = false
     @Published var favourites: [Favourite] = [] { didSet { favouriteKeys = Set(favourites.map(\.ref.key)) } }
     private(set) var favouriteKeys: Set<String> = []
     /// Favourites that came with a playlist from another phone, until the lists they're in are here: ids, by playlist and kind.

@@ -1464,6 +1464,7 @@ do {
     n = Following.answer(last, relay, was: n, changed: 6, now: 4000); check(n.next == nil && n.changed == 6, "changed, but no more of it")
     n = Following.answer(last, relay + [ep("Relay", 2, 2)], was: n, changed: 7, now: 9000); known["p|series|Relay"] = n; check(n.next?.title == "E2" && n.isNew, "a new one")
     l = Following.lines(h, known); check(l.first?.why == .new && l.first?.entry.updatedAt == 9000 && l.count == 3, "it's the first of all")
+    var held = NextUp(after: last.id); held.kept = true; check(Following.answer(last, relay, was: held, changed: 7, now: 1).kept == true && Following.answer(h[2], relay, was: held, changed: 7, now: 1).kept == nil, "that it's kept on the phone counts for the one that was watched there")
     // It was watched for a moment, then to its end
     var new = ep("Relay", 2, 2, 0, at: 9500); l = Following.lines([new] + h, known); check(l.first?.entry.id == new.id && l.first?.why == .next, "hardly begun, it's still the next one"); check(Following.lines([ep("Else", 1, 1, 0, at: 9500)], [:]).isEmpty, "but one that was only looked at isn't")
     new = ep("Relay", 2, 2, 99, at: 9600); check(!Following.lines([new] + h, known).contains { $0.entry.parentId == "p|series|Relay" }, "that one is over too"); eq(Following.toAsk([new] + h, known, now: 9700) { _ in 7 }.map(\.id), [new.id], "and what comes after it is asked for")
@@ -1479,6 +1480,22 @@ do {
     eq(kept.filter { $0.ref.kind == .live }.count, 60, "the last sixty channels"); check(kept.contains { $0.title == "dune" } && kept.count == 560, "and five hundred others")
     let old = Data(#"[{"ref":{"playlistId":"p","kind":"movie","id":"3","ext":"","directUrl":"","userAgent":"","referrer":""},"title":"T","subtitle":"","image":"","positionMs":5,"durationMs":9,"updatedAt":7,"parentId":""}]"#.utf8)
     check((try? JSONDecoder().decode([WatchEntry].self, from: old))?.first?.title == "T", "older histories open"); check((try? JSONDecoder().decode([String: NextUp].self, from: JSONEncoder().encode(known))) == known, "and what comes next is kept")
+}
+
+// What happened to a stream
+do {
+    var b = Logbook(most: 10); check(b.isEmpty && b.text.isEmpty, "nothing has happened yet")
+    b.add("asked for", at: 0); b.add("stops", at: 12.34); b.add("stops", at: 13); b.add("stops", at: 20.06)
+    eq(b.text, "    0.0  asked for\n   12.3  stops (3 times, until 20.1)", "the same again is one line")
+    for i in 0..<30 { b.add("n\(i)", at: 30 + Double(i)) }
+    let l = b.text.components(separatedBy: "\n"); eq(l.count, 11, "no more than there's room for"); check(l[0].hasSuffix("asked for") && l[1].contains("stops") && l[2] == "         (22 more)" && l.last!.hasSuffix("n29"), "how it began, and the end of it")
+    b = Logbook(); for i in 0..<9 { b.add("a picture at \(i) came to nothing", at: Double(i), kind: "nothing") }
+    check(b.text.components(separatedBy: "\n").count == 6 && b.text.hasSuffix("nothing: 9 in all"), "of many the first five, and how many")
+    b = Logbook(); b.add("Server returned 403 http://a.example:8080/live/me/secret/1.ts forbidden", at: 1); eq(b.text, "    1.0  Server returned 403 (address) forbidden", "never an address")
+    var p = Playbook(most: 2); let t = Date(timeIntervalSince1970: 0), clock = { (_: Date) in "18:42" }
+    p.add(.init(title: "Gone", at: t, log: "x"), lasted: 1); for i in 1...3 { p.add(.init(title: "C\(i)", at: t, log: "log \(i)"), lasted: 9) }
+    eq(p.text(.init(title: "Now", at: t, log: "on"), clock: clock), "18:42  C2\nlog 2\n\n18:42  C3\nlog 3\n\n18:42  Now\non", "the last ones, and what's on")
+    check(Playbook().text(clock: clock).isEmpty, "nothing was played")
 }
 
 #if canImport(CryptoKit)

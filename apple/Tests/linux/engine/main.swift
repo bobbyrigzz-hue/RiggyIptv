@@ -202,6 +202,16 @@ func look(from: Double, to: Double) -> Seen {
             let from = hostNow(); await sleep(3); let seen = look(from: from, to: hostNow()); check(seen.silent < 0.05 && seen.frozen < 0.1 && seen.stops == 0, "and on it goes: \(seen.text)")
         }
     }
+    if wanted("the report") {
+        // A line that's too thin, a channel that comes damaged, and one that's cut off again and again.
+        e.stop(); await sleep(1.2)
+        for (title, path, how) in [("On a thin line", "/live/u/p/1.ts", "line=0.6"), ("Damaged", "/live/u/p/21.ts", "lose=0.004"), ("Cut off", "/live/u/p/2.ts", "livedrop=4"), ("Not there", "/live/u/p/99.ts", "drop=0")] {
+            set(how + "&linger=0.3"); e.title = title; open(e, path, live: true); await sleep(title == "Not there" ? 5 : 24); set("line=0&lose=0&livedrop=0")
+        }
+        let s = RiggyEngine.story { _ in "18:42:00" }; print(s.split(separator: "\n").map { "      " + $0 }.joined(separator: "\n"))
+        check(["On a thin line", "stops:", "goes on after", "Mbit/s it needs", "Damaged", "damaged:", "Cut off", "the connection was lost", "Not there", "fails: Server returned 404", "closed", "open: MPEG-TS; "].allSatisfy(s.contains), "the report says what happened")
+        check(!s.contains("//") && !s.contains("/u/p") && !s.contains("127.0.0.1"), "and there's no address in it"); set("linger=1")
+    }
     e.stop()
 }
 /// Channels like those in 4K: many more bytes, their pictures far ahead of their sound, sent in parts that take a while, over a line

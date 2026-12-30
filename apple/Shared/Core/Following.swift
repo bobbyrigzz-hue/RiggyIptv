@@ -78,8 +78,8 @@ enum Following {
     static func answer(_ e: WatchEntry, _ all: [WatchEntry], was: NextUp?, changed: Int, now: Int) -> NextUp {
         let x = place(e, in: all).flatMap { all.indices.contains($0 + 1) ? all[$0 + 1] : nil }
         // It had been asked for before, and wasn't there then.
-        let waited = was?.after == e.id && was?.next == nil
-        return NextUp(after: e.id, next: x, isNew: x != nil && waited, asked: now, changed: changed, kept: was?.kept)
+        let same = was?.after == e.id
+        return NextUp(after: e.id, next: x, isNew: x != nil && same && was?.next == nil, asked: now, changed: changed, kept: same ? was?.kept : nil)
     }
 
     /// Those of the next `n` that aren't on the phone yet, nor asked for.

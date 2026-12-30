@@ -108,6 +108,12 @@ struct SettingsScreen: View {
                     .buttonStyle(RowPress())
                 }
                 yours
+                SettingGroup(title: "Help") {
+                    CopyReport { copied in
+                        SettingRow(icon: copied ? "checkmark" : "doc.on.doc", title: copied ? "Copied. Now paste it in a message." : "Copy the playback report", detail: "Something didn't play well? This is what the player noted about the last channels and films. There's no address and no login in it.") { EmptyView() }
+                    }
+                    .buttonStyle(RowPress())
+                }
                 privacy
                 VStack(spacing: 8) {
                     Image("logo").resizable().scaledToFit().frame(width: 44, height: 44).shadow(color: Theme.accent.opacity(0.4), radius: 12)

@@ -23,16 +23,22 @@ struct DetailsCard: View {
             }
         }
         .font(.system(size: 13)).monospacedDigit()
-        .padding(.leading, 15).padding(.trailing, 40).padding(.vertical, 12)
-        .frame(maxWidth: 340, alignment: .leading)
+        .padding(.leading, 15).padding(.trailing, 76).padding(.vertical, 12)
+        .frame(maxWidth: 372, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.hex(0x0D0809, 0.80)))
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.metal, lineWidth: 0.8))
         .allowsHitTesting(false)
         .overlay(alignment: .topTrailing) {
-            Button(action: close) {
-                Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).foregroundColor(Theme.muted).frame(width: 40, height: 40).contentShape(Rectangle())
+            HStack(spacing: 0) {
+                CopyReport { copied in
+                    Image(systemName: copied ? "checkmark" : "doc.on.doc").font(.system(size: 13, weight: .semibold)).foregroundColor(copied ? .white : Theme.muted).frame(width: 38, height: 40).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                Button(action: close) {
+                    Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).foregroundColor(Theme.muted).frame(width: 38, height: 40).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityLabel("Hide details")
             }
-            .buttonStyle(.plain).accessibilityLabel("Hide details")
         }
         .fixedSize(horizontal: false, vertical: true)
         .opacity(rows.isEmpty ? 0 : 1)

@@ -862,6 +862,7 @@ final class PlayerController: ObservableObject {
         #endif
         if kind == .riggy {
             riggy.soundKey = item.soundKey
+            riggy.title = item.title
             riggy.speaks = model?.settings.soundIn ?? ""
             riggy.evens = model?.settings.evenSound ?? false
             riggy.later = Double(model?.settings.lips(of: item.soundKey) ?? 0) / 1000

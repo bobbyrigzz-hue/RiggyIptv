@@ -82,6 +82,17 @@ final class RiggyEngine {
     /// How often iOS threw the sound away, and how often the clock was set going again, since the app was started.
     nonisolated(unsafe) static var thrown = 0, wakes = 0
     #endif
+    /// What the next stream is called in the report, and what the last ones went through.
+    var title = ""
+    private nonisolated(unsafe) static var playbook = Playbook()
+    private static let shelf = NSLock()
+    fileprivate nonisolated static func keep(_ p: Playbook.Page, lasted: Double) { shelf.lock(); playbook.add(p, lasted: lasted); shelf.unlock() }
+    /// What happened to the last streams and to the one that's playing, for finding out why something doesn't play well.
+    static func story(clock: (Date) -> String) -> String {
+        let on = last.flatMap { $0.isOver ? nil : $0.page }
+        shelf.lock(); defer { shelf.unlock() }
+        return playbook.text(on, clock: clock)
+    }
     let view = RiggyVideoView()
     private let audioRenderer = AVSampleBufferAudioRenderer()
     private let synchronizer = AVSampleBufferRenderSynchronizer()
@@ -141,7 +152,7 @@ final class RiggyEngine {
         audioRenderer.flush()
         paused = false
         chosenSubtitle = nil
-        let s = Session(url: url.absoluteString, userAgent: userAgent, referrer: referrer, live: live, called: soundKey, previous: previous,
+        let s = Session(url: url.absoluteString, userAgent: userAgent, referrer: referrer, live: live, called: soundKey, title: title, previous: previous,
                         layer: view.displayLayer, audio: audioRenderer, synchronizer: synchronizer)
         s.rate = wantedRate
         s.wantsSpots = !lit.isEmpty
@@ -476,6 +487,12 @@ private final class Session {
     let live: Bool
     /// What it's remembered by.
     let called: String
+    private let title: String
+    /// What happens to it is written down.
+    private var book = Logbook()
+    private let bookLock = NSLock(), began = ticking(), since = Date()
+    var page: Playbook.Page { bookLock.lock(); defer { bookLock.unlock() }; return .init(title: title, at: since, log: book.text) }
+    var isOver: Bool { doneCond.lock(); defer { doneCond.unlock() }; return done }
     private weak var layer: AVSampleBufferDisplayLayer?
     private weak var audio: AVSampleBufferAudioRenderer?
     private weak var synchronizer: AVSampleBufferRenderSynchronizer?
@@ -591,13 +608,14 @@ private final class Session {
         set { locked { _rate = newValue } }
     }
 
-    init(url: String, userAgent: String, referrer: String, live: Bool, called: String, previous: Session?,
+    init(url: String, userAgent: String, referrer: String, live: Bool, called: String, title: String, previous: Session?,
          layer: AVSampleBufferDisplayLayer, audio: AVSampleBufferAudioRenderer, synchronizer: AVSampleBufferRenderSynchronizer) {
         self.url = url
         self.userAgent = userAgent
         self.referrer = referrer
         self.live = live
         self.called = called
+        self.title = title
         _rule = ClockRule(live: live)
         self.previous = previous
         self.layer = layer
@@ -606,10 +624,27 @@ private final class Session {
     }
 
     private func locked<T>(_ f: () -> T) -> T { lock.lock(); defer { lock.unlock() }; return f() }
-    private func note(_ s: @autoclosure () -> String) {
+    /// `kind`: there may be hundreds of these.
+    private func note(_ s: @autoclosure () -> String, kind: String? = nil) {
+        let text = s()
         #if DEBUG
-        if let d = RiggyEngine.diary { d(s()) }
+        if let d = RiggyEngine.diary { d(text) }
         #endif
+        bookLock.lock(); book.add(text, at: ticking() - began, kind: kind); bookLock.unlock()
+    }
+    /// Now and then: how fast it comes in, how much is in store, and what went wrong meanwhile. A minute is enough where all is well.
+    private var told = ticking(), nextTold = ticking() + 10, before = RiggyEngine.Facts()
+    private func tells() {
+        let now = ticking(), f = facts(at: place()), took = now - told
+        let hurt = Details.damaged(sound: f.damagedSound - before.damagedSound, pictures: f.damagedPictures - before.damagedPictures), out = f.skipped - before.skipped, anew = f.renewed - before.renewed
+        if took < 60, hurt.isEmpty, out < 5, anew == 0, f.inStore > 1.5 || !clockStarted { return }
+        var s = "in \(Int(took.rounded())) s: \(Details.megabits(bytes: f.bytes - before.bytes, seconds: took)), \(String(format: "%.1f", f.inStore)) s in store"
+        if f.slow { s += ", \(Details.tooSlow(comes: f.comes, needs: f.needs))" }
+        if !hurt.isEmpty { s += ", damaged: \(hurt)" }
+        if out > 0 { s += ", \(out) left out" }
+        if anew > 0 { s += ", \(anew) new decoders" }
+        if f.each > 0.0005 { s += String(format: ", %.1f ms each", f.each * 1000) }
+        note(s); told = now; before = f
     }
 
     func start() {
@@ -644,7 +679,10 @@ private final class Session {
     func seek(toMs ms: Int) { locked { _seekToMs = ms; _seekTarget = Double(ms) / 1000 } }
     func selectAudio(stream: Int) { locked { _wantedAudio = Int32(stream) } }
 
-    private func setState(_ s: RiggyEngine.State) { locked { _state = s } }
+    private func setState(_ s: RiggyEngine.State) {
+        locked { _state = s }
+        if case .failed(let m) = s { note("fails: \(m)") } else if s == .ended { note("it's over") }
+    }
 
     // MARK: reader thread
 
@@ -670,15 +708,19 @@ private final class Session {
         defer {
             // The connection goes first, so the next stream never waits for this one's decoders to stop.
             if let io = _io { riggy_io_hang_up(io) }
+            if abort.isSet { note("closed") }
             stopDecoderThreads()
             vq.clear(); aq.clear(); bring(nil)
             closeInput()
+            // One that didn't work out is always worth telling.
+            if case .failed = state { RiggyEngine.keep(page, lasted: .infinity) } else { RiggyEngine.keep(page, lasted: ticking() - began) }
             doneCond.lock(); done = true; doneCond.broadcast(); doneCond.unlock()
         }
         // One connection at a time: let the previous stream finish closing first.
         previous?.waitUntilDone(timeout: 3)
         previous = nil
         if abort.isSet { return }
+        if ticking() - began > 0.5 { note("the one before it has let go") }
 
         // Files and channels wait for a busy account inside the stream reader; HLS is retried here.
         var opened = false
@@ -690,7 +732,7 @@ private final class Session {
             if abort.isSet { return }
             switch openInput() {
             case .ok: opened = true
-            case .retry: closeInput(); continue
+            case .retry: note("refused: \(lastOpenError)"); closeInput(); continue
             case .fail: return
             }
             if opened { break }
@@ -701,6 +743,7 @@ private final class Session {
         findStreams()
         if vIndex < 0 && aIndex < 0 { setState(.failed("No picture or sound in this stream")); return }
         setState(.playing)
+        note("open: " + contents())
         locked { _startWait = Date() }
         startDecoderThreads()
 
@@ -710,6 +753,7 @@ private final class Session {
         while !abort.isSet {
             if handleRequests() { ended = false }
             if !clockStarted { maybeStartClock(force: false) }
+            if ticking() > nextTold { nextTold = ticking() + 10; tells() }
             if ended {
                 if live { setState(.failed(networkError("The stream ended"))); return }
                 if vq.isDrained && aq.isDrained {
@@ -815,11 +859,11 @@ private final class Session {
         let raw = pkt.pointee.dts != NOPTS ? pkt.pointee.dts : pkt.pointee.pts
         guard raw != NOPTS else { return true }
         let tb = Double(st.pointee.time_base.num) / Double(st.pointee.time_base.den)
-        if let io = _io { let n = riggy_io_reopened(io); if n != reopened { reopened = n; times.reconnected(); torn = [vIndex, aIndex]; newLine = true } }
+        if let io = _io { let n = riggy_io_reopened(io); if n != reopened { reopened = n; times.reconnected(); torn = [vIndex, aIndex]; newLine = true; note("the connection was lost and made anew, \(n)") } }
         // The connection broke in the middle of this one. The new connection brings it again, and whole.
-        if torn.remove(si) != nil { note(String(format: "%@ at %.2f was torn", si == vIndex ? "picture" : "sound", Double(raw) * tb - (base ?? 0))); return false }
+        if torn.remove(si) != nil { note(String(format: "%@ at %.2f was torn", si == vIndex ? "picture" : "sound", Double(raw) * tb - (base ?? 0)), kind: "torn"); return false }
         let there = Double(raw) * tb
-        guard let t = times.place(there, of: si, lasts: pkt.pointee.duration > 0 ? Double(pkt.pointee.duration) * tb : 0.04) else { note(String(format: "%@ at %.2f was here", si == vIndex ? "picture" : "sound", there - (base ?? 0))); return false }
+        guard let t = times.place(there, of: si, lasts: pkt.pointee.duration > 0 ? Double(pkt.pointee.duration) * tb : 0.04) else { note(String(format: "%@ at %.2f was here", si == vIndex ? "picture" : "sound", there - (base ?? 0)), kind: "here before"); return false }
         let ticks = Int64(((t - there) / tb).rounded())
         if ticks != 0 {
             if pkt.pointee.pts != NOPTS { pkt.pointee.pts += ticks }
@@ -961,6 +1005,17 @@ private final class Session {
         locked { _facts.format = packed; _facts.picture = codec; _facts.perSecond = pace < 121 ? pace : 0; knowsSize(size); _rule.edge = 0.1 + min(0.4, SoundDelay.now) }
         refreshAudioTracks()
         findSubtitles()
+    }
+
+    /// "MPEG-TS, 3840 × 2160, 50 pictures a second, HEVC; Dolby Digital Plus 5.1, 48 kHz; 2 sounds"
+    private func contents() -> String {
+        guard let fmt else { return "" }
+        var out = [Details.sentAs(locked { _facts.format })]
+        if let p = stream(vIndex)?.pointee.codecpar { out.append(Details.picture(width: Int(p.pointee.width), height: Int(p.pointee.height), interlaced: false, perSecond: locked { _facts.perSecond }, codec: locked { _facts.picture }) + (p.pointee.bits_per_raw_sample > 8 ? ", \(p.pointee.bits_per_raw_sample) bits" : "")) } else { out.append("no picture") }
+        if let p = stream(aIndex)?.pointee.codecpar { out.append(Details.sound(codec: String(cString: avcodec_get_name(p.pointee.codec_id)), channels: Int(p.pointee.ch_layout.nb_channels), hz: Int(p.pointee.sample_rate))) } else { out.append("no sound") }
+        let sounds = (0..<Int32(fmt.pointee.nb_streams)).filter { stream($0)?.pointee.codecpar.pointee.codec_type == AVMEDIA_TYPE_AUDIO }.count
+        if sounds > 1 { out.append("\(sounds) sounds") }
+        return out.joined(separator: "; ")
     }
 
     /// Pictures of 4K: they come in larger parts, and only the phone's own decoder makes them in time. Under `lock`.
@@ -1270,7 +1325,7 @@ private final class Session {
                     if unsure || m.key || now - looked > 0.5 {
                         let g = grey(pb)
                         if !unsure || m.key { usual = g; looked = now } else if g > max(0.12, 2 * usual + 0.05) {
-                            note(String(format: "%.0f %% of the picture at %.2f is grey%@", g * 100, m.at, m.spare ? ", and it isn't needed" : ""))
+                            note(String(format: "%.0f %% of the picture at %.2f is grey%@", g * 100, m.at, m.spare ? ", and it isn't needed" : ""), kind: "grey")
                             // Those that are needed may be all right.
                             if m.spare { rule.missed() } else { bad = true; good = .max; rule.failed(.picture, clock: now) }
                             continue
@@ -1285,7 +1340,7 @@ private final class Session {
                     // It says so with the first one: FFmpeg's makes them.
                     if PhoneDecoder.isStrange(m.error), m.number == 0, kept.isWhole, !proven.isComplete { taken = true; strange = true; break }
                     let gone = PhoneDecoder.isGone(m.error)
-                    note("a picture\(m.spare ? " that isn't needed" : "") at \(String(format: "%.2f", m.at)) came to nothing: \(m.error)")
+                    note("a picture\(m.spare ? " that isn't needed" : "") at \(String(format: "%.2f", m.at)) came to nothing: \(m.error)", kind: "nothing")
                     // Those after it are made all the same, and nearly right: the picture doesn't stand still. Unless it's the one that they
                     // all go back to, or nothing comes of them either.
                     if !gone { row += 1; doubts.append(m.number); if m.spare || (!m.key && row < 6) { rule.missed(); continue } }
@@ -1388,7 +1443,7 @@ private final class Session {
                     let frail = PhoneDecoder.isFrail
                     if frail, l.isSpare || l.isAside { rule.missed(); continue }
                     if l.isKey ? frail && rule.believes || rule.waitsOver(still: (t ?? 0) - (lastAt ?? 0), clock: clock) : frail {
-                        if !rule.isWaiting { note("a damaged picture is left out\(l.isKey ? ", a key" : "")"); rule.failed(.picture, clock: clock) }
+                        if !rule.isWaiting { note("a damaged picture is left out\(l.isKey ? ", a key" : "")", kind: "left out"); rule.failed(.picture, clock: clock) }
                         refused = true
                     }
                 }
@@ -1408,7 +1463,7 @@ private final class Session {
             // FFmpeg's makes something of it.
             if step == .begin, direct, !key { step = .renew(byPhone: false); rule.soft() }
             #if DEBUG
-            if step != stepBefore { stepBefore = step; note(String(format: "%@ at %.2f, %.2f behind%@", "\(step)", t ?? 0, behind, key ? ", a key" : "")) }
+            if step != stepBefore { stepBefore = step; RiggyEngine.diary?(String(format: "%@ at %.2f, %.2f behind%@", "\(step)", t ?? 0, behind, key ? ", a key" : "")) }
             #endif
             if clock - counted > 0.5 { counted = clock; let (a, b, c) = (rule.damaged, rule.skipped, rule.renewed), one = each; locked { _facts.damagedPictures = a; _leftOut = b; _facts.renewed = c; _facts.each = one } }
             switch step {
@@ -1421,6 +1476,7 @@ private final class Session {
                 avcodec_free_context(&ctx)
                 if hevc, !byPhone, key, !useless, !proven.isComplete { useless = true; byPhone = true }
                 direct = hevc && byPhone && !useless && PhoneDecoder.isUsable
+                note("a new decoder, \(byPhone ? "the phone's" : "the app's own")")
                 if hevc, byPhone, !direct, !useless { rule.settles() }
                 if !direct { ctx = ffmpegs(byPhone: byPhone) }
             case .begin:
@@ -1901,6 +1957,8 @@ private final class Session {
             return _rule.start(picture: v, sound: s, read: _readTo, waited: waited, end: force, brim: _brim).map { ($0, rate, false) }
         }
         guard let go else { return }
+        let store = locked { (max(_readTo, _lastVideo) - go.0, max(_readSound, _lastAudio) - go.0, _resumeAt != nil, Date().timeIntervalSince(_startWait)) }
+        note(String(format: "%@ after %.1f s, with %.1f s of picture and %.1f s of sound", store.2 ? "goes on" : "begins", store.3, vIndex < 0 ? 0 : store.0, aIndex < 0 ? 0 : store.1))
         set(sync, to: go.0, rate: go.1, leaps: go.2)
         let rate = locked { () -> Float in
             _clockStarted = true
@@ -1935,7 +1993,11 @@ private final class Session {
             Experience.stopped(large: _large)
             return true
         }
-        if dry { sync.rate = 0 }
+        if dry {
+            sync.rate = 0
+            let (v, a, to, rate) = locked { (_lastVideo - now, _lastAudio - now, max(_readTo, _readSound) - now, _flow.speeds(clock: ticking())) }
+            note(String(format: "stops: %.1f s of picture and %.1f s of sound left, %.1f s read", vIndex < 0 ? 0 : v, aIndex < 0 ? 0 : a, to) + (rate.map { ", \(Details.tooSlow(comes: $0.comes, needs: $0.needs))" } ?? ""))
+        }
     }
 }
 #else

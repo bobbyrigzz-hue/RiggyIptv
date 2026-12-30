@@ -192,6 +192,12 @@ final class DownloadManager: NSObject, ObservableObject {
 
     // MARK: queries
 
+    /// What the phone is online with.
+    var line: String {
+        let p = network.currentPath
+        return (p.status != .satisfied ? "no internet" : p.usesInterfaceType(.wifi) ? "Wi-Fi" : p.usesInterfaceType(.cellular) ? "mobile data" : "a cable") + (p.isConstrained ? ", low data mode" : "")
+    }
+
     func record(_ ref: MediaRef) -> DownloadRecord? { records.first { $0.id == ref.key } }
 
     /// The saved file for an item, if it has finished downloading.

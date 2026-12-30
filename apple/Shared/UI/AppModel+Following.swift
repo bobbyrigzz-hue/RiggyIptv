@@ -24,18 +24,20 @@ extension AppModel {
 
     /// A series that was watched as far as it went may have gone on since. Asked when the provider's list has come.
     func asksForMore() {
+        asksAgain = true
         guard asking == nil else { return }
         asking = Task { [weak self] in
             defer { self?.asking = nil }
-            // The first page comes first.
-            try? await Task.sleep(nanoseconds: 3_000_000_000)
-            guard let self, !Task.isCancelled, let all = self.series.value?.series else { return }
-            let over = Set(Following.last(self.history).lazy.filter { $0.progress >= Following.end }.map(\.parentId))
-            if over.isEmpty { return }
-            let changed = await Task.detached(priority: .utility) { all.reduce(into: [String: Int]()) { if over.contains($1.id) { $0[$1.id] = $1.added } } }.value
-            for e in Following.toAsk(self.history, self.nexts, now: nowMs(), changed: { changed[$0] }) {
-                if Task.isCancelled { return }
-                await self.ask(e, anew: true, changed: changed[e.parentId])
+            while self?.asksAgain == true {
+                // The first page comes first.
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                guard let self else { return }
+                self.asksAgain = false
+                guard let all = self.series.value?.series else { continue }
+                let over = Set(Following.last(self.history).lazy.filter { $0.progress >= Following.end }.map(\.parentId))
+                if over.isEmpty { continue }
+                let changed = await Task.detached(priority: .utility) { all.reduce(into: [String: Int]()) { if over.contains($1.id) { $0[$1.id] = $1.added } } }.value
+                for e in Following.toAsk(self.history, self.nexts, now: nowMs(), changed: { changed[$0] }) { await self.ask(e, anew: true, changed: changed[e.parentId]) }
             }
         }
     }
