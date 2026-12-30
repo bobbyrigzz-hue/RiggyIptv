@@ -1128,9 +1128,9 @@ private final class Session {
         var order = Order<CVPixelBuffer>()
         /// The next one lost a part on its way; and whether that can be believed.
         var hurtNext = false, rumour = Rumour()
-        /// After one that came to nothing the decoder is given a few more before that's known. What it makes of those isn't shown, up to
-        /// the one that it begins again with.
-        var bad = false, good = 0
+        /// How many came to nothing one after another. Where it has to begin again the decoder was given a few more before that was known:
+        /// what it makes of those isn't shown, up to the one that it begins again with.
+        var row = 0, bad = false, good = 0
         /// Where the last one belongs, and that everything ends with it.
         var lastAt = 0.0, endsHere = false
         /// All since the last key picture. When the app was away for a moment its decoder is gone, and a new one can only go on from there:
@@ -1197,13 +1197,16 @@ private final class Session {
             for m in d.take(wait: wait) where !abort.isSet && vq.serial == serial {
                 if bad { if m.number < good { continue }; bad = false }
                 if let pb = m.picture {
+                    row = 0
                     rule.large = d.shape.width * d.shape.height > 1920 * 1200
                     rule.came(byPhone: true, clock: ticking())
                     for o in order.add(pb, at: m.at, waiting: d.shape.waiting) { present(o.what, o.at) }
                 } else if m.error != 0 {
                     let gone = PhoneDecoder.isGone(m.error)
                     note("a picture\(m.spare ? " that isn't needed" : "") at \(String(format: "%.2f", m.at)) came to nothing: \(m.error)")
-                    if m.spare, !gone { rule.missed(); continue }
+                    // Those after it are made all the same, out of the ones before it: that's hardly seen, and the picture doesn't stand
+                    // still. Unless it's the one that they all go back to, or nothing comes of them either.
+                    if !gone { row += 1; if m.spare || (!m.key && row < 6) { rule.missed(); continue } }
                     bad = true; good = .max
                     if PhoneDecoder.isTaken(m.error), kept.isWhole {
                         // It may not be free yet when it begins again. In the middle of it, twice at the same one, it's the picture's fault.

@@ -12,15 +12,15 @@ import VideoToolbox
 /// own hands them over, a few at a time, which is faster as well. Nobody waits for that thread: whoever wants pictures looks at how long
 /// there has been no answer, and leaves it behind.
 final class PhoneDecoder: @unchecked Sendable {
-    /// What became of a picture: itself, or why there's none. `spare`: the others can do without it.
-    struct Made { let number: Int, at: Double, spare: Bool; let picture: CVPixelBuffer?; let error: Int32 }
+    /// What became of a picture: itself, or why there's none. `spare`: the others can do without it; `key`: they all go back to it.
+    struct Made { let number: Int, at: Double, spare: Bool, key: Bool; let picture: CVPixelBuffer?; let error: Int32 }
     /// Something's wrong with the decoder itself, not with what it was given.
     static func isGone(_ e: Int32) -> Bool { [kVTInvalidSessionErr, kVTVideoDecoderMalfunctionErr, kVTVideoDecoderNotAvailableNowErr, kVTCouldNotCreateInstanceErr, kVTVideoDecoderUnsupportedDataFormatErr].contains(e) }
 
     /// It isn't there at the moment, and may be again soon.
     static func isTaken(_ e: Int32) -> Bool { [kVTInvalidSessionErr, kVTVideoDecoderNotAvailableNowErr, kVTCouldNotCreateInstanceErr].contains(e) }
 
-    private struct Job { let number: Int, at: Double, spare: Bool, hurt: Bool; let sample: CMSampleBuffer; let format: CMVideoFormatDescription }
+    private struct Job { let number: Int, at: Double, spare: Bool, key: Bool, hurt: Bool; let sample: CMSampleBuffer; let format: CMVideoFormatDescription }
     private let cond = NSCondition()
     private var jobs: [Job] = [], done: [Int: Made] = [:]
     /// The next one that's given, and the next one to come out: they come out in the order in which they were given.
@@ -90,7 +90,7 @@ final class PhoneDecoder: @unchecked Sendable {
         guard let sample else { return false }
         cond.lock()
         if there.isEmpty, jobs.isEmpty { quiet = Self.clock() }
-        jobs.append(Job(number: next, at: at, spare: look.isSpare || look.isAside, hurt: hurt, sample: sample, format: format)); next += 1
+        jobs.append(Job(number: next, at: at, spare: look.isSpare || look.isAside, key: look.isKey, hurt: hurt, sample: sample, format: format)); next += 1
         cond.broadcast(); cond.unlock()
         return true
     }
@@ -118,7 +118,7 @@ final class PhoneDecoder: @unchecked Sendable {
         cond.lock(); defer { cond.unlock() }
         if wait > 0, done[first] == nil, next > first { cond.wait(until: Date().addingTimeInterval(wait)) }
         // It went on without a word about this one.
-        if done.count >= 8, there.removeValue(forKey: first) != nil { done[first] = Made(number: first, at: 0, spare: true, picture: nil, error: 0); quiet = Self.clock() }
+        if done.count >= 8, there.removeValue(forKey: first) != nil { done[first] = Made(number: first, at: 0, spare: true, key: false, picture: nil, error: 0); quiet = Self.clock() }
         var out: [Made] = []
         while let m = done.removeValue(forKey: first) { out.append(m); first += 1 }
         return out
@@ -143,7 +143,7 @@ final class PhoneDecoder: @unchecked Sendable {
             let now = Self.clock()
             if one == j.number { let took = min(0.5, now - quiet); if answered { pace += (took - pace) * (pace == 0 ? 1 : 0.02) }; quiet = now }
             answered = true
-            if !closing, j.number >= first { done[j.number] = Made(number: j.number, at: j.at, spare: j.spare, picture: picture, error: picture == nil ? status : 0) }
+            if !closing, j.number >= first { done[j.number] = Made(number: j.number, at: j.at, spare: j.spare, key: j.key, picture: picture, error: picture == nil ? status : 0) }
             cond.broadcast()
         }
         cond.unlock()

@@ -40,21 +40,24 @@ jobs:
         timeout-minutes: 25
         run: |
           uname -m; sw_vers; sysctl -n machdep.cpu.brand_string
-          for k in hang look; do mkdir -p /tmp/$k; cp apple/Tests/probe/$k.swift /tmp/$k/main.swift; cp apple/Tests/probe/units.swift apple/Shared/Core/Hevc.swift apple/Shared/Player/PhoneDecoder.swift /tmp/$k/; done
+          for k in hang look avc; do mkdir -p /tmp/$k; cp apple/Tests/probe/$k.swift /tmp/$k/main.swift; cp apple/Tests/probe/units.swift apple/Shared/Core/Hevc.swift apple/Shared/Player/PhoneDecoder.swift /tmp/$k/; done
           within() { s=$1; shift; "$@" & p=$!; (sleep $s; kill -9 $p 2>/dev/null) & w=$!; wait $p; e=$?; kill $w 2>/dev/null; [ $e = 0 ] || echo "   ended with $e"; }
           mkdir -p /tmp/pics/mac /tmp/pics/sim
           echo "== on the Mac"
-          for k in hang look; do swiftc -O /tmp/$k/*.swift -o /tmp/mac-$k || true; done
+          for k in hang look avc; do swiftc -O /tmp/$k/*.swift -o /tmp/mac-$k || true; done
           within 120 /tmp/mac-look /tmp/pics/mac /tmp/probe/scene.ts
           within 150 /tmp/mac-hang ours /tmp/probe/hevc8.ts /tmp/probe/hevc10.ts
           within 40 /tmp/mac-hang theirs /tmp/probe/hevc8.ts
+          within 60 /tmp/mac-avc ours /tmp/probe/avc.ts /tmp/probe/avci.ts
+          within 60 /tmp/mac-avc theirs /tmp/probe/avc.ts /tmp/probe/avci.ts
           xcrun simctl list devices available | grep iPhone | tail -3
           d=$(xcrun simctl list devices available | grep iPhone | tail -1 | sed 's/.*(\([0-9A-F-]*\)) (.*/\1/'); echo "simulator $d"
           xcrun simctl boot $d && xcrun simctl bootstatus $d > /dev/null
           echo "== in the simulator"
-          for k in hang look; do swiftc -O -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target $(uname -m)-apple-ios17.0-simulator /tmp/$k/*.swift -o /tmp/sim-$k || true; done
+          for k in hang look avc; do swiftc -O -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target $(uname -m)-apple-ios17.0-simulator /tmp/$k/*.swift -o /tmp/sim-$k || true; done
           within 200 xcrun simctl spawn $d /tmp/sim-look /tmp/pics/sim /tmp/probe/scene.ts
           within 300 xcrun simctl spawn $d /tmp/sim-hang ours /tmp/probe/hevc8.ts /tmp/probe/hevc10.ts
+          within 60 xcrun simctl spawn $d /tmp/sim-avc theirs /tmp/probe/avc.ts
           ls -R /tmp/pics | head -60; ls ~/Library/Logs/DiagnosticReports | head; for f in ~/Library/Logs/DiagnosticReports/*hang*.ips; do [ -f "$f" ] && head -c 9000 "$f"; done
       - uses: actions/upload-artifact@v4
         if: always() && steps.first.outcome == 'success'
