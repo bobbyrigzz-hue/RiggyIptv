@@ -3,3 +3,36 @@ ProductName:		macOS
 ProductVersion:		26.7.3
 BuildVersion:		25G342
 Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz
+apple/Tests/probe/start.swift:35:31: warning: 'enqueue' was deprecated in macOS 15.0: Use sampleBufferRenderer's enqueueSampleBuffer: instead [#DeprecatedDeclaration]
+33 | }
+34 | for i in 0..<tenths { audio.enqueue(sound(i)) }
+35 | for i in 0..<pictures { layer.enqueue(picture(i)) }
+   |                               `- warning: 'enqueue' was deprecated in macOS 15.0: Use sampleBufferRenderer's enqueueSampleBuffer: instead [#DeprecatedDeclaration]
+36 | print("== \(tenths) tenths of sound, \(pictures) pictures\(atOnce ? ", at once" : ""); enough: sound \(audio.hasSufficientMediaDataForReliablePlaybackStart), picture \(layer.hasSufficientMediaDataForReliablePlaybackStart)")
+37 | sync.setRate(1, time: .zero)
+
+apple/Tests/probe/start.swift:36:175: warning: 'hasSufficientMediaDataForReliablePlaybackStart' was deprecated in macOS 15.0: Use sampleBufferRenderer's hasSufficientMediaDataForReliablePlaybackStart instead [#DeprecatedDeclaration]
+34 | for i in 0..<tenths { audio.enqueue(sound(i)) }
+35 | for i in 0..<pictures { layer.enqueue(picture(i)) }
+36 | print("== \(tenths) tenths of sound, \(pictures) pictures\(atOnce ? ", at once" : ""); enough: sound \(audio.hasSufficientMediaDataForReliablePlaybackStart), picture \(layer.hasSufficientMediaDataForReliablePlaybackStart)")
+   |                                                                                                                                                                               `- warning: 'hasSufficientMediaDataForReliablePlaybackStart' was deprecated in macOS 15.0: Use sampleBufferRenderer's hasSufficientMediaDataForReliablePlaybackStart instead [#DeprecatedDeclaration]
+37 | sync.setRate(1, time: .zero)
+38 | let t0 = CACurrentMediaTime(); var began = -1.0, more = false, next = 0.0
+
+apple/Tests/probe/start.swift:42:228: warning: 'hasSufficientMediaDataForReliablePlaybackStart' was deprecated in macOS 15.0: Use sampleBufferRenderer's hasSufficientMediaDataForReliablePlaybackStart instead [#DeprecatedDeclaration]
+40 |     let clock = CACurrentMediaTime() - t0, now = sync.currentTime().seconds
+41 |     if began < 0, now > 0.01 { began = clock; print(String(format: "%5.2f s: the clock runs", clock)) }
+42 |     if clock >= next { next += 1; print(String(format: "%5.2f s: the clock says %6.3f, pace %.1f, enough: sound %@, picture %@", clock, now, sync.rate, audio.hasSufficientMediaDataForReliablePlaybackStart ? "yes" : "no", layer.hasSufficientMediaDataForReliablePlaybackStart ? "yes" : "no")) }
+   |                                                                                                                                                                                                                                    `- warning: 'hasSufficientMediaDataForReliablePlaybackStart' was deprecated in macOS 15.0: Use sampleBufferRenderer's hasSufficientMediaDataForReliablePlaybackStart instead [#DeprecatedDeclaration]
+43 |     if !more, clock > 4 {
+44 |         more = true
+
+apple/Tests/probe/start.swift:46:53: warning: 'enqueue' was deprecated in macOS 15.0: Use sampleBufferRenderer's enqueueSampleBuffer: instead [#DeprecatedDeclaration]
+44 |         more = true
+45 |         for i in tenths..<(tenths + 40) { audio.enqueue(sound(i)) }
+46 |         for i in pictures..<(pictures + 40) { layer.enqueue(picture(i)) }
+   |                                                     `- warning: 'enqueue' was deprecated in macOS 15.0: Use sampleBufferRenderer's enqueueSampleBuffer: instead [#DeprecatedDeclaration]
+47 |         print(String(format: "%5.2f s: the rest comes", clock))
+48 |     }
+
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
