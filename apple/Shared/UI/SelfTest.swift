@@ -147,6 +147,21 @@ enum SelfTest {
         NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: nil); await sleep(4)
         check(half != nil && dl.isBusy && films[1...3].allSatisfy { dl.record($0.ref)?.isDone == false }, "three films are begun, and the app is left with \(Int((dl.progress[films[1].ref.key] ?? 0) * 100)) % of the first")
     }
+    /// The same with a single connection, and somebody uses another app until they're there. (Whoever runs this opens one at "GO".)
+    private static func away(_ model: AppModel, _ films: [Movie]) async {
+        await set("limit=1&linger=0.3&rate=2e7")
+        let dl = DownloadManager.shared, three = films[1...3]
+        for f in three { model.download(PlayItem(ref: f.ref, title: f.name, image: f.poster)) }
+        _ = await until(40) { (dl.progress[films[1].ref.key] ?? 0) > 0.3 }
+        func there() -> Int { three.filter { dl.record($0.ref)?.isDone == true }.count }
+        note("GO")
+        let went = await until(60) { UIApplication.shared.applicationState == .background }, t = Date()
+        while UIApplication.shared.applicationState == .background { await sleep(0.2) }
+        let gone = Date().timeIntervalSince(t), before = there()
+        note("      \(before) of them were there when the app was opened again after \(Int(gone)) s, going on was \(Continued.shared.isOn ? "still" : "not") allowed")
+        let rest = await until(90) { there() == 3 }
+        check(went != nil && before > 0 && rest != nil, "three films while another app is used: \(before) there after \(Int(gone)) s, all \(String(format: "%.0f", rest ?? -1)) s later (\(dl.records.map { $0.failure }) {\(dl.lastFailure)})")
+    }
     /// The app is opened again after iOS has fetched the rest.
     private static func returning(_ model: AppModel) async {
         let dl = DownloadManager.shared, t = Date()
@@ -178,6 +193,7 @@ enum SelfTest {
 
         if DemoMode.value("-testOnly") == "damaged" { await damaged(model, chans); note("done"); return }
         if DemoMode.value("-testOnly") == "leaving" { await leaving(model, films); note("done"); return }
+        if DemoMode.value("-testOnly") == "away" { await away(model, films); note("done"); return }
         if DemoMode.value("-testOnly") == "downloads" {
             model.playChannel(chans[0], context: chans); await moving("a channel")
             await downloads(model, films); note("done"); return

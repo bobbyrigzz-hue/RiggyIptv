@@ -32,8 +32,9 @@ struct DownloadRecord: Codable, Identifiable, Equatable {
 
 /// Saves movies and episodes on the phone. Files live in Application Support (not backed up to iCloud) and play with no network.
 ///
-/// While the app is open it fetches them itself, with as many connections as the subscription has to spare (see Fetcher). iOS doesn't let
-/// it go on for long when it's left: then iOS's own downloader fetches what's still missing, slower, but also when the app is closed.
+/// While the app is open it fetches them itself, with as many connections as the subscription has to spare (see Fetcher). When it's left,
+/// iOS's own downloader fetches what's still missing of that one, also when the app is closed. The next ones the app fetches itself again
+/// where iOS lets it go on (see Continued); otherwise iOS gets them too, but it takes its time with what's only asked for then.
 /// When the app comes back it takes over again. Used only from the main thread: the sessions deliver their callbacks on the main queue.
 final class DownloadManager: NSObject, ObservableObject {
     static let shared = DownloadManager()
@@ -63,6 +64,16 @@ final class DownloadManager: NSObject, ObservableObject {
     private var away = false
     /// What was finished since then.
     private var finishedAway: [DownloadRecord] = []
+    /// It isn't, and still it goes on.
+    private var staysOn: Bool {
+        #if os(iOS)
+        return Continued.shared.isOn
+        #else
+        return false
+        #endif
+    }
+    /// What has come in of each since the last time that everything was done.
+    private var came: [String: (first: Int64, last: Int64, size: Int64)] = [:]
     /// How fast the app was when it fetched one itself.
     private var ownSpeed = 0.0
     /// What iOS had brought when the app came back, and when that was.
@@ -155,6 +166,11 @@ final class DownloadManager: NSObject, ObservableObject {
         // Before it's in the background: what's asked for then iOS only does when it suits it.
         NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in self?.leaves() }
         NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in self?.comesBack() }
+        // Then iOS is to go on with it, now or when it suits it.
+        Continued.shared.onEnd = { [weak self] in
+            guard let self, self.away else { return }
+            self.handsOver(); self.resumeWaiting()
+        }
         #endif
     }
 
@@ -228,7 +244,7 @@ final class DownloadManager: NSObject, ObservableObject {
     /// Where each waiting file is. Kept in memory only, because addresses contain the provider login.
     private var addresses: [String: URL] = [:]
     /// Asks the app for a waiting file's address again after a restart.
-    var addressFor: ((MediaRef) -> URL?)?
+    var addressFor: ((MediaRef) -> URL?)? { didSet { Self.trace("addresses can be asked for") } }
 
     private var oldestQueued: DownloadRecord? { records.last { $0.isQueued && !isRunning($0.id) } }
 
@@ -250,7 +266,7 @@ final class DownloadManager: NSObject, ObservableObject {
             // Part of it was saved by iOS's downloader (or by an earlier version of the app), and only that can go on with it.
             clearResumeData(rec.id)
             send([(useDirect.contains(rec.id) ? direct : session).downloadTask(withResumeData: data)], rec.id)
-        } else if away { give(rec, request) } else { fetch(rec, request) }
+        } else if away, !staysOn { give(rec, request) } else { fetch(rec, request) }
     }
 
     private func starts(_ key: String) {
@@ -369,6 +385,9 @@ final class DownloadManager: NSObject, ObservableObject {
     /// The app is about to leave the screen, for a moment or for good.
     private func leaves() {
         away = true; cameBack = nil; eventsOver = false
+        handsOver()
+    }
+    private func handsOver() {
         // (Where iOS's downloader doesn't manage it, the app goes on for as long as it may.)
         guard let (key, f) = own, let rec = record(key: key), let request = request(rec) else { return }
         #if os(iOS)
@@ -506,6 +525,7 @@ final class DownloadManager: NSObject, ObservableObject {
                 }
             }
             save()
+            settles()
         } else {
             // Give the player's connection a moment to close.
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.startNext() }
@@ -529,6 +549,7 @@ final class DownloadManager: NSObject, ObservableObject {
         for t in all { Self.stop(t) }
         clearResumeData(key)
         try? FileManager.default.removeItem(at: Self.partial(key)); try? FileManager.default.removeItem(at: Self.notes(key))
+        came[key] = nil
     }
 
     func cancel(_ ref: MediaRef) {
@@ -536,6 +557,7 @@ final class DownloadManager: NSObject, ObservableObject {
         records.removeAll { $0.id == ref.key && !$0.isDone }
         save()
         startNext()
+        settles()
     }
 
     func delete(_ ref: MediaRef) {
@@ -546,6 +568,7 @@ final class DownloadManager: NSObject, ObservableObject {
         records.removeAll { $0.id == ref.key }
         save()
         startNext()
+        settles()
     }
 
     func deleteAll() {
@@ -629,8 +652,10 @@ final class DownloadManager: NSObject, ObservableObject {
         addresses[key] = nil
         save()
         if away, let r = record(key: key) { finishedAway.append(r) }
+        if let c = came[key] { came[key] = (c.first, max(c.last, bytes), bytes) }
         startNext()
         saysReady()
+        settles()
     }
 
     /// With the app closed, once all of them are there: that they are. (Where messages were allowed, for reminders; nobody is asked for this.)
@@ -639,8 +664,7 @@ final class DownloadManager: NSObject, ObservableObject {
         guard ready, away, !isBusy, oldestQueued == nil, let last = finishedAway.last else { return }
         let c = UNMutableNotificationContent()
         c.title = "Ready to watch offline"
-        let name = MainActor.assumeIsolated { last.subtitle.isEmpty || last.ref.kind == .movie ? Tidy.film(last.title).title : last.subtitle.plainFacts }
-        c.body = finishedAway.count == 1 ? name : "\(name) and \(finishedAway.count - 1) more"
+        c.body = finishedAway.count == 1 ? called(last) : "\(called(last)) and \(finishedAway.count - 1) more"
         c.sound = .default; c.userInfo = ["page": "downloads"]
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "downloads", content: c, trigger: nil), withCompletionHandler: nil)
         finishedAway = []
@@ -659,12 +683,46 @@ final class DownloadManager: NSObject, ObservableObject {
         save()
         startNext()
         saysReady()
+        settles()
     }
 
     fileprivate func updateProgress(key: String, written: Int64, expected: Int64) {
         if written > 5_000_000 { retries[key] = 0 }
         progress[key] = expected > 0 ? min(1, Double(written) / Double(expected)) : -1
+        let c = came[key]
+        came[key] = (min(c?.first ?? written, written), max(c?.last ?? 0, written), max(0, expected))
+        #if os(iOS)
+        // Where the app may go on after it's left, iOS shows this. The others are taken to be about as large.
+        guard let r = record(key: key), expected > 0 else { return }
+        let waiting = records.filter { $0.isQueued }.count, sizes = came.values.map(\.size).filter { $0 > 0 }
+        Continued.shared.tell(.init(done: came.values.reduce(0) { $0 + $1.last - $1.first }, left: max(0, expected - written) + Int64(waiting) * (sizes.reduce(0, +) / Int64(max(1, sizes.count))),
+                                    title: called(r), detail: ([saying(key)] + (waiting > 0 ? ["\(waiting) more after this"] : [])).joined(separator: ", ")))
+        #endif
     }
+
+    /// "43%, 12 MB/s, 3 min left"
+    func saying(_ key: String) -> String {
+        guard let p = progress[key], p >= 0 else { return "Starting…" }
+        var all = ["\(Int(p * 100))%"]
+        if let h = haste[key] { if h.speed > 1000 { all.append(Lanes.speed(h.speed)) }; if let l = Lanes.left(h.left, at: h.speed) { all.append(l) } }
+        return all.joined(separator: ", ")
+    }
+
+    /// Whether anything is left to do.
+    private func settles() {
+        guard own == nil, tasks.isEmpty, placing == 0, held || !records.contains(where: { $0.isQueued || $0.waitingForNetwork == true }) else { return }
+        #if os(iOS)
+        let all = came.keys.compactMap { record(key: $0) }, there = all.filter(\.isDone), told = there.isEmpty ? all : there
+        Continued.shared.end(held ? "Downloads wait while you watch" : there.isEmpty ? "Download stopped" : "Ready to watch offline", told.count == 1 ? called(told[0]) : told.isEmpty ? "" : "\(told.count) downloads")
+        #endif
+        if !held { came = [:] }
+    }
+    #if os(iOS)
+    /// What a film or an episode is called in a message.
+    private func called(_ r: DownloadRecord) -> String {
+        MainActor.assumeIsolated { r.subtitle.isEmpty || r.ref.kind == .movie ? Tidy.film(r.title).title : r.subtitle.plainFacts }
+    }
+    #endif
 
     fileprivate func extensionFor(key: String, url: URL?) -> String {
         if let e = pendingExt[key] { return e }

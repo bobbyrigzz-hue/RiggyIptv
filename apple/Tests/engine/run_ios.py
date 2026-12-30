@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs the app in the simulator: run_ios.py APP BASE_URL OUT_DIR SET [SET …] [--names home,live]
 What it prints goes to run.log; the pictures go to OUT_DIR.
-Sets: test (the self test), damaged (only its part about damaged channels), downloads, closed (the app is ended in the middle of downloads), perf (a very large playlist), phone (or a third of it: one, two, three), wide, ipad, box, ipadbox, ipadwide (pictures of every screen),
+Sets: test (the self test), damaged (only its part about damaged channels), downloads, away (another app is used meanwhile), closed (the app is ended in the middle of them), perf (a very large playlist), phone (or a third of it: one, two, three), wide, ipad, box, ipadbox, ipadwide (pictures of every screen),
 films (Home, a film's page and the Classic box's row, filmed), opening (the opening, stopped at a few points),
 big (pictures with a very large, untidy playlist), small (the screens with most on them, on the smallest phone)."""
 import json, os, subprocess, sys, time, urllib.request
@@ -95,7 +95,7 @@ def film(u, name, secs, wait, *a):
     p = subprocess.Popen(["xcrun", "simctl", "io", u, "recordVideo", "--codec", "h264", "--force", os.path.join(out, name + ".mp4")]); time.sleep(2)
     if not wait: launch(u, *a)
     time.sleep(secs); p.send_signal(2); p.wait()
-def written(u, flag, file, *more, wait=480, keep=False):
+def written(u, flag, file, *more, wait=480, keep=False, go=None):
     """Starts one of the app's own tests and prints what it writes, as it goes. Returns how many parts failed."""
     calm(wait)
     f = os.path.join(container(u), file)
@@ -106,6 +106,7 @@ def written(u, flag, file, *more, wait=480, keep=False):
         text = open(f).read().split("\n") if os.path.exists(f) else []
         for l in text[seen:]:
             print(l, flush=True); quiet = time.time(); failed += l.startswith("FAIL")
+            if l == "GO": go(); quiet = time.time()
         seen = len(text); turn = time.time()
         if text and text[-1] == "done": break
         if time.time() - quiet > 150: print("FAIL  the test stopped", flush=True); failed += 1; shot(u, "stuck"); crashes(); break
@@ -120,21 +121,34 @@ def written(u, flag, file, *more, wait=480, keep=False):
     subprocess.run(["bash", "-c", f"cp '{os.path.dirname(f)}/ffmpeg.log' {out}/ffmpeg.txt 2>/dev/null; cp '{os.path.dirname(f)}/threads.txt' {out}/threads-{int(began)}.txt 2>/dev/null; df -h /tmp | tail -1"])
     if not keep: fresh(u)
     return failed
+def idle(most, still):
+    """Waits until the provider has had nothing to do for so long."""
+    t = last = time.time()
+    while time.time() - t < most and time.time() - last < still:
+        s = json.loads(urllib.request.urlopen(base + "/_stats").read())
+        if s["active"]: last = time.time()
+        time.sleep(1)
+    print("the provider sent", s["films"] // 1000000, "MB, at most", s["most"], "at a time, refused", s["refused"], "after", round(last - t), "s; the app is", "there" if running() else "not there", flush=True)
+def diary(u):
+    d = os.path.join(container(u), "downloads.txt")
+    print(open(d).read() if os.path.exists(d) else "no diary", flush=True)
+def away(u):
+    """Another app is opened while ours has three films to save, and then ours again."""
+    urllib.request.urlopen(base + "/_reset").read()
+    def other():
+        sh("xcrun", "simctl", "launch", u, "com.apple.Preferences", check=False); time.sleep(3); shot(u, "away-1"); idle(200, 20); shot(u, "away-2")
+        sh("xcrun", "simctl", "launch", u, ID, check=False)
+    bad = written(u, "-selfTest", "selftest.txt", "-testOnly", "away", "-continued", "1", keep=True, go=other)
+    diary(u); fresh(u)
+    return bad
 def closed(u):
     """The app is ended while iOS goes on with its downloads, and opened again when they're there."""
     urllib.request.urlopen(base + "/_reset").read()
     bad = written(u, "-selfTest", "selftest.txt", "-testOnly", "leaving", keep=True)
     sh("xcrun", "simctl", "terminate", u, ID, check=False); print("ended", round(time.time() % 1000, 2), flush=True)
-    t = still = time.time()
-    while time.time() - t < 240 and time.time() - still < 12:
-        s = json.loads(urllib.request.urlopen(base + "/_stats").read())
-        if s["active"]: still = time.time()
-        time.sleep(1)
-    print("the provider sent", s["films"] // 1000000, "MB, at most", s["most"], "at a time, refused", s["refused"], "after", round(time.time() - t), "s; the app is", "there" if running() else "not there", flush=True)
-    d = os.path.join(container(u), "downloads.txt")
+    idle(240, 12)
     bad += written(u, "-selfTest", "selftest.txt", "-testOnly", "returning", wait=20, keep=True)
-    print(open(d).read() if os.path.exists(d) else "no diary", flush=True)
-    fresh(u)
+    diary(u); fresh(u)
     return bad
 def opening(u, name, screen):
     """The opening, stopped at a few points: with nothing saved (full), then with everything saved (quick)."""
@@ -155,12 +169,13 @@ def opening(u, name, screen):
 UPRIGHT = ["home", "home2", "live", "dock", "guide", "card", "catchup", "movies", "movie", "movie2", "show", "schedule", "recordings", "mini", "series", "search", "searching", "found", "favourites", "sorting", "recent", "downloads", "settings", "settings2", "playlists", "addplaylist", "vpn", "player", "playerup", "filmplayer", "error", "channels", "details", "lips", "settings3", "settings4", "sending", "scanning", "playlists2"]
 SIDEWAYS = ["home-wide", "dock-wide", "live-wide", "guide-wide", "movies-wide", "movie-wide", "show-wide", "search-wide", "settings-wide", "filmplayer-wide", "details-wide", "lips-wide", "sending-wide"]
 failed = 0
-if set(SETS) & {"test", "damaged", "downloads", "closed", "perf", "phone", "one", "two", "three", "wide", "box", "films", "opening", "big", "small"}:
+if set(SETS) & {"test", "damaged", "downloads", "away", "closed", "perf", "phone", "one", "two", "three", "wide", "box", "films", "opening", "big", "small"}:
     # The tall screens on an ordinary phone, the rest on the largest.
     u = boot(newest("iPhone SE (3rd generation)", "iPhone 16e", "iPhone 17e") if "small" in SETS else newest("iPhone 17 Pro", "iPhone 16 Pro", "iPhone 17") if set(SETS) & {"phone", "one", "two", "three", "big"} else newest("iPhone 17 Pro Max", "iPhone 16 Pro Max"))
     if "test" in SETS: failed += written(u, "-selfTest", "selftest.txt")
     for part in ("damaged", "downloads"):
         if part in SETS: failed += written(u, "-selfTest", "selftest.txt", "-testOnly", part)
+    if "away" in SETS: failed += away(u)
     if "closed" in SETS: failed += closed(u)
     if set(SETS) & {"perf", "big", "small"}:
         # The very large lists are written before anyone asks for them.

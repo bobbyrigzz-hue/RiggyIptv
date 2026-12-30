@@ -902,3 +902,9 @@ extension EnvironmentValues { public var editMode: Binding<EditMode>? { get { ni
 extension View { public func listStyle<S: ListStyle>(_ s: S) -> some View { self }; public func listRowInsets(_ e: EdgeInsets?) -> some View { self }; public func listRowBackground<V: View>(_ v: V?) -> some View { self }; public func listRowSeparatorTint(_ c: Color?) -> some View { self } }
 
 extension URLRequest.NetworkServiceType { public static var responsiveData: Self { .default } }
+
+open class BGTask: NSObject { public var identifier: String { "" }; public var expirationHandler: (() -> Void)?; public func setTaskCompleted(success: Bool) {} }
+public final class BGContinuedProcessingTask: BGTask { public var title: String { "" }; public var subtitle: String { "" }; public var progress: Progress { nothing() }; public func updateTitle(_ t: String, subtitle: String) {} }
+open class BGTaskRequest: NSObject { public var identifier: String { "" } }
+public final class BGContinuedProcessingTaskRequest: BGTaskRequest { public enum SubmissionStrategy { case fail, queue }; public init(identifier: String, title: String, subtitle: String) {}; public var strategy = SubmissionStrategy.queue }
+public final class BGTaskScheduler: @unchecked Sendable { public static var shared: BGTaskScheduler { nothing() }; public func register(forTaskWithIdentifier i: String, using q: DispatchQueue?, launchHandler: @escaping (BGTask) -> Void) -> Bool { true }; public func submit(_ r: BGTaskRequest) throws {} }

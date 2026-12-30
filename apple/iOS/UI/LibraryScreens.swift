@@ -213,14 +213,6 @@ struct DownloadsScreen: View {
 
     private func stayAwake() { if dl.isBusy { UIApplication.shared.isIdleTimerDisabled = true } else if model.player == nil { UIApplication.shared.isIdleTimerDisabled = false } }
 
-    /// "43%, 12 MB/s, 3 min left"
-    private func saving(_ r: DownloadRecord, _ p: Double) -> String {
-        guard p >= 0 else { return "Starting…" }
-        var all = ["\(Int(p * 100))%"]
-        if let h = dl.haste[r.id] { if h.speed > 1000 { all.append(Lanes.speed(h.speed)) }; if let l = Lanes.left(h.left, at: h.speed) { all.append(l) } }
-        return all.joined(separator: ", ")
-    }
-
     /// How much room the downloads take, and how much is left.
     private var storage: some View {
         let v = try? URL(fileURLWithPath: NSHomeDirectory()).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeTotalCapacityKey])
@@ -262,7 +254,7 @@ struct DownloadsScreen: View {
                         if !r.subtitle.isEmpty { Text(r.subtitle.plainFacts).font(.system(size: 13)).foregroundColor(Theme.dim).lineLimit(1) }
                         if let p {
                             if p >= 0 { Meter(value: p, lit: true, height: 4) }
-                            Text(saving(r, p)).font(.system(size: 13)).monospacedDigit().foregroundColor(Theme.muted)
+                            Text(dl.saying(r.id)).font(.system(size: 13)).monospacedDigit().foregroundColor(Theme.muted)
                         } else if r.isQueued {
                             Text(dl.isHeld ? "Waits while you watch" : "In the queue").font(.system(size: 13)).foregroundColor(Theme.muted)
                         } else if r.isDone {

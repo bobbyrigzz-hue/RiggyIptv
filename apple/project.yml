@@ -53,7 +53,9 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UIUserInterfaceStyle: Dark
-        UIBackgroundModes: [audio]
+        UIBackgroundModes: [audio, processing]
+        # Downloads that go on after the app is left (see Continued.swift).
+        BGTaskSchedulerPermittedIdentifiers: [com.riggyiptv.app.saving]
         UIApplicationShortcutItems:
           - UIApplicationShortcutItemType: live
             UIApplicationShortcutItemTitle: Live TV

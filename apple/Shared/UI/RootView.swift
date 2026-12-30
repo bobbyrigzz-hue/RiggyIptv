@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     static var pendingDownloads = false
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        Continued.shared.register()
         _ = DownloadManager.shared   // reconnect to downloads that ran while the app was closed
         UNUserNotificationCenter.current().delegate = self
         return true
