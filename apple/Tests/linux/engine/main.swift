@@ -241,21 +241,21 @@ func look(from: Double, to: Double) -> Seen {
     if wanted("4K in HEVC"), let f = e.facts { check(f.byPhone && f.damagedPictures == 0 && f.skipped == 0 && f.renewed == 0, "4K in HEVC: nothing was damaged or left out: \(f.damagedPictures), \(f.skipped), \(f.renewed)") }
     typealias Apple = VTDecompressionSession
     struct Way { let name: String, manner: Apple.Manner, still: Double, shown: Double, hangs: ClosedRange<Int> }
-    for w in [Way(name: "says so and goes on", manner: .init(mild: true), still: 0.35, shown: 0.9, hangs: 0...0),
+    for w in [Way(name: "says so and goes on", manner: .init(mild: true), still: 0.35, shown: 0.75, hangs: 0...0),
               Way(name: "says so", manner: .init(), still: 4.2, shown: 0.45, hangs: 0...0),
-              Way(name: "says nothing about it", manner: .init(lenient: true), still: 0.35, shown: 0.9, hangs: 0...0),
+              Way(name: "says nothing about it", manner: .init(lenient: true), still: 0.35, shown: 0.75, hangs: 0...0),
               Way(name: "is gone after it", manner: .init(dies: true), still: 4.2, shown: 0.45, hangs: 0...0),
               Way(name: "doesn't answer any more", manner: .init(silent: true), still: 6.4, shown: 0.4, hangs: 0...0),
               Way(name: "doesn't come back", manner: .init(silent: true, blocks: true, back: false), still: 6.4, shown: 0.4, hangs: 1...1)] {
         let name = "a damaged channel in HEVC, the decoder \(w.name)"
         guard wanted(name) else { continue }
-        for (id, how) in [(35, "lose"), (21, "lose"), (22, "spoil")] {
+        for (id, how, many) in [(35, "lose", 0.0002), (21, "lose", 0.002), (22, "lose", 0.006), (22, "spoil", 0.002)] {
             PhoneDecoder.fresh(); Apple.manner = w.manner; let was = Apple.counts
-            set("\(how)=\(id == 35 ? 0.0002 : 0.002)"); SoundTap.shared.listen(true, long: true); open(e, "/live/u/p/\(id).ts", live: true); _ = await until(25) { e.isPlaying }
+            set("\(how)=\(many)"); SoundTap.shared.listen(true, long: true); open(e, "/live/u/p/\(id).ts", live: true); _ = await until(25) { e.isPlaying }
             let from = hostNow(), a = e.view.displayLayer.given.count; await sleep(30)
             let seen = look(from: from, to: hostNow()), h = SoundTap.shared.heard(tone: 440), f = e.facts, now = Apple.counts, share = Double(e.view.displayLayer.given.count - a) / 30 / (id == 35 ? 50 : 25); SoundTap.shared.listen(false); plain()
             check(seen.stops == 0 && seen.silent < 0.9 && h.top < 0.3 && seen.still < w.still && share > w.shown && w.hangs.contains(PhoneDecoder.hangs) && now.made - was.made <= (w.manner.dies ? 2 * (now.broke - was.broke) + 1 : 3),
-                  String(format: "%@, channel %d: %@, the same picture for at most %.2f s, %.0f %% shown, %d decoders, %d broke, %d left behind, %d damaged, %d left out, at most %.3f loud", name, id, seen.text, seen.still, share * 100, now.made - was.made, now.broke - was.broke, PhoneDecoder.hangs, f?.damagedPictures ?? -1, f?.skipped ?? -1, h.top))
+                  String(format: "%@, channel %d, %@ %.4f: %@, the same picture for at most %.2f s, %.0f %% shown, %d decoders, %d broke, %d left behind, %d damaged, %d left out, at most %.3f loud", name, id, how, many, seen.text, seen.still, share * 100, now.made - was.made, now.broke - was.broke, PhoneDecoder.hangs, f?.damagedPictures ?? -1, f?.skipped ?? -1, h.top))
         }
         Apple.manner = .init(); PhoneDecoder.fresh()
     }

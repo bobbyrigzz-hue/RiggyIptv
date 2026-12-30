@@ -47,7 +47,7 @@ final class VTDecompressionSession: @unchecked Sendable {
     static func change(_ f: (inout (made: Int, alive: Int, asked: Int, broke: Int)) -> Void) { lock.lock(); f(&count); lock.unlock() }
 
     fileprivate let queue = DispatchQueue(label: "apple"), cond = NSCondition()
-    private var over = false, ctx: UnsafeMutablePointer<AVCodecContext>?, frame = av_frame_alloc(), broken = true, chain = false
+    private var over = false, ctx: UnsafeMutablePointer<AVCodecContext>?, frame = av_frame_alloc(), broken = true, chain = false, made = false
     fileprivate let shape: Hevc.Shape?
 
     init(_ f: CMFormat) {
@@ -71,6 +71,8 @@ final class VTDecompressionSession: @unchecked Sendable {
         if isOver || Self.manner.gone { return (kVTInvalidSessionErr, nil) }
         let kind = s.data[4] >> 1 & 63, key = (16...21).contains(kind), aside = (6...9).contains(kind), spare = kind < 16 && kind % 2 == 0
         if key { chain = !broken; broken = false }
+        // It doesn't come back from one that has nothing to go by either.
+        if broken, !made, Self.manner.silent { hang(); return (kVTInvalidSessionErr, nil) }
         if broken || (kind == 8 || kind == 9) && !chain { return (-17694, nil) }
         let cost = Self.manner.cost + RiggyEngine.toll; if cost > 0 { Thread.sleep(forTimeInterval: cost) }
         var d: [UInt8] = [], at = 0
@@ -85,6 +87,7 @@ final class VTDecompressionSession: @unchecked Sendable {
             if Self.manner.dies { end(); return (kVTInvalidSessionErr, nil) }
             return (-12909, nil)
         }
+        made = true
         return (0, CVPixelBuffer(shape?.width ?? 16, shape?.height ?? 16))
     }
 }
