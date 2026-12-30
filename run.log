@@ -26,3 +26,5 @@ list-inside 12.6 s
 list-movies 8.0 s 
 list-films 9.3 s 
 list-look 9.1 s 
+list-looknone 9.2 s 
+list-lookchannels 7.6 s 
