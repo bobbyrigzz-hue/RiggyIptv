@@ -150,6 +150,17 @@ enum Names {
         return String(String.UnicodeScalarView(iso.unicodeScalars.compactMap { UnicodeScalar(127_397 + $0.value) }))
     }
 
+    /// Which language the films of a category are in, as far as a code in its name says so: "VOD | DE - ACTION" is "DE", and so is the
+    /// "DE" in front of a film. English is "EN" wherever it's spoken.
+    static func tongue(_ codes: String) -> String {
+        for w in codes.split(whereSeparator: { !$0.isLetter && $0 != "-" }) {
+            let c = String(w).trimmingCharacters(in: CharacterSet(charactersIn: "-"))
+            guard c.count >= 2, c == c.uppercased(), let iso = places[c], !packages.contains(c) else { continue }
+            return ["GB", "US", "CA", "AU", "NZ", "IE"].contains(iso) ? "EN" : iso.isEmpty ? c : iso
+        }
+        return ""
+    }
+
     /// "United Kingdom" for "UK", in the phone's language.
     static func country(_ place: String) -> String {
         guard let iso = places[place], iso.count == 2 else { return place }

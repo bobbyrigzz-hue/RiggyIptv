@@ -157,6 +157,7 @@ struct DemoScreenRunner: ViewModifier {
         case "mini": watch(scenic); model.section = .movies; await Self.rest(1); model.playerMini = true
         case "movie": movie = model.movies.value?.movies.first
         case "movie2": movie = model.movies.value?.movies.dropFirst(1).first
+        case "moviechoice": movie = model.movies.value?.movies.first; await Self.rest(3); NotificationCenter.default.post(name: .demoTap, object: "choose")
         case "show":
             guard let s = model.series.value?.series.first else { break }
             model.ensureSeasons(s); show = s

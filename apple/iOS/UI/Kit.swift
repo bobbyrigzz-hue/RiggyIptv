@@ -404,18 +404,26 @@ struct ActionButton: View {
     var progress: Double?
     let action: () -> Void
     var body: some View {
-        Button { Knock.light(); action() } label: {
-            VStack(spacing: 7) {
-                ZStack {
-                    if let progress { DownloadRing(progress: progress).scaleEffect(1.15) }
-                    else { Image(systemName: icon).font(.system(size: 20, weight: .medium)).foregroundColor(on ? Theme.accentBright : .white).morphs(icon) }
-                }
-                .frame(height: 26)
-                Text(label).font(.system(size: 12, weight: .medium)).foregroundColor(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
+        Button { Knock.light(); action() } label: { ActionFace(icon: icon, label: label, on: on, progress: progress) }
+            .buttonStyle(CardButtonStyle())
+    }
+}
+/// What such a button looks like, for menus too.
+struct ActionFace: View {
+    let icon: String
+    let label: String
+    var on = false
+    var progress: Double?
+    var body: some View {
+        VStack(spacing: 7) {
+            ZStack {
+                if let progress { DownloadRing(progress: progress).scaleEffect(1.15) }
+                else { Image(systemName: icon).font(.system(size: 20, weight: .medium)).foregroundColor(on ? Theme.accentBright : .white).morphs(icon) }
             }
-            .frame(maxWidth: .infinity, minHeight: 58).contentShape(Rectangle())
+            .frame(height: 26)
+            Text(label).font(.system(size: 12, weight: .medium)).foregroundColor(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
         }
-        .buttonStyle(CardButtonStyle())
+        .frame(maxWidth: .infinity, minHeight: 58).contentShape(Rectangle())
     }
 }
 

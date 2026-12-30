@@ -13,6 +13,15 @@ struct ChannelVersion: Identifiable, Equatable {
     var id: String { channel.ref.key }
 }
 
+/// A film that's there with more than one kind of picture. A smaller one is downloaded sooner.
+struct FilmVersion: Identifiable, Equatable {
+    var movie: Movie
+    /// "4K", "Full HD", or "Normal" where the name doesn't say.
+    var called: String
+    var weight: Double
+    var id: String { movie.id }
+}
+
 enum Versions {
     /// All of them, this one included, the best picture first. Empty when it's there only once.
     static func of(_ c: Channel, in all: [Channel]) -> [ChannelVersion] {
@@ -114,5 +123,32 @@ enum Versions {
             }
             return words.allSatisfy(within) || s.contains { $0 == 0xF0 || $0 == 0xEF }
         }
+    }
+
+    // MARK: films
+
+    /// The kinds of picture that a film is there in, the best first; empty when there's only one. The same film often stands in several
+    /// categories: one of each kind is enough, and of its own kind that's the one that was asked for.
+    static func of(_ m: Movie, in all: [Movie]) -> [FilmVersion] {
+        let mine = Names.film(m.name), key = plain(mine.title), words = parts(mine.title)
+        guard !words.isEmpty, all.count > 1 else { return [] }
+        func made(_ x: Movie, _ p: NameParts) -> Int { Int(p.year.isEmpty ? x.year : p.year) ?? 0 }
+        func said(_ x: Movie, _ p: NameParts) -> String { let t = Names.tongue(p.place); return t.isEmpty ? Names.tongue(x.group) : t }
+        let year = made(m, mine)
+        var found = [(m: m, p: mine, tongue: said(m, mine))]
+        for x in all where x.ref.key != m.ref.key && has(x.name, words) {
+            let p = Names.film(x.name), y = made(x, p)
+            // Films are made again under the same name, but not within a year.
+            guard plain(p.title) == key, (y == 0) == (year == 0), abs(y - year) <= 1 else { continue }
+            found.append((x, p, said(x, p)))
+            if found.count > 60 { break }
+        }
+        // Where nothing says it, it's mostly English.
+        let here = found[0].tongue, tongues = Set(found.map(\.tongue)).subtracting([""])
+        func english(_ t: String) -> Bool { t.isEmpty || t == "EN" }
+        found = found.filter { $0.tongue == here || (english($0.tongue) && english(here)) || (tongues.count == 1 && ($0.tongue.isEmpty || here.isEmpty)) }
+        var kinds = Set<String>()
+        let one = found.map { x in FilmVersion(movie: x.m, called: picture(x.p).isEmpty ? "Normal" : picture(x.p), weight: weight(x.p.tags)) }.filter { kinds.insert($0.called).inserted }
+        return one.count < 2 ? [] : one.enumerated().sorted { ($1.element.weight, $0.offset) < ($0.element.weight, $1.offset) }.map(\.element)
     }
 }

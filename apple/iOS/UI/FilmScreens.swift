@@ -327,11 +327,15 @@ struct FilmScreen: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.openURL) private var openURL
     let movie: Movie
+    /// The same film in every kind of picture that the provider has it in (see Versions), and the one of them that was chosen.
+    @State private var versions: [FilmVersion] = []
+    @State private var other: Movie?
+    @State private var choosing = false
 
     var body: some View {
-        let m = model.movieInfo[movie.id] ?? movie
+        let m = shown
         let p = Tidy.film(m.name)
-        let item = PlayItem(ref: m.ref, title: p.title, subtitle: [m.year, Tidy.group(m.group).title].filter { !$0.isBlank }.joined(separator: ", "), image: m.poster)
+        let item = item(m)
         let resume = model.resumePosition(item)
         let entry = model.history.first { $0.ref.key == m.ref.key }
         TitlePage(backdrop: m.extras.backdrop, poster: m.poster, title: p.title) { middle in
@@ -342,7 +346,20 @@ struct FilmScreen: View {
                 HStack(spacing: 4) {
                     let saved = model.isFavourite(m.ref)
                     ActionButton(icon: saved ? "heart.fill" : "heart", label: saved ? "Saved" : "Favourite", on: saved) { model.toggleFavourite(m) }
-                    DownloadAction(item: item)
+                    DownloadAction(item: item, choose: versions.isEmpty ? nil : { choosing = true })
+                        .confirmationDialog("Which picture do you want to download?", isPresented: $choosing, titleVisibility: .visible) {
+                            ForEach(versions) { v in Button(v.called) { change(to: v); model.download(self.item(v.movie)) } }
+                        } message: { Text("A smaller picture is here sooner, and takes less room.") }
+                    if !versions.isEmpty {
+                        Menu {
+                            Section("This film in") {
+                                ForEach(versions) { v in
+                                    Button { Knock.chosen(); change(to: v) } label: { if v.id == m.id { Label(v.called, systemImage: "checkmark") } else { Text(v.called) } }
+                                }
+                            }
+                        } label: { ActionFace(icon: "rectangle.stack", label: versions.first { $0.id == m.id }?.called ?? "Picture") }
+                            .accessibilityLabel("Kind of picture, now \(versions.first { $0.id == m.id }?.called ?? "")")
+                    }
                     if let u = m.extras.trailerUrl { ActionButton(icon: "play.rectangle", label: "Trailer") { openURL(u) } }
                     if resume > 0 { ActionButton(icon: "arrow.counterclockwise", label: "Start over") { model.open([item], index: 0, startAt: 0) } }
                 }
@@ -352,9 +369,37 @@ struct FilmScreen: View {
             Story(text: m.plot.ifBlank("No description from your provider."))
             Credits(extras: m.extras)
         } below: { _ in
-            MoreFilms(like: m)
+            MoreFilms(like: movie)
         }
         .onAppear { model.ensureMovieInfo(movie) }
+        .task(id: movie.id) {
+            guard versions.isEmpty, let all = model.moviesShown.value?.movies else { return }
+            let m = movie, found = await Task.detached(priority: .userInitiated) { Versions.of(m, in: all) }.value.filter { !model.isRestricted($0.movie.ref) }
+            guard !Task.isCancelled, found.count > 1 else { return }
+            versions = found
+            // One that's on the phone already, or on its way.
+            if DownloadManager.shared.record(m.ref) == nil, let v = found.first(where: { DownloadManager.shared.record($0.movie.ref) != nil }) { change(to: v) }
+        }
+        #if DEBUG
+        .onReceive(NotificationCenter.default.publisher(for: .demoTap)) { if $0.object as? String == "choose" { choosing = true } }
+        #endif
+    }
+
+    /// The one that was chosen. What the provider doesn't say about it is taken from the one that was opened.
+    private var shown: Movie {
+        let first = model.movieInfo[movie.id] ?? movie
+        guard let other else { return first }
+        var m = model.movieInfo[other.id] ?? other
+        m.poster = m.poster.ifBlank(first.poster); m.plot = m.plot.ifBlank(first.plot); m.rating = m.rating.ifBlank(first.rating); m.year = m.year.ifBlank(first.year)
+        if m.extras.cast.isBlank && m.extras.backdrop.isBlank { m.extras = first.extras }
+        return m
+    }
+    private func change(to v: FilmVersion) {
+        other = v.id == movie.id ? nil : v.movie
+        model.ensureMovieInfo(v.movie)
+    }
+    private func item(_ m: Movie) -> PlayItem {
+        PlayItem(ref: m.ref, title: Tidy.film(m.name).title, subtitle: [m.year, Tidy.group(m.group).title].filter { !$0.isBlank }.joined(separator: ", "), image: m.poster)
     }
 
     private func left(_ e: WatchEntry?) -> String {
@@ -405,6 +450,8 @@ struct DownloadAction: View {
     @ObservedObject private var dl = DownloadManager.shared
     @State private var asking = false
     let item: PlayItem
+    /// There's more than one to choose from.
+    var choose: (() -> Void)?
     var body: some View {
         let rec = dl.record(item.ref)
         Group {
@@ -418,7 +465,7 @@ struct DownloadAction: View {
                 ActionButton(icon: "pause.circle", label: "Paused") { model.download(item) }
             } else {
                 let failed = rec?.failure.isEmpty == false
-                ActionButton(icon: failed ? "exclamationmark.arrow.circlepath" : "arrow.down.to.line", label: failed ? "Try again" : "Download") { model.download(item) }
+                ActionButton(icon: failed ? "exclamationmark.arrow.circlepath" : "arrow.down.to.line", label: failed ? "Try again" : "Download") { if !failed, let choose { choose() } else { model.download(item) } }
             }
         }
         .confirmationDialog("Delete this download?", isPresented: $asking, titleVisibility: .visible) {

@@ -1400,6 +1400,18 @@ do {
     eq(got.map(\.called), ["4K", "Full HD", "HD"], "among sixty thousand"); print("versions among 60,000: \(Int(took * 1000)) ms"); check(took < 3, "soon enough")
 }
 
+// The same film with other kinds of picture
+do {
+    var n = 0
+    func film(_ name: String, _ group: String = "EN | ACTION", _ year: String = "") -> Movie { n += 1; return Movie(ref: MediaRef(playlistId: "p", kind: .movie, id: "\(n)"), name: name, group: group, year: year) }
+    let plain = film("Dune (2021)"), uhd = film("4K - Dune (2021)", "VIP 4K MOVIES"), again = film("Dune (2021)", "EN | LATEST"), full = film("EN - Dune (2021) FHD", "VOD | EN - SCI-FI"), german = film("DE - Dune (2021) FHD", "VOD | DE - ACTION"), old = film("Dune (1984) 4K"), part = film("Dune: Part Two (2024) 4K"), off = film("Dune 4K (2020)", "VOD | UK - NEW"), none = film("Dune 4K")
+    let all = [plain, uhd, again, full, german, old, part, off, none], v = Versions.of(plain, in: all)
+    eq(v.map(\.called), ["4K", "Full HD", "Normal"], "the kinds of picture of a film"); eq(v.map(\.movie.id), [uhd.id, full.id, plain.id], "one of each, and the one that was asked for")
+    eq(Versions.of(again, in: all).map(\.movie.id), [uhd.id, full.id, again.id], "from another of its places too"); eq(Versions.of(off, in: all).first?.movie.id, off.id, "its own 4K")
+    check(Versions.of(german, in: all).isEmpty && Versions.of(old, in: all).isEmpty && Versions.of(part, in: all).isEmpty && Versions.of(none, in: all).isEmpty, "not in another language, not another film")
+    for (g, t) in [("VOD | DE - ACTION", "DE"), ("EN | ACTION", "EN"), ("UK| NEW", "EN"), ("FILMS NL 4K", "NL"), ("4K MOVIES", ""), ("VIP 4K MOVIES", ""), ("Movies in English", ""), ("AR | FILMS", "AR")] { eq(Names.tongue(g), t, "the language of \(g)") }
+}
+
 // Downloads the way they're shown: a series' episodes together, in their order
 do {
     func film(_ id: Int, _ there: Bool = true) -> DownloadRecord { DownloadRecord(ref: MediaRef(playlistId: "p", kind: .movie, id: "\(id)"), title: "Film \(id)", image: "f\(id)", fileName: there ? "f" : "", bytes: 10, addedAt: 1000) }
