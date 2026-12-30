@@ -1155,8 +1155,8 @@ private final class Session {
         var doubts: [Int] = [], usual = 0.0, looked = -9.0
         /// It's better to go on with another decoder.
         var broken = false
-        /// Since when all that FFmpeg's makes has been grey.
-        var greySince = 0.0
+        /// Since when all that FFmpeg's makes has been grey, and where the key pictures belong that it got damaged.
+        var greySince = 0.0, badKeys: [Double] = []
         /// Where the last one belongs that was given to the decoder, or the first of all; and that everything ends with it.
         var lastAt: Double?, endsHere = false
         /// All since the last key picture. When the app was away for a moment its decoder is gone, and a new one can only go on from there:
@@ -1231,7 +1231,7 @@ private final class Session {
                     // It paints them grey as well where it doesn't know enough: after a damaged one, or without a key picture at first.
                     let g = grey(pb), now = ticking()
                     // 2: AV_FRAME_FLAG_KEY
-                    if frame.pointee.flags & 2 != 0 { usual = g }
+                    if frame.pointee.flags & 2 != 0, !badKeys.contains(where: { abs($0 - t) < 0.001 }) { usual = g }
                     if g <= max(0.12, 2 * usual + 0.05) { greySince = 0; return pb }
                     if greySince == 0 { greySince = now }
                     return now - greySince < 10 ? nil : pb
@@ -1434,6 +1434,7 @@ private final class Session {
             }
             guard let vctx = ctx else { return }
             used = true
+            if hurt, look?.isKey == true, let t { badKeys = badKeys.suffix(7) + [t] }
             if known { if key { kept.clear() }; kept.add(pkt) }
             vctx.pointee.skip_frame = step == .sparing ? AVDISCARD_NONREF : AVDISCARD_DEFAULT
             let from = ticking()
