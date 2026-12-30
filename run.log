@@ -9,3 +9,4 @@ p 18509 KB 2.2 s
 0 0 KB 0.0 s
 load 197 429 254 | 40.0 provjobd950514058, 30.5 diagnosticd, 17.5 apsd, 14.1 diagnosticd, 3.9 AuthenticationServicesAgent, 1.9 trustd, 1.1 securityd, 0.8 logd, 0.7 identityservicesd, 0.7 SpringBoard, 0.5 cfprefsd, 0.4 filevaultd, 0.4 dataaccessd, 0.4 mDNSResponder
 load 59 324 232 | 23.7 diagnosticd, 13.4 apsd, 10.5 diagnosticd, 5.7 dasd, 1.1 trustd, 0.8 logd, 0.6 dataaccessd, 0.6 SpringBoard, 0.5 securityd, 0.4 UserEventAgent, 0.3 identityservicesd, 0.3 ind, 0.3 mDNSResponder, 0.3 cfprefsd
+calm after 265 s, load 29
