@@ -311,3 +311,10 @@ Wed Dec 30 10:37:05 UTC 2026
  1.00 s: the clock says  0.951, pace 1.0, enough: sound no, picture no
  2.01 s: the clock says  1.957, pace 1.0, enough: sound no, picture no
  3.00 s: the clock says  2.954, pace 1.0, enough: sound no, picture no
+ 4.00 s: the clock says  3.953, pace 1.0, enough: sound no, picture no
+ 4.00 s: the rest comes
+ 5.01 s: the clock says  4.956, pace 1.0, enough: sound no, picture no
+ 6.01 s: the clock says  5.959, pace 1.0, enough: sound no, picture no
+ran after 0.07 s
+Wed Dec 30 10:37:14 UTC 2026
+/Users/runner/work/_temp/9da9d014-ac3a-4fc1-906a-f1125e039f9b.sh: line 7: 11705 Terminated: 15          ( sleep $s; kill -9 $p 2> /dev/null )
