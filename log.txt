@@ -74,3 +74,41 @@ Wed Dec 30 10:34:17 UTC 2026
  3.04 s: the clock says  2.959, pace 1.0, enough: sound no, picture no
  4.04 s: the clock says  3.953, pace 1.0, enough: sound no, picture no
  4.04 s: the rest comes
+ 5.03 s: the clock says  4.942, pace 1.0, enough: sound no, picture no
+ 6.03 s: the clock says  5.941, pace 1.0, enough: sound no, picture no
+ran after 0.34 s
+Wed Dec 30 10:34:25 UTC 2026
+/Users/runner/work/_temp/9da9d014-ac3a-4fc1-906a-f1125e039f9b.sh: line 7:  6815 Terminated: 15          ( sleep $s; kill -9 $p 2> /dev/null )
+-- on the Mac
+== 10 tenths of sound, 5 pictures; enough: sound true, picture true
+ 0.00 s: the clock says  0.000, pace 1.0, enough: sound no, picture no
+ 0.25 s: the clock runs
+ 1.03 s: the clock says  0.955, pace 1.0, enough: sound no, picture no
+ 2.08 s: the clock says  2.006, pace 1.0, enough: sound no, picture no
+ 3.02 s: the clock says  2.946, pace 1.0, enough: sound no, picture no
+ 4.06 s: the clock says  3.989, pace 1.0, enough: sound no, picture no
+ 4.06 s: the rest comes
+ 5.01 s: the clock says  4.938, pace 1.0, enough: sound no, picture no
+ 6.00 s: the clock says  5.934, pace 1.0, enough: sound no, picture no
+ran after 0.25 s
+Wed Dec 30 10:34:33 UTC 2026
+/Users/runner/work/_temp/9da9d014-ac3a-4fc1-906a-f1125e039f9b.sh: line 7:  6869 Terminated: 15          ( sleep $s; kill -9 $p 2> /dev/null )
+-- on the Mac
+== 10 tenths of sound, 0 pictures; enough: sound true, picture false
+ 0.00 s: the clock says  0.000, pace 1.0, enough: sound no, picture no
+ 0.11 s: the clock runs
+ 1.08 s: the clock says  0.998, pace 1.0, enough: sound no, picture no
+ 2.07 s: the clock says  1.994, pace 1.0, enough: sound no, picture no
+ 3.06 s: the clock says  2.982, pace 1.0, enough: sound no, picture no
+ 4.02 s: the clock says  3.941, pace 1.0, enough: sound no, picture no
+ 4.02 s: the rest comes
+ 5.04 s: the clock says  4.959, pace 1.0, enough: sound no, picture no
+ 6.06 s: the clock says  5.981, pace 1.0, enough: sound no, picture no
+ran after 0.11 s
+Wed Dec 30 10:34:40 UTC 2026
+/Users/runner/work/_temp/9da9d014-ac3a-4fc1-906a-f1125e039f9b.sh: line 7:  7063 Terminated: 15          ( sleep $s; kill -9 $p 2> /dev/null )
+-- on the Mac
+== 10 tenths of sound, 1 pictures; enough: sound true, picture false
+ 0.00 s: the clock says  0.000, pace 1.0, enough: sound no, picture no
+ 0.15 s: the clock runs
+ 1.01 s: the clock says  0.923, pace 1.0, enough: sound no, picture no
