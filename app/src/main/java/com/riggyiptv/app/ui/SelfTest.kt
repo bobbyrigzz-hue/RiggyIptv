@@ -153,13 +153,13 @@ object SelfTest {
 
         // Damaged on its way: what's left of a piece of Dolby sound isn't played, and the channel goes on
         for ((id, kind) in listOf(23 to "Dolby Digital", 24 to "Dolby Digital Plus 5.1")) {
-            get("/_set?lose=0.01")
+            get("/_set?spoil=0.01&lose=0.001")
             val c = chans[0].copy(ref = chans[0].ref.copy(id = "$id"), name = kind)
             val before = com.riggyiptv.app.core.Dolby.left
             vm.playChannel(c, listOf(c)); moving("a damaged channel in $kind"); delay(12_000)
             val left = com.riggyiptv.app.core.Dolby.left - before
             check(left > 1 && pb.ui.error == null && pb.ui.playing, "$left damaged pieces of its sound weren't played")
-            get("/_set?lose=0"); moving("it goes on")
+            get("/_set?spoil=0&lose=0"); moving("it goes on")
         }
         // A line that brings less than the channel needs: it stops seldom, and it isn't opened anew for that
         run {

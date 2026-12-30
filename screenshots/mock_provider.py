@@ -23,7 +23,7 @@ from urllib.parse import urlparse, parse_qs
 
 port, media = int(sys.argv[1]), sys.argv[2]
 tls = int(sys.argv[3]) if len(sys.argv) > 5 else 0
-cfg = {"linger": 1.0, "drop": 0, "livedrop": 0, "limit": 1, "big": 0, "heavy": 0, "weather": "partlycloudy_night", "move": 0, "days": 7, "named": 5, "wrap": 0, "leap": 0, "vip": 0, "down": 0, "line": 0, "lose": 0}
+cfg = {"linger": 1.0, "drop": 0, "livedrop": 0, "limit": 1, "big": 0, "heavy": 0, "weather": "partlycloudy_night", "move": 0, "days": 7, "named": 5, "wrap": 0, "leap": 0, "vip": 0, "down": 0, "line": 0, "lose": 0, "spoil": 0}
 lock = threading.Lock()
 active, released, tokens = 0, 0.0, {}
 stats = {"connections": 0, "refused": 0, "log": []}
@@ -130,6 +130,11 @@ class H(BaseHTTPRequestHandler):
                 if leap and sent < leap: n = min(n, leap - sent)
                 out = data[off:off + n]
                 if cfg["lose"] and sent > rate * 2: out = b"".join(out[i:i + TS] for i in range(0, n, TS) if r.random() >= cfg["lose"])
+                # "spoil=0.01": nothing is missing, but in so many there's something else than there was.
+                if cfg["spoil"] and sent > rate * 2:
+                    out = bytearray(out)
+                    for i in range(0, n, TS):
+                        if r.random() < cfg["spoil"]: out[i + 60:i + 100] = r.randbytes(40)
                 self.wfile.write(out); sent += n; line -= n; off = (off + n) % len(data)
                 if leap and sent == leap: off += int(20 * rate) // TS * TS; leap = 0
         if "/timeshift/" in p:
