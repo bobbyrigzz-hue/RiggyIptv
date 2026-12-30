@@ -1060,7 +1060,9 @@ do {
         r = PictureRule(known: true, large: large); r.begins(at: 0)
         check((1..<60).allSatisfy { r.next(key: false, at: Double($0) / 10, behind: -1, clock: Double($0) / 10) == .skip } && r.next(key: false, at: 6.1, behind: -1, clock: 6.1) == .begin, "without a key picture it begins after six seconds")
         r.soft(); r.came(byPhone: false, clock: 6.2)
-        check(r.next(key: false, at: 7, behind: -1, clock: 8) == .make && { r.came(byPhone: false, clock: 8.1); return r.next(key: true, at: 9, behind: -1, clock: 9) }() == (large ? .renew(byPhone: true) : .make), "then with FFmpeg's until there's one")
+        check(r.next(key: false, at: 7, behind: -1, clock: 8) == .make, "and goes on"); r.came(byPhone: false, clock: 8.1)
+        let there: PictureRule.Step = r.next(key: true, at: 9, behind: -1, clock: 9)
+        check(there == (large ? PictureRule.Step.renew(byPhone: true) : .make), "with FFmpeg's until there's one: \(there)")
         r = rule(large); r.settles(); r.failed(.silent, clock: 1); check(r.next(key: true, at: 2, behind: -1, clock: 2) == .begin, "it stays with what it has")
     }
     // Whole pictures in H.264, whether they're marked or not: IDR, I (7 and 2), P (5 and 0), B (6 and 1).
