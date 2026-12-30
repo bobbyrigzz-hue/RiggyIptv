@@ -54,7 +54,7 @@ enum SelfTest {
     }
     private static var state: String {
         guard let c = player else { return "no player" }
-        return "pos \(c.positionMs) len \(c.durationMs) playing \(c.playing) buffering \(c.buffering) alt \(c.usingAlt) engine \(c.riggy.state) error \(c.error ?? "-") \(c.errorDetail)"
+        return "thrown \(RiggyEngine.thrown) woken \(RiggyEngine.wakes) pos \(c.positionMs) len \(c.durationMs) playing \(c.playing) buffering \(c.buffering) alt \(c.usingAlt) engine \(c.riggy.state) error \(c.error ?? "-") \(c.errorDetail)"
     }
     /// The picture is moving: the clock goes forward by itself.
     private static func moving(_ what: String, within limit: Double = 20) async {

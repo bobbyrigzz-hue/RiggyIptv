@@ -295,6 +295,20 @@ func look(from: Double, to: Double) -> Seen {
         open(e, "/live/u/p/1.ts", live: true); _ = await until(25) { e.isPlaying }; await sleep(3)
         let from = hostNow(); e.loseSound(); await sleep(5); let seen = look(from: from, to: hostNow())
         check(seen.stops == 0 && seen.silent < 0.1 && seen.still < 0.2 && e.facts?.woken == 0, "iOS throws the sound away: \(seen.text)")
+        // It's told late: something else is on by now, and its clock hasn't been started yet.
+        for back in [false, true] {
+            if back { open(e, "/movie/u/p/101.mkv", live: false); _ = await until(25) { e.isPlaying }; e.seek(toMs: 60_000); await sleep(1); _ = await until(25) { e.isPlaying }; await sleep(3); e.seek(toMs: 20_000) } else { open(e, "/live/u/p/2.ts", live: true) }
+            var playing: Double?; let t = hostNow()
+            for _ in 0..<400 { if e.isPlaying, hostNow() - t > 0.3 { playing = hostNow() - t; break }; if e.state == .playing { e.loseSound(at: 61) }; await sleep(0.05) }
+            let from = hostNow(); await sleep(4); let seen = look(from: from, to: hostNow())
+            check(playing != nil && playing! < 8 && seen.ran > 3.8 && seen.silent < 0.15 && e.facts?.woken == 0, String(format: "iOS throws the sound away, and says so when %@: plays after %.1f s, then %@", back ? "a film is at another place" : "another channel is on", playing ?? -1, seen.text))
+            if ProcessInfo.processInfo.environment["WHY"] != nil, let sound = AVSampleBufferAudioRenderer.last { let g = sound.given.sorted { $0.at < $1.at }; print("given", g.count, g.suffix(12).map { ($0.at, $0.lasts, $0.came - from) }, "around", g.filter { $0.at > 20 && $0.at < 21 }.prefix(12).map { ($0.at, $0.lasts, $0.came - from) }, "silent", seen.when.prefix(3)) }
+        }
+    }
+    if wanted("a skip that takes long") {
+        open(e, "/movie/u/p/101.mkv", live: false); _ = await until(25) { e.isPlaying }; await sleep(4); set("linger=6")
+        let from = hostNow(); e.seek(toMs: 300_000); await sleep(4.5); let seen = look(from: from + 0.5, to: hostNow()); let t = await until(20) { e.isPlaying }; plain(); await sleep(2)
+        check(seen.ran < 0.1 && t != nil && e.facts?.woken == 0 && abs(e.timeMs - 302_000) < 3_000, "a skip that takes long: the picture holds meanwhile (\(seen.text)), then it's at \(e.timeMs)")
     }
     // The app is put away and comes back: what it had ahead of its time may be lost, and the decoder is.
     for (id, name) in [(35, "HEVC"), (32, "H.264")] where wanted("back in the app") {

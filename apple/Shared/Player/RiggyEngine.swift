@@ -79,6 +79,8 @@ final class RiggyEngine {
     nonisolated(unsafe) static var diary: ((String) -> Void)?
     /// What FFmpeg's decoder makes is taken for the work of the phone's own.
     nonisolated(unsafe) static var asPhone = false
+    /// How often iOS threw the sound away, and how often the clock was set going again, since the app was started.
+    nonisolated(unsafe) static var thrown = 0, wakes = 0
     #endif
     let view = RiggyVideoView()
     private let audioRenderer = AVSampleBufferAudioRenderer()
@@ -121,8 +123,8 @@ final class RiggyEngine {
     #if DEBUG
     /// For the tests: the clock is stopped from outside, as iOS does when something else takes the sound; and what was handed over is thrown away.
     func trip() { synchronizer.rate = 0 }
-    func loseSound() {
-        let now = synchronizer.currentTime()
+    func loseSound(at t: Double? = nil) {
+        let now = t.map { CMTime(seconds: $0, preferredTimescale: 1000) } ?? synchronizer.currentTime()
         audioRenderer.flush()
         NotificationCenter.default.post(name: .AVSampleBufferAudioRendererWasFlushedAutomatically, object: audioRenderer, userInfo: [AVSampleBufferAudioRendererFlushTimeKey: NSValue(time: now)])
     }
@@ -1777,7 +1779,8 @@ private final class Session {
         rises = late
         if !before && !late {
             audio.enqueue(sb)
-            if let now, handed.count > 20 { handed.removeAll { $0.to < now } }
+            // (Until it's started the clock shows the time from before a skip, which says nothing about these.)
+            if let now, handed.count > 20, clockStarted { handed.removeAll { $0.to < now } }
             handed.append((to, sb))
         }
         #if DEBUG
@@ -1830,7 +1833,8 @@ private final class Session {
         guard let sync = synchronizer, locked({ let c = ticking(); if c < _nextLook { return false }; _nextLook = c + 0.2; return true }) else { return }
         renderLock.lock()
         defer { renderLock.unlock() }
-        let now = sync.currentTime().seconds, clock = ticking(), rate = locked { _clockStarted && !_paused ? _rate : 0 }
+        // (While it's looking for another place in a film the clock is held on purpose.)
+        let now = sync.currentTime().seconds, clock = ticking(), rate = locked { _clockStarted && !_paused && !_buffering ? _rate : 0 }
         guard rate > 0, now.isFinite, abs(now - stood.at) < 0.001 else { stood = (now.isFinite ? now : -1, clock, 0); return }
         guard clock - stood.since > 2.5 * Double(1 << min(stood.times, 4)) else { return }
         note(String(format: "the clock stands at %.2f: set going again", now))
@@ -1838,6 +1842,9 @@ private final class Session {
         if stood.times > 0 { sync.delaysRateChangeUntilHasSufficientMediaData = false }
         stood = (now, clock, stood.times + 1)
         locked { _facts.woken += 1 }
+        #if DEBUG
+        RiggyEngine.wakes += 1
+        #endif
         set(sync, to: now, rate: rate, leaps: true)
     }
     /// Where the clock was, since when it has been there, and how often it was set going again since then; under `renderLock`.
@@ -1849,9 +1856,16 @@ private final class Session {
         renderLock.lock()
         defer { renderLock.unlock() }
         guard let audio, let now = synchronizer?.currentTime().seconds, now.isFinite else { return }
-        let from = max(now, t.flatMap { $0.isFinite ? $0 : nil } ?? now)
-        handed.removeAll { $0.to <= from }
-        note(String(format: "iOS threw the sound away at %.2f, %d pieces are given to it again", from, handed.count))
+        // A clock that hasn't been started yet still shows the time of what was on before; then none of it has been heard. And what it says
+        // about when it was can be about that too.
+        if clockStarted {
+            let from = t.flatMap { $0 > now && $0 < now + 3 ? $0 : nil } ?? now
+            handed.removeAll { $0.to <= from }
+        }
+        #if DEBUG
+        RiggyEngine.thrown += 1
+        #endif
+        note(String(format: "iOS threw the sound away at %.2f (it says %.2f), %d pieces are given to it again", now, t ?? -1, handed.count))
         audio.flush()
         for h in handed { audio.enqueue(h.sb) }
     }
