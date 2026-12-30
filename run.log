@@ -6,3 +6,7 @@ load 58 339 278 | 100.1 amsengagementd, 87.1 diagnosticd, 41.8 diagnosticd, 35.5
 calm after 240 s, load 32
 box-home 15.5 s 
 box-live 6.1 s 
+box-dock 118.9 s 
+box-categories 11.6 s 
+box-keypad 7.7 s 
+box-movies 8.9 s 
