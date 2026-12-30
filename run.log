@@ -12,3 +12,21 @@ ok    simple list: a channel plays on top (2.0 s, clock +1442 ms)
 ok    simple list: from edge to edge ((0.0, 62.0, 402.0, 226.125))
 ok    simple list: it stays there while a category opens
 ok    simple list: the channels that were watched last (1), the one that's on first
+ok    simple list: and while films are looked through
+ok    simple list: and in the menu
+ok    simple list: it has gone on playing (1.6 s, clock +2916 ms)
+ok    simple list: it makes room for the keyboard
+ok    simple list: and is back when that has gone
+ok    simple list: it stays small while there's something to choose from
+ok    simple list: until something is chosen
+ok    simple list: and that plays there (3.2 s, clock +1118 ms)
+ok    simple list: the one from before (2.7 s, clock +1498 ms)
+ok    simple list: the second touch fills the screen
+ok    simple list: turned sideways it fills the screen
+ok    simple list: and turned back it's on top again
+ok    simple list: in the same place ((0.0, 62.0, 402.0, 226.125))
+ok    simple list: closed, the lists have the page to themselves
+ok    simple list: a film on top (2.6 s, clock +1500 ms)
+ok    simple list: in the same place as a channel
+ok    simple list: a channel, the last one watched (2.1 s, clock +1488 ms)
+ok    simple list: it opens with the last channel on top and its category below
