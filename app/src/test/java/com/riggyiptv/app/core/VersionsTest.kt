@@ -1,11 +1,18 @@
 package com.riggyiptv.app.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VersionsTest {
+    @Test fun oneOfAKind() {
+        val k = Versions.same("UK| SKY SPORTS 1 ᵁᴴᴰ", "UK| SPORTS")
+        for (n in listOf("UK: Sky Sports 1 HD", "UK| SKY SPORTS 1 FHD", "Sky Sports 1")) assertEquals(n, k, Versions.same(n, "UK| SPORTS"))
+        for ((n, g) in listOf("UK| SKY SPORTS 2 HD" to "UK| SPORTS", "DE| SKY SPORTS 1 HD" to "DE| SPORT", "UK| SKY SPORTS 1 +1" to "UK| SPORTS")) assertNotEquals(n, k, Versions.same(n, g))
+    }
+
     private var n = 0
     private fun ch(name: String, group: String = "UK| SPORT") = Channel(MediaRef("p", ContentKind.LIVE, "${++n}"), name, group)
 

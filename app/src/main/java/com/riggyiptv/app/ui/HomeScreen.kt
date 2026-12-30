@@ -50,6 +50,7 @@ import com.riggyiptv.app.core.ContentKind
 import com.riggyiptv.app.core.Favourite
 import com.riggyiptv.app.core.GoingOn
 import com.riggyiptv.app.core.Movie
+import com.riggyiptv.app.core.Versions
 import com.riggyiptv.app.core.WatchEntry
 import com.riggyiptv.app.core.XtreamParser
 import java.util.Calendar
@@ -62,7 +63,8 @@ fun HomeScreen(vm: AppViewModel, compact: Boolean) {
     val recentChannels = vm.history.filter { it.ref.kind == ContentKind.LIVE }
     val carryOn = vm.goingOn
     // Before anything has been watched, the first few channels of the playlist stand in.
-    val mine = (recentChannels.take(8) + live.take(16).map { WatchEntry(it.ref, it.name, it.group, it.logo) }).distinctBy { it.ref.key }.take(8)
+    // (In 4K and in HD it's still the same channel: the one that was on last stands for both.)
+    val mine = (recentChannels.asSequence() + live.asSequence().take(24).map { WatchEntry(it.ref, it.name, it.group, it.logo) }).distinctBy { Versions.same(it.title, it.subtitle) }.take(8).toList()
     val resume = listOfNotNull(carryOn.firstOrNull(), recentChannels.firstOrNull()?.let { GoingOn(it) }).maxByOrNull { it.entry.updatedAt }
         ?: vm.favourites.firstOrNull { it.ref.kind == ContentKind.LIVE }?.let { GoingOn(WatchEntry(it.ref, it.title, it.group, it.image)) }
         ?: mine.firstOrNull()?.let { GoingOn(it) }
@@ -241,7 +243,7 @@ internal fun ChannelCard(vm: AppViewModel, e: WatchEntry, now: Long) {
             Artwork(e.image, e.title, Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Fit)
             Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f)) {
-                Text(shownName(e.ref, e.title), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                ChannelTitle(e.title, 14.sp, weight = FontWeight.Bold)
                 Text(on?.title ?: com.riggyiptv.app.core.Tidy.group(e.subtitle).title.ifBlank { "Live" }, color = Riggy.Dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (on != null) { Spacer(Modifier.height(5.dp)); ProgressLine(on.progressAt(now), Modifier.fillMaxWidth(), height = 3.dp) }
             }

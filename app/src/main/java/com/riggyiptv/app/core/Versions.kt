@@ -20,6 +20,9 @@ data class FilmVersion(val movie: Movie, val called: String, val weight: Double)
 
 /** The same rules as in the iPhone app (Versions.swift). */
 object Versions {
+    /** The same for all the versions of a channel: its name without the signs, and where it's from. */
+    fun same(name: String, group: String): String = Names.channel(name).let { p -> plain(p.title).ifEmpty { name } + "|" + land(p, group) }
+
     private class Found(val c: Channel, val p: NameParts, val land: String)
 
     /** All of them, this one included, the best picture first. Empty when it's there only once. */
