@@ -24,3 +24,6 @@ load 33 229 288 | 52.7 diagnosticd, 30.7 apsd, 26.1  26.1 (diskutil), 25.1 diagn
 calm after 194 s, load 29
 ipad-home 21.1 s 
 ipad-live 8.8 s 
+ipad-dock 78.2 s 
+ipad-guide 17.4 s 
+ipad-movies 16.0 s 
