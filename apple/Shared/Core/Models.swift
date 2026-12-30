@@ -333,6 +333,8 @@ struct AppSettings: Codable, Equatable {
     var evenSound: Bool = false
     /// The app opens with the channel that was on last.
     var openLast: Bool = false
+    /// How many connections fetch a download at the same time; 0 is as many as the subscription has to spare.
+    var lanes: Int = 0
     /// By how many milliseconds the sound is later than the picture, for everything and for some channels and films besides.
     var lips: Int = 0
     var lipsOf: [String: Int] = [:]
@@ -367,6 +369,7 @@ extension AppSettings {
         roomLight = try c.decodeIfPresent(Bool.self, forKey: .roomLight) ?? roomLight
         evenSound = try c.decodeIfPresent(Bool.self, forKey: .evenSound) ?? evenSound
         openLast = try c.decodeIfPresent(Bool.self, forKey: .openLast) ?? openLast
+        lanes = min(Lanes.most, max(0, try c.decodeIfPresent(Int.self, forKey: .lanes) ?? 0))
         lips = try c.decodeIfPresent(Int.self, forKey: .lips) ?? 0
         lipsOf = try c.decodeIfPresent([String: Int].self, forKey: .lipsOf) ?? [:]
         soundIn = try c.decodeIfPresent(String.self, forKey: .soundIn) ?? ""

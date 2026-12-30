@@ -194,6 +194,12 @@ struct SettingsScreen: View {
                 Toggle("", isOn: Binding(get: { model.settings.openLast }, set: { model.setOpenLast($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Open with the last channel")
             }
             RowLine()
+            VStack(alignment: .leading, spacing: 0) {
+                SettingRow(icon: "arrow.down.circle", title: "Connections for downloads", detail: lanes) { EmptyView() }
+                Segments(options: (0...Lanes.most).map { ($0, $0 == 0 ? "Auto" : "\($0)") }, chosen: model.settings.lanes) { model.setLanes($0) }
+                    .padding(.horizontal, 15).padding(.bottom, 15)
+            }
+            RowLine()
             guideTimes
             VStack(alignment: .leading, spacing: 0) {
                 SettingRow(icon: "play.tv", title: "Player", detail: "Ours changes channel quickest and has picture in picture. Try Standard only if something won't play.") { EmptyView() }
@@ -207,6 +213,11 @@ struct SettingsScreen: View {
                     .padding(.horizontal, 15).padding(.bottom, 15)
             }
         }
+    }
+
+    private var lanes: String {
+        let n = model.connections, had = n == 0 ? "" : n == 1 ? " Your subscription has one." : " Your subscription has \(n)."
+        return "More at the same time are faster. Auto uses what your subscription has to spare." + had + (n == 1 ? " Your provider may refuse more." : "")
     }
 
     // MARK: subtitles and languages

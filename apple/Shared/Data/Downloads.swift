@@ -55,6 +55,8 @@ final class DownloadManager: NSObject, ObservableObject {
     private var own: (key: String, fetcher: Fetcher)?
     /// Asks the provider how many connections there are, and how many of them are in use.
     var connections: ((MediaRef) async -> (allowed: Int, used: Int)?)?
+    /// How many connections the user wants for it; 0 leaves it to the app.
+    var wished = 0 { didSet { if wished != oldValue { asks(after: 0) } } }
     private var asker: Task<Void, Never>?
     /// The app isn't on the screen, or is about to leave it.
     private var away = false
@@ -257,9 +259,9 @@ final class DownloadManager: NSObject, ObservableObject {
             try? await Task.sleep(nanoseconds: UInt64(after * 1e9))
             while !Task.isCancelled {
                 guard let self, self.own?.key == key else { return }
-                let mine = max(1, self.haste[key]?.lanes ?? 1), c = await self.connections?(ref)
+                let mine = max(1, self.haste[key]?.lanes ?? 1), c = self.wished > 0 ? nil : await self.connections?(ref)
                 guard !Task.isCancelled, let own = self.own, own.key == key else { return }
-                own.fetcher.most = self.watching.isEmpty ? c.map { Lanes.count(allowed: $0.allowed, others: $0.used - mine) } ?? 1 : 1
+                own.fetcher.most = !self.watching.isEmpty ? 1 : self.wished > 0 ? self.wished : c.map { Lanes.count(allowed: $0.allowed, others: $0.used - mine) } ?? 1
                 try? await Task.sleep(nanoseconds: 60_000_000_000)
             }
         }

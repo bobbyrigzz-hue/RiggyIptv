@@ -240,6 +240,7 @@ final class AppModel: ObservableObject {
                 return (try? self.repo.streamUrls(p, ref, format: self.settings.liveFormat))?.first.flatMap(URL.init(string:))
             }
         }
+        DownloadManager.shared.wished = settings.lanes
         DownloadManager.shared.connections = { [weak self] ref in
             guard let self, let p = await self.playlists.first(where: { $0.id == ref.playlistId }), p.type == .xtream, let a = try? await self.repo.auth(p, .fresh) else { return nil }
             return (a.maxConnections, a.activeConnections)
@@ -953,6 +954,11 @@ final class AppModel: ObservableObject {
     func setWords(_ v: WordSize) { settings.words = v; repo.saveSettings(settings) }
     func setWordsBoxed(_ v: Bool) { settings.wordsBoxed = v; repo.saveSettings(settings) }
     func setOpenLast(_ v: Bool) { settings.openLast = v; repo.saveSettings(settings) }
+    #if os(iOS)
+    func setLanes(_ n: Int) { settings.lanes = n; repo.saveSettings(settings); DownloadManager.shared.wished = n }
+    /// How many devices the subscription is for, as far as the provider says so.
+    var connections: Int { activePlaylist.flatMap { repo.cachedAuth($0.id)?.maxConnections } ?? 0 }
+    #endif
     /// The sound of one channel or film, or of everything, so many milliseconds later (or sooner).
     func moveLips(_ item: PlayItem?, by ms: Int) { settings.moveLips(item?.soundKey, by: ms); repo.saveSettings(settings) }
     func clearHistory() { history = []; repo.saveHistory(history); show("Watch history cleared") }
