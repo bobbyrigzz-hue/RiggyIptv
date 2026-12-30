@@ -12,7 +12,7 @@ func get(_ q: String) -> [String: Any] {
     let d = try? Data(contentsOf: URL(string: base + q)!)
     return d.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
 }
-let plain = "limit=1&linger=1&drop=0&rate=0&first=0&full=0&whole=0&size=0&refuse=no"
+let plain = "limit=1&linger=1&drop=0&rate=0&first=0&full=0&whole=0&size=0&refuse=no&busy=0"
 let dir = FileManager.default.temporaryDirectory.appendingPathComponent("fetch-\(getpid())")
 try! FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
 let film = URL(fileURLWithPath: media + "/movie.mkv"), whole = try! Data(contentsOf: film)
@@ -53,6 +53,13 @@ test("four connections of 25 MB/s each") { let t = fetch("limit=4&rate=2.5e7", m
 test("more than the provider gives") { let t = fetch("limit=2&rate=2.5e7", most: 4); return (t.end == .whole && t.same && t.open == 2 && t.refused <= 3 && t.took < alone.took * 0.8, t, "") }
 test("the oldest is cut for one more") { let t = fetch("limit=2&rate=2.5e7&refuse=oldest", most: 4); return (t.end == .whole && t.same && t.took < alone.took * 1.6, t, "") }
 test("one connection too many gets a page") { let t = fetch("limit=2&rate=2.5e7&refuse=page", most: 4); return (t.end == .whole && t.same && t.open == 2, t, "") }
+for how in ["clip", "clips"] {
+    test("one connection too many gets a short film, \(how)") { let t = fetch("limit=2&rate=2.5e7&refuse=\(how)", most: 4); return (t.end == .whole && t.same && t.open == 2, t, "") }
+    test("somebody else has them all for a while, and it gets a short film, \(how)") {
+        let t = fetch("limit=1&busy=1&rate=5e7&refuse=\(how)", limit: 60, during: [(4, { _ in _ = get("/_set?busy=0") }), (8, { _ in _ = get("/_set?busy=1&drop=1") }), (9, { _ in _ = get("/_set?drop=0") }), (20, { _ in _ = get("/_set?busy=0") })])
+        return (t.end == .whole && t.same && !t.backwards, t, "")
+    }
+}
 // The first quarter at 6 MB/s, the rest at 0.6: without asking again that takes 229 seconds.
 test("fast at first, then slow") { let t = fetch("limit=1&rate=6e5&first=0.25&full=6e6", limit: 150); return (t.end == .whole && t.same && t.open == 1 && t.took < 130, t, ", asked \(t.connections) times") }
 // The line itself gets slow, for everything: asking again and again would only cost time.

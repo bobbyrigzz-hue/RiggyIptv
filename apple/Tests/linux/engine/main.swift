@@ -284,6 +284,18 @@ func look(from: Double, to: Double) -> Seen {
         let from = hostNow(); await sleep(8); let seen = look(from: from, to: hostNow())
         check(seen.stops == 0 && seen.silent < 0.1 && seen.still < 2.4 && e.facts?.byPhone == true, String(format: "the decoder is taken away for a second: %@, the same picture for at most %.2f s", seen.text, seen.still))
     }
+    // Something else has the sound for a moment, and the clock stands with nobody telling the app; and iOS throws away what was handed over.
+    if wanted("the clock is stopped") {
+        open(e, "/live/u/p/1.ts", live: true); _ = await until(25) { e.isPlaying }; await sleep(3)
+        e.trip(); let t = hostNow(); await sleep(8); let seen = look(from: t + 3.2, to: hostNow())
+        check(seen.stops == 0 && seen.ran > 4.5 && seen.silent < 0.2 && seen.still < 0.2 && e.facts?.woken == 1, String(format: "the clock is stopped: three seconds later %@, the same picture for at most %.2f s, set going again %d times", seen.text, seen.still, e.facts?.woken ?? -1))
+        e.pause(); await sleep(4); e.play(); await sleep(3); check(e.facts?.woken == 1, "it isn't set going while it's paused (\(e.facts?.woken ?? -1))")
+    }
+    if wanted("iOS throws the sound away") {
+        open(e, "/live/u/p/1.ts", live: true); _ = await until(25) { e.isPlaying }; await sleep(3)
+        let from = hostNow(); e.loseSound(); await sleep(5); let seen = look(from: from, to: hostNow())
+        check(seen.stops == 0 && seen.silent < 0.1 && seen.still < 0.2 && e.facts?.woken == 0, "iOS throws the sound away: \(seen.text)")
+    }
     // The app is put away and comes back: what it had ahead of its time may be lost, and the decoder is.
     for (id, name) in [(35, "HEVC"), (32, "H.264")] where wanted("back in the app") {
         RiggyEngine.asPhone = id == 32; open(e, "/live/u/p/\(id).ts", live: true); _ = await until(25) { e.isPlaying }; await sleep(3.3)

@@ -312,7 +312,9 @@ final class DownloadManager: NSObject, ObservableObject {
                 guard let self, self.own?.key == key else { return }
                 let mine = max(1, self.haste[key]?.lanes ?? 1), c = self.wished > 0 ? nil : await self.connections?(ref)
                 guard !Task.isCancelled, let own = self.own, own.key == key else { return }
-                own.fetcher.most = !self.watching.isEmpty ? 1 : self.wished > 0 ? self.wished : c.map { Lanes.count(allowed: $0.allowed, others: $0.used - mine) } ?? 1
+                let most = !self.watching.isEmpty ? 1 : self.wished > 0 ? self.wished : c.map { Lanes.count(allowed: $0.allowed, others: $0.used - mine) } ?? 1
+                Self.trace("\(c.map { "\($0.allowed) connections, \($0.used) in use, \(mine) for this" } ?? "how many connections there are isn't known"): now \(most)")
+                own.fetcher.most = most
                 try? await Task.sleep(nanoseconds: 60_000_000_000)
             }
         }
@@ -385,13 +387,14 @@ final class DownloadManager: NSObject, ObservableObject {
         request.networkServiceType = .responsiveData
         let p = Fetcher.pieces(Self.notes(rec.id), of: Self.partial(rec.id)), via = useDirect.contains(rec.id) ? direct : session!
         guard p.bytes > 0, !p.isWhole else { return p.isWhole ? complete(rec.id) : send([via.downloadTask(with: request)], rec.id) }
-        send(p.gaps.prefix(max(1, lanes)).map { g in
-            var r = request
-            r.setValue("bytes=\(g.from)-\(g.to - 1)", forHTTPHeaderField: "Range"); r.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
-            let t = via.downloadTask(with: r)
-            t.taskDescription = "\(rec.id)\n\(g.from)-\(g.to)"; t.countOfBytesClientExpectsToReceive = g.count
-            return t
-        }, rec.id)
+        send(p.gaps.prefix(max(1, lanes)).map { ask(rec, request, $0) }, rec.id)
+    }
+    private func ask(_ rec: DownloadRecord, _ request: URLRequest, _ g: Pieces.Span) -> URLSessionDownloadTask {
+        var r = request
+        r.setValue("bytes=\(g.from)-\(g.to - 1)", forHTTPHeaderField: "Range"); r.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+        let t = (useDirect.contains(rec.id) ? direct : session!).downloadTask(with: r)
+        t.taskDescription = "\(rec.id)\n\(g.from)-\(g.to)"; t.countOfBytesClientExpectsToReceive = g.count
+        return t
     }
 
     /// The app is about to leave the screen, for a moment or for good.
@@ -433,7 +436,7 @@ final class DownloadManager: NSObject, ObservableObject {
         #endif
         guard own == nil, !held else { return }
         // What iOS has of a part is only to be had when it's complete. If that's hardly anything the app fetches it again itself.
-        for key in Array(tasks.keys) where brought(key) < 24_000_000 { queueAgain(key) }
+        for key in Array(tasks.keys) where brought(key) < max(24_000_000, idle(key)) { queueAgain(key) }
         guard let key = tasks.keys.first else { return startNext() }
         cameBack = (Date(), brought(key))
         DispatchQueue.main.asyncAfter(deadline: .now() + 12) { [weak self] in
@@ -443,9 +446,42 @@ final class DownloadManager: NSObject, ObservableObject {
             if left > 0, self.ownSpeed > 0, (left + Double(got)) / self.ownSpeed < 0.7 * left / max(1, speed) { self.queueAgain(key); self.startNext() }
         }
     }
+    /// What's missing of a film and iOS isn't at either, because it wasn't let in.
+    private func idle(_ key: String) -> Int64 {
+        var p = Fetcher.pieces(Self.notes(key), of: Self.partial(key))
+        guard p.bytes > 0, p.size > 0 else { return 0 }
+        for t in tasks[key] ?? [] { if let s = Self.part(t).span { p.add(s) } }
+        return p.gaps.reduce(0) { $0 + $1.count }
+    }
     /// How much iOS has brought of a film so far, and how much it still has to.
     private func brought(_ key: String) -> Int64 { (tasks[key] ?? []).reduce(0) { $0 + $1.countOfBytesReceived } }
     private func missing(_ key: String) -> Int64 { (tasks[key] ?? []).reduce(0) { $0 + max(0, (Self.part($1).span?.count ?? $1.countOfBytesExpectedToReceive) - $1.countOfBytesReceived) } }
+
+    /// iOS wasn't let in: the provider still counts the app's own connections, or somebody else has them now.
+    private func refused(_ key: String, _ status: Int, _ span: Pieces.Span?) {
+        let n = (refusals[key] ?? 0) + 1; refusals[key] = n
+        if tasks[key] != nil, let span {
+            // The other parts go on, and this one is asked for again in a moment.
+            DispatchQueue.main.asyncAfter(deadline: .now() + min(20, 2.5 * Double(n))) { [weak self] in self?.givesAgain(key, span) }
+        } else if tasks[key] == nil {
+            guard n <= (Fetcher.pieces(Self.notes(key), of: Self.partial(key)).bytes > 0 ? 80 : 6) else {
+                return failed(key: key, message: status < 400 || status == 416 ? "Your provider sent a notice instead of the film. Try again later."
+                    : "Your provider refused the download (\(status)). It may be busy with something else you're watching, or your subscription doesn't allow downloads.")
+            }
+            interrupted(key: key, resume: nil, because: "Your provider has no connection free at the moment. It's tried again by itself.", after: min(60, 5 * Double(n)))
+        }
+    }
+    /// One part of several, unless it has come in by now or somebody is at it.
+    private func givesAgain(_ key: String, _ span: Pieces.Span) {
+        guard let all = tasks[key], own?.key != key, let rec = record(key: key), !rec.isDone, var r = request(rec) else { return }
+        var p = Fetcher.pieces(Self.notes(key), of: Self.partial(key))
+        for t in all { if let s = Self.part(t).span { p.add(s) } }
+        guard p.gaps.contains(where: { $0.from < span.to && $0.to > span.from }) else { return }
+        r.networkServiceType = .responsiveData
+        tasks[key] = all + [ask(rec, r, span)]
+        tasks[key]?.last?.resume()
+        Self.trace("asked again for \(span.from / 1_000_000)-\(span.to / 1_000_000)")
+    }
 
     /// iOS isn't to go on with it, and what it had begun of a part is lost.
     private func queueAgain(_ key: String) {
@@ -759,19 +795,17 @@ extension DownloadManager: URLSessionDownloadDelegate {
         let status = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 200
         let bytes = (try? FileManager.default.attributesOfItem(atPath: location.path)[.size] as? Int64) ?? 0
         Self.trace("iOS has fetched \(Self.what(downloadTask)), \(status), \(bytes / 1_000_000) MB, \(ready ? "" : "before it was asked, ")\(tasks[key]?.contains { $0 === downloadTask } == true ? "expected" : "not expected")")
+        // Not all that's told as a success is the film (see Notice).
+        let answer = downloadTask.response as? HTTPURLResponse, known = Fetcher.pieces(Self.notes(key), of: Self.partial(key)).size
+        let size = status == 206 || status == 416 ? answer?.value(forHTTPHeaderField: "Content-Range")?.split(separator: "/").last.flatMap { Int64($0) } ?? -1 : bytes
+        let notice = (status < 400 || status == 416) && Notice.isOne(size: size, known: known, kind: answer?.mimeType?.lowercased() ?? "", ext: extensionFor(key: key, url: downloadTask.originalRequest?.url))
         // The app is at it itself by now: then only the whole of it is of any use.
-        if own?.key == key, status != 200 || bytes < 100_000 { return over(downloadTask, key) }
-        if [401, 403, 429, 500, 502, 503, 509].contains(status), tryAgain(key) {
-            // The account is still busy with the last stream: not a real refusal, so try again shortly.
+        if own?.key == key, status != 200 || notice { return over(downloadTask, key) }
+        if notice || [401, 403, 429, 500, 502, 503, 509].contains(status) {
             over(downloadTask, key)
-            if tasks[key] == nil { interrupted(key: key, resume: nil) }
-            return
+            return refused(key, status, span)
         }
-        if status >= 400 {
-            return failed(key: key, message: status == 401 || status == 403
-                ? "Your provider refused the download (\(status)). Your subscription may not allow downloads."
-                : "Your provider's server answered \(status). Try again later.")
-        }
+        if status >= 400 { return failed(key: key, message: "Your provider's server answered \(status). Try again later.") }
         // The temporary file is deleted when this method returns, so move it now.
         if let span, status == 206 {
             over(downloadTask, key)
@@ -782,8 +816,6 @@ extension DownloadManager: URLSessionDownloadDelegate {
             return tryAgain(key) ? placed(key) : failed(key: key, message: "The video couldn't be saved. Try again later.")
         }
         let name = Self.safeName(key, ext: extensionFor(key: key, url: downloadTask.originalRequest?.url)), dest = Self.folder.appendingPathComponent(name)
-        // A tiny "video" is almost always an error page from the provider.
-        guard bytes >= 100_000 else { return failed(key: key, message: "The download didn't contain a video. Try again later.") }
         try? FileManager.default.removeItem(at: dest)
         do { try FileManager.default.moveItem(at: location, to: dest) } catch { return failed(key: key, message: "The video couldn't be saved. Check there's enough free space.") }
         over(downloadTask, key)
@@ -798,6 +830,7 @@ extension DownloadManager: URLSessionDownloadDelegate {
         guard let key = Self.part(downloadTask).key, tasks[key] != nil else { return }
         // (It's told many times a second.)
         let now = Date(), got = brought(key)
+        if bytesWritten > 0 { refusals[key] = nil }
         if pace.key != key || got < pace.bytes { pace = (key, got, .distantPast, Pace()) }
         guard now.timeIntervalSince(pace.last) > 0.5 else { return }
         pace.of.came(got - pace.bytes, clock: now.timeIntervalSinceReferenceDate); pace.bytes = got; pace.last = now

@@ -60,6 +60,8 @@ final class RiggyEngine {
         /// How often it had to stop lately, what of its sound and how many of its pictures came damaged, how many pictures were left
         /// out, how often the decoder was made anew, and how long one picture takes it, in seconds.
         var stops = 0, damagedSound = 0, damagedPictures = 0, skipped = 0, renewed = 0, each = 0.0
+        /// How often the clock stood still without a reason, and was set going again.
+        var woken = 0
         /// What the sound is played with, while loud and quiet are evened out.
         var louder: Float?
         /// When the last picture is shown, and when that would have been if the sound weren't moved.
@@ -106,9 +108,25 @@ final class RiggyEngine {
         synchronizer.addRenderer(audioRenderer)
         // For a film that's watched faster or slower: made for voices.
         audioRenderer.audioTimePitchAlgorithm = .timeDomain
+        // When headphones come or go, for example, iOS throws away the sound that was handed over ahead of its time.
+        emptied = NotificationCenter.default.addObserver(forName: .AVSampleBufferAudioRendererWasFlushedAutomatically, object: audioRenderer, queue: .main) { [weak self] n in
+            let from = (n.userInfo?[AVSampleBufferAudioRendererFlushTimeKey] as? NSValue)?.timeValue.seconds
+            MainActor.assumeIsolated { self?.session?.lostSound(from: from) }
+        }
     }
+    private var emptied: NSObjectProtocol?
 
-    deinit { MainActor.assumeIsolated { session?.cancel() } }
+    deinit { MainActor.assumeIsolated { session?.cancel(); if let emptied { NotificationCenter.default.removeObserver(emptied) } } }
+
+    #if DEBUG
+    /// For the tests: the clock is stopped from outside, as iOS does when something else takes the sound; and what was handed over is thrown away.
+    func trip() { synchronizer.rate = 0 }
+    func loseSound() {
+        let now = synchronizer.currentTime()
+        audioRenderer.flush()
+        NotificationCenter.default.post(name: .AVSampleBufferAudioRendererWasFlushedAutomatically, object: audioRenderer, userInfo: [AVSampleBufferAudioRendererFlushTimeKey: NSValue(time: now)])
+    }
+    #endif
 
     // MARK: control
 
@@ -116,6 +134,7 @@ final class RiggyEngine {
         let previous = session ?? Self.last
         previous?.cancel()
         synchronizer.setRate(0, time: .zero)
+        synchronizer.delaysRateChangeUntilHasSufficientMediaData = true
         view.displayLayer.flushAndRemoveImage()
         audioRenderer.flush()
         paused = false
@@ -1803,7 +1822,39 @@ private final class Session {
     }
 
     /// While the phone has no room for more: the clock may have to start, or to leap over a part that's missing.
-    private func tick() { if clockStarted { leap() } else { maybeStartClock(force: false) } }
+    private func tick() { if clockStarted { leap(); wake() } else { maybeStartClock(force: false) } }
+
+    /// The clock is meant to run, and stands: the phone's sound does that when something else had it for a moment, when headphones come or
+    /// go, or when it's given too little to begin with. Then it's set going again; the longer it doesn't help, the less often.
+    private func wake() {
+        guard let sync = synchronizer, locked({ let c = ticking(); if c < _nextLook { return false }; _nextLook = c + 0.2; return true }) else { return }
+        renderLock.lock()
+        defer { renderLock.unlock() }
+        let now = sync.currentTime().seconds, clock = ticking(), rate = locked { _clockStarted && !_paused ? _rate : 0 }
+        guard rate > 0, now.isFinite, abs(now - stood.at) < 0.001 else { stood = (now.isFinite ? now : -1, clock, 0); return }
+        guard clock - stood.since > 2.5 * Double(1 << min(stood.times, 4)) else { return }
+        note(String(format: "the clock stands at %.2f: set going again", now))
+        // Usually it waits until there's enough of everything. If that hasn't helped it begins at once.
+        if stood.times > 0 { sync.delaysRateChangeUntilHasSufficientMediaData = false }
+        stood = (now, clock, stood.times + 1)
+        locked { _facts.woken += 1 }
+        set(sync, to: now, rate: rate, leaps: true)
+    }
+    /// Where the clock was, since when it has been there, and how often it was set going again since then; under `renderLock`.
+    private var stood = (at: -1.0, since: 0.0, times: 0)
+    private var _nextLook = 0.0
+
+    /// iOS emptied the sound's renderer by itself: from there on (`t`) it's given everything once more.
+    func lostSound(from t: Double?) {
+        renderLock.lock()
+        defer { renderLock.unlock() }
+        guard let audio, let now = synchronizer?.currentTime().seconds, now.isFinite else { return }
+        let from = max(now, t.flatMap { $0.isFinite ? $0 : nil } ?? now)
+        handed.removeAll { $0.to <= from }
+        note(String(format: "iOS threw the sound away at %.2f, %d pieces are given to it again", from, handed.count))
+        audio.flush()
+        for h in handed { audio.enqueue(h.sb) }
+    }
 
     /// Where a channel lost a few seconds there's neither picture nor sound: it goes on after that.
     private func leap() {
@@ -1852,7 +1903,7 @@ private final class Session {
     private func checkUnderrun() {
         // Also called while waiting for the first pictures, when the reader itself may be stuck on the network.
         if !clockStarted { maybeStartClock(force: false); return }
-        leap()
+        leap(); wake()
         guard let sync = synchronizer else { return }
         renderLock.lock()
         defer { renderLock.unlock() }

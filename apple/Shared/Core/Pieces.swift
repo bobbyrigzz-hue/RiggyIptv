@@ -50,6 +50,20 @@ struct Pieces: Codable, Equatable {
     }
 }
 
+/// One connection too many, and many providers send a film of a few seconds that says so, with every sign of success: that isn't to be taken
+/// for the one that was asked for.
+enum Notice {
+    /// No film and no episode is as small as this.
+    static let least: Int64 = 3_000_000
+    /// `size`: how large all of it is by the answer, less than 0 when it doesn't say. `known`: how large the film is, 0 when that isn't known yet.
+    static func isOne(size: Int64, known: Int64, kind: String, ext: String) -> Bool {
+        if known > 0 { return size < 0 || size != known && size < min(60_000_000, known / 4) }
+        if size >= 0, size < least { return true }
+        // Those come as television does. (Of an unknown size it's only believed when it's over, and there was very little of it.)
+        return kind == "video/mp2t" && !["ts", "m2ts", "mts", ""].contains(ext.lowercased()) && size >= 0 && size < 60_000_000
+    }
+}
+
 /// How fast something comes in.
 struct Pace {
     private var marks: [(clock: Double, bytes: Int64)] = []

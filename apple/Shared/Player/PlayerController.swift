@@ -164,6 +164,9 @@ final class PlayerController: ObservableObject {
         if !monitorStarted {
             monitorStarted = true
             startMonitor()
+            #if os(iOS)
+            listens()
+            #endif
         }
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
@@ -188,10 +191,69 @@ final class PlayerController: ObservableObject {
         loadTask?.cancel()
         stopEngines()
         #if os(iOS)
+        for o in heard { NotificationCenter.default.removeObserver(o) }
+        heard = []
         DownloadManager.shared.watches(false, by: self)
         DownloadManager.shared.hold(false, by: self)
         #endif
     }
+
+    #if os(iOS)
+    // MARK: what else the phone does with its sound
+
+    private var heard: [NSObjectProtocol] = []
+    /// Something else took the sound while this was playing, a call or an alarm: afterwards it goes on. And that's over, but the app isn't
+    /// on the screen again yet.
+    private var interrupted = false, resumesLater = false
+    /// The app was left, and this doesn't go on in a small window.
+    private var hidden = false
+
+    private func listens() {
+        let c = NotificationCenter.default, s = AVAudioSession.sharedInstance()
+        heard = [
+            c.addObserver(forName: AVAudioSession.interruptionNotification, object: s, queue: .main) { [weak self] n in MainActor.assumeIsolated { self?.interruption(n) } },
+            c.addObserver(forName: AVAudioSession.routeChangeNotification, object: s, queue: .main) { [weak self] n in MainActor.assumeIsolated { self?.routeChanged(n) } },
+            // The part of iOS that plays everything has begun anew, and nothing from before is of any use.
+            c.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: s, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+                    guard let self, !self.userPaused, self.error == nil else { return }
+                    if self.canSeek { self.pendingSeekMs = self.positionMs }
+                    self.retry()
+                }
+            },
+        ]
+    }
+
+    private func interruption(_ n: Notification) {
+        guard let raw = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt, let kind = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+        // (1: the app was asleep, which it's told only afterwards.)
+        if n.userInfo?[AVAudioSessionInterruptionReasonKey] as? UInt == 1 { return }
+        if kind == .began {
+            guard !userPaused, error == nil else { return }
+            interrupted = true
+            if enginePlaying { togglePause() }
+        } else if interrupted {
+            interrupted = false
+            let how = AVAudioSession.InterruptionOptions(rawValue: n.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
+            guard how.contains(.shouldResume), userPaused else { return }
+            if hidden { resumesLater = true } else { goesOn() }
+        }
+    }
+    private func goesOn() {
+        try? AVAudioSession.sharedInstance().setActive(true)
+        if userPaused { togglePause() }
+    }
+
+    /// The headphones are gone: what was only for the ears shouldn't come out of the loudspeaker.
+    private func routeChanged(_ n: Notification) {
+        guard let raw = n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt, AVAudioSession.RouteChangeReason(rawValue: raw) == .oldDeviceUnavailable,
+              let before = n.userInfo?[AVAudioSessionRouteChangePreviousRouteKey] as? AVAudioSessionRouteDescription,
+              before.outputs.contains(where: { $0.portType != .builtInSpeaker && $0.portType != .builtInReceiver }) else { return }
+        // (It may be paused already: Apple's own player does that by itself.)
+        if !userPaused, enginePlaying { togglePause() }
+    }
+    #endif
 
     private func stopEngines() {
         vlc.stop()
@@ -207,12 +269,17 @@ final class PlayerController: ObservableObject {
     func enteredBackground() {
         #if os(iOS)
         if usingAlt && altKind == .riggy && pip.willContinueInBackground { return }
+        hidden = true
         #endif
         if usingAlt { alt.pause(); alt.setBackgrounded(true); return }
         if !usingAV && vlc.isPlaying { vlc.pause() }
     }
 
     func enteredForeground() {
+        #if os(iOS)
+        hidden = false
+        if resumesLater { resumesLater = false; if usingAlt { alt.setBackgrounded(false) }; return goesOn() }
+        #endif
         if usingAlt { alt.setBackgrounded(false); if !userPaused { alt.play() } }
     }
 
@@ -263,6 +330,9 @@ final class PlayerController: ObservableObject {
     private var enginePlaying: Bool { usingAlt ? !alt.isPaused : usingAV ? av.timeControlStatus != .paused : vlc.isPlaying }
 
     func togglePause() {
+        #if os(iOS)
+        resumesLater = false
+        #endif
         if enginePlaying {
             userPaused = true
             if isLive { livePausedAt = nowMs() }

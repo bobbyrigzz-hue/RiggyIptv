@@ -255,12 +255,14 @@ final class Fetcher: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         let h = response as? HTTPURLResponse, code = h?.statusCode ?? 200, length = response.expectedContentLength, kind = response.mimeType ?? ""
         func no() { completionHandler(.cancel); drop(l) }
         switch code {
-        case 200...299 where length >= 0 && length < 100_000 && l.to - l.at > 100_000 || length < 0 && (kind.hasPrefix("text/html") || kind.hasSuffix("json")):
-            // Not a film but a few words, and mostly they say that it's one connection too many.
+        case 200...299 where length < 0 && (kind.hasPrefix("text/html") || kind.hasSuffix("json")) || code != 206 && isNotice(length, kind):
+            // Not the film but a few words or pictures, and mostly they say that it's one connection too many.
             no()
             return refused(403, end: pieces.bytes == 0 ? .noVideo : nil)
         case 206:
-            guard let r = Pieces.read(h?.value(forHTTPHeaderField: "Content-Range")), r.from == l.at, pieces.size == 0 || r.size == pieces.size else { no(); return differs() }
+            let part = Pieces.read(h?.value(forHTTPHeaderField: "Content-Range"))
+            if let part, isNotice(part.size, kind) { no(); return refused(403, end: pieces.bytes == 0 ? .noVideo : nil) }
+            guard let r = part, r.from == l.at, pieces.size == 0 || r.size == pieces.size else { no(); return differs() }
             if pieces.size == 0 { guard knows(r.size, l) else { return completionHandler(.cancel) } }
         case 200...299:
             // All of it, whatever was asked for: that's of use only at the beginning.
@@ -271,7 +273,11 @@ final class Fetcher: NSObject, URLSessionDataDelegate, @unchecked Sendable {
             no()
             if lanes.isEmpty { end(.gone) }
             return
-        case 416: no(); return differs()
+        case 416:
+            // There isn't so much of it: it's something else, or the film isn't the same any more.
+            no()
+            let size = h?.value(forHTTPHeaderField: "Content-Range")?.split(separator: "/").last.flatMap { Int64($0) } ?? -1
+            return isNotice(size, kind) ? refused(403) : differs()
         case 401, 403, 407, 408, 425, 429, 500...: no(); return refused(code)
         default:
             no()
@@ -283,9 +289,10 @@ final class Fetcher: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         fill()
     }
 
-    /// It's so large. False if that's no film, or if there's no room for it.
+    private func isNotice(_ size: Int64, _ kind: String) -> Bool { Notice.isOne(size: size, known: pieces.size, kind: kind.lowercased(), ext: request.url?.pathExtension ?? "") }
+
+    /// It's so large. False if there's no room for it.
     private func knows(_ size: Int64, _ l: Lane) -> Bool {
-        if size < 100_000 { end(.noVideo); return false }
         if let free = Self.room(for: file), free < size + 150_000_000 { end(.noRoom(size + 150_000_000 - free)); return false }
         pieces.size = size
         l.to = min(l.to, size)
@@ -336,7 +343,7 @@ final class Fetcher: NSObject, URLSessionDataDelegate, @unchecked Sendable {
             // It didn't say how large it is; this is all.
             pieces.size = l.at
             _ = ftruncate(fd, off_t(l.at))
-            return end(l.at < 100_000 ? .noVideo : .whole)
+            return end(l.at < Notice.least ? .noVideo : .whole)
         }
         let code = (error as? URLError)?.code
         cut(l, offline: code == .notConnectedToInternet || code == .dataNotAllowed || code == .internationalRoamingOff)

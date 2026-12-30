@@ -18,8 +18,10 @@ list of categories, 2 with a line for each, 3 only when asked for the package, 4
 "shift=1767000000": a channel's film, which is a minute long and goes round and round, begins at that moment instead of with every minute.
 "rate=3e6&first=0.2&full=2e7": the first fifth of what's asked for of a film comes with twenty million bytes a second (without `full` as
 fast as it goes), the rest with three.
-"whole=1": a film only comes as a whole, "size=5": it's another file since then. "refuse=page": one connection too many gets a page with
-a few words, "refuse=oldest": the oldest is cut for it.
+"whole=1": a film only comes as a whole, "size=5": it's another file since then. "busy=1": somebody else has every
+connection. "refuse=page": one connection too many gets a page with
+a few words, "refuse=clip" or "refuse=clips": a film of a few seconds that says so, as a whole or in parts, "refuse=oldest": the oldest
+is cut for it.
 GET /_stats  -> {"connections":…, "refused":…, "films": bytes sent of films, …}     GET /_set?linger=1.5&drop=0
 """
 import base64, datetime, json, os, random, re, secrets, sys, threading, time
@@ -27,7 +29,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 port, media = int(sys.argv[1]), sys.argv[2]
-cfg = {"linger": 1.0, "drop": 0, "livedrop": 0, "limit": 1, "big": 0, "vip": 0, "down": 0, "hold": 0, "parts": 0, "uneven": 0, "line": 0, "lose": 0, "spoil": 0, "recount": 0, "shift": 0, "rate": 0, "first": 0, "full": 0, "whole": 0, "size": 0, "refuse": ""}
+cfg = {"linger": 1.0, "drop": 0, "livedrop": 0, "limit": 1, "big": 0, "vip": 0, "down": 0, "hold": 0, "parts": 0, "uneven": 0, "line": 0, "lose": 0, "spoil": 0, "recount": 0, "shift": 0, "rate": 0, "first": 0, "full": 0, "whole": 0, "size": 0, "busy": 0, "refuse": ""}
 lock = threading.Lock()
 active, released, tokens = [], [], {}
 stats = {"connections": 0, "refused": 0, "most": 0, "films": 0, "log": []}
@@ -37,7 +39,7 @@ CATCHUP_SECS = 600   # length of catchup.ts
 def take(who):
     with lock:
         released[:] = [t for t in released if time.time() - t < cfg["linger"]]
-        if cfg["limit"] and len(active) + len(released) >= cfg["limit"]:
+        if cfg["busy"] or cfg["limit"] and len(active) + len(released) >= cfg["limit"]:
             if cfg["refuse"] == "oldest" and active:
                 try: active.pop(0).connection.shutdown(2)
                 except OSError: pass
@@ -96,6 +98,7 @@ class H(BaseHTTPRequestHandler):
             real = tokens.pop(p.split("/")[2], None)
             if not real: return self.no(403)
             if not take(self):
+                if cfg["refuse"].startswith("clip"): self.close_connection = True; return self.clip(cfg["refuse"] == "clips")
                 if cfg["refuse"] != "page": return self.no(401)
                 self.close_connection = True; return self.raw(b"<html>Too many connections</html>", "text/html")
             try: self.stream(urlparse(real).path)
@@ -103,6 +106,15 @@ class H(BaseHTTPRequestHandler):
             finally: give(self); self.close_connection = True
             return
         self.no(404)
+
+    def clip(self, parts):
+        """A film of a few seconds that says there are too many connections, as a whole or in the parts that are asked for."""
+        b = open(os.path.join(media, "live.ts"), "rb").read(5_000_000); r = re.match(r"bytes=(\d+)-(\d*)", self.headers.get("Range", "")) if parts else None
+        a, z = (int(r.group(1)), min(len(b), int(r.group(2)) + 1) if r.group(2) else len(b)) if r else (0, len(b))
+        if a >= len(b): self.send_response(416); self.send_header("Content-Range", f"bytes */{len(b)}"); self.send_header("Content-Length", "0"); self.send_header("Connection", "close"); self.end_headers(); return
+        self.send_response(206 if r else 200); self.send_header("Content-Type", "video/mp2t")
+        if r: self.send_header("Content-Range", f"bytes {a}-{z-1}/{len(b)}")
+        self.send_header("Content-Length", str(z - a)); self.send_header("Connection", "close"); self.end_headers(); self.wfile.write(b[a:z])
 
     def stream(self, p):
         self.connection.settimeout(60)

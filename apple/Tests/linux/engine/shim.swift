@@ -97,6 +97,7 @@ protocol AVQueuedSampleBufferRendering: AnyObject { var clock: AVSampleBufferRen
 final class AVSampleBufferRenderSynchronizer {
     nonisolated(unsafe) static weak var last: AVSampleBufferRenderSynchronizer?
     init() { Self.last = self }
+    var delaysRateChangeUntilHasSufficientMediaData = true
     private let lock = NSLock()
     private var host = hostNow(), media = 0.0, pace: Float = 0
     /// The sound's renderer counts on from where it was: after a leap the clock stands still until then, unless that one was emptied.
@@ -123,6 +124,13 @@ final class AVSampleBufferRenderSynchronizer {
         set { lock.lock(); let h = hostNow(); media = now(h); host = h; pace = newValue; until = 0; turned(h); lock.unlock() }
     }
     func fresh() { lock.lock(); turns = [(hostNow(), now(hostNow()), pace)]; lock.unlock() }
+}
+
+extension Notification.Name { static let AVSampleBufferAudioRendererWasFlushedAutomatically = Notification.Name("flushed") }
+let AVSampleBufferAudioRendererFlushTimeKey = "time"
+extension NSValue {
+    convenience init(time t: CMTime) { var s = t.seconds; self.init(bytes: &s, objCType: "d") }
+    var timeValue: CMTime { var s = 0.0; getValue(&s); return CMTime(seconds: s, preferredTimescale: 1) }
 }
 
 final class AVVideoPerformanceMetrics { let totalNumberOfFrames = 0, numberOfDroppedFrames = 0 }

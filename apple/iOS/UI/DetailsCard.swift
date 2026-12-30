@@ -68,6 +68,7 @@ struct DetailsCard: View {
                     add("In store", left == 1 ? "1 second" : "\(left) seconds")
                     if !f.picture.isEmpty { add("Made by", (f.byPhone ? "The \(device)'s video chip" : "The app itself") + (f.each > 0.0005 ? ", \(Int((f.each * 1000).rounded(.up)))\u{00A0}ms each" : "")) }
                     if f.stops > 0 { add("Had to wait", f.stops == 1 ? "Once in the last 90 seconds" : "\(f.stops) times in the last 90 seconds") }
+                    if f.woken > 0 { add("Stood still", f.woken == 1 ? "Once" : "\(f.woken) times") }
                     add("Damaged", Details.damaged(sound: f.damagedSound, pictures: f.damagedPictures))
                     if let s = shown, s.given > 100 { add("Not shown", "\(max(0, s.dropped)) of the last \(s.given) pictures") }
                     if f.skipped > 0 { add("Left out", "\(f.skipped) \(f.skipped == 1 ? "picture" : "pictures")") }
