@@ -222,9 +222,9 @@ struct DownloadsScreen: View {
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 Text(size(dl.totalBytes)).font(.wide(22, .bold)).foregroundStyle(Theme.metalText)
-                Text("of downloads").font(.system(size: 14)).foregroundColor(Theme.dim)
+                Text("of downloads").font(.system(size: 14)).foregroundColor(Theme.dim).lineLimit(1)
                 Spacer()
-                if free > 0 { Text("\(size(free)) free").font(.system(size: 14)).foregroundColor(Theme.dim) }
+                if free > 0 { Text("\(free > 10_000_000_000 ? "\(free / 1_000_000_000) GB" : size(free)) free").font(.system(size: 14)).foregroundColor(Theme.dim).lineLimit(1) }
             }
             if whole > 0 {
                 GeometryReader { g in

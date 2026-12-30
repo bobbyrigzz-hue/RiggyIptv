@@ -205,8 +205,9 @@ final class PlayerController: ObservableObject {
     /// Something else took the sound while this was playing, a call or an alarm: afterwards it goes on. And that's over, but the app isn't
     /// on the screen again yet.
     private var interrupted = false, resumesLater = false
-    /// The app was left, and this doesn't go on in a small window.
-    private var hidden = false
+    /// Since when the app isn't on the screen, unless this goes on in a small window.
+    private var hiddenAt: Date?
+    private var hidden: Bool { hiddenAt != nil }
 
     private func listens() {
         let c = NotificationCenter.default, s = AVAudioSession.sharedInstance()
@@ -273,7 +274,7 @@ final class PlayerController: ObservableObject {
     func enteredBackground() {
         #if os(iOS)
         if usingAlt && altKind == .riggy && pip.willContinueInBackground { return }
-        hidden = true
+        hiddenAt = hiddenAt ?? Date()
         #endif
         if usingAlt { alt.pause(); alt.setBackgrounded(true); return }
         if !usingAV && vlc.isPlaying { vlc.pause() }
@@ -281,8 +282,11 @@ final class PlayerController: ObservableObject {
 
     func enteredForeground() {
         #if os(iOS)
-        hidden = false
+        let away = hiddenAt.map { Date().timeIntervalSince($0) } ?? 0
+        hiddenAt = nil
         if resumesLater { resumesLater = false; if usingAlt { alt.setBackgrounded(false) }; return goesOn() }
+        // Television has gone on meanwhile, and the connection is most likely gone: what's on now, not the rest of what was in store.
+        if away > 15, isLive, !userPaused, error == nil { if usingAlt { alt.setBackgrounded(false) }; return load() }
         #endif
         if usingAlt { alt.setBackgrounded(false); if !userPaused { alt.play() } }
     }
