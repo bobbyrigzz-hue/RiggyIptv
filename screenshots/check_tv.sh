@@ -47,7 +47,7 @@ adb shell settings put global animator_duration_scale 0
 # How long the app's own part of each picture takes while the home turns and slides.
 frames() { adb shell dumpsys gfxinfo $PKG framestats | python3 screenshots/frames.py $1 | tee -a "$OUT/frames.txt"; adb shell dumpsys gfxinfo $PKG reset >/dev/null; }
 n=10
-for s in home live guide catchup catchupday movies movie series show favourites search settings playlists addplaylist vpn player film mini slow boxhome boxlive boxmovies boxguide boxcatchup boxfavourites boxsearch boxsettings boxtown boxplayer episode; do
+for s in home live guide catchup catchupday movies movie series show favourites search settings playlists addplaylist vpn player film mini slow going boxgoing boxhome boxlive boxmovies boxguide boxcatchup boxfavourites boxsearch boxsettings boxtown boxplayer episode; do
   # The Classic box is looked at with a playlist of many countries.
   [ $s = boxhome ] && { adb shell pm clear $PKG >/dev/null; curl -s "http://127.0.0.1:8765/_set?big=0.05&vip=1"; echo; }
   open $s
@@ -76,6 +76,9 @@ for s in home live guide catchup catchupday movies movie series show favourites 
     movie) key 22; shot $n-movie-quality; key 23; sleep 2.5; shot $n-movie-4k; key 23; sleep 2; shot $n-movie-back;;
     # OK takes the lighter one; the button with the kind of picture goes on to the next.
     slow) key 23; sleep 5; shot $n-slow-lighter; key 23; sleep 1; shot $n-slow-controls; key 22 22 22 22; shot $n-slow-quality; key 23 23; sleep 6; shot $n-slow-round; key 4 4; sleep 1.5; shot $n-slow-closed;;
+    # The next episode, a new one, and the first of them taken away with OK held down.
+    going) key 20 20 20; shot $n-going-row; key 22; shot $n-going-second; key 21; adb shell input keyevent --longpress 23; sleep 1.5; shot $n-going-away;;
+    boxgoing) key 22 22; sleep 1; shot $n-box-going-series; key 21; sleep 1; shot $n-box-going-movies;;
     boxsettings) key 20; shot $n-box-update; key 23; sleep 0.7; shot $n-box-updating; sleep 14; shot $n-box-updated;;
   esac
   adb logcat -d -s AndroidRuntime:E | grep -v '^-----' | head -40 | sed "s/^/$s: /" >> "$OUT/crashes.txt"

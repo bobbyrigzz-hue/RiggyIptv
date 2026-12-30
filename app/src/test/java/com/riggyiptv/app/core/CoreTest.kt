@@ -456,7 +456,7 @@ class SafetyAndCodecTest {
         val list = Library.upsertHistory(Library.upsertHistory(Library.upsertHistory(emptyList(), a), b), a.copy(title = "A2"))
         assertEquals(listOf("A2", "B"), list.map { it.title })
         val many = (1..100).fold(emptyList<WatchEntry>()) { acc, i -> Library.upsertHistory(acc, WatchEntry(MediaRef("p", ContentKind.LIVE, "$i"), "$i")) }
-        assertEquals(Library.HISTORY_LIMIT, many.size)
+        assertEquals("the last forty channels", 40, many.size)
         val fav = Favourite(MediaRef("p", ContentKind.MOVIE, "1"), "F")
         assertEquals(1, Library.toggleFavourite(emptyList(), fav).size)
         assertEquals(0, Library.toggleFavourite(listOf(fav), fav).size)

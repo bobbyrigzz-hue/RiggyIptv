@@ -36,7 +36,7 @@ import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.riggyiptv.app.core.CategoryTree
 import com.riggyiptv.app.core.ContentKind
-import com.riggyiptv.app.core.Library
+import com.riggyiptv.app.core.GoingOn
 import com.riggyiptv.app.core.Names
 import com.riggyiptv.app.core.Tidy
 import kotlinx.coroutines.currentCoroutineContext
@@ -272,9 +272,9 @@ private fun shelfRows(vm: AppViewModel, s: Section, wheel: Wheel, load: Load<*>,
     return when (load) {
         is Load.Failed -> failed(vm, s.label.lowercase(), retry)
         is Load.Ready -> {
-            val begun = vm.history.firstOrNull { it.ref.kind == kind }?.takeIf { Library.resumePosition(it) > 0 }
+            val begun = vm.goingOn.firstOrNull { it.entry.ref.kind == kind }
             val rows = ArrayList<HomeRow>()
-            if (begun != null) rows += HomeRow("on", if (kind == ContentKind.MOVIE) Tidy.film(begun.title).title else begun.title, under = "Continue watching", icon = Icons.Filled.PlayArrow, red = true) { vm.playEntry(begun) }
+            if (begun != null) rows += HomeRow("on", called(begun.entry).first, under = if (begun.why == GoingOn.Why.BEGUN) "Continue watching" else begun.short(), icon = Icons.Filled.PlayArrow, red = true) { vm.playEntry(begun.entry) }
             rows += HomeRow("find", "Search ${s.label.lowercase()}", icon = Icons.Outlined.Search) { vm.findOn(s) }
             rows += HomeRow(HOME_ALL, all, shelves?.total, icon = icon) { vm.openShelf(s, AppViewModel.ALL) }
             if (shelves?.hasNew == true) rows += HomeRow("new", newName(s), icon = NewSign) { vm.openShelf(s, AppViewModel.NEWEST) }

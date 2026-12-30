@@ -23,7 +23,7 @@ from urllib.parse import urlparse, parse_qs
 
 port, media = int(sys.argv[1]), sys.argv[2]
 tls = int(sys.argv[3]) if len(sys.argv) > 5 else 0
-cfg = {"linger": 1.0, "drop": 0, "livedrop": 0, "limit": 1, "big": 0, "heavy": 0, "weather": "partlycloudy_night", "move": 0, "days": 7, "named": 5, "wrap": 0, "leap": 0, "vip": 0, "down": 0, "line": 0, "lose": 0, "spoil": 0}
+cfg = {"linger": 1.0, "drop": 0, "livedrop": 0, "limit": 1, "big": 0, "heavy": 0, "weather": "partlycloudy_night", "move": 0, "days": 7, "named": 5, "wrap": 0, "leap": 0, "vip": 0, "down": 0, "line": 0, "lose": 0, "spoil": 0, "more": 0}
 lock = threading.Lock()
 active, released, tokens = 0, 0.0, {}
 stats = {"connections": 0, "refused": 0, "log": []}
@@ -193,8 +193,10 @@ class H(BaseHTTPRequestHandler):
             info = {"plot": "A coastal town, a missing ship, and a radio that only answers at night.", "genre": "Mystery, Drama", "cast": "Mara Quinn, Tom Ellery", "releaseDate": "2025-01-09"}
             if i % 2 == 0: info["backdrop_path"] = [f"{base}/art/backdrop-9.png"]
             if i % 2 == 0: info["youtube_trailer"] = "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
-            part = lambda s, names: [{"id": str(300 + 20 * s + k), "episode_num": k + 1, "title": t, "season": s, "container_extension": "mp4", "info": {"duration_secs": 3000, "plot": "New evidence washes ashore."}} for k, t in enumerate(names)]
-            return self.js({"info": info, "seasons": [{"season_number": 1, "name": "Season 1"}, {"season_number": 2, "name": "Season 2"}], "episodes": {"1": part(1, ["Pilot", "The Relay", "Dead Air", "Static"]), "2": part(2, ["Low Water", "The Second Light", "Fog", "Signal Found", "Home Port", "North by Night"])}})
+            # Every series has episodes of its own. New ones come out for the first ("/_set?more=1").
+            more = ["Home Again", "The Last Watch"][:int(cfg["more"])] if i == 0 else []
+            part = lambda s, names: [{"id": str(300 + 20 * s + k + 1000 * i), "episode_num": k + 1, "title": t, "season": s, "container_extension": "mp4", "info": {"duration_secs": 3000, "plot": "New evidence washes ashore."}} for k, t in enumerate(names)]
+            return self.js({"info": info, "seasons": [{"season_number": 1, "name": "Season 1"}, {"season_number": 2, "name": "Season 2"}], "episodes": {"1": part(1, ["Pilot", "The Relay", "Dead Air", "Static"]), "2": part(2, ["Low Water", "The Second Light", "Fog", "Signal Found", "Home Port", "North by Night"] + more)}})
         if a == "get_simple_data_table":
             i = int(q.get("stream_id", 1)); e = lambda s: base64.b64encode(s.encode()).decode(); out = []
             for s, t, title in shows(i, cfg["named"]): 
@@ -213,7 +215,7 @@ class H(BaseHTTPRequestHandler):
         if a == "get_vod_categories": return [{"category_id": "1", "category_name": "VOD | EN - LATEST RELEASES & NEW FILMS"}, {"category_id": "2", "category_name": "VOD | EN - THRILLERS"}]
         if a == "get_vod_streams": return [{"stream_id": 100 + i, "name": f"{m[0]} ({m[1]})", "category_id": str(i % 2 + 1), "stream_icon": f"{base}/art/movie-{i+1}.png", "rating": str(6.4 + i * .3), "container_extension": "mkv" if i % 2 else "mp4"} for i, m in enumerate(self.CH["movies"])] + [{"stream_id": 130, "name": f"4K - {self.CH['movies'][0][0]} ({self.CH['movies'][0][1]})", "category_id": "2", "stream_icon": f"{base}/art/movie-1.png", "rating": "", "container_extension": "mkv"}]
         if a == "get_series_categories": return [{"category_id": "1", "category_name": "SERIES | EN - DRAMA & CRIME"}]
-        if a == "get_series": return [{"series_id": 200 + i, "name": s[0], "category_id": "1", "cover": f"{base}/art/series-{i+1}.png", "rating": "8.1", "plot": "A coastal town, a missing ship, and a radio that only answers at night."} for i, s in enumerate(self.CH["series"])]
+        if a == "get_series": return [{"series_id": 200 + i, "name": s[0], "category_id": "1", "cover": f"{base}/art/series-{i+1}.png", "rating": "8.1", "plot": "A coastal town, a missing ship, and a radio that only answers at night.", "last_modified": str(1766000000 - 86400 * i + int(cfg["more"]) * 86400 * (i == 0))} for i, s in enumerate(self.CH["series"])]
     def guide(self):
         if cfg["big"]: return self.raw(made("guide", ""), "application/xml")
         x = ['<?xml version="1.0"?><tv>']; f = lambda s: datetime.datetime.fromtimestamp(s, datetime.timezone.utc).strftime("%Y%m%d%H%M%S +0000")

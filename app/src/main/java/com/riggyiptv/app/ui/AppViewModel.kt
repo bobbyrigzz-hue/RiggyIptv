@@ -25,13 +25,16 @@ import com.riggyiptv.app.core.Errors
 import com.riggyiptv.app.core.Favourite
 import com.riggyiptv.app.core.FilmVersion
 import com.riggyiptv.app.core.Finder
+import com.riggyiptv.app.core.Following
 import com.riggyiptv.app.core.Fresh
+import com.riggyiptv.app.core.GoingOn
 import com.riggyiptv.app.core.Library
 import com.riggyiptv.app.core.LiveFormat
 import com.riggyiptv.app.core.LiveLibrary
 import com.riggyiptv.app.core.MediaRef
 import com.riggyiptv.app.core.Movie
 import com.riggyiptv.app.core.Names
+import com.riggyiptv.app.core.NextUp
 import com.riggyiptv.app.core.Pin
 import com.riggyiptv.app.core.Playlist
 import com.riggyiptv.app.core.PlaylistType
@@ -156,6 +159,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     var playlists by mutableStateOf<List<Playlist>>(emptyList()); private set
     var settings by mutableStateOf(AppSettings()); private set
     var history by mutableStateOf<List<WatchEntry>>(emptyList()); private set
+    /** What comes after the episodes that were watched to their end, by series. */
+    var nexts by mutableStateOf<Map<String, NextUp>>(emptyMap()); private set
+    /** What's under "Continue watching", the last one watched first. */
+    val goingOn: List<GoingOn> by derivedStateOf { Following.lines(history, nexts) }
     var favourites by mutableStateOf<List<Favourite>>(emptyList()); private set
 
     // Lists of sixty thousand: a new one is a new one, without comparing all of it with the last.
@@ -342,6 +349,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             override fun chooseSubtitles(key: String, to: SubtitleChoice?) = speak(settings.withSubtitles(key, to))
         }
         history = repo.loadHistory()
+        nexts = repo.loadNexts()
         recentSearches = repo.loadSearches()
         reminders = repo.loadReminders()
         pin = repo.loadPin()
@@ -471,6 +479,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         val shown = if (out.isEmpty()) all else withContext(Dispatchers.Default) { all.without(out) }
         wholeSeries = all; series = Load.Ready(shown)
         bring(p, ContentKind.SERIES, all.series, { it.ref.id }) { Favourite(it.ref, it.name, it.poster, it.group) }
+        asksForMore()
     }
 
     /** What was a favourite on the phone that a playlist came from is one here too, as soon as the list it's in has come. */
@@ -807,6 +816,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         repo.deletePlaylistData(p)
         favourites = favourites.filterNot { it.ref.playlistId == p.id }
         history = history.filterNot { it.ref.playlistId == p.id }
+        nexts = nexts.filterKeys { !it.startsWith("${p.id}|") }
         hidden = hidden.filterKeys { !it.startsWith("${p.id}|") }
         comingFavourites = comingFavourites.filterKeys { !it.startsWith("${p.id}|") }
         reminders = reminders.filterNot { it.channel.playlistId == p.id }
@@ -819,6 +829,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             repo.savePlaylists(playlists)
             repo.saveFavourites(favourites)
             repo.saveHistory(history)
+            repo.saveNexts(nexts)
         }
         if (settings.activePlaylistId == p.id || activePlaylist == null) {
             val next = playlists.firstOrNull()
@@ -1693,8 +1704,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     }
 
     fun clearHistory() {
-        history = emptyList()
-        persist { repo.saveHistory(history) }
+        history = emptyList(); nexts = emptyMap()
+        persist { repo.saveHistory(history); repo.saveNexts(nexts) }
         show("Recently watched cleared")
     }
 
@@ -1709,7 +1720,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         historyJob?.cancel()
         clearCatalogues()
         persist { repo.eraseEverything() }
-        playlists = emptyList(); history = emptyList(); favourites = emptyList(); recentSearches = emptyList(); reminders = emptyList(); calling = null; hidden = emptyMap(); comingFavourites = emptyMap(); pin = null; unlocked = false; settings = AppSettings(); playback.plainSound = false; playback.evenSound = false; playback.autoplay = true
+        playlists = emptyList(); history = emptyList(); nexts = emptyMap(); favourites = emptyList(); recentSearches = emptyList(); reminders = emptyList(); calling = null; hidden = emptyMap(); comingFavourites = emptyMap(); pin = null; unlocked = false; settings = AppSettings(); playback.plainSound = false; playback.evenSound = false; playback.autoplay = true
         stack = listOf(Screen.Top(Section.HOME))
         focus.request("first:HOME")
         show("All RiggyIPTV data was removed from this device")
@@ -1911,7 +1922,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         openPlayer(listOf(item), 0, resumePositionFor(item))
     }
 
-    private fun episodes(s: Series, all: List<Season>): List<PlayItem> = all.flatMap { season ->
+    internal fun episodes(s: Series, all: List<Season>): List<PlayItem> = all.flatMap { season ->
         season.episodes.map { e ->
             PlayItem(e.ref, e.title, "${Tidy.film(s.name).title}, S${season.number} E${e.number}", e.image.ifBlank { s.poster }, parentId = s.ref.key)
         }
@@ -1924,14 +1935,69 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         viewModelScope.launch {
             // The picture comes first.
             withTimeoutOrNull(12_000L) { while (!playback.ui.playing) delay(250) }
-            val s = wholeSeries?.series?.firstOrNull { it.ref.key == item.parentId }
-                ?: Series(MediaRef(p.id, ContentKind.SERIES, id), item.subtitle.substringBeforeLast(", S").ifBlank { item.title }, "", item.image)
-            val all = (seasons[item.parentId] as? Load.Ready)?.data ?: runCatching { repo.seasons(p, s) }.getOrNull()?.let { (list, more) ->
-                if (list.isNotEmpty()) { seasons[item.parentId] = Load.Ready(list); about[item.parentId] = more }
-                list
-            }.orEmpty()
-            if (playback.current?.ref?.key == item.ref.key) playback.surround(episodes(s, all))
+            val all = episodesAround(item) ?: return@launch
+            if (playback.current?.ref?.key == item.ref.key) playback.surround(all)
         }
+    }
+
+    /** All the episodes of the series that one belongs to, in their order. [anew]: as the provider has them now, not as they were when somebody looked at them. */
+    private suspend fun episodesAround(item: PlayItem, anew: Boolean = false): List<PlayItem>? {
+        val p = playlists.firstOrNull { it.id == item.ref.playlistId } ?: return null
+        val id = item.parentId.split('|').drop(2).joinToString("|").ifBlank { return null }
+        val s = wholeSeries?.series?.firstOrNull { it.ref.key == item.parentId }
+            ?: Series(MediaRef(p.id, ContentKind.SERIES, id), item.subtitle.substringBeforeLast(", S").ifBlank { item.title }, "", item.image)
+        val all = (seasons[item.parentId] as? Load.Ready)?.data?.takeIf { !anew } ?: saved { repo.seasons(p, s) }?.let { (list, more) ->
+            if (list.isNotEmpty()) { seasons[item.parentId] = Load.Ready(list); about[item.parentId] = more }
+            list
+        }
+        return all?.takeIf { it.isNotEmpty() }?.let { episodes(s, it) }
+    }
+
+    // ---------- what comes next in a series ----------
+
+    /** Something was left or is over. If that was an episode, which one is the next? */
+    private fun follows(e: WatchEntry) {
+        if (e.ref.kind != ContentKind.EPISODE || e.parentId.isEmpty() || e.progress < Following.END || nexts[e.parentId]?.after == e.ref.key) return
+        viewModelScope.launch { ask(e, false, null) }
+    }
+
+    private var askJob: Job? = null
+    private var askAgain = false
+    /** A series that was watched as far as it went may have gone on since. Asked when the provider's list has come. */
+    private fun asksForMore() {
+        askAgain = true
+        if (askJob?.isActive == true) return
+        askJob = viewModelScope.launch {
+            while (askAgain) {
+                // The first page comes first, and what somebody watches.
+                while (opening != null || playback.isOpen) delay(2_000)
+                delay(3_000)
+                askAgain = false
+                val all = wholeSeries?.series ?: continue
+                val over = Following.last(history).filter { it.progress >= Following.END }.mapTo(HashSet()) { it.parentId }
+                if (over.isEmpty()) continue
+                val changed = withContext(Dispatchers.Default) { HashMap<String, Int>().apply { for (s in all) { val k = s.ref.key; if (k in over) put(k, s.added) } } }
+                for (e in Following.toAsk(history, nexts, System.currentTimeMillis()) { changed[it] }) ask(e, true, changed[e.parentId])
+            }
+        }
+    }
+
+    private suspend fun ask(e: WatchEntry, anew: Boolean, changed: Int?) {
+        val all = episodesAround(PlayItem(e.ref, e.title, e.subtitle, e.image, e.parentId), anew) ?: return
+        // Meanwhile the next one may have begun by itself.
+        if (Following.last(history).firstOrNull { it.parentId == e.parentId }?.ref?.key != e.ref.key) return
+        val c = changed ?: wholeSeries?.series?.firstOrNull { it.ref.key == e.parentId }?.added ?: 0
+        nexts = nexts + (e.parentId to Following.answer(e, all.map { WatchEntry(it.ref, it.title, it.subtitle, it.image, parentId = it.parentId) }, nexts[e.parentId], c, System.currentTimeMillis()))
+        persist { repo.saveNexts(nexts) }
+    }
+
+    /** Takes it away from "Continue watching". Where it was left is still known. */
+    fun setAside(g: GoingOn) {
+        val series = if (g.entry.ref.kind == ContentKind.EPISODE) g.entry.parentId else ""
+        val key = if (series.isEmpty()) g.entry.ref.key else Following.last(history).firstOrNull { it.parentId == series }?.ref?.key ?: return
+        history = history.map { if (it.ref.key == key) it.copy(aside = true) else it }
+        saveHistorySoon()
+        show("Removed ${called(g.entry).first} from Continue watching")
     }
 
     fun playEpisode(s: Series, all: List<Season>, ep: Episode) {
@@ -2004,6 +2070,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         history = history.toMutableList().also {
             it[idx] = it[idx].copy(positionMs = positionMs, durationMs = durationMs, updatedAt = System.currentTimeMillis())
         }
+        if (final) follows(history[idx])
         if (final) saveHistorySoon() else if (System.currentTimeMillis() - lastHistorySave > 30_000L) saveHistorySoon()
     }
 
@@ -2029,7 +2096,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         const val NEWEST = "★ Newest"
         private const val PLAYER_SLOT = "player"
         /** Goes up when a version has something to tell. */
-        const val NEWS = "2.5"
+        const val NEWS = "2.7"
         private const val ORDER = "order"
         /** A guide is moved by half a day at most. */
         const val MOST_SHIFT = 12 * 60

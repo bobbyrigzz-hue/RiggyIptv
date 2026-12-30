@@ -4,7 +4,7 @@ A free IPTV player for Amazon Fire TV, Android TV, Google TV and Android phones/
 Users install the app and add **their own, legally authorised** playlists. There are no RiggyIPTV
 accounts, no subscriptions, no ads, no analytics, and no bundled channels or content.
 
-Version **2.6.0** (Android package `com.riggyiptv.app`, minimum Android 6.0 / API 23, target API 35).
+Version **2.7.0** (Android package `com.riggyiptv.app`, minimum Android 6.0 / API 23, target API 35).
 
 ## What's in the app
 
@@ -14,7 +14,7 @@ Version **2.6.0** (Android package `com.riggyiptv.app`, minimum Android 6.0 / AP
 | Add from phone | Each TV has a unique code (RIG-XXXX-XXXX) and QR code on the Add Playlist screen. Scanning it opens a web page (GitHub Pages, `docs/add/`) where anyone with the link can send a playlist, also by pasting a provider's whole message; it's encrypted on the phone for that TV only (ECDH P-256 + AES-256-GCM) and passed through the public ntfy.sh relay. The TV checks on start-up, when it returns to the front and every 10 s on the Add Playlist screen. A new link can be made in Settings |
 | Live TV | Categories; channel list with logos, numbers and now/next programme; favourite toggle (heart button or the remote's Menu key) |
 | Movies | Categories; poster grid with a search box; a page for each film with its wide picture, plot, cast, length and rating, Play / Resume / From the start, and more like it |
-| Series | Categories; poster grid with a search box; series page with its wide picture, seasons, episode list, per-episode progress; "Continue S2 E3"; auto-play next episode |
+| Series | Categories; poster grid with a search box; series page with its wide picture, seasons, episode list, per-episode progress; "Continue S2 E3"; auto-play next episode; the next episode, and new ones as they come out, under Continue watching on the home |
 | Catch-up | Xtream Codes channels with archive (⟲ button on the channel, "Catch up" and "From start" in the player); day-by-day list of recorded programmes; past programmes in the TV Guide play directly; M3U catch-up (`catchup` / `catchup-days` / `catchup-source`, shift, append, default, flussonic, xc) using guide data |
 | Home (Classic box) | The sections along the bottom and the chosen one's categories in a list above it, gathered by country; clock, date and the weather (MET Norway, through `relay/`); numbers typed on the remote go straight to a channel. "Modern", with the menu down the side, is in Settings |
 | TV Guide | XMLTV (plain or .gz) from the provider, the M3U header or a custom address; channel matching by id and by normalised name; 3-hour grid with Earlier/Now/Later; programme details; the whole guide can be moved by half hours when a provider's times are wrong |

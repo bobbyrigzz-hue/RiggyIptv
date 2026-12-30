@@ -34,16 +34,24 @@ object Codec {
         return MediaRef(o["p"].str(), kind, id, o["ext"].str(), o["url"].str(), o["ua"].str(), o["ref"].str())
     }
 
-    fun historyToJson(items: List<WatchEntry>): String = toJsonValue(items.map {
-        jsonOf(
-            "ref" to refToJson(it.ref), "title" to it.title, "subtitle" to it.subtitle, "image" to it.image,
-            "pos" to it.positionMs, "dur" to it.durationMs, "at" to it.updatedAt, "parent" to it.parentId
-        )
-    }).toJson()
+    private fun entryToJson(e: WatchEntry) = jsonOf(
+        "ref" to refToJson(e.ref), "title" to e.title, "subtitle" to e.subtitle, "image" to e.image,
+        "pos" to e.positionMs, "dur" to e.durationMs, "at" to e.updatedAt, "parent" to e.parentId, "aside" to e.aside
+    )
 
-    fun historyFromJson(text: String): List<WatchEntry> = JsonValue.parse(text).list().mapNotNull { o ->
-        val ref = refFromJson(o["ref"]) ?: return@mapNotNull null
-        WatchEntry(ref, o["title"].str(), o["subtitle"].str(), o["image"].str(), o["pos"].long(), o["dur"].long(), o["at"].long(), o["parent"].str())
+    private fun entryFromJson(o: JsonValue): WatchEntry? = refFromJson(o["ref"])?.let {
+        WatchEntry(it, o["title"].str(), o["subtitle"].str(), o["image"].str(), o["pos"].long(), o["dur"].long(), o["at"].long(), o["parent"].str(), o["aside"].bool(false))
+    }
+
+    fun historyToJson(items: List<WatchEntry>): String = toJsonValue(items.map(::entryToJson)).toJson()
+    fun historyFromJson(text: String): List<WatchEntry> = JsonValue.parse(text).list().mapNotNull(::entryFromJson)
+
+    /** What comes after the episodes that were watched, by series. */
+    fun nextsToJson(all: Map<String, NextUp>): String = JsonValue.Obj(all.mapValues { (_, n) ->
+        jsonOf("after" to n.after, "next" to n.next?.let(::entryToJson), "new" to n.isNew, "asked" to n.asked, "changed" to n.changed)
+    }).toJson()
+    fun nextsFromJson(text: String): Map<String, NextUp> = JsonValue.parse(text).entries().mapValues { (_, o) ->
+        NextUp(o["after"].str(), entryFromJson(o["next"]), o["new"].bool(false), o["asked"].long(), o["changed"].int())
     }
 
     fun favouritesToJson(items: List<Favourite>): String = toJsonValue(items.map {
@@ -102,10 +110,8 @@ object Codec {
 
 /** Pure list operations for history, favourites and search, kept here so they can be unit tested. */
 object Library {
-    const val HISTORY_LIMIT = 60
-
     fun upsertHistory(list: List<WatchEntry>, entry: WatchEntry): List<WatchEntry> =
-        (listOf(entry) + list.filterNot { it.ref.key == entry.ref.key }).take(HISTORY_LIMIT)
+        Following.trimmed(listOf(entry) + list.filterNot { it.ref.key == entry.ref.key })
 
     fun toggleFavourite(list: List<Favourite>, fav: Favourite): List<Favourite> =
         if (list.any { it.ref.key == fav.ref.key }) list.filterNot { it.ref.key == fav.ref.key } else list + fav

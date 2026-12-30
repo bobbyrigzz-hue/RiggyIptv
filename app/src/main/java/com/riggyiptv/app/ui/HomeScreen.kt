@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -47,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.riggyiptv.app.core.ContentKind
 import com.riggyiptv.app.core.Favourite
+import com.riggyiptv.app.core.GoingOn
 import com.riggyiptv.app.core.Movie
 import com.riggyiptv.app.core.WatchEntry
 import com.riggyiptv.app.core.XtreamParser
@@ -58,12 +60,12 @@ fun HomeScreen(vm: AppViewModel, compact: Boolean) {
     val now = rememberNow()
     val live = (vm.live as? Load.Ready)?.data?.channels.orEmpty()
     val recentChannels = vm.history.filter { it.ref.kind == ContentKind.LIVE }
-    val carryOn = vm.history.filter { it.ref.kind != ContentKind.LIVE && it.progress > 0.01f && it.progress < 0.95f }
+    val carryOn = vm.goingOn
     // Before anything has been watched, the first few channels of the playlist stand in.
     val mine = (recentChannels.take(8) + live.take(16).map { WatchEntry(it.ref, it.name, it.group, it.logo) }).distinctBy { it.ref.key }.take(8)
-    val resume = listOfNotNull(carryOn.firstOrNull(), recentChannels.firstOrNull()).maxByOrNull { it.updatedAt }
-        ?: vm.favourites.firstOrNull { it.ref.kind == ContentKind.LIVE }?.let { WatchEntry(it.ref, it.title, it.group, it.image) }
-        ?: mine.firstOrNull()
+    val resume = listOfNotNull(carryOn.firstOrNull(), recentChannels.firstOrNull()?.let { GoingOn(it) }).maxByOrNull { it.entry.updatedAt }
+        ?: vm.favourites.firstOrNull { it.ref.kind == ContentKind.LIVE }?.let { GoingOn(WatchEntry(it.ref, it.title, it.group, it.image)) }
+        ?: mine.firstOrNull()?.let { GoingOn(it) }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // The pictures and the bar fill the first page, with the next row just showing.
@@ -104,7 +106,14 @@ fun HomeScreen(vm: AppViewModel, compact: Boolean) {
             if (carryOn.isNotEmpty()) {
                 HomeRow("Continue watching")
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = ROW) {
-                    items(carryOn.take(20), key = { it.ref.key }) { RecentCard(vm, it) }
+                    itemsIndexed(carryOn.take(20), key = { _, g -> g.entry.ref.key }) { i, g ->
+                        RecentCard(vm, g.entry, why = g, modifier = Modifier.menuOrHold(vm) {
+                            // The one beside it is next, or what's above.
+                            val beside = carryOn.getOrNull(i + 1) ?: carryOn.getOrNull(i - 1)
+                            vm.setAside(g)
+                            vm.focus.request(beside?.let { "home:recent:${it.entry.ref.key}" } ?: "home:resume")
+                        })
+                    }
                 }
             }
             if (vm.favourites.isNotEmpty()) {
@@ -179,9 +188,9 @@ private fun PictureCard(vm: AppViewModel, section: Section, picture: Int, detail
 
 /** What to carry on with, one press away. Live channels show the programme that's on now. */
 @Composable
-private fun ResumeBar(vm: AppViewModel, entry: WatchEntry?, now: Long) {
+private fun ResumeBar(vm: AppViewModel, line: GoingOn?, now: Long) {
     val shape = RoundedCornerShape(20.dp)
-    if (entry == null) {
+    if (line == null) {
         val failed = vm.live as? Load.Failed
         Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).background(Riggy.Panel, shape).border(1.dp, Riggy.Metal, shape).padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (failed != null) {
@@ -199,25 +208,25 @@ private fun ResumeBar(vm: AppViewModel, entry: WatchEntry?, now: Long) {
         }
         return
     }
+    val entry = line.entry
     val live = entry.ref.kind == ContentKind.LIVE
     val on = if (live) vm.channelByRef(entry.ref)?.let { vm.nowNext(it, now).first } else null
     TvSurface(onClick = { vm.playEntry(entry) }, focusKey = "home:resume", modifier = Modifier.fillMaxWidth().height(62.dp), shape = shape, scaleOnFocus = 1.01f) { _ ->
         Row(Modifier.fillMaxSize().padding(start = 12.dp, end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).background(Color.White, CircleShape), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.PlayArrow, if (live) "Watch" else "Resume", tint = Color.Black, modifier = Modifier.size(24.dp))
+                Icon(Icons.Filled.PlayArrow, if (live) "Watch" else if (line.why == GoingOn.Why.BEGUN) "Resume" else "Play", tint = Color.Black, modifier = Modifier.size(24.dp))
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(shownName(entry.ref, entry.title), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text(called(entry).first, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     Spacer(Modifier.width(12.dp))
-                    val left = ((entry.durationMs - entry.positionMs) / 60_000).toInt()
                     Text(
-                        if (live) on?.title ?: "Live" else if (entry.durationMs > 0) "$left min left" else "",
-                        color = Riggy.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 260.dp)
+                        if (live) on?.title ?: "Live" else if (entry.durationMs > 0 || line.why != GoingOn.Why.BEGUN) line.short() else "",
+                        color = if (line.why == GoingOn.Why.NEW) Riggy.AccentBright else Riggy.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 260.dp)
                     )
                 }
-                val f = if (live) on?.progressAt(now) else entry.progress
+                val f = if (live) on?.progressAt(now) else if (line.why == GoingOn.Why.BEGUN) entry.progress else null
                 if (f != null) { Spacer(Modifier.height(6.dp)); ProgressLine(f, Modifier.fillMaxWidth(), height = 3.dp) }
             }
         }
@@ -260,22 +269,24 @@ fun Tag(text: String, modifier: Modifier = Modifier, color: Color = Riggy.Accent
 }
 
 @Composable
-fun RecentCard(vm: AppViewModel, entry: WatchEntry, focusKey: String = "home:recent:${entry.ref.key}", width: Int = 196) {
+fun RecentCard(vm: AppViewModel, entry: WatchEntry, focusKey: String = "home:recent:${entry.ref.key}", width: Int = 196, why: GoingOn = GoingOn(entry), modifier: Modifier = Modifier) {
+    val (name, detail) = called(entry)
     TvSurface(
         onClick = { vm.playEntry(entry) },
         focusKey = focusKey,
-        modifier = Modifier.width(width.dp).height(112.dp),
+        modifier = modifier.width(width.dp).height(112.dp),
         shape = RoundedCornerShape(14.dp)
     ) { _ ->
         // Channels and recordings only have a logo, which must not be cropped like film artwork.
         val live = entry.ref.kind == ContentKind.LIVE || entry.ref.kind == ContentKind.CATCHUP
         Box(Modifier.fillMaxSize()) {
-            Artwork(entry.image, if (live) "" else entry.title, if (live) Modifier.padding(start = 11.dp, top = 10.dp).size(width = 60.dp, height = 40.dp) else Modifier.fillMaxSize(), contentScale = if (live) ContentScale.Fit else ContentScale.Crop,
+            Artwork(entry.image, if (live) "" else name, if (live) Modifier.padding(start = 11.dp, top = 10.dp).size(width = 60.dp, height = 40.dp) else Modifier.fillMaxSize(), contentScale = if (live) ContentScale.Fit else ContentScale.Crop,
                 placeholder = Brush.linearGradient(if (live) listOf(Color.Transparent, Color.Transparent) else listOf(Riggy.Panel2, Color(0xFF231C1E))))
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6050405)))))
             Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 11.dp, vertical = 9.dp)) {
-                Text(shownName(entry.ref, entry.title), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (entry.subtitle.isNotBlank()) Text(entry.subtitle, color = Riggy.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (why.why != GoingOn.Why.BEGUN) Text(why.short(), color = if (why.why == GoingOn.Why.NEW) Riggy.AccentBright else Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                else if (detail.isNotBlank()) Text(detail, color = Riggy.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (entry.durationMs > 0) {
                     Spacer(Modifier.height(5.dp))
                     ProgressLine(entry.progress, Modifier.fillMaxWidth())

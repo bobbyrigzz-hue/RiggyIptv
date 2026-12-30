@@ -3,12 +3,16 @@ package com.riggyiptv.app.ui
 import android.content.Intent
 import android.util.Log
 import androidx.lifecycle.LifecycleCoroutineScope
+import com.riggyiptv.app.core.GoingOn
 import com.riggyiptv.app.core.LiveLibrary
 import com.riggyiptv.app.core.SeriesLibrary
 import com.riggyiptv.app.core.VodLibrary
 import com.riggyiptv.app.data.WeatherSource
+import com.riggyiptv.app.player.PlayItem
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Screenshot mode for store listings. Only used by debug builds (MainActivity checks BuildConfig.DEBUG),
@@ -80,6 +84,20 @@ object DemoMode {
                     delay(5_000); vm.playback.pretendStops()
                 }
                 "film" -> films.getOrNull(1)?.let { vm.playMovie(it) }
+                "going" -> {
+                    // Half a film, one series to go on with, and one that has a new episode.
+                    fun seen(i: PlayItem, far: Float) { vm.onStarted(i); vm.onProgress(i, (6_600_000 * far).toLong(), 6_600_000L, true) }
+                    suspend fun set(q: String) = withContext(Dispatchers.IO) { runCatching { java.net.URL("$server/_set?$q").readText() } }
+                    set("more=0"); films.getOrNull(1)?.let { seen(PlayItem(it.ref, it.name, it.year, it.poster), 0.47f) }
+                    for ((k, x) in shows.take(2).withIndex().reversed()) {
+                        vm.ensureSeasons(x); repeat(40) { if (vm.seasons[x.ref.key] !is Load.Ready<*>) delay(250) }
+                        val all = vm.episodes(x, (vm.seasons[x.ref.key] as? Load.Ready)?.data.orEmpty())
+                        if (all.size > 3) seen(if (k == 0) all.last() else all[2], 0.99f)
+                        repeat(40) { if (vm.nexts[x.ref.key] == null) delay(250) }
+                    }
+                    set("more=1"); vm.ensureSeries(force = true); repeat(80) { if (vm.goingOn.none { it.why == GoingOn.Why.NEW }) delay(250) }
+                    set("more=0"); vm.go(Section.HOME, focusContent = true)
+                }
                 "episode" -> shows.firstOrNull()?.let { x ->
                     vm.go(Section.SERIES); vm.push(Screen.SeriesDetail(x)); vm.ensureSeasons(x)
                     repeat(40) { if (vm.seasons[x.ref.key] !is Load.Ready<*>) delay(250) }

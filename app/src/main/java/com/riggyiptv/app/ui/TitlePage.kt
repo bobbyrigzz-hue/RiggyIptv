@@ -83,6 +83,7 @@ import coil.request.ImageRequest
 import coil.size.Size
 import coil.transform.Transformation
 import com.riggyiptv.app.core.FilmVersion
+import com.riggyiptv.app.core.Following
 import com.riggyiptv.app.core.numberOf
 import com.riggyiptv.app.core.About
 import com.riggyiptv.app.core.Episode
@@ -405,7 +406,7 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
                     }
                 }
                 itemsIndexed(season.episodes, key = { _, e -> e.ref.key }) { _, ep ->
-                    EpisodeRow(ep, series.poster, vm.history.firstOrNull { it.ref.key == ep.ref.key }, ep.ref.key == nextUp?.ref?.key && last != null) { vm.playEpisode(series, seasons, ep) }
+                    EpisodeRow(ep, series.poster, name.title, vm.history.firstOrNull { it.ref.key == ep.ref.key }, ep.ref.key == nextUp?.ref?.key && last != null) { vm.playEpisode(series, seasons, ep) }
                 }
             }
         }
@@ -422,7 +423,7 @@ private fun nextEpisode(last: WatchEntry?, seasons: List<Season>): Episode? {
 }
 
 @Composable
-private fun EpisodeRow(ep: Episode, poster: String, entry: WatchEntry?, isNext: Boolean, play: () -> Unit) {
+private fun EpisodeRow(ep: Episode, poster: String, series: String, entry: WatchEntry?, isNext: Boolean, play: () -> Unit) {
     TvSurface(
         onClick = play, focusKey = "ep:${ep.ref.key}", modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp).height(74.dp),
         color = Color(0xB3100E0F), scaleOnFocus = 1.01f
@@ -436,7 +437,7 @@ private fun EpisodeRow(ep: Episode, poster: String, entry: WatchEntry?, isNext: 
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(ep.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Text(remember(ep.title, series) { Following.named(ep.title, series, ep.number) }, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     if (isNext) { Spacer(Modifier.width(10.dp)); Text("Next up", color = Riggy.AccentBright, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
                 }
                 val meta = listOfNotNull(if (ep.durationSecs >= 60) "${ep.durationSecs / 60} min" else null, ep.plot.takeIf { it.isNotBlank() }).joinToString("   ")

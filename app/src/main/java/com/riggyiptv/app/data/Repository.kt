@@ -23,6 +23,7 @@ import com.riggyiptv.app.core.M3uParser
 import com.riggyiptv.app.core.MediaRef
 import com.riggyiptv.app.core.Movie
 import com.riggyiptv.app.core.Names
+import com.riggyiptv.app.core.NextUp
 import com.riggyiptv.app.core.Playlist
 import com.riggyiptv.app.core.PlaylistType
 import com.riggyiptv.app.core.Reminder
@@ -77,6 +78,9 @@ class Repository(private val context: Context) {
 
     fun savePlaylists(items: List<Playlist>) = store.write(K_PLAYLISTS, Codec.playlistsToJson(items))
     fun saveHistory(items: List<WatchEntry>) = store.write(K_HISTORY, Codec.historyToJson(items))
+    /** What comes after the episodes that were watched, by series. */
+    fun loadNexts(): Map<String, NextUp> = readSaved(K_NEXTS, emptyMap(), Codec::nextsFromJson)
+    fun saveNexts(all: Map<String, NextUp>) = store.write(K_NEXTS, Codec.nextsToJson(all))
     fun saveFavourites(items: List<Favourite>) = store.write(K_FAVOURITES, Codec.favouritesToJson(items))
     /** Which categories are hidden, by playlist and section. */
     fun loadHidden(): Map<String, Set<String>> = readSaved(K_HIDDEN, emptyMap()) { t -> JsonValue.parse(t).entries().mapValues { (_, v) -> v.list().mapTo(HashSet()) { it.str() } } }
@@ -490,6 +494,7 @@ class Repository(private val context: Context) {
     companion object {
         private const val K_PLAYLISTS = "playlists"
         private const val K_HISTORY = "history"
+        private const val K_NEXTS = "nexts"
         private const val K_FAVOURITES = "favourites"
         private const val K_SETTINGS = "settings"
         private const val K_PAIRING = "pairing"

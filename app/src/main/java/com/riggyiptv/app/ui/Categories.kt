@@ -46,9 +46,12 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.riggyiptv.app.core.ContentKind
+import com.riggyiptv.app.core.Following
+import com.riggyiptv.app.core.GoingOn
 import com.riggyiptv.app.core.MediaRef
 import com.riggyiptv.app.core.Names
 import com.riggyiptv.app.core.Tidy
+import com.riggyiptv.app.core.WatchEntry
 import java.text.NumberFormat
 
 /** What a category is called on the screen. */
@@ -152,6 +155,27 @@ fun CategoryColumn(
 }
 
 /** A saved thing's name as it's shown: channels and films are written differently by providers. */
+/** A film by its name, an episode by its series' name and which one it is: "Signal Lost" and "S1 E4, Static". */
+fun called(e: WatchEntry): Pair<String, String> {
+    val p = (if (e.ref.kind == ContentKind.EPISODE) Following.which(e.subtitle) else null) ?: return shownName(e.ref, e.title) to e.subtitle
+    val own = Following.named(e.title, p.first, p.third)
+    return p.first to "S${p.second} E${p.third}" + if (own == "Episode ${p.third}") "" else ", $own"
+}
+
+/** "58 min left", or which episode comes next. */
+fun GoingOn.left(): String = when (why) {
+    GoingOn.Why.NEW -> "New episode"
+    GoingOn.Why.NEXT -> "Next episode"
+    GoingOn.Why.BEGUN -> if (entry.durationMs <= 0) "" else ((entry.durationMs - entry.positionMs) / 60_000).toInt().coerceAtLeast(1).let { if (it >= 60) "${it / 60} h ${it % 60} min left" else "$it min left" }
+}
+
+/** The same with the episode it's about, in one line. */
+fun GoingOn.short(): String {
+    val p = (if (entry.ref.kind == ContentKind.EPISODE) Following.which(entry.subtitle) else null) ?: return left().ifEmpty { entry.subtitle }
+    val which = "S${p.second} E${p.third}"
+    return if (why == GoingOn.Why.BEGUN) listOf(which, left()).filter { it.isNotEmpty() }.joinToString(", ") else "${left()}: $which"
+}
+
 fun shownName(ref: MediaRef, title: String): String =
     if (ref.kind == ContentKind.LIVE) Tidy.channel(title).title else if (ref.kind == ContentKind.CATCHUP) title else Tidy.film(title).title
 

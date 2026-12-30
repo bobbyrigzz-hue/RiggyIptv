@@ -147,7 +147,9 @@ data class WatchEntry(
     val durationMs: Long = 0L,
     val updatedAt: Long = 0L,
     /** For episodes: the parent series key, so "continue watching" can open the series. */
-    val parentId: String = ""
+    val parentId: String = "",
+    /** It was taken away from "Continue watching". Watching it again, or another episode of the same series, brings it back. */
+    val aside: Boolean = false
 ) {
     val progress: Float
         get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f

@@ -322,6 +322,20 @@ object SelfTest {
             vm.setAutoplayNext(true)
         }
 
+        // What comes next in a series: the episode after the one that's over, and a new one when it comes out
+        (vm.series as? Load.Ready)?.data?.series?.firstOrNull()?.let { x ->
+            get("/_set?more=0"); vm.clearHistory(); vm.ensureSeasons(x, force = true); until(10_000) { vm.seasons[x.ref.key] is Load.Ready }
+            val all = (vm.seasons[x.ref.key] as? Load.Ready)?.data.orEmpty(); val eps = all.flatMap { it.episodes }
+            fun first() = vm.goingOn.firstOrNull()?.let { "${it.why} ${it.entry.subtitle}" } ?: "-"
+            suspend fun watch(e: com.riggyiptv.app.core.Episode) { vm.playEpisode(x, all, e); moving("episode ${e.season}.${e.number}"); pb.stay(); pb.seekBy((pb.ui.durationMs * 0.965).toLong() - pb.ui.positionMs); delay(2_500); vm.closePlayer() }
+            watch(eps[0]); check(until(8_000) { first().startsWith("NEXT") && vm.goingOn[0].entry.ref.key == eps[1].ref.key }, "the next episode is under Continue watching (${first()})")
+            vm.goingOn.firstOrNull()?.let { vm.playEntry(it.entry); moving("it plays from there"); check(pb.current?.ref?.key == eps[1].ref.key, "and it's the right one"); vm.closePlayer() }
+            watch(eps.last()); check(until(8_000) { vm.nexts[x.ref.key]?.after == eps.last().ref.key } && vm.goingOn.isEmpty(), "after the last one there's nothing (${first()})")
+            get("/_set?more=1"); vm.ensureSeries(force = true)
+            check(until(40_000) { first().startsWith("NEW") } && vm.goingOn[0].entry.subtitle.endsWith("S2 E${all.last().episodes.size + 1}"), "a new one has come out (${first()})")
+            check(vm.repo.loadNexts().containsKey(x.ref.key), "it's kept for the next start"); vm.goingOn.firstOrNull()?.let { vm.setAside(it) }; check(vm.goingOn.isEmpty(), "taken away"); get("/_set?more=0")
+        }
+
         // A guide that's an hour late is moved, recordings and reminders with it
         run {
             val ago = System.currentTimeMillis(); val then = vm.nowNext(ch, ago).first; vm.moveGuide(60)
