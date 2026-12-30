@@ -13,6 +13,8 @@ extension AppModel {
         if settings.lips != 0 || !settings.lipsOf.isEmpty { set.append("lip sync moved") }
         if dl.isBusy { set.append("a download is running") }
         if vpn == .active { set.append("VPN") }
+        if ProcessInfo.processInfo.isLowPowerModeEnabled { set.append("low power mode") }
+        switch ProcessInfo.processInfo.thermalState { case .serious: set.append("the phone is hot"); case .critical: set.append("the phone is far too hot"); default: break }
         out.append(set.joined(separator: ", "))
         let story = RiggyEngine.story { Fmt.format(Int($0.timeIntervalSince1970 * 1000), "HH:mm:ss") }
         out.append(story.isEmpty ? "Nothing has been played since the app was opened." : "\n" + story)

@@ -161,7 +161,9 @@ struct DemoScreenRunner: ViewModifier {
             model.section = .live
             await Self.rest(1)
             if let first { model.channelPage = .init(channel: first, catchup: screen == "recordings") }
-        case "settings", "settings2", "settings3", "settings4": model.section = .settings
+        case "settings", "settings2", "settings3", "settings4", "settings5": model.section = .settings
+        // The series are what was watched last.
+        case "next", "next2": for i in model.history.indices where model.history[i].ref.kind == .movie { model.history[i].updatedAt -= 86_400_000 }; model.section = .home
         case "playlists", "playlists2": model.section = .playlists
         // The sheet of the picture before has to be gone first.
         case "scanning": model.section = .playlists; await Self.rest(2); model.sending = AppModel.Sending()
@@ -198,6 +200,7 @@ struct DemoScreenRunner: ViewModifier {
         if screen.hasSuffix("2") && screen != "movie2" { await Self.rest(2.5); Self.scrollDown() }
         if screen == "settings3" { await Self.rest(2.5); Self.scrollDown(0.62) }
         if screen == "settings4" { await Self.rest(2.5); Self.scrollDown(); await Self.rest(1); Self.scrollDown(0.8) }
+        if screen == "settings5" { await Self.rest(2.5); for _ in 0..<9 { Self.scrollDown(); await Self.rest(0.3) } }
         if screen == "channels" { await Self.rest(8); NotificationCenter.default.post(name: .demoTap, object: nil) }
         #endif
     }

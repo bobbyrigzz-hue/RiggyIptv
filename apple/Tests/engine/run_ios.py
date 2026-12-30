@@ -4,7 +4,7 @@ What it prints goes to run.log; the pictures go to OUT_DIR.
 Sets: test (the self test), damaged (only its part about damaged channels), downloads, lighter (a channel that comes in too slowly), following (the next episode of a series), away (another app is used meanwhile), closed (the app is ended in the middle of them), perf (a very large playlist), phone (or a third of it: one, two, three), wide, ipad, box, ipadbox, ipadwide (pictures of every screen),
 films (Home, a film's page and the Classic box's row, filmed), opening (the opening, stopped at a few points),
 big (pictures with a very large, untidy playlist), small (the screens with most on them, on the smallest phone)."""
-import json, os, re, subprocess, sys, time, urllib.request
+import concurrent.futures, json, os, re, subprocess, sys, time, urllib.request
 app, base, out = sys.argv[1:4]
 args = sys.argv[4:]
 NAMES = set(args[args.index("--names") + 1].split(",")) if "--names" in args else None
@@ -37,16 +37,21 @@ def boot(dt):
     quieten(u)
     return u
 # What a new phone does for itself in its first hour, and what nobody here needs: looking through photos, learning about its owner, Siri, health.
+# (And the Mac itself needn't look through its disk.)
+subprocess.run(["sudo", "-n", "mdutil", "-a", "-i", "off"], capture_output=True)
 NOISE = re.compile(r"mediaanalysis|photoanalysis|spotlightknowledge|corespotlight|searchd|intelligence|knowledgeconstruction|generativeexperience|modelcatalog|modelmanager|milod|assistantd|siri|suggest|proactive|duetexpert|contextstore|health|managedappdistribution|geoanalytics|gamed|chronod|newsd|weatherd|tipsd|homed|parsecd|biomesyncd|translation|naturallanguage|triald|aned|ScreenTime|familycircle|icloud|cloudd|bookassetd|podcast|itunescloud|remindd|calaccess|contactsd|financed|passd|wallet|findmy|searchparty|transparency", re.I)
 def quieten(u):
     try: l = subprocess.run(["xcrun", "simctl", "spawn", u, "launchctl", "list"], capture_output=True, text=True, timeout=60).stdout.split("\n")
     except subprocess.TimeoutExpired: return print("its programs can't be listed", flush=True)
     names = [x.split("\t")[2] for x in l if x.count("\t") == 2 and NOISE.search(x.split("\t")[2]) and "UIKitApplication" not in x]
-    gone = 0
-    for n in names:
-        try: gone += subprocess.run(["xcrun", "simctl", "spawn", u, "launchctl", "remove", n], capture_output=True, timeout=30).returncode == 0
-        except subprocess.TimeoutExpired: break
-    print("of", len(l), "programs", gone, "were sent away", flush=True)
+    t = time.time()
+    def away(n):
+        # Each of them takes seconds while the Mac is busy; many at a time, and not for ever.
+        if time.time() - t > 150: return 0
+        try: return int(subprocess.run(["xcrun", "simctl", "spawn", u, "launchctl", "remove", n], capture_output=True, timeout=60).returncode == 0)
+        except subprocess.TimeoutExpired: return 0
+    with concurrent.futures.ThreadPoolExecutor(12) as pool: gone = sum(pool.map(away, names))
+    print("of", len(l), "programs", gone, "were sent away in", round(time.time() - t), "s", flush=True)
 def busy():
     """How much the Mac has to do, and who's to blame."""
     r = subprocess.run(["ps", "-Ao", "pcpu,comm", "-r"], capture_output=True, text=True).stdout.split("\n")[1:15]
@@ -196,7 +201,7 @@ def opening(u, name, screen):
             if not os.path.exists(m): print("no opening for", name, run, h)
             shot(u, f"{name}{run}-{h}")
 
-UPRIGHT = ["home", "home2", "live", "dock", "guide", "card", "catchup", "movies", "movie", "movie2", "moviechoice", "show", "schedule", "recordings", "mini", "series", "search", "searching", "found", "favourites", "sorting", "recent", "homeoffline", "downloads", "downloadsopen", "settings", "settings2", "playlists", "addplaylist", "vpn", "player", "playerup", "slow", "filmplayer", "error", "channels", "details", "lips", "settings3", "settings4", "sending", "scanning", "playlists2"]
+UPRIGHT = ["home", "home2", "live", "dock", "guide", "card", "catchup", "movies", "movie", "movie2", "moviechoice", "show", "schedule", "recordings", "mini", "series", "search", "searching", "found", "favourites", "sorting", "recent", "homeoffline", "downloads", "downloadsopen", "settings", "settings2", "playlists", "addplaylist", "vpn", "player", "playerup", "slow", "filmplayer", "error", "channels", "details", "lips", "settings3", "settings4", "sending", "scanning", "playlists2", "settings5", "next", "next2"]
 SIDEWAYS = ["home-wide", "dock-wide", "live-wide", "slow-wide", "guide-wide", "movies-wide", "movie-wide", "show-wide", "search-wide", "settings-wide", "filmplayer-wide", "details-wide", "lips-wide", "sending-wide"]
 failed = 0
 if set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "away", "closed", "perf", "phone", "one", "two", "three", "wide", "box", "films", "opening", "big", "small"}:

@@ -869,7 +869,7 @@ public enum ScrollTransitionPhase { case topLeading, identity, bottomTrailing; p
 public protocol VisualEffect {}; public struct EmptyVisualEffect: VisualEffect {}
 extension VisualEffect { public func opacity(_ o: Double) -> some VisualEffect { self }; public func scaleEffect(_ s: CGFloat, anchor: UnitPoint = .center) -> some VisualEffect { self }; public func offset(x: CGFloat = 0, y: CGFloat = 0) -> some VisualEffect { self }; public func blur(radius: CGFloat, opaque: Bool = false) -> some VisualEffect { self }; public func brightness(_ a: Double) -> some VisualEffect { self }; public func rotationEffect(_ a: Angle, anchor: UnitPoint = .center) -> some VisualEffect { self } }
 extension Text { public init<F: FormatStyle>(_ i: F.FormatInput, format: F) where F.FormatInput: Equatable, F.FormatOutput == String {} }
-extension ProcessInfo { public var isLowPowerModeEnabled: Bool { false } }
+extension ProcessInfo { public var isLowPowerModeEnabled: Bool { false }; public enum ThermalState: Int { case nominal, fair, serious, critical }; public var thermalState: ThermalState { .nominal } }
 public final class NSHashTable<T: AnyObject> { public static func weakObjects() -> NSHashTable<T> { nothing() }; public init() {}; public func add(_ o: T?) {}; public func remove(_ o: T?) {}; public func contains(_ o: T?) -> Bool { false }; public var allObjects: [T] { [] }; public var count: Int { 0 } }
 extension URLSessionConfiguration { public static func standInBackground(withIdentifier i: String) -> URLSessionConfiguration { nothing() }; public var sessionSendsLaunchEvents: Bool { get { false } set {} } }
 public let NSURLSessionDownloadTaskResumeData = ""

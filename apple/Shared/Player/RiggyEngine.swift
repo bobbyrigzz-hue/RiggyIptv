@@ -230,6 +230,11 @@ final class RiggyEngine {
             Task { @MainActor in told(given, dropped) }
         }
     }
+    /// The one that's playing wants it for its report.
+    fileprivate static func counts(for s: Session) {
+        guard let e = showing, e.session === s else { return }
+        e.countPictures { [weak s] given, dropped in s?.phoneSays(given: given, dropped: dropped) }
+    }
     var facts: Facts? {
         guard let s = session, s.state == .playing else { return nil }
         let t = synchronizer.currentTime()
@@ -679,6 +684,13 @@ private final class Session {
     func seek(toMs ms: Int) { locked { _seekToMs = ms; _seekTarget = Double(ms) / 1000 } }
     func selectAudio(stream: Int) { locked { _wantedAudio = Int32(stream) } }
 
+    /// How many pictures the phone was given and didn't show, ever since the app was opened (main thread only).
+    private var saidByPhone: (given: Int, dropped: Int)?
+    func phoneSays(given: Int, dropped: Int) {
+        if let last = saidByPhone, dropped - last.dropped > max(5, (given - last.given) / 50) { note("the phone didn't show \(dropped - last.dropped) of \(given - last.given) pictures") }
+        saidByPhone = (given, dropped)
+    }
+
     private func setState(_ s: RiggyEngine.State) {
         locked { _state = s }
         if case .failed(let m) = s { note("fails: \(m)") } else if s == .ended { note("it's over") }
@@ -753,7 +765,7 @@ private final class Session {
         while !abort.isSet {
             if handleRequests() { ended = false }
             if !clockStarted { maybeStartClock(force: false) }
-            if ticking() > nextTold { nextTold = ticking() + 10; tells() }
+            if ticking() > nextTold { nextTold = ticking() + 10; tells(); Task { @MainActor [weak self] in if let self { RiggyEngine.counts(for: self) } } }
             if ended {
                 if live { setState(.failed(networkError("The stream ended"))); return }
                 if vq.isDrained && aq.isDrained {

@@ -227,7 +227,7 @@ struct SettingsScreen: View {
             }
             RowLine()
             VStack(alignment: .leading, spacing: 0) {
-                SettingRow(icon: "forward.end", title: "Next episodes by themselves", detail: "When you watch a downloaded episode, so many of the next ones are downloaded. New ones too, as they come out.") { EmptyView() }
+                SettingRow(icon: "forward.end", title: "Next episodes by themselves", detail: "When you watch a downloaded episode, this many of the next ones are downloaded too. Also new ones, when they come out.") { EmptyView() }
                 Segments(options: [(0, "Off"), (1, "1"), (2, "2"), (3, "3")], chosen: model.settings.keepsNext) { model.setKeepsNext($0) }
                     .padding(.horizontal, 15).padding(.bottom, 15)
             }
