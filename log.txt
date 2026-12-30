@@ -189,3 +189,35 @@ Wed Dec 30 10:35:24 UTC 2026
  4.01 s: the rest comes
  5.01 s: the clock says  4.952, pace 1.0, enough: sound no, picture no
  6.01 s: the clock says  5.955, pace 1.0, enough: sound no, picture no
+ran after 0.07 s
+Wed Dec 30 10:35:44 UTC 2026
+/Users/runner/work/_temp/9da9d014-ac3a-4fc1-906a-f1125e039f9b.sh: line 7:  8434 Terminated: 15          ( sleep $s; kill -9 $p 2> /dev/null )
+-- in the simulator
+== 3 tenths of sound, 5 pictures; enough: sound false, picture true
+ 0.00 s: the clock says  0.000, pace 1.0, enough: sound no, picture no
+ 0.07 s: the clock runs
+ 1.01 s: the clock says  0.953, pace 1.0, enough: sound no, picture no
+ 2.01 s: the clock says  1.947, pace 1.0, enough: sound no, picture no
+ 3.01 s: the clock says  2.950, pace 1.0, enough: sound no, picture no
+ 4.01 s: the clock says  3.948, pace 1.0, enough: sound no, picture no
+ 4.01 s: the rest comes
+ 5.00 s: the clock says  4.942, pace 1.0, enough: sound no, picture no
+ 6.01 s: the clock says  5.952, pace 1.0, enough: sound no, picture no
+ran after 0.07 s
+Wed Dec 30 10:35:53 UTC 2026
+/Users/runner/work/_temp/9da9d014-ac3a-4fc1-906a-f1125e039f9b.sh: line 7:  8976 Terminated: 15          ( sleep $s; kill -9 $p 2> /dev/null )
+-- in the simulator
+== 5 tenths of sound, 5 pictures; enough: sound false, picture true
+ 0.00 s: the clock says  0.000, pace 1.0, enough: sound no, picture no
+ 0.07 s: the clock runs
+ 1.00 s: the clock says  0.946, pace 1.0, enough: sound no, picture no
+ 2.01 s: the clock says  1.950, pace 1.0, enough: sound no, picture no
+ 3.00 s: the clock says  2.943, pace 1.0, enough: sound no, picture no
+ 4.01 s: the clock says  3.950, pace 1.0, enough: sound no, picture no
+ 4.01 s: the rest comes
+ 5.01 s: the clock says  4.952, pace 1.0, enough: sound no, picture no
+ 6.01 s: the clock says  5.953, pace 1.0, enough: sound no, picture no
+ran after 0.07 s
+Wed Dec 30 10:36:02 UTC 2026
+/Users/runner/work/_temp/9da9d014-ac3a-4fc1-906a-f1125e039f9b.sh: line 7:  9109 Terminated: 15          ( sleep $s; kill -9 $p 2> /dev/null )
+-- in the simulator
