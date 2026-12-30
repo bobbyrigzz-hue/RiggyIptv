@@ -49,3 +49,4 @@ list-player-wide 60.5 s
 iPad Pro 13-inch (M4)
 of 362 programs 59 were sent away in 66 s
 load 194 424 365 | 100.7 amsengagementd, 88.7 diagnosticd, 43.0 diagnosticd, 38.8 apsd, 15.5  15.5 (diskutil), 6.9 storagekitd, 3.1 Python, 3.1 trustd, 2.8 logd, 2.5 RiggyIPTV, 2.5   2.5 (sed), 1.9 diskarbitrationd, 1.9 securityd, 1.8   1.8 (grep)
+load 69 323 333 | 58.7 diagnosticd, 40.3 provjobd2836002558, 39.7 amsengagementd, 37.4 apsd, 30.0 diagnosticd, 27.2  27.2 (diskutil), 16.2 storagekitd, 6.8 diskarbitrationd, 5.4 trustd, 3.4 Python, 2.6 RiggyIPTV, 2.3 launchd, 2.1 dataaccessd, 2.1 FamilyControlsAgent
