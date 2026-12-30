@@ -57,6 +57,21 @@ class VersionsTest {
         assertEquals(2, Versions.of(apart, listOf(glued, apart)).size)
     }
 
+    private fun film(name: String, group: String = "EN | ACTION") = Movie(MediaRef("p", ContentKind.MOVIE, "${++n}"), name, group)
+
+    @Test fun theKindsOfPictureOfAFilm() {
+        val plain = film("Dune (2021)"); val uhd = film("4K - Dune (2021)", "VIP 4K MOVIES"); val again = film("Dune (2021)", "EN | LATEST"); val full = film("EN - Dune (2021) FHD", "VOD | EN - SCI-FI")
+        val german = film("DE - Dune (2021) FHD", "VOD | DE - ACTION"); val old = film("Dune (1984) 4K"); val part = film("Dune: Part Two (2024) 4K"); val off = film("Dune 4K (2020)", "VOD | UK - NEW"); val none = film("Dune 4K")
+        val all = listOf(plain, uhd, again, full, german, old, part, off, none)
+        val v = Versions.of(plain, all)
+        assertEquals(listOf("4K", "Full HD", "Normal"), v.map { it.called })
+        assertEquals(listOf(uhd, full, plain), v.map { it.movie })
+        assertEquals(listOf(uhd, full, again), Versions.of(again, all).map { it.movie })
+        assertEquals(off, Versions.of(off, all).first().movie)
+        for (m in listOf(german, old, part, none)) assertTrue(Versions.of(m, all).isEmpty())
+        for ((g, t) in listOf("VOD | DE - ACTION" to "DE", "EN | ACTION" to "EN", "UK| NEW" to "EN", "FILMS NL 4K" to "NL", "4K MOVIES" to "", "VIP 4K MOVIES" to "", "Movies in English" to "", "AR | FILMS" to "AR")) assertEquals(g, t, Names.tongue(g))
+    }
+
     @Test fun amongSixtyThousand() {
         val many = List(60_000) { i -> Channel(MediaRef("p", ContentKind.LIVE, "m$i"), "UK| SPORT CHANNEL ${i / 3} " + listOf("ᵁᴴᴰ", "FHD", "HD")[i % 3], "UK| SPORT") }
         val t = System.nanoTime()

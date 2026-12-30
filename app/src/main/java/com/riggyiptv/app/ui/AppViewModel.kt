@@ -23,6 +23,7 @@ import com.riggyiptv.app.core.EpgMatcher
 import com.riggyiptv.app.core.Episode
 import com.riggyiptv.app.core.Errors
 import com.riggyiptv.app.core.Favourite
+import com.riggyiptv.app.core.FilmVersion
 import com.riggyiptv.app.core.Finder
 import com.riggyiptv.app.core.Fresh
 import com.riggyiptv.app.core.Library
@@ -611,6 +612,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             }
             else -> liveShelves?.of((live as? Load.Ready)?.data, group) ?: all.filter { it.isIn(group) }
         }
+    }
+
+    /** The kinds of picture that a film is there in; empty when there's only one. */
+    suspend fun versionsOf(m: Movie): List<FilmVersion> {
+        val all = (movies as? Load.Ready)?.data?.movies ?: return emptyList()
+        return withContext(Dispatchers.Default) { Versions.of(m, all) }
     }
 
     fun moviesIn(group: String): List<Movie> {

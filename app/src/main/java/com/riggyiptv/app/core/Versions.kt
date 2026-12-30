@@ -14,6 +14,9 @@ data class ChannelVersion(
     val weight: Double
 )
 
+/** A film that's there with more than one kind of picture. [called]: "4K", "Full HD", or "Normal" where the name doesn't say. */
+data class FilmVersion(val movie: Movie, val called: String, val weight: Double)
+
 /** The same rules as in the iPhone app (Versions.swift). */
 object Versions {
     private class Found(val c: Channel, val p: NameParts, val land: String)
@@ -64,6 +67,39 @@ object Versions {
     /** For one that doesn't play at all: the next best, or whichever there is. */
     fun instead(of: Channel, all: List<ChannelVersion>): ChannelVersion? =
         lighter(of, all) ?: all.filter { it.channel.ref.key != of.ref.key }.minByOrNull { it.weight }
+
+    private class Same(val m: Movie, val p: NameParts, val tongue: String)
+
+    /**
+     * The kinds of picture that a film is there in, the best first; empty when there's only one. The same film often stands in several
+     * categories: one of each kind is enough, and of its own kind that's the one that was asked for.
+     */
+    fun of(m: Movie, all: List<Movie>): List<FilmVersion> {
+        val mine = Names.film(m.name)
+        val key = plain(mine.title)
+        val words = parts(mine.title)
+        if (words.isEmpty() || all.size < 2) return emptyList()
+        fun made(x: Movie, p: NameParts) = p.year.ifEmpty { x.year }.trim().toIntOrNull() ?: 0
+        fun said(x: Movie, p: NameParts) = Names.tongue(p.place).ifEmpty { Names.tongue(x.group) }
+        val year = made(m, mine)
+        val same = arrayListOf(Same(m, mine, said(m, mine)))
+        for (x in all) {
+            if (x.ref.key == m.ref.key || !has(x.name, words)) continue
+            val p = Names.film(x.name)
+            val y = made(x, p)
+            // Films are made again under the same name, but not within a year.
+            if (plain(p.title) != key || (y == 0) != (year == 0) || kotlin.math.abs(y - year) > 1) continue
+            same += Same(x, p, said(x, p))
+            if (same.size > 60) break
+        }
+        // Where nothing says it, it's mostly English.
+        val here = same[0].tongue
+        val tongues = same.map { it.tongue }.filter { it.isNotEmpty() }.toSet()
+        fun english(t: String) = t.isEmpty() || t == "EN"
+        val one = same.filter { it.tongue == here || english(it.tongue) && english(here) || tongues.size == 1 && (it.tongue.isEmpty() || here.isEmpty()) }
+            .map { FilmVersion(it.m, picture(it.p).ifEmpty { "Normal" }, weight(it.p.tags)) }.distinctBy { it.called }
+        return if (one.size < 2) emptyList() else one.sortedByDescending { it.weight }
+    }
 
     private fun needs(c: Channel, lines: Int): Double {
         val tags = Names.channel(c.name).tags

@@ -203,6 +203,29 @@ object Names {
     }
 
     /** Codes that mean the same place: "US" and "USA". */
+    private val english = setOf("GB", "US", "CA", "AU", "NZ", "IE")
+
+    /**
+     * Which language the films of a category are in, as far as a code in its name says so: "VOD | DE - ACTION" is "DE", and so is the
+     * "DE" in front of a film. English is "EN" wherever it's spoken.
+     */
+    fun tongue(codes: String): String {
+        for (w in codes.split { !it.isLetter() && it != '-' }) {
+            val c = w.trim('-')
+            if (c.length < 2 || c != c.uppercase(Locale.ROOT) || c in packages) continue
+            val iso = places[c] ?: continue
+            return if (iso in english) "EN" else iso.ifEmpty { c }
+        }
+        return ""
+    }
+    private inline fun String.split(at: (Char) -> Boolean): List<String> {
+        val out = ArrayList<String>()
+        var from = 0
+        for (i in indices) if (at(this[i])) { if (i > from) out += substring(from, i); from = i + 1 }
+        if (from < length) out += substring(from)
+        return out
+    }
+
     fun samePlace(place: String): String = flag(place) ?: regions[place] ?: place
 
     /** "United Kingdom" for "UK", in the device's language. */

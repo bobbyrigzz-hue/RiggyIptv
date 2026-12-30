@@ -212,6 +212,7 @@ object SelfTest {
         }
         get("/_set?wrap=0&leap=0")
 
+        vm.versionsOf(films[0]).let { v -> check(v.map { it.called } == listOf("4K", "Normal") && v[1].movie == films[0], "a film that's there in 4K too: ${v.map { it.called }}") }
         listOf("MP4 film", "MKV film", "next film straight away").forEachIndexed { i, name ->
             if (i > 0) vm.closePlayer()
             vm.playMovie(films[i]); moving("$name starts")

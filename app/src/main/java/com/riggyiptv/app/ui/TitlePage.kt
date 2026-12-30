@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.HighQuality
 import androidx.compose.material.icons.outlined.SmartDisplay
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -79,6 +80,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.size.Size
 import coil.transform.Transformation
+import com.riggyiptv.app.core.FilmVersion
 import com.riggyiptv.app.core.numberOf
 import com.riggyiptv.app.core.About
 import com.riggyiptv.app.core.Episode
@@ -283,12 +285,17 @@ private fun credit(a: About?): String = listOfNotNull(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MovieDetailScreen(vm: AppViewModel, movie: Movie) {
-    LaunchedEffect(movie.ref.key) { vm.ensureMovieInfo(movie) }
     val key = movie.ref.key
-    val m = vm.movieInfo[key] ?: movie
-    val about = vm.about[key]
+    // The same film with another kind of picture (see Versions), once it's chosen.
+    var on by remember(key) { mutableStateOf(movie) }
+    val versions by produceState(emptyList<FilmVersion>(), key, vm.movies) { value = vm.versionsOf(movie) }
+    LaunchedEffect(on.ref.key) { vm.ensureMovieInfo(on) }
+    val first = vm.movieInfo[key] ?: movie
+    // What the provider doesn't say about that one is taken from the one that was opened.
+    val m = if (on.ref.key == key) first else (vm.movieInfo[on.ref.key] ?: on).let { it.copy(poster = it.poster.ifBlank { first.poster }, plot = it.plot.ifBlank { first.plot }, rating = it.rating.ifBlank { first.rating }, year = it.year.ifBlank { first.year }) }
+    val about = vm.about[on.ref.key]?.takeIf { on.ref.key == key || it.cast.isNotEmpty() || it.genres.isNotEmpty() } ?: vm.about[key]
     val name = remember(m.name) { Tidy.film(m.name) }
-    val entry = vm.history.firstOrNull { it.ref.key == key }
+    val entry = vm.history.firstOrNull { it.ref.key == on.ref.key }
     val resume = Library.resumePosition(entry)
     val screenKey = Screen.MovieDetail(movie).key
     val fav = vm.isFavourite(m.ref)
@@ -305,6 +312,10 @@ fun MovieDetailScreen(vm: AppViewModel, movie: Movie) {
                 vm.onProgress(com.riggyiptv.app.player.PlayItem(m.ref, m.name), 0L, entry?.durationMs ?: 0L, final = true)
                 vm.playMovie(m)
             }, icon = Icons.Filled.Replay, focusKey = "movie:restart")
+            if (versions.isNotEmpty()) {
+                val i = versions.indexOfFirst { it.movie.ref.key == on.ref.key }.coerceAtLeast(0)
+                TvButton("Quality: ${versions[i].called}", { on = versions[(i + 1) % versions.size].movie }, icon = Icons.Outlined.HighQuality, focusKey = "movie:version")
+            }
             Trailer(vm, about, "movie:trailer")
             TvButton(if (fav) "Remove favourite" else "Add to favourites", { vm.toggleFavourite(m) }, icon = if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, focusKey = "movie:fav")
         }
