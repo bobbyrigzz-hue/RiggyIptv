@@ -114,16 +114,25 @@ jobs:
     name: check (${{ matrix.set }})
     runs-on: ${{ github.ref_name == 'riggy-2-check-arm' && 'macos-26' || 'macos-26-intel' }}
     timeout-minutes: 110
-    permissions: { contents: write }
+    permissions: { contents: write, actions: read }
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      # A download can stand still for as long as the job may take, or end too early and call itself complete. Then it's fetched again below.
+      - id: media
+        uses: actions/download-artifact@v4
+        timeout-minutes: 8
+        continue-on-error: true
         with: { name: media, path: /tmp/media }
       - uses: actions/download-artifact@v4
+        timeout-minutes: 5
+        continue-on-error: true
         with: { name: app, path: /tmp }
       - name: Run
-        env: { SETS: "${{ matrix.set }}", NAMES: "${{ needs.media.outputs.names }}", TOKEN: "${{ github.token }}" }
+        env: { SETS: "${{ matrix.set }}", NAMES: "${{ needs.media.outputs.names }}", TOKEN: "${{ github.token }}", GH_TOKEN: "${{ github.token }}", MEDIA: "${{ steps.media.outcome }}" }
         run: |
+          fetch() { rm -rf "$2"; perl -e 'alarm 480; exec @ARGV' gh run download "$GITHUB_RUN_ID" -n "$1" -D "$2"; }
+          [ "$MEDIA" = success ] || fetch media /tmp/media || fetch media /tmp/media
+          for i in 1 2 3; do gzip -t /tmp/app.tgz && break; fetch app /tmp/app-$i && mv /tmp/app-$i/app.tgz /tmp/app.tgz || true; done
           # The pictures go to a branch of their own as they're taken, so there's no waiting for the last one.
           mkdir -p /tmp/pics /tmp/shots; (set +e; cd /tmp/pics; git init -q; git config user.name check; git config user.email check@localhost
           while sleep 40; do
