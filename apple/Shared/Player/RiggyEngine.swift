@@ -1136,7 +1136,7 @@ private final class Session {
         var lastAt = 0.0, endsHere = false
         /// All since the last key picture. When the app was away for a moment its decoder is gone, and a new one can only go on from there:
         /// then they're given once more, and what has been on the screen already isn't shown again.
-        var kept = Again(), again = Again(), seen = -Double.infinity, notBefore = 0.0, takenAt = -1.0, tries = 0
+        var kept = Again(), again = Again(), seen = -Double.infinity, notBefore = 0.0, taken = false, takenAt = -1.0, tries = 0
         var ctx = direct ? nil : openCodec(st, hardware: true, hands: known ? 1 : 0, hw: &hw)
         var sws: UnsafeMutablePointer<SwsContext>?
         var pool: CVPixelBufferPool?
@@ -1193,8 +1193,7 @@ private final class Session {
         }
         /// What the phone's decoder has done by now. Doesn't wait longer than that for it.
         func collect(_ wait: Double = 0) {
-            guard let d = phone else { return }
-            var taken = false
+            guard let d = phone, !taken else { return }
             for m in d.take(wait: wait) where !abort.isSet && vq.serial == serial {
                 if bad { if m.number < good { continue }; bad = false }
                 if let pb = m.picture {
@@ -1219,11 +1218,14 @@ private final class Session {
             }
             each = d.each
             locked { _underWay = d.underWay > 0 }
-            guard taken else { return }
+        }
+        /// Everything since the last key picture is given to a new one, and what's in hand after that.
+        func retake(_ inHand: UnsafeMutablePointer<AVPacket>? = nil) {
+            if let inHand { kept.add(inHand) }
             note("the decoder was taken away: \(kept.count) once more")
-            d.leave(wait: 0); phone = nil; locked { _underWay = false }
-            order.begin(); bad = false; good = 0
-            again.put(before: &kept); notBefore = ticking() + 0.25
+            phone?.leave(wait: 0); phone = nil; locked { _underWay = false }
+            order.begin(); bad = false; good = 0; taken = false
+            again.put(before: &kept); notBefore = ticking() + 0.25; flushedAtEnd = false
             rule.begins(at: ticking())
         }
         func present(_ pb: CVPixelBuffer, _ t: Double) {
@@ -1244,12 +1246,13 @@ private final class Session {
         /// All that it still has comes out, and is shown.
         func settle(_ most: Double) {
             let from = ticking()
-            while let d = phone, d.underWay > 0, !abort.isSet, vq.serial == serial, ticking() - from < most { collect(0.01) }
+            while let d = phone, !taken, d.underWay > 0, !abort.isSet, vq.serial == serial, ticking() - from < most { collect(0.01) }
             collect()
             showRest()
         }
 
         while !abort.isSet {
+            if taken { retake() }
             // It may be back in a moment.
             if ticking() < notBefore, vq.serial == serial { checkUnderrun(); Thread.sleep(forTimeInterval: 0.01); continue }
             guard let (pkt, s) = vq.serial == serial ? again.pop().map({ ($0, serial) }) ?? vq.pop() : vq.pop() else {
@@ -1267,7 +1270,7 @@ private final class Session {
             if s != serial {
                 serial = s; flushedAtEnd = false; ahead = []; rule.begins(at: ticking()); used = false; hurtNext = false; endsHere = false
                 if let ctx { avcodec_flush_buffers(ctx) }
-                phone?.forget(); order.begin(); bad = false; good = 0; locked { _underWay = false }
+                phone?.forget(); order.begin(); bad = false; good = 0; taken = false; locked { _underWay = false }
                 kept.clear(); again.clear(); seen = -.infinity; notBefore = 0
             }
             let clock = ticking(), size = Int(pkt.pointee.size)
@@ -1313,18 +1316,18 @@ private final class Session {
                 continue
             case .renew(let byPhone):
                 // What it still holds comes out first.
-                if direct { settle(0.3); phone?.leave(wait: 0.3); phone = nil } else if let vctx = ctx { avcodec_send_packet(vctx, nil); emit() }
+                if direct { settle(0.3); if taken { retake(pkt); continue }; phone?.leave(wait: 0.3); phone = nil } else if let vctx = ctx { avcodec_send_packet(vctx, nil); emit() }
                 avcodec_free_context(&ctx)
                 direct = hevc && byPhone && PhoneDecoder.isUsable
                 if hevc, byPhone, !direct { rule.settles() }
                 if !direct { ctx = openCodec(st, hardware: byPhone && !hevc, hands: byPhone && !hevc ? 1 : hands, hw: &hw) ?? openCodec(st, hardware: false, hands: hands, hw: &hw) }
             case .begin:
-                if direct { settle(0.3) } else if used, let vctx = ctx { avcodec_send_packet(vctx, nil); emit(); avcodec_flush_buffers(vctx) }
+                if direct { settle(0.3); if taken { retake(pkt); continue } } else if used, let vctx = ctx { avcodec_send_packet(vctx, nil); emit(); avcodec_flush_buffers(vctx) }
             case .make, .sparing: break
             }
             if direct, let look, let data = pkt.pointee.data {
                 if step == .sparing, look.isSpare { rule.spared(); continue }
-                if let d = phone, d.sets != sets, !d.take(sets) { settle(0.3); d.leave(wait: 0.3); phone = nil }
+                if let d = phone, d.sets != sets, !d.take(sets) { settle(0.3); if taken { retake(pkt); continue }; d.leave(wait: 0.3); phone = nil }
                 if phone == nil { phone = PhoneDecoder(sets); good = 0; bad = false }
                 if let d = phone {
                     if step == .begin { good = d.number }
@@ -1335,7 +1338,7 @@ private final class Session {
                     _ = d.give(data, look, at: at, hurt: hurt)
                     collect()
                     // A few at a time: more would only take up room.
-                    while let d = phone, d.underWay >= (d.shape.bits > 8 ? 3 : 4), !abort.isSet, vq.serial == serial { collect(0.02); if isLost() { break } }
+                    while let d = phone, !taken, d.underWay >= (d.shape.bits > 8 ? 3 : 4), !abort.isSet, vq.serial == serial { collect(0.02); if isLost() { break } }
                     continue
                 }
                 // A kind that it doesn't know.
