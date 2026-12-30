@@ -6,7 +6,7 @@ import Foundation
 import VideoToolbox
 
 setvbuf(stdout, nil, _IOLBF, 0)
-func clock() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1e9 }
+func now() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1e9 }
 struct Random { var s: UInt64; mutating func next() -> Double { s = s &* 6364136223846793005 &+ 1442695040888963407; return Double(s >> 33) / Double(1 << 31) } }
 
 /// A picture as it came, and whether a part of it was lost on the way.
@@ -39,41 +39,48 @@ func pictures(_ path: String, lose: Double, seed: UInt64) -> [Unit] {
 }
 func looked(_ u: Unit) -> Hevc.Look { u.d.withUnsafeBufferPointer { Hevc.look($0.baseAddress!, Hevc.parts($0.baseAddress!, u.d.count, lengthSize: 0)) } }
 
-enum Way: String { case all = "all are given", without = "damaged ones are left out", wait = "after a damaged one it waits for the next key picture", anew = "the same with a new decoder each time" }
+enum Way: String { case on = "all are given, and it goes on after an error", all = "all are given, and after an error it waits for the next key picture", without = "damaged ones are left out", wait = "after a damaged one it waits for the next key picture", anew = "the same with a new decoder each time" }
 
+PhoneDecoder.patience = 3
 /// The way our engine does it.
 func own(_ units: [Unit], _ way: Way) {
-    var sets = Hevc.Sets(), dec: PhoneDecoder?, number = 0, made = 0, worst = 0.0, hangs = 0, errors: [Int32: Int] = [:], waits = true, leaning = true, given = 0, first = 0.0, news = 0
-    let from = clock()
+    var sets = Hevc.Sets(), dec: PhoneDecoder?, number = 0, made = 0, worst = 0.0, hangs = 0, errors: [Int32: Int] = [:], waits = true, leaning = true, given = 0, first = 0.0, news = 0, spared = 0
+    let from = now()
     for u in units {
         let l = looked(u); number += 1
         if !u.hurt || !sets.isComplete { for r in l.sets { sets.take(Array(u.d[r])) } }
-        if u.hurt, way != .all { if way == .without { continue }; waits = true; continue }
+        if u.hurt, way != .all, way != .on { if way == .without { continue }; waits = true; continue }
         if waits { guard l.isKey else { continue }; waits = false; leaning = false; if way == .anew { dec?.leave(wait: 0.5); dec = nil } } else if l.isKey { leaning = true }
-        if l.leans, !leaning { continue }
+        if l.isAside, !leaning { continue }
         if dec == nil { dec = PhoneDecoder(sets); news += 1; if dec == nil { print("   no decoder for it"); return } }
         guard let d = dec else { return }
-        let t = clock()
-        _ = u.d.withUnsafeBufferPointer { d.give($0.baseAddress!, l.parts, size: l.size, at: u.at) }; given += 1
+        let t = now()
+        _ = u.d.withUnsafeBufferPointer { d.give($0.baseAddress!, l, at: u.at, hurt: u.hurt) }; given += 1
         var gone = false
         repeat {
-            for m in d.take(wait: 0.005) { if m.picture != nil { made += 1; if made == 1 { first = clock() - t } } else { errors[m.error, default: 0] += 1; if m.error != -17694 || way == .wait || way == .anew { waits = true } } }
-            if d.silent > 4 { gone = true; break }
+            for m in d.take(wait: 0.005) {
+                if m.picture != nil { made += 1; if made == 1 { first = now() - t } } else {
+                    errors[m.error, default: 0] += 1; if m.spare { spared += 1 }
+                    // Whatever others need: it begins again with the next key picture.
+                    if way != .on, !m.spare { waits = true }
+                }
+            }
+            if d.isStuck { gone = true; break }
         } while d.underWay >= 4
         if gone {
             hangs += 1; print(String(format: "   HANGS at picture %d (kind %d%@), after %d were made", number, l.kind, u.hurt ? ", damaged" : "", made))
-            let a = clock(); d.leave(wait: 1); print(String(format: "   left behind after %.2f s", clock() - a)); dec = nil; waits = true
+            let a = now(); d.leave(wait: 1); print(String(format: "   left behind after %.2f s", now() - a)); dec = nil; waits = true
             if hangs >= 4 { break }
-        } else { worst = max(worst, clock() - t) }
+        } else { worst = max(worst, now() - t) }
     }
-    if let d = dec { let t = clock(); while d.underWay > 0, clock() - t < 4 { for m in d.take(wait: 0.01) { if m.picture != nil { made += 1 } else { errors[m.error, default: 0] += 1 } } }; d.leave(wait: 1) }
-    print(String(format: "   %d of %d were given, %d made, %d decoders, %d hangs, the first took %.0f ms, the slowest %.0f ms, %.1f ms each, errors ", given, units.count, made, news, hangs, first * 1000, worst * 1000, (clock() - from) / Double(max(1, given)) * 1000), errors)
+    if let d = dec { let t = now(); while d.underWay > 0, now() - t < 4 { for m in d.take(wait: 0.01) { if m.picture != nil { made += 1 } else { errors[m.error, default: 0] += 1 } } }; d.leave(wait: 1) }
+    print(String(format: "   %d of %d were given, %d made, %d decoders, %d hangs, the first took %.0f ms, the slowest %.0f ms, %.1f ms each, %d of its errors with pictures that aren't needed, errors ", given, units.count, made, news, hangs, first * 1000, worst * 1000, (now() - from) / Double(max(1, given)) * 1000, spared), errors)
 }
 
 /// The way FFmpeg does it: one after another, with everything that came in with it.
 func theirs(_ units: [Unit]) {
     var sets = Hevc.Sets(); for u in units.prefix(3) { for r in looked(u).sets { sets.take(Array(u.d[r])) } }
-    final class State: @unchecked Sendable { let lock = NSLock(); var at = 0, since = clock(), over = false, made = 0, errors: [Int32: Int] = [:]; var session: VTDecompressionSession? }
+    final class State: @unchecked Sendable { let lock = NSLock(); var at = 0, since = now(), over = false, made = 0, errors: [Int32: Int] = [:]; var session: VTDecompressionSession? }
     let s = State(), all = sets.inOrder
     var format: CMFormatDescription?
     let j = all.flatMap { $0 }
@@ -86,10 +93,14 @@ func theirs(_ units: [Unit]) {
         func fresh() -> VTDecompressionSession? { var x: VTDecompressionSession?; VTDecompressionSessionCreate(allocator: nil, formatDescription: format, decoderSpecification: nil, imageBufferAttributes: nil, outputCallback: nil, decompressionSessionOut: &x); return x }
         var x = fresh()
         for (i, u) in units.enumerated() {
-            s.lock.lock(); s.at = i; s.since = clock(); s.session = x; s.lock.unlock()
+            s.lock.lock(); s.at = i; s.since = now(); s.session = x; s.lock.unlock()
             guard let y = x else { break }
             var bytes: [UInt8] = []
-            for r in (u.d.withUnsafeBufferPointer { Hevc.parts($0.baseAddress!, u.d.count, lengthSize: 0) }) where u.d[r.lowerBound] >> 1 & 63 < 35 { let n = r.count; bytes += [UInt8(n >> 24 & 255), UInt8(n >> 16 & 255), UInt8(n >> 8 & 255), UInt8(n & 255)] + u.d[r] }
+            let parts = u.d.withUnsafeBufferPointer { Hevc.parts($0.baseAddress!, u.d.count, lengthSize: 0) }
+            for r in parts where u.d[r.lowerBound] >> 1 & 63 < 35 {
+                for k in [24, 16, 8, 0] { bytes.append(UInt8(r.count >> k & 255)) }
+                bytes += u.d[r]
+            }
             var block: CMBlockBuffer?, sample: CMSampleBuffer?, size = bytes.count
             CMBlockBufferCreateWithMemoryBlock(allocator: nil, memoryBlock: nil, blockLength: size, blockAllocator: nil, customBlockSource: nil, offsetToData: 0, dataLength: size, flags: kCMBlockBufferAssureMemoryNowFlag, blockBufferOut: &block)
             guard size > 0, let block else { continue }
@@ -110,9 +121,9 @@ func theirs(_ units: [Unit]) {
         usleep(50_000)
         s.lock.lock(); let over = s.over, since = s.since, at = s.at, made = s.made, errors = s.errors, session = s.session; s.lock.unlock()
         if over { print("   \(units.count) were given, \(made) made, errors \(errors)"); return }
-        if clock() - since > 4 {
+        if now() - since > 4 {
             print("   HANGS at picture \(at)\(units[at].hurt ? ", damaged" : ""), after \(made) were made, errors \(errors)")
-            let back = Thread { let a = clock(); if let session { VTDecompressionSessionInvalidate(session) }; print(String(format: "   letting go of it took %.2f s", clock() - a)) }
+            let back = Thread { let a = now(); if let session { VTDecompressionSessionInvalidate(session) }; print(String(format: "   letting go of it took %.2f s", now() - a)) }
             back.start(); sleep(3)
             s.lock.lock(); print("   and after that it \(s.at != at || s.over ? "came back" : "is still away")"); s.lock.unlock()
             return
@@ -128,7 +139,7 @@ for path in CommandLine.arguments.dropFirst() {
     for (lose, seed) in [(0.0005, UInt64(1)), (0.004, 2), (0.004, 3)] {
         let u = pictures(path, lose: lose, seed: seed)
         print("-- \(u.filter(\.hurt).count) of \(u.count) damaged, FFmpeg's way"); theirs(u)
-        for w in [Way.all, .without, .wait, .anew] { print("-- our way, \(w.rawValue)"); own(u, w) }
+        for w in [Way.on, .all, .without, .wait, .anew] { print("-- our way, \(w.rawValue)"); own(u, w) }
     }
 }
 print("done")

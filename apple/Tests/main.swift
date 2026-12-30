@@ -1200,13 +1200,14 @@ do {
     let parts = first.withUnsafeBufferPointer { Hevc.parts($0.baseAddress!, first.count, lengthSize: 0) }
     eq(parts.map { Array(first[$0]) }, [aud, vps, sps, pps, note, key, layer, more], "its parts")
     var l = first.withUnsafeBufferPointer { Hevc.look($0.baseAddress!, parts) }
-    check(l.isKey && l.begins && !l.leans && !l.isSpare && l.kind == 21 && l.parts.map { Array(first[$0]) } == [key, more] && l.size == key.count + more.count + 8 && l.sets.count == 3 && !l.fresh, "a key picture: \(l)")
+    check(l.isKey && l.begins && !l.isAside && !l.isSpare && l.kind == 21 && l.parts.map { Array(first[$0]) } == [key, more] && l.size == key.count + more.count + 8 && l.sets.count == 3 && !l.fresh && !l.isCut, "a key picture: \(l)")
     func what(_ a: [[UInt8]]) -> Hevc.Look { let d = a.flatMap { start + $0 }; return d.withUnsafeBufferPointer { Hevc.look($0.baseAddress!, Hevc.parts($0.baseAddress!, d.count, lengthSize: 0)) } }
-    l = what([aud, leaning]); check(l.leans && !l.isKey && !l.isSpare && l.begins, "one that leans on what was before")
-    l = what([spare]); check(l.isSpare && !l.leans && !l.isKey, "one that no other needs")
+    l = what([aud, leaning]); check(l.isAside && !l.isKey && !l.isSpare && l.begins, "one that leans on what was before")
+    l = what([spare]); check(l.isSpare && !l.isAside && !l.isKey, "one that no other needs")
     l = what([more]); check(!l.begins && l.isKey, "its beginning is missing")
-    l = what([over, key]); check(l.fresh && l.isKey, "after an end")
-    l = what([key, over]); check(!l.fresh, "before an end")
+    l = what([over, key]); check(l.fresh && l.isKey && l.isCut && !l.ends, "after an end")
+    l = what([key, over]); check(!l.fresh && l.ends && !l.isCut, "before an end")
+    l = what([[0x20, 0x01, 0xAC, 5, 6]]); check(l.isKey && l.isCut, "where two pieces were put together")
     check(what([aud, note]).kind == 63 && what([]).parts.isEmpty, "no picture at all")
     func long(_ a: [[UInt8]], _ n: Int) -> [UInt8] {
         var out: [UInt8] = []
@@ -1247,6 +1248,12 @@ do {
         }
         _ = Hevc.Sets.from(d)
     }
+
+    // A part is missing now and then, or it only says so
+    var seldom = Rumour(), always = Rumour(), stops = Rumour()
+    check((0..<900).allSatisfy { seldom.holds($0 % 7 == 0) == ($0 % 7 == 0) } && !seldom.holds(false), "one that's missing now and then")
+    let believed = (0..<900).filter { _ in always.holds(true) }.count; check(believed < 25, "a channel that says so of every picture is believed \(believed) times")
+    for _ in 0..<100 { _ = stops.holds(true) }; for _ in 0..<60 { _ = stops.holds(false) }; check(stops.holds(true), "when that's over it's believed again")
 
     // They're made in another order than they're shown in
     var o = Order<Int>(), shown: [Int] = []

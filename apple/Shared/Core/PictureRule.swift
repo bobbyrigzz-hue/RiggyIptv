@@ -33,6 +33,8 @@ struct PictureRule {
         case picture
         /// The phone's decoder is gone.
         case decoder
+        /// It doesn't answer any more: there has to be a new one.
+        case silent
     }
 
     /// More than the phone can make in time without its own decoder.
@@ -117,8 +119,15 @@ struct PictureRule {
         case .data: if failures >= 3 { waits(clock) }
         case .picture: waits(clock)
         case .decoder: waits(clock); if failures >= 3, !settled { anew = anew ?? true }
+        case .silent: waits(clock); if !settled { anew = anew ?? true }
         }
     }
+    /// One came to nothing that no other needs: the last one stays a moment longer, and that's all.
+    mutating func missed() { damaged += 1; fed = 0 }
+    /// One wasn't even given to the decoder.
+    mutating func spared() { skipped += 1 }
+    /// It stays with the decoder that it has now.
+    mutating func settles() { settled = true; anew = nil }
     /// The phone's decoder can't go on before the next key picture. FFmpeg's makes something of nearly everything, and goes on.
     private mutating func waits(_ clock: Double) {
         guard known, phone, awaits == nil else { return }

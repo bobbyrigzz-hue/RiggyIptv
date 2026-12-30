@@ -125,6 +125,17 @@ func look(from: Double, to: Double) -> Seen {
         }
     }
     // Films
+    for ext in ["mkv", "mp4"] {
+        await watch(e, "film in HEVC, \(ext)", "/movie/u/p/930.\(ext)", live: false, tone: 770)
+        if wanted("film in HEVC, \(ext)") {
+            for to in [300, 37, 593, 100] {
+                e.seek(toMs: to * 1000); await sleep(0.3)
+                let t = await until(12) { !e.isBuffering && e.isPlaying && abs(e.timeMs - to * 1000) < 3_000 }, from = hostNow(); await sleep(2); let seen = look(from: from, to: hostNow())
+                check(t != nil && t! < 3 && seen.stops == 0 && seen.still < 0.3, String(format: "film in HEVC, %@: at %d s after %.1f s, %@", ext, to, t ?? -1, seen.text))
+            }
+            check(e.facts?.byPhone == true && e.facts?.damagedPictures == 0, "film in HEVC, \(ext): nothing came to nothing: \(e.facts?.damagedPictures ?? -1)")
+        }
+    }
     await watch(e, "MP4 film", "/movie/u/p/100.mp4", live: false, tone: 550)
     await watch(e, "MKV film", "/movie/u/p/101.mkv", live: false, tone: 660)
     if wanted("languages") {
@@ -225,12 +236,41 @@ func look(from: Double, to: Double) -> Seen {
         let from = hostNow(); await sleep(14); let seen = look(from: from, to: hostNow()), h = SoundTap.shared.heard(tone: 440), f = e.facts; SoundTap.shared.listen(false); plain()
         check(h.top < 0.2 && h.holes <= 5 && seen.stops <= 1 && seen.silent < 0.9 && (f?.damagedSound ?? 0) > 1, String(format: "damaged %@: at most %.3f loud, %d holes, %d pieces damaged, %@", kind, h.top, h.holes, f?.damagedSound ?? -1, seen.text))
     }
+    // Channels in HEVC, as nearly all in 4K are, with a stand-in for the phone's decoder (phone.swift).
+    await watch(e, "4K in HEVC", "/live/u/p/35.ts", secs: 12)
+    if wanted("4K in HEVC"), let f = e.facts { check(f.byPhone && f.damagedPictures == 0 && f.skipped == 0 && f.renewed == 0, "4K in HEVC: nothing was damaged or left out: \(f.damagedPictures), \(f.skipped), \(f.renewed)") }
+    typealias Apple = VTDecompressionSession
+    struct Way { let name: String, manner: Apple.Manner, still: Double, shown: Double, hangs: ClosedRange<Int> }
+    for w in [Way(name: "says so", manner: .init(), still: 1.5, shown: 0.45, hangs: 0...0),
+              Way(name: "says nothing about it", manner: .init(lenient: true), still: 0.3, shown: 0.97, hangs: 0...0),
+              Way(name: "doesn't answer any more", manner: .init(silent: true), still: 3.2, shown: 0.4, hangs: 1...1),
+              Way(name: "doesn't come back", manner: .init(silent: true, blocks: true, back: false), still: 3.2, shown: 0.4, hangs: 1...1)] {
+        let name = "a damaged channel in HEVC, the decoder \(w.name)"
+        guard wanted(name) else { continue }
+        for id in [35, 21, 22] {
+            PhoneDecoder.fresh(); Apple.manner = w.manner; let was = Apple.counts
+            set("lose=\(id == 35 ? 0.0002 : 0.002)"); SoundTap.shared.listen(true, long: true); open(e, "/live/u/p/\(id).ts", live: true); _ = await until(25) { e.isPlaying }
+            let from = hostNow(), a = e.view.displayLayer.given.count; await sleep(30)
+            let seen = look(from: from, to: hostNow()), h = SoundTap.shared.heard(tone: 440), f = e.facts, now = Apple.counts, share = Double(e.view.displayLayer.given.count - a) / 30 / (id == 35 ? 50 : 25); SoundTap.shared.listen(false); plain()
+            check(seen.stops == 0 && seen.silent < 0.9 && h.top < 0.2 && seen.still < w.still && share > w.shown && w.hangs.contains(PhoneDecoder.hangs) && now.made - was.made <= 3,
+                  String(format: "%@, channel %d: %@, the same picture for at most %.2f s, %.0f %% shown, %d decoders, %d broke, %d left behind, %d damaged, %d left out", name, id, seen.text, seen.still, share * 100, now.made - was.made, now.broke - was.broke, PhoneDecoder.hangs, f?.damagedPictures ?? -1, f?.skipped ?? -1))
+        }
+        Apple.manner = .init(); PhoneDecoder.fresh()
+    }
+    if wanted("the decoder is taken away") {
+        open(e, "/live/u/p/35.ts", live: true); _ = await until(25) { e.isPlaying }; await sleep(3)
+        Apple.manner.gone = true; await sleep(1.2); Apple.manner.gone = false
+        let from = hostNow(); await sleep(8); let seen = look(from: from, to: hostNow())
+        check(seen.stops == 0 && seen.silent < 0.1 && seen.still < 2.4 && e.facts?.byPhone == true, String(format: "the decoder is taken away for a second: %@, the same picture for at most %.2f s", seen.text, seen.still))
+    }
     // A phone that takes longer for a picture than there is: the sound goes on all the same, and the picture as well as it can.
     if wanted("a slow phone") {
         for (toll, still) in [(0.026, 0.1), (0.09, 2.2)] where ProcessInfo.processInfo.environment["TOLL"].map { Double($0) == toll } ?? true {
-            RiggyEngine.toll = toll; SoundTap.shared.listen(true, long: true); open(e, "/live/u/p/32.ts", live: true); let t = await until(25) { e.isPlaying }
-            let from = hostNow(); await sleep(30); let seen = look(from: from, to: hostNow()), h = SoundTap.shared.heard(tone: 440), f = e.facts; SoundTap.shared.listen(false); RiggyEngine.toll = 0
-            check(t != nil && seen.stops == 0 && seen.silent < 0.1 && h.holes == 0 && seen.still < still, String(format: "a slow phone, %.0f ms for each of fifty a second: %@, the same picture for at most %.2f s, %d left out", toll * 1000, seen.text, seen.still, f?.skipped ?? -1))
+            for id in [32, 35] {
+                RiggyEngine.toll = toll; SoundTap.shared.listen(true, long: true); open(e, "/live/u/p/\(id).ts", live: true); let t = await until(25) { e.isPlaying }
+                let from = hostNow(); await sleep(30); let seen = look(from: from, to: hostNow()), h = SoundTap.shared.heard(tone: 440), f = e.facts; SoundTap.shared.listen(false); RiggyEngine.toll = 0
+                check(t != nil && seen.stops == 0 && seen.silent < 0.1 && h.holes == 0 && seen.still < still, String(format: "a slow phone, %.0f ms for each of fifty a second in %@: %@, the same picture for at most %.2f s, %d left out", toll * 1000, id == 35 ? "HEVC" : "H.264", seen.text, seen.still, f?.skipped ?? -1))
+            }
         }
     }
 }
@@ -243,13 +283,16 @@ func look(from: Double, to: Double) -> Seen {
     let e = RiggyEngine(), end = hostNow() + secs, from = hostNow()
     var did: [String] = [], steps = 0
     func opens() {
-        let live = r(3) > 0, path = live ? "/live/u/p/\([1, 2, 3, 5, 21, 23, 24, 25, 26, 27, 28, 29, 30, 32, 33, 99][r(16)]).ts" : ["/movie/u/p/100.mp4", "/movie/u/p/101.mkv", "/movie/u/p/901.mkv", "/movie/u/p/902.mkv"][r(4)]
+        let live = r(3) > 0, path = live ? "/live/u/p/\([1, 2, 3, 5, 21, 23, 24, 25, 26, 27, 28, 29, 30, 32, 33, 99, 35, 35, 22][r(19)]).ts" : ["/movie/u/p/100.mp4", "/movie/u/p/101.mkv", "/movie/u/p/901.mkv", "/movie/u/p/902.mkv", "/movie/u/p/930.mkv", "/movie/u/p/930.mp4"][r(6)]
         did.append(path); e.speaks = ["", "el", "fr"][r(3)]; e.open(URL(string: base + path)!, userAgent: "RiggyIPTV", referrer: "", live: live)
     }
     opens()
     while hostNow() < end {
         steps += 1
-        switch r(19) {
+        switch r(20) {
+        case 19:
+            let m: [VTDecompressionSession.Manner] = [.init(), .init(), .init(silent: true), .init(silent: true, blocks: true, back: false), .init(gone: true), .init(lenient: true), .init(cost: 0.03)]
+            VTDecompressionSession.manner = m[r(m.count)]; if r(2) == 0 { PhoneDecoder.fresh() }; did.append("decoder \(VTDecompressionSession.manner)")
         case 17: let q = ["lose=0.004", "lose=0", "line=0.6", "line=0", "parts=4&uneven=2", "parts=0", "hold=3", "hold=0", "livedrop=3", "livedrop=0"][r(10)]; did.append(q); set(q)
         case 18: RiggyEngine.toll = [0, 0, 0.03][r(3)]; did.append("toll \(RiggyEngine.toll)")
         case 0, 1, 2, 3: opens()
@@ -268,7 +311,7 @@ func look(from: Double, to: Double) -> Seen {
         await sleep([0, 0.01, 0.05, 0.2, 0.7, 2.5][r(6)])
         if did.count > 40 { did.removeFirst(did.count - 40) }
     }
-    set("limit=1&lose=0&line=0&parts=0&hold=0&livedrop=0"); RiggyEngine.toll = 0; e.setBackgrounded(false); e.rate = 1; e.evens = false; e.later = 0; e.close = false; e.speaks = ""
+    set("limit=1&lose=0&line=0&parts=0&hold=0&livedrop=0"); RiggyEngine.toll = 0; VTDecompressionSession.manner = .init(); e.setBackgrounded(false); e.rate = 1; e.evens = false; e.later = 0; e.close = false; e.speaks = ""
     e.stop(); await sleep(1.5); SoundTap.shared.listen(true); open(e, "/movie/u/p/101.mkv", live: false)
     let t = await until(25) { e.isPlaying }, a = hostNow(); await sleep(5)
     let seen = look(from: a, to: hostNow()), h = SoundTap.shared.heard(tone: 660); SoundTap.shared.listen(false)

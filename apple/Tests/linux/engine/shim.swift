@@ -60,7 +60,8 @@ func os_proc_available_memory() -> Int { 1 << 30 }
 final class AVAudioSession { static let one = AVAudioSession(); static func sharedInstance() -> AVAudioSession { one }; nonisolated(unsafe) static var delay = 0.01; var outputLatency: Double { Self.delay } }
 enum Spots { static func read(_ b: CVPixelBuffer) -> [UInt8]? { nil } }
 
-final class CMFormat {}
+final class CMFormat { var sets: [[UInt8]] = [] }
+typealias CMFormatDescription = CMFormat
 typealias CMVideoFormatDescription = CMFormat
 typealias CMAudioFormatDescription = CMFormat
 func CMVideoFormatDescriptionCreateForImageBuffer(allocator: Any?, imageBuffer: CVPixelBuffer, formatDescriptionOut: UnsafeMutablePointer<CMVideoFormatDescription?>) { formatDescriptionOut.pointee = CMFormat() }
@@ -68,9 +69,9 @@ struct AudioStreamBasicDescription { var mSampleRate: Float64, mFormatID: Int, m
 let kAudioFormatLinearPCM = 1, kAudioFormatFlagIsFloat = 1, kAudioFormatFlagIsPacked = 8
 func CMAudioFormatDescriptionCreate(allocator: Any?, asbd: UnsafePointer<AudioStreamBasicDescription>, layoutSize: Int, layout: Any?, magicCookieSize: Int, magicCookie: Any?, extensions: Any?, formatDescriptionOut: UnsafeMutablePointer<CMAudioFormatDescription?>) { formatDescriptionOut.pointee = CMFormat() }
 final class CMBlockBuffer { var data: [UInt8]; init(_ n: Int) { data = .init(repeating: 0, count: n) } }
-func CMBlockBufferCreateWithMemoryBlock(allocator: Any?, memoryBlock: Any?, blockLength: Int, blockAllocator: Any?, customBlockSource: Any?, offsetToData: Int, dataLength: Int, flags: UInt32, blockBufferOut: UnsafeMutablePointer<CMBlockBuffer?>) { blockBufferOut.pointee = CMBlockBuffer(blockLength) }
-func CMBlockBufferReplaceDataBytes(with p: UnsafeRawPointer, blockBuffer: CMBlockBuffer, offsetIntoDestination: Int, dataLength: Int) -> Int32 { blockBuffer.data.withUnsafeMutableBytes { $0.baseAddress!.advanced(by: offsetIntoDestination).copyMemory(from: p, byteCount: dataLength) }; return 0 }
-final class CMSampleBuffer { let at: Double, lasts: Double; init(_ at: Double, _ lasts: Double) { self.at = at; self.lasts = lasts } }
+@discardableResult func CMBlockBufferCreateWithMemoryBlock(allocator: Any?, memoryBlock: Any?, blockLength: Int, blockAllocator: Any?, customBlockSource: Any?, offsetToData: Int, dataLength: Int, flags: UInt32, blockBufferOut: UnsafeMutablePointer<CMBlockBuffer?>) -> Int32 { blockBufferOut.pointee = CMBlockBuffer(blockLength); return 0 }
+@discardableResult func CMBlockBufferReplaceDataBytes(with p: UnsafeRawPointer, blockBuffer: CMBlockBuffer, offsetIntoDestination: Int, dataLength: Int) -> Int32 { blockBuffer.data.withUnsafeMutableBytes { $0.baseAddress!.advanced(by: offsetIntoDestination).copyMemory(from: p, byteCount: dataLength) }; return 0 }
+final class CMSampleBuffer: @unchecked Sendable { let at: Double, lasts: Double; var data: [UInt8] = [], format: CMFormat?; init(_ at: Double, _ lasts: Double) { self.at = at; self.lasts = lasts } }
 func CMSampleBufferCreateReadyWithImageBuffer(allocator: Any?, imageBuffer: CVPixelBuffer, formatDescription: CMVideoFormatDescription, sampleTiming: UnsafePointer<CMSampleTimingInfo>, sampleBufferOut: UnsafeMutablePointer<CMSampleBuffer?>) { sampleBufferOut.pointee = CMSampleBuffer(sampleTiming.pointee.presentationTimeStamp.seconds, 0) }
 func CMSampleBufferCreate(allocator: Any?, dataBuffer: CMBlockBuffer, dataReady: Bool, makeDataReadyCallback: Any?, refcon: Any?, formatDescription: CMAudioFormatDescription, sampleCount: Int, sampleTimingEntryCount: Int, sampleTimingArray: UnsafePointer<CMSampleTimingInfo>, sampleSizeEntryCount: Int, sampleSizeArray: UnsafePointer<Int>, sampleBufferOut: UnsafeMutablePointer<CMSampleBuffer?>) {
     sampleBufferOut.pointee = CMSampleBuffer(sampleTimingArray.pointee.presentationTimeStamp.seconds, sampleTimingArray.pointee.duration.seconds * Double(sampleCount))

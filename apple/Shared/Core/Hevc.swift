@@ -41,15 +41,17 @@ enum Hevc {
         var begins = false
         /// Descriptions that came along with it.
         var sets: [Range<Int>] = []
-        /// What came before has ended: this one and all after it stand by themselves.
-        var fresh = false
+        /// What came before has ended, or it all ends with this one: what comes then stands by itself.
+        var fresh = false, ends = false
 
         /// A whole picture: a decoder can begin with it.
         var isKey: Bool { (16...21).contains(kind) }
-        /// It's shown before the key picture that it comes after, and leans on what was before that.
-        var leans: Bool { kind == 8 || kind == 9 }
         /// No other picture needs it.
         var isSpare: Bool { kind < 16 && kind % 2 == 0 }
+        /// It's shown before the key picture that it comes after, and only others like it need it. Most of them lean on what was before that.
+        var isAside: Bool { (6...9).contains(kind) }
+        /// A key picture where two pieces were put together: those beside it can't be made.
+        var isCut: Bool { (16...18).contains(kind) || fresh && isKey }
     }
     static func look(_ p: UnsafePointer<UInt8>, _ all: [Range<Int>]) -> Look {
         var l = Look()
@@ -62,7 +64,7 @@ enum Hevc {
                 if l.parts.isEmpty { l.kind = kind; l.begins = p[r.lowerBound + 2] & 0x80 != 0 }
                 l.parts.append(r); l.size += r.count + 4
             case 32...34: l.sets.append(r)
-            case 36, 37: l.fresh = l.parts.isEmpty
+            case 36, 37: if l.parts.isEmpty { l.fresh = true } else { l.ends = true }
             default: break
             }
         }
@@ -170,6 +172,16 @@ enum Hevc {
             while take(1) == 0 { zeros += 1; if ranOutAt || zeros > 31 { ranOutAt = true; return 0 } }
             return (1 << zeros) - 1 + Int(take(zeros))
         }
+    }
+}
+
+/// Whether it's to be believed when a channel says of a picture that a part of it is missing. Some say so all the time.
+struct Rumour {
+    private var often = 0.0, doubted = false
+    mutating func holds(_ said: Bool) -> Bool {
+        often += ((said ? 1 : 0) - often) * 0.04
+        if often > 0.5 { doubted = true } else if often < 0.15 { doubted = false }
+        return said && !doubted
     }
 }
 

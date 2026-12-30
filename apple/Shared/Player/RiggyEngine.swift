@@ -481,6 +481,8 @@ private final class Session {
     private var _leftOut = 0
     /// There's no room for more: it waits until some of it is played.
     private var _brim = false
+    /// The phone's decoder has pictures that haven't come out yet.
+    private var _underWay = false
     var tooSlow: (needs: Double, comes: Double)? {
         locked { let now = ticking(); return _rule.stopped(since: now) >= 2 && _flow.slow(clock: now) ? _flow.speeds(clock: now) : nil }
     }
@@ -1089,25 +1091,40 @@ private final class Session {
     private func videoLoop() {
         guard let st = stream(vIndex), let par = st.pointee.codecpar else { return }
         // These two the phone's own decoder makes, one after another. For the others FFmpeg's take as many hands as there are.
-        let known = par.pointee.codec_id == AV_CODEC_ID_H264 || par.pointee.codec_id == AV_CODEC_ID_HEVC
+        let hevc = par.pointee.codec_id == AV_CODEC_ID_HEVC, known = hevc || par.pointee.codec_id == AV_CODEC_ID_H264
         // Channels don't always say which pictures are whole. (In a file each part has its length before it, and the first byte is 1.)
         let unmarked = par.pointee.codec_id == AV_CODEC_ID_H264 && !(par.pointee.extradata_size > 0 && par.pointee.extradata?.pointee == 1)
         /// Something went into the decoder since it was made or emptied.
         var used = false
         var rule = PictureRule(known: known, large: Int(par.pointee.width) * Int(par.pointee.height) > 1920 * 1200)
+        let hands = Int32(max(2, ProcessInfo.processInfo.activeProcessorCount - 1))
         var hw: UnsafeMutablePointer<AVBufferRef>?
-        var ctx = openCodec(st, hardware: true, hands: known ? 1 : 0, hw: &hw)
+        /// Pictures in HEVC, as in nearly every channel in 4K, go to the phone's decoder directly.
+        var direct = hevc && PhoneDecoder.isUsable, phone: PhoneDecoder?
+        var (sets, lengths) = hevc ? Hevc.Sets.from(Array(UnsafeBufferPointer(start: par.pointee.extradata, count: Int(par.pointee.extradata_size)))) : (Hevc.Sets(), 0)
+        /// Those that were made and wait for one that's shown earlier.
+        var order = Order<CVPixelBuffer>()
+        /// The next one lost a part on its way; and whether that can be believed.
+        var hurtNext = false, rumour = Rumour()
+        /// After one that came to nothing the decoder is given a few more before that's known. What it makes of those isn't shown, up to
+        /// the one that it begins again with.
+        var bad = false, good = 0
+        /// Where the last one belongs, and that everything ends with it.
+        var lastAt = 0.0, endsHere = false
+        var ctx = direct ? nil : openCodec(st, hardware: true, hands: known ? 1 : 0, hw: &hw)
         var sws: UnsafeMutablePointer<SwsContext>?
         var pool: CVPixelBufferPool?
         var poolSize = (0, 0)
         var framePtr = av_frame_alloc()
         defer {
+            // The next channel wants it.
+            phone?.leave(wait: 0.4)
             if ctx != nil { avcodec_free_context(&ctx) }
             if hw != nil { av_buffer_unref(&hw) }
             if let s = sws { sws_freeContext(s) }
             av_frame_free(&framePtr)
         }
-        guard ctx != nil, let frame = framePtr else { return }
+        guard direct || ctx != nil, let frame = framePtr else { return }
         var serial = vq.serial
         var flushedAtEnd = false
         var kind = (byPhone: false, interlaced: false), told = false, lastShown = 0.0, each = 0.0, counted = -1.0
@@ -1119,47 +1136,116 @@ private final class Session {
         func trouble(_ e: Int32) {
             rule.failed(e == AVERROR_UNKNOWN_VALUE ? .picture : e == AVERROR_EXTERNAL_VALUE ? .decoder : .data, clock: ticking())
         }
-        /// Everything that has come out of the decoder.
+        /// A picture that was made, to the screen with it if there's still time for that.
+        func show(_ t: Double, byPhone: Bool, interlaced: Bool, _ picture: () -> CVPixelBuffer?) {
+            let k = (byPhone: byPhone, interlaced: interlaced), clock = ticking()
+            if !told || k != kind { told = true; kind = k; locked { _facts.byPhone = k.byPhone; _facts.interlaced = k.interlaced } }
+            if let d = locked({ _dropBefore }), t < d - 0.05 { return }
+            let moved = locked { () -> Double in _facts.meant = t; _facts.shown = t - _later; return t - _later }
+            // Its time is over: now and then one all the same, so that something moves.
+            if clock - lastShown < 0.2, clockStarted, let now = place(), moved < now - 0.1 { locked { _facts.skipped += 1 }; return }
+            guard let pb = picture() else { return }
+            lastShown = ticking()
+            enqueueVideo(pb, at: moved, serial: serial)
+        }
+        /// Everything that has come out of FFmpeg's decoder.
         func emit() {
             var wrong = 0
             while !abort.isSet, let vctx = ctx {
                 let e = avcodec_receive_frame(vctx, frame)
-                if e == AVERROR_EAGAIN_VALUE || e == AVERROR_EOF_VALUE { return }
+                if e == AVERROR_EAGAIN_VALUE || e == AVERROR_EOF_VALUE || abort.isSet { return }
                 if e < 0 { trouble(e); wrong += 1; if wrong > 8 { return }; continue }
                 defer { av_frame_unref(frame) }
-                // 8: AV_FRAME_FLAG_INTERLACED
-                let k = (byPhone: frame.pointee.format == AV_PIX_FMT_VIDEOTOOLBOX.rawValue, interlaced: frame.pointee.flags & 8 != 0)
-                if !told || k != kind { told = true; kind = k; locked { _facts.byPhone = k.byPhone; _facts.interlaced = k.interlaced } }
+                let byPhone = frame.pointee.format == AV_PIX_FMT_VIDEOTOOLBOX.rawValue
                 rule.large = Int(frame.pointee.width) * Int(frame.pointee.height) > 1920 * 1200
-                let clock = ticking()
-                rule.came(byPhone: k.byPhone, clock: clock)
+                rule.came(byPhone: byPhone, clock: ticking())
                 let pts = frame.pointee.best_effort_timestamp != NOPTS ? frame.pointee.best_effort_timestamp : frame.pointee.pts
                 guard let t = seconds(pts, st) else { continue }
-                if let d = locked({ _dropBefore }), t < d - 0.05 { continue }
-                let moved = locked { () -> Double in _facts.meant = t; _facts.shown = t - _later; return t - _later }
-                // Its time is over: now and then one all the same, so that something moves.
-                if clock - lastShown < 0.2, clockStarted, let now = place(), moved < now - 0.1 { locked { _facts.skipped += 1 }; continue }
-                guard let pb = pixelBuffer(frame, &sws, &pool, &poolSize) else { continue }
-                lastShown = ticking()
-                enqueueVideo(pb, at: moved, serial: serial)
+                // 8: AV_FRAME_FLAG_INTERLACED
+                show(t, byPhone: byPhone, interlaced: frame.pointee.flags & 8 != 0) { pixelBuffer(frame, &sws, &pool, &poolSize) }
             }
+        }
+        /// What the phone's decoder has done by now. Doesn't wait longer than that for it.
+        func collect(_ wait: Double = 0) {
+            guard let d = phone else { return }
+            for m in d.take(wait: wait) where !abort.isSet && vq.serial == serial {
+                if bad { if m.number < good { continue }; bad = false }
+                if let pb = m.picture {
+                    rule.large = d.shape.width * d.shape.height > 1920 * 1200
+                    rule.came(byPhone: true, clock: ticking())
+                    for o in order.add(pb, at: m.at, waiting: d.shape.waiting) { show(o.at, byPhone: true, interlaced: false) { o.what } }
+                } else if m.error != 0 {
+                    let gone = PhoneDecoder.isGone(m.error)
+                    note("a picture\(m.spare ? " that isn't needed" : "") at \(String(format: "%.2f", m.at)) came to nothing: \(m.error)")
+                    if m.spare, !gone { rule.missed(); continue }
+                    bad = true; good = .max
+                    rule.failed(gone ? .silent : .picture, clock: ticking())
+                }
+            }
+            each = d.each
+            locked { _underWay = d.underWay > 0 }
+        }
+        /// Nothing comes any more that would be shown before these.
+        func showRest() { for o in order.rest() where !abort.isSet && vq.serial == serial { show(o.at, byPhone: true, interlaced: false) { o.what } } }
+        /// It's left behind if it doesn't answer any more, with what it was given.
+        func isLost() -> Bool {
+            guard let d = phone, d.isStuck else { return false }
+            let atDamaged = d.isStuckAtDamaged
+            note("the phone's decoder doesn't answer any more\(atDamaged ? ", after a damaged picture" : "")")
+            PhoneDecoder.wasStuck(atDamaged: atDamaged)
+            d.leave(wait: 0); phone = nil; locked { _underWay = false }
+            rule.failed(.silent, clock: ticking())
+            showRest()
+            return true
+        }
+        /// All that it still has comes out, and is shown.
+        func settle(_ most: Double) {
+            let from = ticking()
+            while let d = phone, d.underWay > 0, !abort.isSet, vq.serial == serial, ticking() - from < most { collect(0.01) }
+            collect()
+            showRest()
         }
 
         while !abort.isSet {
             guard let (pkt, s) = vq.pop() else {
+                if direct { collect(); _ = isLost() }
                 checkUnderrun()
-                if vq.isDrained && !flushedAtEnd, let vctx = ctx {
+                if vq.isDrained && !flushedAtEnd {
                     flushedAtEnd = true
-                    avcodec_send_packet(vctx, nil); emit(); avcodec_flush_buffers(vctx)
+                    if direct { settle(1) } else if let vctx = ctx { avcodec_send_packet(vctx, nil); emit(); avcodec_flush_buffers(vctx) }
                     maybeStartClock(force: aIndex < 0 || aq.isDrained)
                 }
                 continue
             }
             var p: UnsafeMutablePointer<AVPacket>? = pkt
             defer { av_packet_free(&p) }
-            if s != serial { serial = s; if let ctx { avcodec_flush_buffers(ctx) }; flushedAtEnd = false; ahead = []; rule.begins(at: ticking()); used = false }
+            if s != serial {
+                serial = s; flushedAtEnd = false; ahead = []; rule.begins(at: ticking()); used = false; hurtNext = false; endsHere = false
+                if let ctx { avcodec_flush_buffers(ctx) }
+                phone?.forget(); order = Order(); bad = false; good = 0; locked { _underWay = false }
+            }
+            let clock = ticking(), size = Int(pkt.pointee.size)
+            var look: Hevc.Look?, hurt = hurtNext, refused = false
+            // The word that a part is missing comes with the picture before. (2: AV_PKT_FLAG_CORRUPT)
+            hurtNext = rumour.holds(pkt.pointee.flags & 2 != 0) && live
+            if hevc, let d = pkt.pointee.data {
+                let l = Hevc.look(d, Hevc.parts(d, size, lengthSize: lengths))
+                hurt = hurt || !(l.begins || l.parts.isEmpty)
+                if !hurt || !sets.isComplete { for r in l.sets { sets.take(Array(UnsafeBufferPointer(start: d + r.lowerBound, count: r.count))) } }
+                if direct, l.parts.isEmpty { continue }
+                look = l
+                // Those beside the next key picture can't be made.
+                if l.isCut || endsHere { rule.begins(at: clock) }
+                endsHere = l.ends
+                if direct, hurt, PhoneDecoder.isFrail {
+                    // It wouldn't come back from this one.
+                    note("a damaged picture is left out\(l.isSpare || l.isAside ? ", the others can do without it" : "")")
+                    if l.isSpare || l.isAside { rule.missed(); continue }
+                    rule.failed(.picture, clock: clock); refused = true
+                }
+            }
             // 1: AV_PKT_FLAG_KEY
-            let key = pkt.pointee.flags & 1 != 0 || (unmarked && pkt.pointee.data.map { WholePicture.h264($0, count: Int(pkt.pointee.size)) } == true), clock = ticking()
+            let key = !refused && (look.map(\.isKey) ?? (pkt.pointee.flags & 1 != 0 || (unmarked && pkt.pointee.data.map { WholePicture.h264($0, count: size) } == true)))
             let t = seconds(pkt.pointee.pts != NOPTS ? pkt.pointee.pts : pkt.pointee.dts, st)
             var behind = -1.0
             if let t, let now = place() { behind = now - (t - later) }
@@ -1171,16 +1257,36 @@ private final class Session {
             #endif
             if clock - counted > 0.5 { counted = clock; let (a, b, c) = (rule.damaged, rule.skipped, rule.renewed), one = each; locked { _facts.damagedPictures = a; _leftOut = b; _facts.renewed = c; _facts.each = one } }
             switch step {
-            case .skip: continue
+            case .skip:
+                if direct { collect(); _ = isLost() }
+                continue
             case .renew(let byPhone):
                 // What it still holds comes out first.
-                if let vctx = ctx { avcodec_send_packet(vctx, nil); emit() }
+                if direct { settle(0.3); phone?.leave(wait: 0.3); phone = nil } else if let vctx = ctx { avcodec_send_packet(vctx, nil); emit() }
                 avcodec_free_context(&ctx)
-                let hands = Int32(max(2, ProcessInfo.processInfo.activeProcessorCount - 1))
-                ctx = openCodec(st, hardware: byPhone, hands: byPhone ? 1 : hands, hw: &hw) ?? openCodec(st, hardware: false, hands: hands, hw: &hw)
+                direct = hevc && byPhone && PhoneDecoder.isUsable
+                if hevc, byPhone, !direct { rule.settles() }
+                if !direct { ctx = openCodec(st, hardware: byPhone && !hevc, hands: byPhone && !hevc ? 1 : hands, hw: &hw) ?? openCodec(st, hardware: false, hands: hands, hw: &hw) }
             case .begin:
-                if used, let vctx = ctx { avcodec_send_packet(vctx, nil); emit(); avcodec_flush_buffers(vctx) }
+                if direct { settle(0.3) } else if used, let vctx = ctx { avcodec_send_packet(vctx, nil); emit(); avcodec_flush_buffers(vctx) }
             case .make, .sparing: break
+            }
+            if direct, let look, let data = pkt.pointee.data {
+                if step == .sparing, look.isSpare { rule.spared(); continue }
+                if let d = phone, d.sets != sets, !d.take(sets) { settle(0.3); d.leave(wait: 0.3); phone = nil }
+                if phone == nil { phone = PhoneDecoder(sets); good = 0; bad = false }
+                if let d = phone {
+                    if step == .begin { good = d.number }
+                    let at = t ?? lastAt + 0.04; lastAt = at
+                    _ = d.give(data, look, at: at, hurt: hurt)
+                    collect()
+                    // A few at a time: more would only take up room.
+                    while let d = phone, d.underWay >= (d.shape.bits > 8 ? 3 : 4), !abort.isSet, vq.serial == serial { collect(0.02); if isLost() { break } }
+                    continue
+                }
+                // A kind that it doesn't know.
+                direct = false; rule.settles()
+                ctx = openCodec(st, hardware: false, hands: hands, hw: &hw)
             }
             guard let vctx = ctx else { return }
             used = true
@@ -1503,7 +1609,7 @@ private final class Session {
     /// Both halves as the clock's rule sees them; under `lock`.
     private func sides() -> (picture: ClockRule.Side, sound: ClockRule.Side) {
         // A picture is there for a moment too; `_lastVideo` is where that begins.
-        (ClockRule.Side(exists: vIndex >= 0, first: _firstVideo, last: _lastVideo + 0.02, waiting: vq.count > 0, full: _fullVideo, ended: vq.isDrained, gaps: _gapsVideo, read: _readTo),
+        (ClockRule.Side(exists: vIndex >= 0, first: _firstVideo, last: _lastVideo + 0.02, waiting: vq.count > 0 || _underWay, full: _fullVideo, ended: vq.isDrained, gaps: _gapsVideo, read: _readTo),
          ClockRule.Side(exists: aIndex >= 0, first: _firstAudio, last: _lastAudio, waiting: aq.count > 0, full: _fullAudio, ended: aq.isDrained, gaps: _gapsAudio, read: _readSound))
     }
 
