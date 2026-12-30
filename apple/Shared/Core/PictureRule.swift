@@ -129,6 +129,8 @@ struct PictureRule {
     mutating func missed() { damaged += 1; fed = 0 }
     /// One wasn't even given to the decoder.
     mutating func spared() { skipped += 1 }
+    /// FFmpeg's makes them for now.
+    mutating func soft() { phone = false; starts = false; fromKey = false; failures = 0; renewed += 1 }
     /// It can't go on, or begin, before there's a key picture.
     var isWaiting: Bool { awaits != nil }
     /// It stays with the decoder that it has now.

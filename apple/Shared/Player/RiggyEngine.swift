@@ -1329,7 +1329,10 @@ private final class Session {
             // A film begins again at a key picture before the place that was asked for: all up to there is made as fast as it goes.
             if let t, let d = locked({ _dropBefore }), t < d { behind = -1 }
             if let t, t <= seen { behind = -1 }
-            let step = rule.next(key: key, at: pkt.pointee.pts != NOPTS ? t : nil, behind: behind, clock: clock)
+            var step = rule.next(key: key, at: pkt.pointee.pts != NOPTS ? t : nil, behind: behind, clock: clock)
+            // No key picture for a long time, or none that's whole. The phone's decoder doesn't come back from one that has nothing to go by;
+            // FFmpeg's makes something of it.
+            if step == .begin, direct, !key { step = .renew(byPhone: false); rule.soft() }
             #if DEBUG
             if step != stepBefore { stepBefore = step; note(String(format: "%@ at %.2f, %.2f behind%@", "\(step)", t ?? 0, behind, key ? ", a key" : "")) }
             #endif

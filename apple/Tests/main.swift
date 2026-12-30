@@ -1056,6 +1056,11 @@ do {
             r.came(byPhone: by.last ?? true, clock: Double(i) + 0.2)
         }
         eq(by, large ? [true, true, true, true] : [true, true, false], "silent again and again: \(large ? "there's no other for 4K" : "FFmpeg's from then on")")
+        // No key picture for a long time: FFmpeg's makes what it can, and the phone's is asked again for 4K when there is one.
+        r = PictureRule(known: true, large: large); r.begins(at: 0)
+        check((1..<60).allSatisfy { r.next(key: false, at: Double($0) / 10, behind: -1, clock: Double($0) / 10) == .skip } && r.next(key: false, at: 6.1, behind: -1, clock: 6.1) == .begin, "without a key picture it begins after six seconds")
+        r.soft(); r.came(byPhone: false, clock: 6.2)
+        check(r.next(key: false, at: 7, behind: -1, clock: 8) == .make && { r.came(byPhone: false, clock: 8.1); return r.next(key: true, at: 9, behind: -1, clock: 9) }() == (large ? .renew(byPhone: true) : .make), "then with FFmpeg's until there's one")
         r = rule(large); r.settles(); r.failed(.silent, clock: 1); check(r.next(key: true, at: 2, behind: -1, clock: 2) == .begin, "it stays with what it has")
     }
     // Whole pictures in H.264, whether they're marked or not: IDR, I (7 and 2), P (5 and 0), B (6 and 1).
