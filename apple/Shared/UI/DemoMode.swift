@@ -166,7 +166,11 @@ struct DemoScreenRunner: ViewModifier {
         case "player", "channels", "playerup": watch(scenic)
         case "slow":
             let big = model.live.value?.channels.first { $0.name.hasPrefix("Wild Earth ") }
-            watch(big ?? scenic); await Self.rest(9); NotificationCenter.default.post(name: .demoTap, object: "slow")
+            watch(big ?? scenic); await Self.rest(3)
+            #if os(iOS)
+            for _ in 0..<160 where SelfTest.player?.versions.isEmpty != false { await Self.rest(0.25) }
+            #endif
+            await Self.rest(4); NotificationCenter.default.post(name: .demoTap, object: "slow")
         case "lips": watch(scenic); await Self.rest(9); NotificationCenter.default.post(name: .demoTap, object: "lips")
         case "details": watch(scenic); model.setEvenSound(true); await Self.rest(9); NotificationCenter.default.post(name: .demoTap, object: "details")
         case "sending": model.section = .playlists; model.sending = AppModel.Sending(tv: Pairing.television(model.pairingLink))

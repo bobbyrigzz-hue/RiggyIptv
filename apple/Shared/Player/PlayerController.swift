@@ -343,7 +343,7 @@ final class PlayerController: ObservableObject {
         // The picture comes first. (And when the app opens with a channel, its list comes after it.)
         repeat { try? await Task.sleep(nanoseconds: 700_000_000); if Task.isCancelled { return } } while model.liveShown.isLoading
         guard let ch = current.flatMap({ model.channel(for: $0.ref) }), let pool = model.liveShown.value?.channels else { return }
-        let found = await Task.detached(priority: .utility) { Versions.of(ch, in: pool) }.value.filter { !model.isRestricted($0.channel.ref) }
+        let found = await Task.detached(priority: .userInitiated) { Versions.of(ch, in: pool) }.value.filter { !model.isRestricted($0.channel.ref) }
         guard !Task.isCancelled, current?.ref.key == key, found.count > 1 else { return }
         versions = found
     }
