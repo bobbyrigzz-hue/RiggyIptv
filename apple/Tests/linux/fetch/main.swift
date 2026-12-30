@@ -82,6 +82,10 @@ test("the app is left") {
     let p = Fetcher.pieces(notes, of: file)
     return (a.end == nil && gaps.count >= 2 && p.isWhole && (try? Data(contentsOf: file, options: .mappedIfSafe)) == whole, a, ", \(gaps.count) parts were missing, \(p.isWhole ? "none now" : "\(p.gaps)")")
 }
+test("one at first, then more") {
+    // With 6 MB/s that would be half a minute.
+    let t = fetch("limit=4&rate=6e6", most: 1, during: [(1.0, { $0.most = 4 })]); return (t.end == .whole && t.same && t.open == 4 && t.took < 13, t, "")
+}
 test("fewer, and more again") {
     let t = fetch("limit=4&rate=2.5e7&linger=0.3", most: 4, during: [(1.0, { $0.most = 1 }), (2.5, { $0.most = 3 })]); return (t.end == .whole && t.same, t, "")
 }

@@ -44,7 +44,9 @@ final class Fetcher: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private var pieces: Pieces, lanes: [Lane] = [], timer: DispatchSourceTimer?, fd: Int32 = -1, over = false
     /// The server sends any part of it. Otherwise there's one connection, and it always begins at the beginning.
     private var anyPart = true
-    private var allowed: Int, taken: Int
+    private var allowed: Int
+    /// The provider doesn't let in more than that, as it turned out.
+    private var taken = Int.max
     /// Nothing is asked for before that. How often it was refused, was cut without bringing anything, or got an answer that doesn't fit,
     /// one after another.
     private var notBefore = 0.0, refusals = 0, cuts = 0, odd = 0
@@ -56,7 +58,7 @@ final class Fetcher: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     /// Both of the last are called on the main thread, and not any more after `stop`.
     init(_ request: URLRequest, file: URL, notes: URL, most: Int, onChange: @escaping (Now) -> Void, onEnd: @escaping (End) -> Void) {
         self.request = request; self.file = file; self.notes = notes; self.onChange = onChange; self.onEnd = onEnd
-        allowed = max(1, most); taken = allowed
+        allowed = max(1, most)
         pieces = Self.pieces(notes, of: file)
         super.init()
         hands.underlyingQueue = queue; hands.maxConcurrentOperationCount = 1
