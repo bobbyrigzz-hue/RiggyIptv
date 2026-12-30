@@ -306,7 +306,7 @@ struct CatchupScreen: View {
             MessageView(icon: "clock.arrow.circlepath", title: group == AppModel.all ? "No catch-up in this playlist" : "Nothing here",
                         text: group == AppModel.all ? "Your provider doesn't keep recordings for these channels." : "No channel in this category keeps recordings.", art: "clock")
         } else {
-            BigList(count: items.count, stamp: shelf.key, pulse: "\(model.settings.tidyNames)", height: inside ? ChannelLine.boxHeight : 62, insets: UIEdgeInsets(top: (inside ? 0 : 4) + SoftEdge.height, left: 0, bottom: 30, right: 0), clear: model.player != nil && !inside) { i in
+            BigList(count: items.count, stamp: shelf.key, pulse: "\(model.settings.tidyNames)", height: inside ? ChannelLine.boxHeight : 62, insets: UIEdgeInsets(top: inside ? 1 : 4 + SoftEdge.height, left: 0, bottom: 30, right: 0), clear: model.player != nil && !inside) { i in
                 if i < items.count { RecordingLine(model: model, channel: items[i], boxed: inside) }
             }
             .ignoresSafeArea(.container, edges: .bottom)

@@ -115,12 +115,21 @@ final class RowTable: UITableView {
     private(set) var busy = false
     /// Told what was to be seen of it before it became a good deal shorter.
     var resized: ((CGRect) -> Void)?
-    private var last = CGRect.zero
+    /// What was to be seen the last time its height was at rest. (On its way to another one it changes a little with every picture drawn.)
+    private var settled = CGRect.zero, height: CGFloat = 0, due: DispatchWorkItem?
     override func layoutSubviews() {
         busy = true; super.layoutSubviews(); busy = false
-        let was = last
-        last = bounds
-        if was.height - bounds.height > 60 { DispatchQueue.main.async { [weak self] in self?.resized?(was) } }
+        guard bounds.height != height else { if due == nil { settled = bounds }; return }
+        height = bounds.height
+        due?.cancel()
+        let w = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            let was = self.settled
+            self.due = nil; self.settled = self.bounds
+            if was.height - self.bounds.height > 60 { self.resized?(was) }
+        }
+        due = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: w)
     }
 }
 

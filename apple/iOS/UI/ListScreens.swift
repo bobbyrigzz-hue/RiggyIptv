@@ -25,9 +25,14 @@ struct ListShell: View {
             ZStack(alignment: wide ? .topTrailing : .topLeading) {
                 if on {
                     if !wide { Color.black.ignoresSafeArea() }
-                    Color.clear.frame(width: w, height: h).background { RoomLight(reach: 110).padding(-110) }.padding(place).accessibilityHidden(true)
+                    Color.clear.frame(width: w, height: h).background { light(wide) }.padding(place).accessibilityHidden(true)
                 }
-                pages.padding(wide ? .trailing : .top, !on ? 0 : wide ? w + 24 : small ? h + 14 : h)
+                pages
+                    .overlay(alignment: .top) {
+                        // A fine edge where the picture ends.
+                        if on, !wide { LinearGradient(colors: [.clear, Theme.hex(0xECE6E2, 0.35), .clear], startPoint: .leading, endPoint: .trailing).frame(height: 0.8).allowsHitTesting(false) }
+                    }
+                    .padding(wide ? .trailing : .top, !on ? 0 : wide ? w + 24 : small ? h + 14 : h)
                 if on { ListStage(width: w, small: small, wide: wide).padding(place).transition(.opacity) }
             }
             .frame(width: g.size.width, height: g.size.height)
@@ -42,6 +47,18 @@ struct ListShell: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false }
+    }
+
+    /// The light of the picture on what's around it. Beside the lists it begins softly, where they end.
+    private func light(_ wide: Bool) -> some View {
+        RoomLight(reach: 110)
+            .mask {
+                HStack(spacing: 0) {
+                    if wide { Color.clear.frame(width: 98); LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing).frame(width: 70) }
+                    Color.black
+                }
+            }
+            .padding(-110)
     }
 
     private var pages: some View {
@@ -218,7 +235,7 @@ struct ListMenu: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject private var downloads = DownloadManager.shared
     let go: (AppSection) -> Void
-    private static let lines: [AppSection] = [.favourites, .guide, .catchup, .downloads, .search, .settings]
+    private static let others: [AppSection] = [.favourites, .guide, .catchup, .downloads, .search, .settings]
 
     var body: some View {
         VStack(spacing: 0) {
@@ -236,18 +253,29 @@ struct ListMenu: View {
     }
 
     private var list: some View {
-        SoftScroll(bars: false) {
-            VStack(spacing: 10) {
-                OfflineNote()
-                EndingNote().frame(maxWidth: .infinity, alignment: .leading)
-                if let last { ResumeStrip(line: last) }
-                ForEach([AppSection.live, .movies, .series]) { banner($0) }
-                VStack(spacing: 7) { ForEach(Self.lines) { line($0) } }
+        GeometryReader { g in
+            // A phone held sideways has room for all of it side by side.
+            let two = g.size.width > 620 && g.size.height < 480
+            SoftScroll(bars: false) {
+                VStack(spacing: 10) {
+                    OfflineNote()
+                    EndingNote().frame(maxWidth: .infinity, alignment: .leading)
+                    if two { HStack(alignment: .top, spacing: 12) { big; lines } } else { big; lines }
+                }
+                .padding(.horizontal, 12).padding(.top, 2).padding(.bottom, two ? 12 : 34)
+                .frame(maxWidth: two ? 900 : 620).frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, 12).padding(.top, 2).padding(.bottom, 34)
-            .frame(maxWidth: 620).frame(maxWidth: .infinity)
         }
     }
+
+    private var big: some View {
+        VStack(spacing: 10) {
+            if let last { ResumeStrip(line: last) }
+            ForEach([AppSection.live, .movies, .series]) { banner($0) }
+        }
+    }
+
+    private var lines: some View { VStack(spacing: 7) { ForEach(Self.others) { line($0) } } }
 
     /// What was watched last, or comes next in a series; not what's on already.
     private var last: GoingOn? {
@@ -322,7 +350,6 @@ struct ListPage: View {
         Group { if parts { ListGroups(section: section) } else { SectionScreen(section: section) } }
             .listBar(section.title) {
                 if parts, section != .catchup { GroupOrderMenu(section: section) { managing = true } }
-                if section == .favourites, model.favouriteChannels.count > 1 { Button { model.sorting = true } label: { ListSign(icon: "arrow.up.arrow.down") }.accessibilityLabel("Change the order") }
                 if ![.settings, .playlists, .vpn, .recent].contains(section) { Gear() }
             }
             .navigationDestination(isPresented: $managing) { CategoryManagerView().screenBackground() }
@@ -592,7 +619,7 @@ private struct ListChannels: View {
             BigList(count: items.count, stamp: finder.found == nil ? shelf.key : "\(shelf.key)|\(finder.answered)", pulse: model.rowPulse(minute.now), height: ChannelLine.boxHeight,
                     tall: { Names.isHeading(items[$0].name) ? 42 : nil },
                     go: { model.placeOfPlaying(items) }, goKey: "\(shelf.key)|\(model.player == nil ? "" : model.nowPlayingKey)",
-                    insets: UIEdgeInsets(top: SoftEdge.height, left: 0, bottom: 30, right: 0)) { i in
+                    insets: UIEdgeInsets(top: shelf.items.count > 20 ? SoftEdge.height : 1, left: 0, bottom: 30, right: 0)) { i in
                 if i < items.count { ChannelLine(model: model, channel: items[i], context: items, beside: true, boxed: true, pulse: model.rowPulse(minute.now)) }
             }
             .ignoresSafeArea(.container, edges: .bottom)

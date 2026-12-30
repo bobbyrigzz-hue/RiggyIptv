@@ -174,6 +174,7 @@ struct PlayerView: View {
         }
         #if DEBUG
         .onReceive(NotificationCenter.default.publisher(for: .demoTap)) { n in
+            if n.object as? String == "stage" { return }
             if n.object as? String == "details" { details = true } else if n.object as? String == "lips" { c.moveSound(by: 150, everything: false); lips = true; controlsVisible = false }
             else if n.object as? String == "slow" { c.pretendStruggle(); controlsVisible = false } else { showChannels = true; controlsVisible = false }
         }
@@ -268,8 +269,10 @@ struct PlayerView: View {
     #endif
 
     private var screen: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
+        // Small, it's as large as its place is, also where that touches the edge of the screen.
+        let out: Edge.Set = mini ? [] : .all
+        return ZStack {
+            Color.black.ignoresSafeArea(edges: out)
             #if os(iOS)
             VolumeHost().frame(width: 1, height: 1).allowsHitTesting(false)
             // Both surfaces stay in place: VLC keeps its drawable, and picture in picture stays ready.
@@ -278,9 +281,9 @@ struct PlayerView: View {
                     .frame(width: g.size.width, height: g.size.height)
                     .scaleEffect(vlcFillScale(g.size))
             }
-            .ignoresSafeArea()
+            .ignoresSafeArea(edges: out)
             .clipped()
-            AVSurface(player: c.av, pip: c.pip, fill: c.fill).ignoresSafeArea().opacity(c.usingAV ? 1 : 0).allowsHitTesting(false)
+            AVSurface(player: c.av, pip: c.pip, fill: c.fill).ignoresSafeArea(edges: out).opacity(c.usingAV ? 1 : 0).allowsHitTesting(false)
             if c.usingAlt {
                 if c.altKind == .riggy {
                     if !mini && !c.fill && model.settings.roomLight {
@@ -291,9 +294,9 @@ struct PlayerView: View {
                         }
                         .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
                     }
-                    RiggySurface(engine: c.riggy, pip: c.pip, fill: c.fill && !mini, clear: !mini).ignoresSafeArea().allowsHitTesting(false)
+                    RiggySurface(engine: c.riggy, pip: c.pip, fill: c.fill && !mini, clear: !mini).ignoresSafeArea(edges: out).allowsHitTesting(false)
                 } else {
-                    MpvSurface(player: c.mpv).ignoresSafeArea().allowsHitTesting(false)
+                    MpvSurface(player: c.mpv).ignoresSafeArea(edges: out).allowsHitTesting(false)
                 }
             }
             // Until a film's first picture is there, its poster lights the room.

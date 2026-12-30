@@ -176,7 +176,8 @@ struct SoftEdge: View {
                 .frame(height: Self.height)
             Color.black
         }
-        .ignoresSafeArea()
+        // (Not at the top: under the system's own bar there's nothing to be seen either.)
+        .ignoresSafeArea(edges: [.horizontal, .bottom])
     }
 }
 

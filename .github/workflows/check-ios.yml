@@ -33,7 +33,7 @@ jobs:
         run: |
           sets=$(printf '%s' "$MESSAGE" | sed -n 's/.*\[sets: \([a-z ,]*\)\].*/\1/p' | head -1)
           names=$(printf '%s' "$MESSAGE" | sed -n 's/.*\[names: \([a-z0-9,]*\)\].*/\1/p' | head -1)
-          [ -n "$sets" ] || { [ "$GITHUB_REF_NAME" = riggy-2 ] && sets="test perf one,two three,wide box,ipad" || sets="one two three wide box"; }
+          [ -n "$sets" ] || { [ "$GITHUB_REF_NAME" = riggy-2 ] && sets="test perf one,two three,wide box,list,ipad,ipadlist" || sets="one two three wide box"; }
           echo "sets=$(printf '%s' "$sets" | tr -s ' ' '\n' | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
           echo "names=$names" >> "$GITHUB_OUTPUT"; echo "$sets / $names"
       - id: kept

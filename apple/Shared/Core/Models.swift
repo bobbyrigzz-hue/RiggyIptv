@@ -42,7 +42,7 @@ enum AppLayout: String, Codable, CaseIterable {
         switch self {
         case .modern: return "The menu and the categories stand at the side."
         case .classic: return "One row of big pictures, and channels with numbers you can type."
-        case .list: return "What you watch stays on top, and under it there's one simple list at a time, across the whole screen."
+        case .list: return "What you watch stays on top. Under it there's one list at a time, across the whole screen."
         }
     }
 }

@@ -6,6 +6,7 @@ RiggyIPTV has been redesigned from top to bottom.
 
 - A new look in black, brushed metal and red, with moving pictures for each part of the app
 - Classic box: a second layout with one row of big pictures, a numbered channel list and a keypad. Choose it in Settings, under Look
+- Simple list: a third layout. What you watch stays on top, and under it is one simple list at a time, across the whole screen
 - The TV guide is a timeline: swipe through the day, pinch to see more, tap a programme for details
 - Tidy names: a flag and a small 4K mark instead of codes in channel names. You can turn this off
 - One search for channels, movies, series and what's on tonight
@@ -45,7 +46,7 @@ RiggyIPTV has been redesigned from top to bottom.
 
 ## Promotional text
 
-A new look, a TV guide you can swipe through, and a second layout for people who like a classic TV box.
+A new look, a TV guide you can swipe through, and two more layouts: a classic TV box, and simple lists with the picture on top.
 
 ## If Apple asks about the camera
 
