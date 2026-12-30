@@ -12,6 +12,11 @@ let kVTInvalidSessionErr: OSStatus = -12903, kVTVideoDecoderMalfunctionErr: OSSt
 let kVTCouldNotCreateInstanceErr: OSStatus = -12907, kVTVideoDecoderUnsupportedDataFormatErr: OSStatus = -12910
 let kCVPixelFormatType_420YpCbCr8BiPlanarFullRange = 2, kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange = 3, kCVPixelFormatType_420YpCbCr10BiPlanarFullRange = 4
 let kCMBlockBufferAssureMemoryNowFlag: UInt32 = 1, kVTDecompressionPropertyKey_RealTime = "real"
+typealias CFData = Data
+enum CVAttachmentMode { case shouldPropagate }
+let kCVImageBufferTransferFunctionKey = "curve", kCVImageBufferTransferFunction_ITU_R_2100_HLG = "HLG", kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ = "PQ"
+let kCVImageBufferMasteringDisplayColorVolumeKey = "screen", kCVImageBufferContentLightLevelInfoKey = "level"
+func CVBufferSetAttachment(_ b: CVPixelBuffer, _ k: String, _ v: Any, _ m: CVAttachmentMode) {}
 struct VTDecodeFrameFlags: OptionSet { let rawValue: UInt32; static let _EnableAsynchronousDecompression = VTDecodeFrameFlags(rawValue: 1) }
 struct VTDecodeInfoFlags {}
 

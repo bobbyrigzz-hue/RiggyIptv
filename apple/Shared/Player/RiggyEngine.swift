@@ -1124,6 +1124,7 @@ private final class Session {
         /// Pictures in HEVC, as in nearly every channel in 4K, go to the phone's decoder directly.
         var direct = hevc && PhoneDecoder.isUsable, phone: PhoneDecoder?
         var (sets, lengths) = hevc ? Hevc.Sets.from(Array(UnsafeBufferPointer(start: par.pointee.extradata, count: Int(par.pointee.extradata_size)))) : (Hevc.Sets(), 0)
+        var light = Hevc.Light()
         /// Those that were made and wait for one that's shown earlier.
         var order = Order<CVPixelBuffer>()
         /// The next one lost a part on its way; and whether that can be believed.
@@ -1278,7 +1279,9 @@ private final class Session {
             if hevc, let d = pkt.pointee.data {
                 let l = Hevc.look(d, Hevc.parts(d, size, lengthSize: lengths))
                 hurt = hurt || !(l.begins || l.parts.isEmpty)
-                if !hurt || !sets.isComplete { for r in l.sets { sets.take(Array(UnsafeBufferPointer(start: d + r.lowerBound, count: r.count))) } }
+                func part(_ r: Range<Int>) -> [UInt8] { Array(UnsafeBufferPointer(start: d + r.lowerBound, count: r.count)) }
+                if !hurt || !sets.isComplete { for r in l.sets where sets.take(part(r)) { light = .init() } }
+                if l.isKey, !hurt, !l.notes.isEmpty { var new = Hevc.Light(); for r in l.notes { new.read(part(r)) }; if !new.isEmpty { light = new } }
                 if direct, l.parts.isEmpty { continue }
                 look = l
                 // Those beside the next key picture can't be made.
@@ -1327,6 +1330,7 @@ private final class Session {
                 if phone == nil { phone = PhoneDecoder(sets); good = 0; bad = false }
                 if let d = phone {
                     if step == .begin { good = d.number }
+                    d.light = light
                     let at = t ?? lastAt + 0.04; lastAt = at
                     if key { kept.clear() }
                     kept.add(pkt)

@@ -834,6 +834,9 @@ public final class AVSampleBufferAudioRenderer: NSObject, AVQueuedSampleBufferRe
 public final class AVSampleBufferRenderSynchronizer: NSObject { public var rate: Float = 0; public func setRate(_ r: Float, time: CMTime) {}; public func currentTime() -> CMTime { .zero }; public func addRenderer(_ r: any AVQueuedSampleBufferRendering) {}; public func removeRenderer(_ r: any AVQueuedSampleBufferRendering, at t: CMTime, completionHandler: ((Bool) -> Void)? = nil) {}; public var delaysRateChangeUntilHasSufficientMediaData = true }
 
 // The phone's own decoder
+public enum CVAttachmentMode { case shouldPropagate, shouldNotPropagate }
+public func CVBufferSetAttachment(_ b: CVBuffer, _ k: CFString, _ v: Any, _ m: CVAttachmentMode) {}
+public let kCVImageBufferTransferFunctionKey: CFString = "", kCVImageBufferTransferFunction_ITU_R_2100_HLG: CFString = "", kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ: CFString = "", kCVImageBufferMasteringDisplayColorVolumeKey: CFString = "", kCVImageBufferContentLightLevelInfoKey: CFString = ""
 public final class VTDecompressionSession {}
 public struct VTDecodeFrameFlags: OptionSet { public let rawValue: UInt32; public init(rawValue: UInt32) { self.rawValue = rawValue }; public static let _EnableAsynchronousDecompression = VTDecodeFrameFlags(rawValue: 1) }
 public struct VTDecodeInfoFlags: OptionSet { public let rawValue: UInt32; public init(rawValue: UInt32) { self.rawValue = rawValue } }

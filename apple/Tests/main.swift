@@ -1254,6 +1254,15 @@ do {
     let film = Hevc.Sets.from(box); check(film.lengthSize == 4 && film.sets == whole.sets, "at a film's")
     for n in 0..<box.count { _ = Hevc.Sets.from(Array(box.prefix(n))) }
     check(!Hevc.Sets.from(Array(box.prefix(90))).sets.isComplete && Hevc.Sets.from([]).lengthSize == 0, "one that's cut off")
+    // The light: the notes of two films in HDR, and nothing where there's nothing
+    var light = Hevc.Light(); check(light.isEmpty, "nothing said")
+    light.read(bytes("4e01900403e8019080")); light.read(bytes("4e01891833c286c41d4c0bb884d03e803d13404200989680000003003280"))
+    check(light.level == [3, 0xE8, 1, 0x90] && light.screen == bytes("33c286c41d4c0bb884d03e803d1340420098968000000032") && light.curve == nil, "how bright it gets: \(light)")
+    light = .init(); light.read(bytes("4e0193011280")); check(light.curve == 18 && !light.isEmpty, "in HLG after all")
+    let story = [UInt8](repeating: 0xFF, count: 9) + [9] + [UInt8](repeating: 0x41, count: 9 * 255 + 9)
+    light = .init(); light.read([0x4E, 1, 5] + story + [0x93, 1, 16, 0x80]); check(light.curve == 16, "after a long story: \(light)")
+    light = .init(); for n in 0..<12 { light.read(Array(bytes("4e0193011280").prefix(n))); light.read(Array(bytes("4e01900403e8019080").prefix(n))) }; light.read([0x4E, 1, 255, 255]); check(light.level != nil, "halves of them do no harm")
+    l = what([note, key]); check(l.notes.count == 1, "notes that come with a picture")
     // Noise is taken apart without harm
     var noise = SystemRandomNumberGenerator()
     for _ in 0..<300 {
@@ -1265,7 +1274,7 @@ do {
                 guard let p = b.baseAddress else { return }
                 let r = Hevc.parts(p, d.count, lengthSize: n), inside = r.allSatisfy { $0.lowerBound >= 0 && $0.upperBound <= d.count && $0.count > 2 }
                 check(inside, "parts of noise"); _ = Hevc.look(p, r)
-                for x in r { var s = Hevc.Sets(); s.take(Array(d[x])); _ = s.shape }
+                for x in r { var s = Hevc.Sets(), l = Hevc.Light(); s.take(Array(d[x])); _ = s.shape; l.read(Array(d[x])) }
             }
         }
         _ = Hevc.Sets.from(d)

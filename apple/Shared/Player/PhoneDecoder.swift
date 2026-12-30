@@ -20,7 +20,7 @@ final class PhoneDecoder: @unchecked Sendable {
     /// It isn't there at the moment, and may be again soon.
     static func isTaken(_ e: Int32) -> Bool { [kVTInvalidSessionErr, kVTVideoDecoderNotAvailableNowErr, kVTCouldNotCreateInstanceErr].contains(e) }
 
-    private struct Job { let number: Int, at: Double, spare: Bool, key: Bool, hurt: Bool; let sample: CMSampleBuffer; let format: CMVideoFormatDescription }
+    private struct Job { let number: Int, at: Double, spare: Bool, key: Bool, hurt: Bool, light: Hevc.Light; let sample: CMSampleBuffer; let format: CMVideoFormatDescription }
     private let cond = NSCondition()
     private var jobs: [Job] = [], done: [Int: Made] = [:]
     /// The next one that's given, and the next one to come out: they come out in the order in which they were given.
@@ -41,6 +41,15 @@ final class PhoneDecoder: @unchecked Sendable {
         let t = Thread { [self] in work() }
         t.name = "RiggyEngine.decoder"; t.qualityOfService = .userInitiated
         t.start()
+    }
+
+    /// What's said about their light beside the pictures, from the next one on.
+    var light = Hevc.Light()
+    private static func dress(_ p: CVPixelBuffer, _ l: Hevc.Light) {
+        if l.isEmpty { return }
+        if let c = l.curve, c == 18 || c == 16 { CVBufferSetAttachment(p, kCVImageBufferTransferFunctionKey, c == 18 ? kCVImageBufferTransferFunction_ITU_R_2100_HLG : kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ, .shouldPropagate) }
+        if let s = l.screen { CVBufferSetAttachment(p, kCVImageBufferMasteringDisplayColorVolumeKey, Data(s) as CFData, .shouldPropagate) }
+        if let s = l.level { CVBufferSetAttachment(p, kCVImageBufferContentLightLevelInfoKey, Data(s) as CFData, .shouldPropagate) }
     }
 
     /// The pictures are described in another way from the next one on. False if it can't go on with these.
@@ -90,7 +99,7 @@ final class PhoneDecoder: @unchecked Sendable {
         guard let sample else { return false }
         cond.lock()
         if there.isEmpty, jobs.isEmpty { quiet = Self.clock() }
-        jobs.append(Job(number: next, at: at, spare: look.isSpare || look.isAside, key: look.isKey, hurt: hurt, sample: sample, format: format)); next += 1
+        jobs.append(Job(number: next, at: at, spare: look.isSpare || look.isAside, key: look.isKey, hurt: hurt, light: light, sample: sample, format: format)); next += 1
         cond.broadcast(); cond.unlock()
         return true
     }
@@ -137,6 +146,7 @@ final class PhoneDecoder: @unchecked Sendable {
     }
 
     private func came(_ j: Job, _ status: OSStatus, _ picture: CVPixelBuffer?) {
+        if let picture { Self.dress(picture, j.light) }
         cond.lock()
         // It answers once for each, but better safe than sorry.
         if let one = there.keys.min(), there.removeValue(forKey: j.number) != nil {

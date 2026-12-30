@@ -39,8 +39,8 @@ enum Hevc {
         var kind: UInt8 = 63
         /// Its first part is there.
         var begins = false
-        /// Descriptions that came along with it.
-        var sets: [Range<Int>] = []
+        /// Descriptions that came along with it, and notes.
+        var sets: [Range<Int>] = [], notes: [Range<Int>] = []
         /// What came before has ended, or it all ends with this one: what comes then stands by itself.
         var fresh = false, ends = false
 
@@ -64,11 +64,46 @@ enum Hevc {
                 if l.parts.isEmpty { l.kind = kind; l.begins = p[r.lowerBound + 2] & 0x80 != 0 }
                 l.parts.append(r); l.size += r.count + 4
             case 32...34: l.sets.append(r)
+            case 39: l.notes.append(r)
             case 36, 37: if l.parts.isEmpty { l.fresh = true } else { l.ends = true }
             default: break
             }
         }
         return l
+    }
+
+    /// What a channel says in its notes about the light: that it's in HDR after all (in Europe that's often only said there), and what
+    /// the brightest of it is. The last two go to the screen the way they come.
+    struct Light: Equatable {
+        /// 18 is HLG, 16 is PQ.
+        var curve: UInt8?, screen: [UInt8]?, level: [UInt8]?
+        var isEmpty: Bool { curve == nil && screen == nil && level == nil }
+
+        mutating func read(_ note: [UInt8]) {
+            let d = plain(note, most: 6_000)
+            var at = 0
+            func number() -> Int? { var n = 0; while at < d.count { let x = Int(d[at]); at += 1; n += x; if x < 255 { return n } }; return nil }
+            // The last byte only says that it ends there.
+            while at + 2 < d.count, let kind = number(), let size = number(), at + size <= d.count {
+                let what = Array(d[at..<at + size]); at += size
+                switch kind {
+                case 137 where size == 24: screen = what
+                case 144 where size == 4: level = what
+                case 147 where size == 1: curve = what[0]
+                default: break
+                }
+            }
+        }
+    }
+
+    /// A part without its head and without the 3 that's put in after two zeros, where it could be taken for the beginning of another.
+    private static func plain(_ part: [UInt8], most: Int) -> [UInt8] {
+        var out: [UInt8] = [], zeros = 0
+        for x in part.dropFirst(2).prefix(most) {
+            if zeros >= 2, x == 3 { zeros = 0; continue }
+            zeros = x == 0 ? zeros + 1 : 0; out.append(x)
+        }
+        return out
     }
 
     /// What describes the pictures, in three kinds; there can be a few of each, told apart by a number.
@@ -145,19 +180,12 @@ enum Hevc {
         }
     }
 
-    /// Reads numbers of a few bits. After two zeros a 3 is put in where it could be taken for the beginning of another part.
+    /// Reads numbers of a few bits.
     private struct Bits {
         private let d: [UInt8]
         private var at = 0, ranOutAt = false
         var ranOut: Bool { ranOutAt }
-        init(_ part: [UInt8]) {
-            var out: [UInt8] = [], zeros = 0
-            for x in part.dropFirst(2).prefix(400) {
-                if zeros >= 2, x == 3 { zeros = 0; continue }
-                zeros = x == 0 ? zeros + 1 : 0; out.append(x)
-            }
-            d = out
-        }
+        init(_ part: [UInt8]) { d = plain(part, most: 400) }
         mutating func take(_ n: Int) -> UInt32 {
             var v: UInt32 = 0
             for _ in 0..<n {
