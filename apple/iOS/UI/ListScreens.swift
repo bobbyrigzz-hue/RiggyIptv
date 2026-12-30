@@ -34,6 +34,7 @@ struct ListShell: View {
                         if on, !wide { LinearGradient(colors: [.clear, Theme.hex(0xECE6E2, 0.35), .clear], startPoint: .leading, endPoint: .trailing).frame(height: 0.8).allowsHitTesting(false) }
                     }
                     .padding(wide ? .trailing : .top, !on ? 0 : wide ? w + 24 : small ? h + 14 : h)
+                    .environment(\.leftHalf, wide && on)
                 if on { ListStage(width: w, small: small, wide: wide).padding(place).transition(.opacity) }
             }
             .frame(width: g.size.width, height: g.size.height)

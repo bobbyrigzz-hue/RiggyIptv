@@ -398,14 +398,22 @@ struct FilmGrain: View {
 
 /// The app's background: black with a breath of red, darker towards the corners.
 struct FilmBackground: View {
+    @Environment(\.leftHalf) private var left
     var body: some View {
         ZStack {
-            Theme.background
-            RadialGradient(colors: [.clear, .black.opacity(0.55)], center: .init(x: 0.6, y: 0.35), startRadius: 160, endRadius: 760)
+            // The red comes in from the outer corner, so that nothing's to be seen of where the page ends beside the picture.
+            Theme.background.scaleEffect(x: left ? -1 : 1)
+            RadialGradient(colors: [.clear, .black.opacity(0.55)], center: .init(x: left ? 0.4 : 0.6, y: 0.35), startRadius: 160, endRadius: 760)
             FilmGrain(strength: 0.045)
         }
         .ignoresSafeArea()
     }
+}
+
+/// The page has only the left part of the screen; at its right there's the picture.
+private struct LeftHalfKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    var leftHalf: Bool { get { self[LeftHalfKey.self] } set { self[LeftHalfKey.self] = newValue } }
 }
 
 // MARK: a film's own page
