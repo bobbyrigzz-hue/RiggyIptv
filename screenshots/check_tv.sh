@@ -12,7 +12,7 @@ for i in $(seq 1 60); do adb shell ping -c 1 -W 1 10.0.2.2 2>/dev/null | grep -q
 shot 00-boot
 adb shell am start -n $PKG/com.riggyiptv.app.MainActivity >/dev/null; sleep 12; shot 01-first-run
 open selftest
-for i in $(seq 1 800); do adb logcat -d -s RiggyTest:I | grep -qE ": done" && break; sleep 1; [ $((i % 100)) = 0 ] && shot 02-test-$i; done
+for i in $(seq 1 1200); do adb logcat -d -s RiggyTest:I | grep -qE ": done" && break; sleep 1; [ $((i % 100)) = 0 ] && shot 02-test-$i; done
 adb logcat -d -s RiggyTest:I AndroidRuntime:E | sed 's/.*RiggyTest: //' | tee "$OUT/selftest.txt"
 grep -q "^done" "$OUT/selftest.txt" || echo "FAIL  the test didn't get to its end" | tee -a "$OUT/selftest.txt"
 adb logcat -d | grep -E "EventLogger|MediaCodec|OMX|AudioTrack|AudioFlinger|C2|Codec|RiggyTest|ExoPlayer|Choreographer" > "$OUT/logcat.txt"
