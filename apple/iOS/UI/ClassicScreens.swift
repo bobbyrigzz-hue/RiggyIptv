@@ -104,7 +104,10 @@ struct ClassicHome: View {
             let side = min(low ? g.size.height * 0.445 : g.size.height * 0.34, g.size.width * 0.58, 420)
             VStack(spacing: 0) {
                 top(low)
-                if !low { EndingNote().padding(.horizontal, 18).padding(.top, 12) }
+                if !low {
+                    OfflineNote().padding(.horizontal, 18).padding(.top, 12)
+                    EndingNote().padding(.horizontal, 18).padding(.top, 12)
+                }
                 Spacer(minLength: 0)
                 carousel(side, g.size.width, floor: side * (low ? 0.16 : 0.34))
                 name.padding(.top, low ? 0 : 2)

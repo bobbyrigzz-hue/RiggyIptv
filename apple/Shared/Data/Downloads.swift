@@ -85,6 +85,8 @@ final class DownloadManager: NSObject, ObservableObject {
     private var online = true
     /// There is, but it's mobile data, and that may not be used.
     private var onlyMobile = false
+    /// There's none at all: downloads are what can be watched.
+    @Published private(set) var noInternet = false
     /// Whether mobile data may be used, or only Wi-Fi.
     var onMobile = true { didSet { if onMobile != oldValue { looks(at: network.currentPath) } } }
 
@@ -178,6 +180,7 @@ final class DownloadManager: NSObject, ObservableObject {
 
     private func looks(at path: NWPath) {
         let any = path.status == .satisfied, was = online
+        if noInternet == any { noInternet = !any }
         online = any && (onMobile || !path.usesInterfaceType(.cellular)); onlyMobile = any && !online
         if online { if !was { resumeWaiting() } } else if onlyMobile, let (key, f) = own {
             f.stop(); own = nil; asker?.cancel()
@@ -894,6 +897,8 @@ extension DownloadManager {
 
 #if DEBUG
 extension DownloadManager {
+    /// For a picture of the home without internet.
+    func pretend(offline: Bool) { noInternet = offline }
     /// For a picture of the page: one that's being saved, one that waits, one that's there, and a series of which the last episode waits.
     func pretend(_ films: [Movie], _ episodes: [PlayItem]) {
         records = films.prefix(3).enumerated().map { i, m in

@@ -1,5 +1,31 @@
 import SwiftUI
 
+/// Without internet: what can be watched all the same.
+struct OfflineNote: View {
+    @EnvironmentObject var model: AppModel
+    @ObservedObject private var dl = DownloadManager.shared
+    var body: some View {
+        if dl.noInternet {
+            let n = dl.records.reduce(0) { $0 + ($1.isDone ? 1 : 0) }
+            Button { Knock.light(); model.section = .downloads } label: {
+                HStack(spacing: 13) {
+                    Image(systemName: "wifi.slash").font(.system(size: 16, weight: .semibold)).foregroundColor(Theme.amber)
+                        .frame(width: 40, height: 40).background(Circle().fill(Theme.amber.opacity(0.13)))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("No internet").font(.system(size: 15.5, weight: .semibold)).foregroundColor(.white)
+                        Text(n == 0 ? "What you see here was saved earlier" : n == 1 ? "One download is ready to watch" : "\(n) downloads are ready to watch").font(.system(size: 13.5)).foregroundColor(Theme.muted)
+                    }
+                    .lineLimit(1).minimumScaleFactor(0.85)
+                    Spacer(minLength: 0)
+                    if n > 0 { Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.dim) }
+                }
+                .padding(12).lacquer(18).contentShape(Rectangle())
+            }
+            .buttonStyle(CardButtonStyle()).disabled(n == 0)
+        }
+    }
+}
+
 /// Home: three big pictures, carry on with one tap, then your channels and what's new.
 struct HomeScreen: View {
     @EnvironmentObject var model: AppModel
@@ -29,6 +55,7 @@ struct HomeScreen: View {
             VStack(alignment: .leading, spacing: 30) {
                 // The three big cards and what you were watching fill the first screen.
                 VStack(spacing: 12) {
+                    OfflineNote()
                     EndingNote().frame(maxWidth: .infinity, alignment: .leading)
                     if wide {
                         let h = min(430, max(150, size.height - 74 - 12 - 14))
