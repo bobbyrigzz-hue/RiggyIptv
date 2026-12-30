@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Runs the app in the simulator: run_ios.py APP BASE_URL OUT_DIR SET [SET …] [--names home,live]
+"""Runs the app in the simulator: run_ios.py APP BASE_URL OUT_DIR SET [SET …] [--names home,live] [--ios 18]
 What it prints goes to run.log; the pictures go to OUT_DIR.
 Sets: test (the self test), damaged (only its part about damaged channels), downloads, lighter (a channel that comes in too slowly), following (the next episode of a series), simple (the Simple list look), away (another app is used meanwhile), closed (the app is ended in the middle of them), perf (a very large playlist), phone (or a third of it: one, two, three), wide, ipad, box, list, ipadbox, ipadlist, ipadwide (pictures of every screen; box and list are the other two looks),
 films (Home, a film's page and the Classic box's row, filmed), opening (the opening, stopped at a few points),
@@ -7,6 +7,8 @@ big (pictures with a very large, untidy playlist), small (the screens with most 
 import concurrent.futures, json, os, re, subprocess, sys, time, urllib.request
 app, base, out = sys.argv[1:4]
 args = sys.argv[4:]
+# The newest iOS that this Mac has, or the newest of an older kind.
+OLD = args.pop(args.index("--ios") + 1) if "--ios" in args else ""
 NAMES = set(args[args.index("--names") + 1].split(",")) if "--names" in args else None
 SETS = [a for a in args if not a.startswith("--") and (not NAMES or a != args[args.index("--names") + 1])]
 os.makedirs(out, exist_ok=True)
@@ -17,7 +19,7 @@ def sh(*a, check=True):
     return r.stdout
 types = json.loads(sh("xcrun", "simctl", "list", "devicetypes", "-j"))["devicetypes"]
 rts = [r for r in json.loads(sh("xcrun", "simctl", "list", "runtimes", "-j"))["runtimes"] if r.get("platform") == "iOS" and r.get("isAvailable")]
-rt = sorted(rts, key=lambda r: [int(x) for x in r["version"].split(".")])[-1]
+rt = sorted([r for r in rts if not OLD or r["version"].split(".")[0] == OLD], key=lambda r: [int(x) for x in r["version"].split(".")])[-1]
 ok = {d["identifier"] for d in rt.get("supportedDeviceTypes", [])}
 def pick(*w): return [t for t in types if t["identifier"] in ok and all(x in t["name"] for x in w)][-1]
 def newest(*names):
