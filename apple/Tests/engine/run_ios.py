@@ -4,7 +4,7 @@ What it prints goes to run.log; the pictures go to OUT_DIR.
 Sets: test (the self test), damaged (only its part about damaged channels), downloads, away (another app is used meanwhile), closed (the app is ended in the middle of them), perf (a very large playlist), phone (or a third of it: one, two, three), wide, ipad, box, ipadbox, ipadwide (pictures of every screen),
 films (Home, a film's page and the Classic box's row, filmed), opening (the opening, stopped at a few points),
 big (pictures with a very large, untidy playlist), small (the screens with most on them, on the smallest phone)."""
-import json, os, subprocess, sys, time, urllib.request
+import json, os, re, subprocess, sys, time, urllib.request
 app, base, out = sys.argv[1:4]
 args = sys.argv[4:]
 NAMES = set(args[args.index("--names") + 1].split(",")) if "--names" in args else None
@@ -133,9 +133,12 @@ def diary(u):
     d = os.path.join(container(u), "downloads.txt")
     print(open(d).read() if os.path.exists(d) else "no diary", flush=True)
     # And what iOS's own downloader has to say.
-    try: r = subprocess.run(["xcrun", "simctl", "spawn", u, "log", "show", "--style", "compact", "--last", "6m", "--predicate", 'process == "nsurlsessiond" AND (eventMessage CONTAINS "riggy" OR messageType == error)'], capture_output=True, text=True, timeout=120).stdout.split("\n")
+    try: r = subprocess.run(["xcrun", "simctl", "spawn", u, "log", "show", "--style", "compact", "--last", "6m", "--predicate", 'process == "nsurlsessiond" AND eventMessage CONTAINS "riggyiptv"'], capture_output=True, text=True, timeout=120).stdout.split("\n")
     except subprocess.TimeoutExpired: r = ["(its log can't be read)"]
-    for l in r[:12] + ["…"] + r[-25:]: print("   ", l[:260], flush=True)
+    last = ""
+    for l in [re.sub(r"<[0-9A-F-]{36}>", "", re.sub(r" (Df|E|I|Db|F) .*?background\]", "", l)) for l in r if l.startswith("20")][:140]:
+        if l[24:] != last: print("   ", l[11:290], flush=True)
+        last = l[24:]
 def away(u):
     """Another app is opened while ours has three films to save, and then ours again."""
     urllib.request.urlopen(base + "/_reset").read()
