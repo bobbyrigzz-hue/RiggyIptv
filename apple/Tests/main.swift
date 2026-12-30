@@ -1409,6 +1409,8 @@ do {
     eq(v.map(\.called), ["4K", "Full HD", "Normal"], "the kinds of picture of a film"); eq(v.map(\.movie.id), [uhd.id, full.id, plain.id], "one of each, and the one that was asked for")
     eq(Versions.of(again, in: all).map(\.movie.id), [uhd.id, full.id, again.id], "from another of its places too"); eq(Versions.of(off, in: all).first?.movie.id, off.id, "its own 4K")
     check(Versions.of(german, in: all).isEmpty && Versions.of(old, in: all).isEmpty && Versions.of(part, in: all).isEmpty && Versions.of(none, in: all).isEmpty, "not in another language, not another film")
+    let said = MediaExtras(genre: "Drama", cast: "Ava", director: "Lena", runtime: "2h", country: "IE", ageRating: "12", released: "2025", backdrop: "http://p/w", trailer: "x")
+    var some = MediaExtras(); some.runtime = "2h 1m"; var both = said; both.runtime = "2h 1m"; check(MediaExtras().or(said) == said && said.or(MediaExtras()) == said && some.or(said) == both, "what one of them doesn't say, the other does")
     for (g, t) in [("VOD | DE - ACTION", "DE"), ("EN | ACTION", "EN"), ("UK| NEW", "EN"), ("FILMS NL 4K", "NL"), ("4K MOVIES", ""), ("VIP 4K MOVIES", ""), ("Movies in English", ""), ("AR | FILMS", "AR")] { eq(Names.tongue(g), t, "the language of \(g)") }
 }
 

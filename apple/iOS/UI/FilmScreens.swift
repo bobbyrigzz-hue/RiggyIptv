@@ -391,7 +391,7 @@ struct FilmScreen: View {
         guard let other else { return first }
         var m = model.movieInfo[other.id] ?? other
         m.poster = m.poster.ifBlank(first.poster); m.plot = m.plot.ifBlank(first.plot); m.rating = m.rating.ifBlank(first.rating); m.year = m.year.ifBlank(first.year)
-        if m.extras.cast.isBlank && m.extras.backdrop.isBlank { m.extras = first.extras }
+        m.extras = m.extras.or(first.extras)
         return m
     }
     private func change(to v: FilmVersion) {

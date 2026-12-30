@@ -148,6 +148,13 @@ struct MediaExtras: Hashable {
         return URL(string: "https://www.youtube.com/watch?v=\(t)")
     }
 
+    /// What isn't said here, as it's said about the other: two versions of the same film.
+    func or(_ o: MediaExtras) -> MediaExtras {
+        var e = self
+        for k in [\MediaExtras.genre, \.cast, \.director, \.runtime, \.country, \.ageRating, \.released, \.backdrop, \.trailer] where e[keyPath: k].isBlank { e[keyPath: k] = o[keyPath: k] }
+        return e
+    }
+
     /// Reads the usual Xtream fields from a get_vod_info / get_series_info "info" block.
     static func from(_ info: J) -> MediaExtras {
         var e = MediaExtras()
