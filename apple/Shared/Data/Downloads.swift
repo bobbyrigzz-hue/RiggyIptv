@@ -2,6 +2,7 @@ import Foundation
 import Network
 #if os(iOS)
 import UIKit
+import UserNotifications
 #endif
 
 /// A movie or episode saved on the device for watching without internet.
@@ -45,7 +46,7 @@ final class DownloadManager: NSObject, ObservableObject {
     @Published private(set) var haste: [String: Haste] = [:]
 
     /// Handed over by the app delegate when iOS wakes the app for finished background downloads.
-    var backgroundCompletion: (() -> Void)?
+    var backgroundCompletion: (() -> Void)? { didSet { if backgroundCompletion != nil { wokenFor() } } }
 
     private static let sessionId = "com.riggyiptv.app.downloads"
     /// Those that iOS's downloader is at: one for the whole of a film, or one for each part that's missing.
@@ -60,6 +61,8 @@ final class DownloadManager: NSObject, ObservableObject {
     private var asker: Task<Void, Never>?
     /// The app isn't on the screen, or is about to leave it.
     private var away = false
+    /// What was finished since then.
+    private var finishedAway: [DownloadRecord] = []
     /// How fast the app was when it fetched one itself.
     private var ownSpeed = 0.0
     /// What iOS had brought when the app came back, and when that was.
@@ -81,8 +84,9 @@ final class DownloadManager: NSObject, ObservableObject {
     private var held: Bool { !holders.isEmpty }
     /// Something plays from the internet: that comes first, so there's only one connection for downloads.
     private var watching = Set<ObjectIdentifier>()
-    /// False until downloads that kept running while the app was closed are found again.
+    /// False until downloads that kept running while the app was closed are found again, and until then: those of iOS's that said they're over.
     private var ready = false
+    private var heard = Set<Int>()
     private var retries: [String: Int] = [:]
     /// How often a download got no connection, one time after another.
     private var refusals: [String: Int] = [:]
@@ -111,6 +115,8 @@ final class DownloadManager: NSObject, ObservableObject {
         }
         let cfg = URLSessionConfiguration.background(withIdentifier: Self.sessionId)
         cfg.isDiscretionary = false
+        // Otherwise it makes way for everything else on the line, and brings only a tenth of what it could (see `give`).
+        cfg.networkServiceType = .responsiveData
         cfg.sessionSendsLaunchEvents = true
         cfg.allowsCellularAccess = true
         session = URLSession(configuration: cfg, delegate: self, delegateQueue: OperationQueue.main)
@@ -128,31 +134,20 @@ final class DownloadManager: NSObject, ObservableObject {
         session.getAllTasks { [weak self] all in
             DispatchQueue.main.async {
                 guard let self else { return }
-                for case let t as URLSessionDownloadTask in all {
-                    if let key = Self.part(t).key, self.records.contains(where: { $0.id == key && !$0.isDone }) {
+                Self.trace("iOS has \(all.count): " + all.map { "\(Self.what($0)) state \($0.state.rawValue) \($0.countOfBytesReceived / 1_000_000) MB" }.joined(separator: ", "))
+                for case let t as URLSessionDownloadTask in all where !self.heard.contains(t.taskIdentifier) {
+                    if let key = Self.part(t).key, let i = self.records.firstIndex(where: { $0.id == key && !$0.isDone }) {
                         self.tasks[key, default: []].append(t)
                         self.progress[key] = -1
+                        self.records[i].queued = nil
                     } else {
-                        t.cancel()
+                        Self.stop(t)
                     }
                 }
                 self.placeLeftovers()
-                // Unfinished ones with no task were interrupted, and carry on now. Those that failed can be tried again by hand.
-                for i in self.records.indices where !self.records[i].isDone && !self.records[i].isQueued && self.tasks[self.records[i].id] == nil {
-                    let key = self.records[i].id
-                    if self.records[i].failure.isEmpty || self.resumeData(key) != nil {
-                        self.records[i].waitingForNetwork = true
-                        if self.records[i].failure.isEmpty { self.records[i].failure = "Paused. It will carry on when you're online." }
-                    }
-                }
-                self.save()
-                // It's only known in a moment whether somebody opened the app, or iOS did in the background.
-                DispatchQueue.main.asyncAfter(deadline: .now() + (self.away ? 1.5 : 0)) { [weak self] in
-                    guard let self else { return }
-                    self.ready = true
-                    self.resumeWaiting()
-                    if !self.away { self.comesBack() }
-                }
+                // Those that were finished while the app was closed say so in the next moment, before or after this. And it's only known then
+                // whether somebody opened the app, or iOS did in the background.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.begins() }
             }
         }
         #if os(iOS)
@@ -161,6 +156,28 @@ final class DownloadManager: NSObject, ObservableObject {
         NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in self?.leaves() }
         NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in self?.comesBack() }
         #endif
+    }
+
+    /// Everything that went on while the app was closed is known by now.
+    private func begins() {
+        for (key, all) in tasks {
+            // (Nothing more comes of one that's over.)
+            let left = all.filter { $0.state != .completed }
+            tasks[key] = left.isEmpty ? nil : left
+            if left.isEmpty { progress[key] = nil }
+        }
+        // Unfinished ones with no task were interrupted, and carry on now. Those that failed can be tried again by hand.
+        for i in records.indices where !records[i].isDone && !records[i].isQueued && !isRunning(records[i].id) {
+            guard records[i].failure.isEmpty || resumeData(records[i].id) != nil else { continue }
+            records[i].waitingForNetwork = true
+            if records[i].failure.isEmpty { records[i].failure = "Paused. It will carry on when you're online." }
+        }
+        ready = true; heard = []
+        Self.trace("begins, away \(away), iOS has \(tasks.map { "\($1.count) at \(brought($0) / 1_000_000) MB" })")
+        resumeWaiting()
+        if !away { comesBack() }
+        saysReady()
+        wokenFor()
     }
 
     // MARK: queries
@@ -319,11 +336,13 @@ final class DownloadManager: NSObject, ObservableObject {
     // MARK: fetched by iOS
 
     /// What a task of iOS's downloader brings: of which film, and which part of it if not the whole.
-    private static func part(_ t: URLSessionTask) -> (key: String?, span: Pieces.Span?) {
+    fileprivate static func part(_ t: URLSessionTask) -> (key: String?, span: Pieces.Span?) {
         guard let all = t.taskDescription?.split(separator: "\n").map(String.init), let key = all.first else { return (nil, nil) }
         let n = all.count > 1 ? all[1].split(separator: "-").compactMap { Int64($0) } : []
         return (key, n.count == 2 ? Pieces.Span(from: n[0], to: n[1]) : nil)
     }
+    /// Ends one on purpose: without its name nothing that it still says counts.
+    private static func stop(_ t: URLSessionDownloadTask) { t.taskDescription = nil; t.cancel() }
 
     private func send(_ all: [URLSessionDownloadTask], _ key: String) {
         // The task carries the record key so it can be matched again after the app restarts.
@@ -334,6 +353,8 @@ final class DownloadManager: NSObject, ObservableObject {
 
     /// iOS's downloader is to fetch it, or what's still missing of it: that goes on when the app is closed.
     private func give(_ rec: DownloadRecord, _ request: URLRequest, lanes: Int = 1) {
+        var request = request
+        request.networkServiceType = .responsiveData
         let p = Fetcher.pieces(Self.notes(rec.id), of: Self.partial(rec.id)), via = useDirect.contains(rec.id) ? direct : session!
         guard p.bytes > 0, !p.isWhole else { return p.isWhole ? complete(rec.id) : send([via.downloadTask(with: request)], rec.id) }
         send(p.gaps.prefix(max(1, lanes)).map { g in
@@ -347,7 +368,7 @@ final class DownloadManager: NSObject, ObservableObject {
 
     /// The app is about to leave the screen, for a moment or for good.
     private func leaves() {
-        away = true; cameBack = nil
+        away = true; cameBack = nil; eventsOver = false
         // (Where iOS's downloader doesn't manage it, the app goes on for as long as it may.)
         guard let (key, f) = own, let rec = record(key: key), let request = request(rec) else { return }
         #if os(iOS)
@@ -359,6 +380,7 @@ final class DownloadManager: NSObject, ObservableObject {
         let lanes = max(1, haste[key]?.lanes ?? 1)
         f.stop(); own = nil; asker?.cancel(); haste[key] = nil
         give(rec, request, lanes: lanes)
+        Self.trace("left with \(tasks[key]?.count ?? 0) for iOS")
         // If there are connections left it begins with the next ones as well: later on, in the background, iOS would let them wait.
         while tasks.values.reduce(0, { $0 + $1.count }) < lanes, let next = oldestQueued, resumeData(next.id) == nil, !useDirect.contains(next.id), let r = self.request(next) {
             starts(next.id)
@@ -374,7 +396,7 @@ final class DownloadManager: NSObject, ObservableObject {
     #endif
 
     private func comesBack() {
-        away = false
+        away = false; finishedAway = []
         #if os(iOS)
         lastingOver()
         #endif
@@ -398,7 +420,7 @@ final class DownloadManager: NSObject, ObservableObject {
     private func queueAgain(_ key: String) {
         let all = tasks[key] ?? []
         tasks[key] = nil; progress[key] = nil; haste[key] = nil
-        for t in all { t.cancel() }
+        for t in all { Self.stop(t) }
         if let i = records.firstIndex(where: { $0.id == key }) { records[i].queued = true }
         save()
     }
@@ -449,10 +471,10 @@ final class DownloadManager: NSObject, ObservableObject {
     }
     /// iOS woke the app for finished downloads: it wants to know when all is done.
     private func wokenFor() {
-        guard placing == 0, eventsOver else { return }
-        eventsOver = false
-        backgroundCompletion?()
-        backgroundCompletion = nil
+        guard ready, placing == 0, eventsOver, let done = backgroundCompletion else { return }
+        eventsOver = false; backgroundCompletion = nil
+        Self.trace("iOS may let the app sleep again")
+        done()
     }
     private var eventsOver = false
 
@@ -472,7 +494,8 @@ final class DownloadManager: NSObject, ObservableObject {
                 waits(key)
                 for task in all {
                     // (What iOS has of a single part can't be gone on with.)
-                    if Self.part(task).span != nil { task.cancel(); continue }
+                    if Self.part(task).span != nil { Self.stop(task); continue }
+                    task.taskDescription = nil
                     task.cancel(byProducingResumeData: { [weak self] data in
                         guard let data else { return }
                         DispatchQueue.main.async {
@@ -503,7 +526,7 @@ final class DownloadManager: NSObject, ObservableObject {
         if own?.key == key { own?.fetcher.stop(); own = nil; asker?.cancel() }
         let all = tasks[key] ?? []
         tasks[key] = nil; progress[key] = nil; haste[key] = nil; retries[key] = nil; refusals[key] = nil
-        for t in all { t.cancel() }
+        for t in all { Self.stop(t) }
         clearResumeData(key)
         try? FileManager.default.removeItem(at: Self.partial(key)); try? FileManager.default.removeItem(at: Self.notes(key))
     }
@@ -605,11 +628,27 @@ final class DownloadManager: NSObject, ObservableObject {
         retries[key] = nil
         addresses[key] = nil
         save()
+        if away, let r = record(key: key) { finishedAway.append(r) }
         startNext()
+        saysReady()
+    }
+
+    /// With the app closed, once all of them are there: that they are. (Where messages were allowed, for reminders; nobody is asked for this.)
+    private func saysReady() {
+        #if os(iOS)
+        guard ready, away, !isBusy, oldestQueued == nil, let last = finishedAway.last else { return }
+        let c = UNMutableNotificationContent()
+        c.title = "Ready to watch offline"
+        let name = MainActor.assumeIsolated { last.subtitle.isEmpty || last.ref.kind == .movie ? Tidy.film(last.title).title : last.subtitle.plainFacts }
+        c.body = finishedAway.count == 1 ? name : "\(name) and \(finishedAway.count - 1) more"
+        c.sound = .default; c.userInfo = ["page": "downloads"]
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "downloads", content: c, trigger: nil), withCompletionHandler: nil)
+        finishedAway = []
+        #endif
     }
 
     fileprivate func failed(key: String, message: String) {
-        for t in tasks[key] ?? [] { t.cancel() }
+        for t in tasks[key] ?? [] { Self.stop(t) }
         tasks[key] = nil
         progress[key] = nil; haste[key] = nil
         pendingExt[key] = nil
@@ -619,6 +658,7 @@ final class DownloadManager: NSObject, ObservableObject {
         }
         save()
         startNext()
+        saysReady()
     }
 
     fileprivate func updateProgress(key: String, written: Int64, expected: Int64) {
@@ -637,15 +677,20 @@ final class DownloadManager: NSObject, ObservableObject {
 extension DownloadManager: URLSessionDownloadDelegate {
     /// This one of iOS's tasks is over.
     private func over(_ t: URLSessionTask, _ key: String) {
+        if !ready { heard.insert(t.taskIdentifier) }
         tasks[key]?.removeAll { $0 === t }
         if tasks[key]?.isEmpty == true { tasks[key] = nil }
     }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+        // One that was ended on purpose has no name any more. (After a start this can come before it's known what is running, see `init`.)
         let (which, span) = Self.part(downloadTask)
-        guard let key = which, tasks[key]?.contains(where: { $0 === downloadTask }) == true else { return }
+        guard let key = which, record(key: key)?.isDone == false else { return }
         let status = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 200
         let bytes = (try? FileManager.default.attributesOfItem(atPath: location.path)[.size] as? Int64) ?? 0
+        Self.trace("iOS has fetched \(Self.what(downloadTask)), \(status), \(bytes / 1_000_000) MB, \(ready ? "" : "before it was asked, ")\(tasks[key]?.contains { $0 === downloadTask } == true ? "expected" : "not expected")")
+        // The app is at it itself by now: then only the whole of it is of any use.
+        if own?.key == key, status != 200 || bytes < 100_000 { return over(downloadTask, key) }
         if [401, 403, 429, 500, 502, 503, 509].contains(status), tryAgain(key) {
             // The account is still busy with the last stream: not a real refusal, so try again shortly.
             over(downloadTask, key)
@@ -671,7 +716,9 @@ extension DownloadManager: URLSessionDownloadDelegate {
         guard bytes >= 100_000 else { return failed(key: key, message: "The download didn't contain a video. Try again later.") }
         try? FileManager.default.removeItem(at: dest)
         do { try FileManager.default.moveItem(at: location, to: dest) } catch { return failed(key: key, message: "The video couldn't be saved. Check there's enough free space.") }
-        for t in tasks[key] ?? [] where t !== downloadTask { t.cancel() }
+        over(downloadTask, key)
+        if own?.key == key { own?.fetcher.stop(); own = nil; asker?.cancel() }
+        for t in tasks[key] ?? [] { Self.stop(t) }
         try? FileManager.default.removeItem(at: Self.partial(key)); try? FileManager.default.removeItem(at: Self.notes(key))
         finished(key: key, fileName: name, bytes: bytes)
     }
@@ -691,17 +738,19 @@ extension DownloadManager: URLSessionDownloadDelegate {
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        guard let error, let key = Self.part(task).key else { return }
-        // Stopped on purpose (cancelled, or waiting while something plays).
-        guard tasks[key]?.contains(where: { $0 === task }) == true else { return }
+        // (Not one that was ended on purpose: that has no name any more.)
+        guard let error, let key = Self.part(task).key, record(key: key)?.isDone == false else { return }
         over(task, key)
         let ns = error as NSError
+        Self.trace("iOS couldn't fetch \(Self.what(task)): \(ns.domain) \(ns.code)")
+        if own?.key == key { return }
         // Progress so far, if the server allows carrying on later.
         if Self.part(task).span == nil, let data = ns.userInfo[NSURLSessionDownloadTaskResumeData] as? Data, records.contains(where: { $0.id == key }) {
             interrupted(key: key, resume: data)
             return
         }
-        if ns.code == NSURLErrorCancelled { return }
+        // iOS ends them all when somebody swipes the app away.
+        if ns.code == NSURLErrorCancelled { if tasks[key] == nil, placing == 0 { interrupted(key: key, resume: nil) }; return }
         lastFailure = "\(ns.domain) \(ns.code) \(ns.userInfo[NSUnderlyingErrorKey] ?? "")"
         // Not a network problem: the background downloader itself gave up, so do this one directly.
         if ![NSURLErrorNotConnectedToInternet, NSURLErrorTimedOut, NSURLErrorNetworkConnectionLost, NSURLErrorCannotConnectToHost].contains(ns.code) { useDirect.insert(key) }
@@ -714,6 +763,24 @@ extension DownloadManager: URLSessionDownloadDelegate {
     func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
         eventsOver = true
         wokenFor()
+    }
+}
+
+extension DownloadManager {
+    #if DEBUG
+    /// What happened and when, over several starts of the app (Documents/downloads.txt).
+    static func trace(_ s: String) {
+        let f = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("downloads.txt")
+        let d = Data((String(format: "%.2f ", Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 1000)) + s + "\n").utf8)
+        if let h = try? FileHandle(forWritingTo: f) { h.seekToEndOfFile(); h.write(d); try? h.close() } else { try? d.write(to: f) }
+    }
+    #else
+    @inline(__always) static func trace(_ s: @autoclosure () -> String) {}
+    #endif
+    /// "a1b2 0-200"
+    static func what(_ t: URLSessionTask) -> String {
+        let n = part(t)
+        return "\(n.key.map { stableId($0).suffix(4) } ?? "one that was ended")" + (n.span.map { " \($0.from / 1_000_000)-\($0.to / 1_000_000)" } ?? "")
     }
 }
 

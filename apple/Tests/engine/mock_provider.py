@@ -20,7 +20,7 @@ list of categories, 2 with a line for each, 3 only when asked for the package, 4
 fast as it goes), the rest with three.
 "whole=1": a film only comes as a whole, "size=5": it's another file since then. "refuse=page": one connection too many gets a page with
 a few words, "refuse=oldest": the oldest is cut for it.
-GET /_stats  -> {"connections":…, "refused":…, "overlaps":…}     GET /_set?linger=1.5&drop=0
+GET /_stats  -> {"connections":…, "refused":…, "films": bytes sent of films, …}     GET /_set?linger=1.5&drop=0
 """
 import base64, datetime, json, os, random, re, secrets, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -30,7 +30,7 @@ port, media = int(sys.argv[1]), sys.argv[2]
 cfg = {"linger": 1.0, "drop": 0, "livedrop": 0, "limit": 1, "big": 0, "vip": 0, "down": 0, "hold": 0, "parts": 0, "uneven": 0, "line": 0, "lose": 0, "spoil": 0, "recount": 0, "shift": 0, "rate": 0, "first": 0, "full": 0, "whole": 0, "size": 0, "refuse": ""}
 lock = threading.Lock()
 active, released, tokens = [], [], {}
-stats = {"connections": 0, "refused": 0, "most": 0, "log": []}
+stats = {"connections": 0, "refused": 0, "most": 0, "films": 0, "log": []}
 TS = 188
 CATCHUP_SECS = 600   # length of catchup.ts
 
@@ -77,7 +77,7 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path); q = {k: v[0] for k, v in parse_qs(u.query).items()}; p = u.path
         if p == "/_stats": return self.js(stats | {"active": len(active)})
-        if p == "/_reset": stats.update(connections=0, refused=0, most=0, log=[]); return self.js(cfg)
+        if p == "/_reset": stats.update(connections=0, refused=0, most=0, films=0, log=[]); return self.js(cfg)
         if p == "/_set":
             for k, v in q.items(): cfg[k] = v if k == "refuse" else float(v)
             return self.js(cfg)
@@ -164,7 +164,7 @@ class H(BaseHTTPRequestHandler):
                 b = fh.read(min(65536, z - a - sent))
                 if not b: return
                 if cfg["drop"] and sent > cfg["drop"]: self.connection.close(); return
-                self.wfile.write(b); sent += len(b)
+                self.wfile.write(b); sent += len(b); stats["films"] += len(b)
                 rate = cfg["rate"] if sent >= (z - a) * cfg["first"] else cfg["full"]
                 if rate: due = max(due, time.time() - 0.1) + len(b) / rate; time.sleep(max(0, due - time.time()))
 

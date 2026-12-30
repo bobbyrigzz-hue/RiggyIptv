@@ -138,9 +138,36 @@ enum SelfTest {
         await set("linger=1")
     }
 
+    /// Three films are begun, and the app is left with one of them half done. Then whoever runs this ends the app (see `closed` in Tests/engine/run_ios.py).
+    private static func leaving(_ model: AppModel, _ films: [Movie]) async {
+        await set("limit=4&linger=0.3&rate=5e6")
+        let dl = DownloadManager.shared
+        for f in films[1...3] { model.download(PlayItem(ref: f.ref, title: f.name, image: f.poster)) }
+        let half = await until(40) { (dl.progress[films[1].ref.key] ?? 0) > 0.3 }
+        NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: nil); await sleep(4)
+        check(half != nil && dl.isBusy && films[1...3].allSatisfy { dl.record($0.ref)?.isDone == false }, "three films are begun, and the app is left with \(Int((dl.progress[films[1].ref.key] ?? 0) * 100)) % of the first")
+    }
+    /// The app is opened again after iOS has fetched the rest.
+    private static func returning(_ model: AppModel) async {
+        let dl = DownloadManager.shared, t = Date()
+        let all = await until(90) { dl.records.count == 3 && dl.records.allSatisfy { $0.isDone } }
+        let took = Date().timeIntervalSince(t)
+        _ = await until(20) { model.movies.value != nil }
+        var had = 0
+        if let d = try? await Http.data(server! + "/_stats"), let j = try? J.parse(d) { had = j["films"].int(0) }
+        let whole = Int(dl.totalBytes)
+        check(all != nil && had < whole * 11 / 10, "what iOS fetched while the app was closed is there: \(dl.records.filter { $0.isDone }.count) of \(dl.records.count) films after \(String(format: "%.1f", took)) s, \(had / 1_000_000) MB fetched for \(whole / 1_000_000) (\(dl.records.map { $0.failure }) {\(dl.lastFailure)})")
+        await set("limit=1&rate=0")
+        guard let r = dl.records.last else { return }
+        model.playDownload(r); await moving("a film that iOS finished plays")
+        player?.seek(toFraction: 0.8); await moving("skip near its end")
+        model.closePlayer()
+    }
+
     static func run(_ model: AppModel) async {
         guard let server else { return }
         Whereabouts.shared.start()
+        if DemoMode.value("-testOnly") == "returning" { await returning(model); note("done"); return }
         note("engine: \(model.settings.playerEngine)")
         riggy_log_to(file.deletingLastPathComponent().appendingPathComponent("ffmpeg.log").path)
         if let e = await model.saveXtream(editing: nil, name: "Test TV", server: server.replacingOccurrences(of: "http://", with: "Http://"), username: "u", password: "p", epgUrl: "") { note("FAIL  login: \(e)"); note("done"); return }
@@ -150,6 +177,7 @@ enum SelfTest {
         guard let chans = model.live.value?.channels, let films = model.movies.value?.movies, chans.count > 8, films.count > 5 else { note("FAIL  catalogue"); note("done"); return }
 
         if DemoMode.value("-testOnly") == "damaged" { await damaged(model, chans); note("done"); return }
+        if DemoMode.value("-testOnly") == "leaving" { await leaving(model, films); note("done"); return }
         if DemoMode.value("-testOnly") == "downloads" {
             model.playChannel(chans[0], context: chans); await moving("a channel")
             await downloads(model, films); note("done"); return

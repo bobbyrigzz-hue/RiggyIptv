@@ -7,6 +7,8 @@ import UserNotifications
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     /// Channel to open after a reminder was tapped (the app may still be starting).
     static var pendingChannelKey: String?
+    /// A message about finished downloads was tapped.
+    static var pendingDownloads = false
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         _ = DownloadManager.shared   // reconnect to downloads that ran while the app was closed
@@ -23,6 +25,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
         if let key = response.notification.request.content.userInfo["channel"] as? String {
             AppDelegate.pendingChannelKey = key
+            DispatchQueue.main.async { NotificationCenter.default.post(name: .riggyOpenChannel, object: nil) }
+        } else if response.notification.request.content.userInfo["page"] as? String == "downloads" {
+            AppDelegate.pendingDownloads = true
             DispatchQueue.main.async { NotificationCenter.default.post(name: .riggyOpenChannel, object: nil) }
         }
         completionHandler()
@@ -123,6 +128,7 @@ struct RootView: View {
 
     #if os(iOS)
     private func openReminderChannel() {
+        if AppDelegate.pendingDownloads { AppDelegate.pendingDownloads = false; model.section = .downloads }
         guard let key = AppDelegate.pendingChannelKey else { return }
         AppDelegate.pendingChannelKey = nil
         model.openChannel(key: key)
