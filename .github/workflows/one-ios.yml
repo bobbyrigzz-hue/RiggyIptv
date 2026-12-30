@@ -40,15 +40,25 @@ jobs:
     name: one (${{ matrix.mac }})
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 340
-    permissions: { contents: write }
+    permissions: { contents: write, actions: read }
     steps:
       - run: echo "${{ matrix.mac }}" > /tmp/mac.txt
-      # A run can have only one with this name.
+      # The first Mac leaves its mark. (GitHub used to refuse a second one of the same name, and doesn't any more.)
+      - name: Is another one at it?
+        id: free
+        continue-on-error: true
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" -q '[.artifacts[]|select(.name|startswith("mac"))]|length')" = 0
+      - if: steps.free.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with: { name: "mac-${{ matrix.mac }}", path: /tmp/mac.txt, retention-days: 5 }
+      # Two may have looked in the same moment.
       - name: Am I the first?
         id: first
+        if: steps.free.outcome == 'success'
         continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with: { name: mac, path: /tmp/mac.txt, retention-days: 5 }
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: sleep 6; test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" -q '[.artifacts[]|select(.name|startswith("mac"))|.name]|sort|first')" = "mac-${{ matrix.mac }}"
       - uses: actions/checkout@v4
         if: steps.first.outcome == 'success'
       # Fetching what's kept can hang for as long as the job may take; without it everything is just fetched anew.

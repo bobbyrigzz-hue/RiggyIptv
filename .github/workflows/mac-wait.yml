@@ -25,7 +25,7 @@ jobs:
           for i in $(seq 1 300); do
             s=$(gh api "repos/$R/actions/runs/$id" -q '.status+" "+(.conclusion//"")')
             # For TestFlight, and for the check on one Mac, every kind is asked for, and one is enough.
-            if [ "$(gh api "repos/$R/actions/runs/$id/artifacts" -q '[.artifacts[]|select(.name=="mac")]|length')" != 0 ]; then echo "a Mac has it"; exit 0; fi
+            if [ "$(gh api "repos/$R/actions/runs/$id/artifacts" -q '[.artifacts[]|select(.name|startswith("mac"))]|length')" != 0 ]; then echo "a Mac has it"; exit 0; fi
             if [[ "$s" == completed* ]]; then
               # A Mac job that never started has no steps.
               left=$(gh api "repos/$R/actions/runs/$id/jobs?per_page=50" -q '[.jobs[]|select((.labels|join(",")|test("^(macos|xcode)")) and .conclusion!="success" and .conclusion!="skipped" and (.steps|length)<=3)]|length')
