@@ -77,7 +77,10 @@ jobs:
             mkdir -p ~/tools && gh release download 2.44.1 -R yonaskolb/XcodeGen -p xcodegen.zip -D /tmp && unzip -qo /tmp/xcodegen.zip -d ~/tools
           fi
           ~/tools/xcodegen/bin/xcodegen generate
-          pod install > /tmp/pod.log 2>&1 || pod install --repo-update > /tmp/pod.log 2>&1 || (tail -30 /tmp/pod.log; exit 1)
+          # It can stand still for as long as the job may take.
+          pods() { perl -e 'alarm shift; exec @ARGV' "$1" pod install $2 > /tmp/pod.log 2>&1; }
+          pods 240 || pods 240 || pods 600 --repo-update || (tail -30 /tmp/pod.log; exit 1)
+          date
           wait $core || { cat /tmp/core.log; exit 1; }
           tail -3 /tmp/core.log
       - name: Build for the simulator
