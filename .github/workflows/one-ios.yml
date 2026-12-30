@@ -68,25 +68,30 @@ jobs:
         with: { path: /tmp/spm, key: "ios-packages-${{ hashFiles('apple/project.yml') }}" }
       - name: Prepare project
         if: steps.first.outcome == 'success'
+        timeout-minutes: 45
         working-directory: apple
         env: { GH_TOKEN: "${{ github.token }}", RIGGY_IOS_ONLY: "1" }
         run: |
+          # Any of these can stand still for as long as the job may take.
+          within() { perl -e 'alarm shift; exec @ARGV' "$@"; }
           # An older Mac has the new tools as well, beside its own.
           if [ "$(xcodebuild -version | sed -n 's/^Xcode \([0-9]*\).*/\1/p')" -lt 26 ]; then sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"; fi
-          xcodebuild -version; uname -m; ls -d /Applications/Xcode*.app; xcrun simctl list runtimes | grep iOS || true
-          (swiftc -O Shared/Core/*.swift Tests/main.swift -o /tmp/corechecks && /tmp/corechecks) > /tmp/core.log 2>&1 & core=$!
+          xcodebuild -version; uname -m; ls -d /Applications/Xcode*.app; within 90 xcrun simctl list runtimes | grep iOS || true
+          (within 900 swiftc -O Shared/Core/*.swift Tests/main.swift -o /tmp/corechecks && within 900 /tmp/corechecks) > /tmp/core.log 2>&1 & core=$!
           if [ ! -x ~/tools/xcodegen/bin/xcodegen ]; then
-            mkdir -p ~/tools && gh release download 2.44.1 -R yonaskolb/XcodeGen -p xcodegen.zip -D /tmp && unzip -qo /tmp/xcodegen.zip -d ~/tools
+            mkdir -p ~/tools
+            for i in 1 2 3; do within 120 gh release download 2.44.1 -R yonaskolb/XcodeGen -p xcodegen.zip -D /tmp --clobber && break; done
+            unzip -qo /tmp/xcodegen.zip -d ~/tools
           fi
-          ~/tools/xcodegen/bin/xcodegen generate
-          # It can stand still for as long as the job may take.
-          pods() { perl -e 'alarm shift; exec @ARGV' "$1" pod install $2 > /tmp/pod.log 2>&1; }
-          pods 240 || pods 240 || pods 600 --repo-update || (tail -30 /tmp/pod.log; exit 1)
+          within 120 ~/tools/xcodegen/bin/xcodegen generate || within 120 ~/tools/xcodegen/bin/xcodegen generate
+          date
+          within 240 pod install > /tmp/pod.log 2>&1 || within 240 pod install > /tmp/pod.log 2>&1 || within 600 pod install --repo-update > /tmp/pod.log 2>&1 || (tail -30 /tmp/pod.log; exit 1)
           date
           wait $core || { cat /tmp/core.log; exit 1; }
           tail -3 /tmp/core.log
       - name: Build for the simulator
         if: steps.first.outcome == 'success'
+        timeout-minutes: 60
         working-directory: apple
         run: |
           for i in 1 2 3 4 5; do
