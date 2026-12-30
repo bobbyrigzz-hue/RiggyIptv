@@ -39,3 +39,6 @@ calm after 184 s, load 29
 list-home 13.3 s 
 list-live 5.5 s 
 list-dock 48.0 s 
+list-insidedock 22.7 s 
+list-stage 30.8 s 
+list-inside 7.8 s 
