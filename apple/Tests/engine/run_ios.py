@@ -49,6 +49,11 @@ def fresh(u):
     sh("xcrun", "simctl", "uninstall", u, ID); sh("xcrun", "simctl", "install", u, app)
 def running(): return subprocess.run(["pgrep", "-x", "RiggyIPTV"], capture_output=True).returncode == 0
 told = set()
+def ended(u):
+    """Why iOS ended the app, as far as it says so."""
+    try: r = subprocess.run(["xcrun", "simctl", "spawn", u, "log", "show", "--style", "compact", "--last", "3m", "--predicate", '(process == "runningboardd" OR process == "SpringBoard") AND eventMessage CONTAINS "riggyiptv" AND (eventMessage CONTAINS[c] "terminat" OR eventMessage CONTAINS[c] "exit" OR eventMessage CONTAINS[c] "kill" OR eventMessage CONTAINS[c] "watchdog" OR eventMessage CONTAINS[c] "expir")'], capture_output=True, text=True, timeout=120).stdout.split("\n")
+    except subprocess.TimeoutExpired: r = ["(its log can't be read)"]
+    for l in r[-25:]: print("   ", l[11:420], flush=True)
 def crashes():
     """Copies new crash logs and prints where the app stopped."""
     time.sleep(4)
@@ -110,7 +115,7 @@ def written(u, flag, file, *more, wait=480, keep=False, go=None):
         seen = len(text); turn = time.time()
         if text and text[-1] == "done": break
         if time.time() - quiet > 150: print("FAIL  the test stopped", flush=True); failed += 1; shot(u, "stuck"); crashes(); break
-        if time.time() - began > 20 and not running(): print("FAIL  the app stopped", flush=True); failed += 1; shot(u, "stuck"); crashes(); break
+        if time.time() - began > 20 and not running(): print("FAIL  the app stopped", flush=True); failed += 1; shot(u, "stuck"); crashes(); ended(u); break
         if time.time() - quiet > 30 and time.time() - sampled > 40:
             # Nothing for half a minute: how busy the Mac is. (What the app is doing it writes down itself, see Whereabouts in SelfTest.swift.)
             sampled = time.time()

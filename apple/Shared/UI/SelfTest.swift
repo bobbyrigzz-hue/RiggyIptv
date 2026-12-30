@@ -20,7 +20,10 @@ private final class Whereabouts: @unchecked Sendable {
         let t = Thread { [self] in
             var told = 0
             while true {
+                let before = Date()
                 Thread.sleep(forTimeInterval: 1)
+                // If the whole app was asleep in the background that says nothing about the main thread.
+                if Date().timeIntervalSince(before) > 4 { lock.lock(); beat = Date(); lock.unlock() }
                 DispatchQueue.main.async { [self] in lock.lock(); beat = Date(); lock.unlock() }
                 lock.lock(); let still = Date().timeIntervalSince(beat), asked = why; why = nil; lock.unlock()
                 if let asked { peek_all(path, asked) }

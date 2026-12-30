@@ -161,7 +161,7 @@ test("iOS is refused, and gets it later") {
 }
 test("somebody else is watching for a good while after the app was left") {
     let a = App(); a.start([101, 103]); turn(20) { a.share(101) > 0.3 }
-    _ = get("/_set?busy=1"); a.leave(); turn(16); let later = Job.all.compactMap(\.notBefore).count; _ = get("/_set?busy=0"); turn(60) { a.there == 2 }
+    _ = get("/_set?busy=1"); a.leave(); turn(24); let later = Job.all.compactMap(\.notBefore).count; _ = get("/_set?busy=0"); turn(60) { a.there == 2 }
     let g = a.good(2); a.close(); return (g == nil && later == 1, "\(said(g)), \(later) that iOS tries again later")
 }
 for how in ["clip", "clips"] { test("iOS gets a short film that says there are too many connections, \(how)") {
