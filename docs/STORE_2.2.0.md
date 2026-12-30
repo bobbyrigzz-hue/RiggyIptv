@@ -33,10 +33,12 @@ RiggyIPTV has been redesigned from top to bottom.
 - Channel changes and skipping are steadier: the app waits exactly as long as your provider needs, and no longer
 - Channels on https servers play
 - 4K channels play on when a piece of them is lost on its way, instead of stopping
+- 4K, Full HD or HD: when your provider has a channel or a film in more than one quality, change it with a tap. If a channel comes in too slowly, a lighter one is offered
 - Any channel goes on at once after a gap
 - Faster downloads: several connections at the same time where your subscription has them to spare, with the speed and the time left
 - Download a season or a whole series with one tap, over Wi-Fi only if you like
 - Downloaded episodes are together by series and play one after another, without internet too
+- Choose the quality of a film before you download it, and clear away what you've watched
 - What you watch pauses for a call and goes on after it, and it pauses when your headphones are gone
 - Flick across the small picture to change channel
 
