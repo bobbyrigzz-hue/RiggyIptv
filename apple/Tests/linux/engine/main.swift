@@ -266,6 +266,11 @@ func look(from: Double, to: Double) -> Seen {
         Apple.manner.strange = true; open(e, "/live/u/p/21.ts", live: true); let t = await until(25) { e.isPlaying }, from = hostNow(); await sleep(5); let seen = look(from: from, to: hostNow()); Apple.manner = .init()
         check(t != nil && t! < 5 && seen.stops == 0 && seen.still < 0.2 && e.facts?.byPhone == false, String(format: "a phone that doesn't know HEVC: begins after %.1f s, %@, the same picture for at most %.2f s", t ?? -1, seen.text, seen.still))
     }
+    if wanted("the decoder is never there") {
+        PhoneDecoder.fresh(); Apple.manner.gone = true; open(e, "/live/u/p/35.ts", live: true); let t = await until(25) { e.isPlaying }; await sleep(12)
+        let from = hostNow(); await sleep(8); let seen = look(from: from, to: hostNow()); Apple.manner = .init()
+        check(t != nil && seen.stops == 0 && seen.still < 0.2 && e.facts?.byPhone == false, String(format: "the decoder is never there: begins after %.1f s, twelve seconds later %@, the same picture for at most %.2f s, %d new decoders", t ?? -1, seen.text, seen.still, e.facts?.renewed ?? -1))
+    }
     if wanted("the decoder is taken away") {
         open(e, "/live/u/p/35.ts", live: true); _ = await until(25) { e.isPlaying }; await sleep(3)
         Apple.manner.gone = true; await sleep(1.2); Apple.manner.gone = false

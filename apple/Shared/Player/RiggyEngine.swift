@@ -1163,7 +1163,13 @@ private final class Session {
         var kept = Again(), again = Again(), seen = -Double.infinity, notBefore = 0.0, taken = false, strange = false, takenAt = -1.0, tries = 0
         /// Up to where they have been on the screen, while they're given once more.
         var upTo = -Double.infinity
-        var ctx = direct ? nil : openCodec(st, hardware: true, hands: known ? 1 : 0, hw: &hw)
+        /// Spoken to directly, the phone's decoder made nothing of this channel, not once: then by FFmpeg's way to it, like the others.
+        var useless = false
+        func ffmpegs(byPhone: Bool) -> UnsafeMutablePointer<AVCodecContext>? {
+            let hard = byPhone && (!hevc || useless)
+            return openCodec(st, hardware: hard, hands: hard ? 1 : hands, hw: &hw) ?? openCodec(st, hardware: false, hands: hands, hw: &hw)
+        }
+        var ctx = direct ? nil : known ? ffmpegs(byPhone: true) : openCodec(st, hardware: true, hw: &hw)
         var sws: UnsafeMutablePointer<SwsContext>?
         var pool: CVPixelBufferPool?
         var poolSize = (0, 0)
@@ -1277,8 +1283,8 @@ private final class Session {
             if let inHand { kept.add(inHand) }
             note("the decoder was taken away: \(kept.count) once more")
             if direct { phone?.leave(wait: 0); phone = nil; locked { _underWay = false } }
-            if strange { direct = false; rule.settles() }
-            if !direct { avcodec_free_context(&ctx); ctx = openCodec(st, hardware: !strange, hands: strange ? hands : 1, hw: &hw) }
+            if strange { strange = false; direct = false; useless = true }
+            if !direct { avcodec_free_context(&ctx); ctx = ffmpegs(byPhone: true) }
             order.begin(); bad = false; good = 0; taken = false
             again.put(before: &kept); flushedAtEnd = false; upTo = seen
             rule.begins(at: ticking())
@@ -1386,13 +1392,14 @@ private final class Session {
             case .skip:
                 if direct { collect(); _ = isLost() }
                 continue
-            case .renew(let byPhone):
+            case .renew(var byPhone):
                 // What it still holds comes out first.
                 if direct { settle(0.3); if taken { retake(pkt); continue }; phone?.leave(wait: 0.3); phone = nil } else if let vctx = ctx { avcodec_send_packet(vctx, nil); emit() }
                 avcodec_free_context(&ctx)
-                direct = hevc && byPhone && PhoneDecoder.isUsable
-                if hevc, byPhone, !direct { rule.settles() }
-                if !direct { ctx = openCodec(st, hardware: byPhone && !hevc, hands: byPhone && !hevc ? 1 : hands, hw: &hw) ?? openCodec(st, hardware: false, hands: hands, hw: &hw) }
+                if hevc, !byPhone, key, !useless, !proven.isComplete { useless = true; byPhone = true }
+                direct = hevc && byPhone && !useless && PhoneDecoder.isUsable
+                if hevc, byPhone, !direct, !useless { rule.settles() }
+                if !direct { ctx = ffmpegs(byPhone: byPhone) }
             case .begin:
                 if direct {
                     settle(0.3); if taken { retake(pkt); continue }
@@ -1420,8 +1427,8 @@ private final class Session {
                     continue
                 }
                 // A kind that it doesn't know.
-                direct = false; rule.settles()
-                ctx = openCodec(st, hardware: false, hands: hands, hw: &hw)
+                direct = false; useless = true
+                ctx = ffmpegs(byPhone: true)
             }
             guard let vctx = ctx else { return }
             used = true
