@@ -11,4 +11,5 @@ $FF -loop 1 -framerate 25 -t 6 -i "$A/backdrop-1.png" -loop 1 -framerate 25 -t 6
 # H.264: as in HD, and with two half pictures in each, as many channels still have it.
 $FF -f lavfi -i "testsrc2=s=1280x720:r=25" -t 20 -pix_fmt yuv420p -c:v libx264 -preset veryfast -g 50 -b:v 4M -f mpegts avc.ts
 $FF -f lavfi -i "testsrc2=s=1280x720:r=50" -t 20 -vf interlace -pix_fmt yuv420p -c:v libx264 -preset veryfast -flags +ilme+ildct -g 50 -b:v 4M -f mpegts avci.ts
+$FF -i scene.ts -pix_fmt yuv420p -c:v libx264 -preset veryfast -g 50 -bf 3 -b:v 6M -f mpegts scenea.ts
 ls -la

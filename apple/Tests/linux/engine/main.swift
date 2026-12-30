@@ -318,14 +318,14 @@ func look(from: Double, to: Double) -> Seen {
         case 12: did.append("words"); e.selectSubtitle(id: r(3) == 0 ? nil : e.subtitleTracks.randomElement()?.id)
         case 13: did.append("even"); e.evens.toggle()
         case 14: did.append("lips"); e.close = r(2) == 0; e.later = Double(r(9) - 4) * 0.25
-        case 15: did.append("away"); e.setBackgrounded(r(2) == 0)
+        case 15: did.append("away"); let b = r(2) == 0; e.setBackgrounded(b); if b, r(2) == 0 { VTDecompressionSession.endAll() }; if r(4) == 0 { RiggyEngine.asPhone.toggle() }
         default: if r(3) == 0 { did.append("stop"); e.stop() }
         }
         _ = (e.facts, e.subtitleText, e.timeMs, e.durationMs, e.isPlaying, e.state)
         await sleep([0, 0.01, 0.05, 0.2, 0.7, 2.5][r(6)])
         if did.count > 40 { did.removeFirst(did.count - 40) }
     }
-    set("limit=1&lose=0&spoil=0&line=0&parts=0&hold=0&livedrop=0"); RiggyEngine.toll = 0; VTDecompressionSession.manner = .init(); e.setBackgrounded(false); e.rate = 1; e.evens = false; e.later = 0; e.close = false; e.speaks = ""
+    set("limit=1&lose=0&spoil=0&line=0&parts=0&hold=0&livedrop=0"); RiggyEngine.toll = 0; VTDecompressionSession.manner = .init(); RiggyEngine.asPhone = false; e.setBackgrounded(false); e.rate = 1; e.evens = false; e.later = 0; e.close = false; e.speaks = ""
     e.stop(); await sleep(1.5); SoundTap.shared.listen(true); open(e, "/movie/u/p/101.mkv", live: false)
     let t = await until(25) { e.isPlaying }, a = hostNow(); await sleep(5)
     let seen = look(from: a, to: hostNow()), h = SoundTap.shared.heard(tone: 660); SoundTap.shared.listen(false)
