@@ -78,6 +78,14 @@ final class PlayerController: ObservableObject {
     @Published private(set) var providerBusy = false
     /// It has to wait again and again because the stream comes in too slowly: how much of what it needs, in words.
     @Published private(set) var tooSlow: String?
+    #if os(iOS)
+    /// The channel that's on, in every kind of picture that the provider has it in (see Versions). Empty when there's only this one.
+    @Published private(set) var versions: [ChannelVersion] = []
+    /// The same as `tooSlow`, and how many bits a second came. It's kept for a while after the channel goes on, for choosing another one.
+    struct Struggle: Equatable { var words: String, comes: Double }
+    @Published private(set) var struggle: Struggle?
+    private var struggledAt = Date.distantPast, putsUp = false
+    #endif
     /// Catch-up: how far into the programme the current stream starts.
     private var baseMs = 0
     private var lastLoadAt = Date.distantPast
@@ -313,6 +321,47 @@ final class PlayerController: ObservableObject {
         pendingSeekMs = 0
         load()
     }
+
+    #if os(iOS)
+    /// The same channel with another kind of picture takes this one's place in the list.
+    func playInstead(_ item: PlayItem) {
+        guard let on = current, item.ref.key != on.ref.key else { return }
+        if let i = items.firstIndex(where: { $0.ref.key == item.ref.key }) { return go(to: i) }
+        reportProgress(final: true)
+        if isLive { lastLiveStop = Date() }
+        items[index] = item
+        pendingSeekMs = 0
+        load()
+    }
+
+    /// Looks for the other versions of a channel once it plays, or when it can't be played.
+    func findVersions() async {
+        let key = current?.ref.key ?? ""
+        if versions.contains(where: { $0.id == key }) { return }
+        if !versions.isEmpty { versions = [] }
+        guard isLive, startedReported || error != nil, let model, let ch = current.flatMap({ model.channel(for: $0.ref) }), let pool = model.liveShown.value?.channels else { return }
+        // The picture comes first.
+        try? await Task.sleep(nanoseconds: 700_000_000)
+        if Task.isCancelled { return }
+        let found = await Task.detached(priority: .utility) { Versions.of(ch, in: pool) }.value.filter { !model.isRestricted($0.channel.ref) }
+        guard !Task.isCancelled, current?.ref.key == key, found.count > 1 else { return }
+        versions = found
+    }
+
+    /// What the line can carry, when it can't carry the one that's on.
+    var lighter: ChannelVersion? {
+        guard let s = struggle, let ch = current.flatMap({ model?.channel(for: $0.ref) }) else { return nil }
+        return Versions.lighter(than: ch, comes: s.comes, lines: Int(videoSize.height), in: versions)
+    }
+    /// Another one, when this one can't be played.
+    var instead: ChannelVersion? { error == nil ? nil : current.flatMap { model?.channel(for: $0.ref) }.flatMap { Versions.instead(of: $0, in: versions) } }
+    /// It's to stay with this one all the same.
+    func putUp() { putsUp = true; struggle = nil }
+    #if DEBUG
+    /// For a picture of it.
+    func pretendStruggle() { struggle = Struggle(words: Details.tooSlow(comes: 14.2e6, needs: 26.1e6), comes: 14.2e6); struggledAt = .distantFuture }
+    #endif
+    #endif
 
     /// An episode that was opened by itself ("Continue watching") gets the others of its series around it, so that it goes on
     /// with the next one.
@@ -696,6 +745,9 @@ final class PlayerController: ObservableObject {
         durationMs = model.catchupLength(item)
         providerBusy = false
         tooSlow = nil
+        #if os(iOS)
+        struggle = nil; putsUp = false
+        #endif
         busySince = nil
         startedReported = false
         retriedThisCandidate = false
@@ -862,8 +914,12 @@ final class PlayerController: ObservableObject {
             if riggy.waitingForProvider { if busySince == nil { busySince = Date() } } else { busySince = nil }
             let busy = busySince.map { Date().timeIntervalSince($0) > 1.5 } ?? false
             if busy != providerBusy { providerBusy = busy }
-            let slow = startedReported && buffering ? riggy.tooSlow.map { Details.tooSlow(comes: $0.comes, needs: $0.needs) } : nil
+            let speeds = startedReported && buffering ? riggy.tooSlow : nil, slow = speeds.map { Details.tooSlow(comes: $0.comes, needs: $0.needs) }
             if slow != tooSlow { tooSlow = slow }
+            #if os(iOS)
+            if let speeds, let slow, isLive, !putsUp { struggledAt = Date(); if struggle == nil { struggle = Struggle(words: slow, comes: speeds.comes) } }
+            else if struggle != nil, Date().timeIntervalSince(struggledAt) > 25 { struggle = nil }
+            #endif
             if riggy.takeSeekFailure() { notice = "This video can't be skipped" }
         }
 

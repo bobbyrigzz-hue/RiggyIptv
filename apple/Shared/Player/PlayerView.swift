@@ -166,7 +166,8 @@ struct PlayerView: View {
         }
         #if DEBUG
         .onReceive(NotificationCenter.default.publisher(for: .demoTap)) { n in
-            if n.object as? String == "details" { details = true } else if n.object as? String == "lips" { c.moveSound(by: 150, everything: false); lips = true; controlsVisible = false } else { showChannels = true; controlsVisible = false }
+            if n.object as? String == "details" { details = true } else if n.object as? String == "lips" { c.moveSound(by: 150, everything: false); lips = true; controlsVisible = false }
+            else if n.object as? String == "slow" { c.pretendStruggle(); controlsVisible = false } else { showChannels = true; controlsVisible = false }
         }
         #endif
         .onChange(of: c.current?.id) { _ in
@@ -322,7 +323,7 @@ struct PlayerView: View {
                         #endif
                     }
                     #if os(iOS)
-                    if !mini, !c.reconnecting, !c.providerBusy, let slow = c.tooSlow {
+                    if !mini, !c.reconnecting, !c.providerBusy, let slow = c.tooSlow, c.lighter == nil {
                         VStack(spacing: 3) {
                             Text("Coming in too slowly").font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
                             Text(slow).font(.system(size: 13)).monospacedDigit().foregroundColor(Theme.muted)
@@ -348,6 +349,7 @@ struct PlayerView: View {
             if let s = c.upNextSeconds, c.error == nil, !mini { upNextCard(s) }
 
             #if os(iOS)
+            if let s = c.struggle, let v = c.lighter, c.error == nil, !mini, !showChannels, !lips { lighterCard(v, s.words).transition(.opacity) }
             if zapped, c.isLive, !mini, !controlsVisible, !showChannels, !lips, c.error == nil {
                 ClassicInfoBar(channel: channel, title: c.current?.title ?? "", wide: false)
                     .frame(maxWidth: 560).padding(.horizontal, 16).padding(.bottom, 18)
@@ -416,6 +418,7 @@ struct PlayerView: View {
         #endif
         .preferredColorScheme(.dark)
         #if os(iOS)
+        .task(id: "\(c.current?.id ?? "") \(c.videoSize == .zero) \(c.error == nil)") { await c.findVersions() }
         .statusBarHidden(!mini)
         .persistentSystemOverlays(controlsVisible || mini ? .automatic : .hidden)
         #endif
@@ -553,6 +556,7 @@ struct PlayerView: View {
                         GlassPill(icon: "arrow.uturn.backward", title: "Last channel", iconOnly: !roomy) { if let s = model.lastSeat() { c.playFromList(s.items, index: s.index) }; showControls() }
                     }
                     if model.settings.layout == .classic { GlassPill(icon: "circle.grid.3x3.fill", title: "Number") { showKeypad = true } }
+                    if c.versions.count > 1 { versionsMenu }
                     if c.canStartOver { GlassPill(icon: "arrow.counterclockwise", title: "Start over") { c.startOver(); showControls() } }
                 }
                 if let ch = channel {
@@ -564,6 +568,51 @@ struct PlayerView: View {
         }
         // Up to the edge of the screen, so nothing is cut off before it.
         .padding(.horizontal, -20)
+    }
+
+    /// The same channel in 4K, in Full HD, in HD: a tap away.
+    private var versionsMenu: some View {
+        let now = pictureTag(c.videoSize).ifBlank("Quality")
+        return Menu {
+            Section("This channel in") {
+                ForEach(c.versions) { v in Button { play(v) } label: { checkLabel(v.called, v.id == c.current?.id) } }
+            }
+        } label: {
+            HStack(spacing: 7) {
+                Text(now).font(.system(size: 15, weight: .bold)).foregroundColor(.white)
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold)).foregroundColor(Theme.muted)
+            }
+            .lineLimit(1).fixedSize().padding(.horizontal, 17).frame(height: 44).contentShape(Capsule())
+        }
+        .glass(Capsule())
+        .accessibilityLabel("Picture quality, now \(now)")
+        .simultaneousGesture(TapGesture().onEnded { hideTask?.cancel() })
+    }
+    private func play(_ v: ChannelVersion) {
+        Knock.chosen()
+        if let i = model.panelItems([v.channel]).first { c.playInstead(i) }
+        showControls()
+    }
+
+    /// The line can't carry this picture, and the provider has the channel with a lighter one.
+    private func lighterCard(_ v: ChannelVersion, _ words: String) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("This channel comes in too slowly").font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
+                Text(words).font(.system(size: 13.5)).monospacedDigit().foregroundColor(Theme.muted)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 9) {
+                Button(v.picture.isEmpty ? "Watch a lighter one" : "Watch in \(v.picture)") { play(v) }.buttonStyle(PillButtonStyle(primary: true))
+                Button("Not now") { Knock.light(); withAnimation(.easeOut(duration: 0.2)) { c.putUp() } }.buttonStyle(PillButtonStyle())
+            }
+        }
+        .padding(16)
+        .glass(RoundedRectangle(cornerRadius: 24, style: .continuous), tint: Theme.hex(0x0E0B0C, 0.7))
+        .frame(maxWidth: 400, alignment: .trailing)
+        .padding(.horizontal, 18).padding(.bottom, controlsVisible ? 190 : 30)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+        .accessibilityElement(children: .contain)
     }
 
     /// Subtitles from the RiggyIPTV engine (the other players draw their own).
@@ -853,6 +902,12 @@ struct PlayerView: View {
                         Button { close() } label: { Text("Close").frame(maxWidth: .infinity) }.buttonStyle(PillButtonStyle())
                     }
                 }
+            }
+            if let v = c.instead {
+                Button { play(v) } label: {
+                    Label(v.picture.isEmpty ? "Try the channel's other version" : "Try it in \(v.picture)", systemImage: "rectangle.on.rectangle").font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.accentBright).frame(minHeight: 40).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
             if model.playlists.count > 1 {
                 Menu {

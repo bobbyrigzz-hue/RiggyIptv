@@ -1374,6 +1374,32 @@ do {
     var plain = Order<Int>(); check((0..<5).allSatisfy { plain.add($0, at: Double($0), waiting: 0).map(\.what) == [$0] }, "nothing waits where nothing has to")
 }
 
+// The same channel with other kinds of picture
+do {
+    var n = 0
+    func ch(_ name: String, _ group: String = "UK| SPORT") -> Channel { n += 1; return Channel(ref: MediaRef(playlistId: "p", kind: .live, id: "\(n)"), name: name, group: group) }
+    let uhd = ch("UK| SPORT ONE MAIN EVENT ᵁᴴᴰ ³⁸⁴⁰ᴾ"), sd = ch("UK: Sport One Main Event SD"), other = ch("UK| SPORT ONE NEWS FHD"), raw = ch("UK| SPORT ONE MAIN EVENT FHD ᴿᴬᵂ"), full = ch("SPORT ONE MAIN EVENT FHD"), hd = ch("GB - SPORT ONE MAIN EVENT HD"),
+        backup = ch("UK| SPORT ONE MAIN EVENT HD (BACKUP)"), german = ch("DE| SPORT ONE MAIN EVENT FHD", "DE| SPORT"), hevc = ch("UK| 𝗦𝗣𝗢𝗥𝗧 𝗢𝗡𝗘 𝗠𝗔𝗜𝗡 𝗘𝗩𝗘𝗡𝗧 HEVC"), title = ch("##### SPORT ONE MAIN EVENT #####"), plus = ch("UK| SPORT ONE MAIN EVENT +1 HD"), twin = ch("UK| SPORT ONE MAIN EVENT HD", "VIP| UK SPORT")
+    let all = [uhd, sd, other, raw, full, hd, backup, german, hevc, title, plus, twin], v = Versions.of(hd, in: all)
+    eq(v.map(\.called), ["4K", "Full HD RAW", "Full HD", "HD, Sport", "HD, backup", "HD, VIP UK Sport", "HEVC", "SD"], "the versions of a channel, the best first"); check(!v.contains { [other, german, title, plus].contains($0.channel) }, "without those of another country, or another channel")
+    for c in [uhd, sd, full, hevc] { check(Versions.of(c, in: all).map(\.id) == v.map(\.id), "the same from each of them") }
+    check(Versions.of(other, in: all).isEmpty && Versions.of(title, in: all).isEmpty && Versions.of(german, in: all).isEmpty && Versions.of(plus, in: all).isEmpty, "one that's there once")
+    // What the line can carry
+    eq(Versions.lighter(than: uhd, comes: 14e6, in: v)?.called, "Full HD", "14 of the 26 it needs"); eq(Versions.lighter(than: uhd, comes: 7e6, in: v)?.channel.name, hd.name, "7 of them"); eq(Versions.lighter(than: uhd, comes: 1e6, in: v)?.called, "SD", "next to nothing")
+    eq(Versions.lighter(than: uhd, comes: 40e6, in: v)?.called, "Full HD RAW", "more than enough"); check(Versions.lighter(than: sd, comes: 1e6, in: v) == nil, "nothing is lighter than SD")
+    let bare = ch("UK| LONE STAR"), small = ch("UK| LONE STAR HD"), pair = Versions.of(bare, in: [bare, small]); eq(pair.map(\.called), ["Normal", "HD"], "one that doesn't say")
+    check(Versions.lighter(than: bare, comes: 12e6, lines: 2160, in: pair)?.channel == small && Versions.lighter(than: bare, lines: 576, in: pair) == nil, "then the picture itself does")
+    eq(Versions.instead(of: sd, in: v)?.called, "HEVC", "for one that doesn't play"); eq(Versions.instead(of: hd, in: v)?.called, "HEVC", "a lighter one first"); check(Versions.instead(of: other, in: []) == nil, "or none")
+    // Where nobody says whose it is
+    let a = ch("KANAL 5 HD", "Sport"), b = ch("SE| KANAL 5 FHD", "SE| X"), d = ch("DK| KANAL 5 HD", "DK| X")
+    eq(Versions.of(a, in: [a, b]).count, 2, "with only one to choose from"); eq(Versions.of(a, in: [a, b, d]).count, 0, "but not with two"); eq(Versions.of(b, in: [a, b, d]).count, 0, "nor from the other side")
+    let gr = ch("GR| ΑΝΤΕΝΝΑ HD", "GR| Κανάλια"), gr2 = ch("GR| ΑΝΤΕΝΝΑ ᶠᴴᴰ", "GR| Κανάλια"); eq(Versions.of(gr, in: [gr, gr2, a]).map(\.called), ["Full HD", "HD"], "in Greek")
+    let glued = ch("DE| SPORT1 HD", "DE| X"), apart = ch("DE| SPORT 1 FHD", "DE| X"); eq(Versions.of(glued, in: [glued, apart]).count, 2, "SPORT1 is SPORT 1"); eq(Versions.of(apart, in: [glued, apart]).count, 2, "and the other way round")
+    // A very large list
+    let many = (0..<60_000).map { i in Channel(ref: MediaRef(playlistId: "p", kind: .live, id: "m\(i)"), name: "UK| SPORT CHANNEL \(i / 3) " + ["ᵁᴴᴰ", "FHD", "HD"][i % 3], group: "UK| SPORT") }, t = Date(), got = Versions.of(many[30_001], in: many), took = Date().timeIntervalSince(t)
+    eq(got.map(\.called), ["4K", "Full HD", "HD"], "among sixty thousand"); print("versions among 60,000: \(Int(took * 1000)) ms"); check(took < 3, "soon enough")
+}
+
 // Downloads the way they're shown: a series' episodes together, in their order
 do {
     func film(_ id: Int, _ there: Bool = true) -> DownloadRecord { DownloadRecord(ref: MediaRef(playlistId: "p", kind: .movie, id: "\(id)"), title: "Film \(id)", image: "f\(id)", fileName: there ? "f" : "", bytes: 10, addedAt: 1000) }

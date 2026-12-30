@@ -194,7 +194,9 @@ class H(BaseHTTPRequestHandler):
             return self.js({"user_info": {"auth": 1, "status": "Active", "exp_date": str(int(time.time()) + 90 * 86400), "max_connections": str(int(cfg["limit"]) or 5), "active_cons": "0", "allowed_output_formats": ["m3u8", "ts"]}, "server_info": {"timezone": "UTC"}})
         if a == "get_live_categories": return self.rows(a, [{"category_id": str(i + 1), "category_name": c} for i, c in enumerate(cats)], q)
         if a == "get_live_streams":
-            return self.rows(a, [{"num": i + 1, "stream_id": i + 1, "name": c[0], "category_id": str(cats.index(c[3]) + 1), "stream_icon": f"{base}/art/channel-{i+1}.png", "epg_channel_id": f"ch{i+1}", "tv_archive": 1 if i % 3 != 2 else 0, "tv_archive_duration": "7"} for i, c in enumerate(self.CH["channels"])], q)
+            return self.rows(a, [{"num": i + 1, "stream_id": i + 1, "name": c[0], "category_id": str(cats.index(c[3]) + 1), "stream_icon": f"{base}/art/channel-{i+1}.png", "epg_channel_id": f"ch{i+1}", "tv_archive": 1 if i % 3 != 2 else 0, "tv_archive_duration": "7"} for i, c in enumerate(self.CH["channels"])]
+                # One of them is there in other kinds of picture too.
+                + [{"num": n, "stream_id": n, "name": "Wild Earth " + k, "category_id": str(cats.index("Documentaries") + 1), "stream_icon": f"{base}/art/channel-7.png", "epg_channel_id": "ch7", "tv_archive": 0, "tv_archive_duration": "0"} for n, k in ((13, "ᵁᴴᴰ"), (14, "HD"))], q)
         if a == "get_vod_categories": return self.rows(a, [{"category_id": "1", "category_name": "New films"}, {"category_id": "2", "category_name": "Thrillers"}], q)
         if a == "get_vod_streams": return self.rows(a, [{"stream_id": 100 + i, "name": f"{m[0]} ({m[1]})", "category_id": str(i % 2 + 1), "stream_icon": f"{base}/art/movie-{i+1}.png", "rating": str(6.4 + i * .3), "container_extension": "mkv" if i % 2 else "mp4"} for i, m in enumerate(self.CH["movies"])], q)
         if a == "get_vod_info" and q.get("vod_id") == "101":

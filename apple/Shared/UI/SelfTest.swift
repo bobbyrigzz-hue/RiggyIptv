@@ -142,6 +142,24 @@ enum SelfTest {
         await offline(model)
         await set("linger=1")
     }
+    /// A channel in 4K over a line that's too thin for it, and the same channel in HD.
+    private static func lighter(_ model: AppModel) async {
+        await set("limit=1&linger=0.3")
+        guard let all = model.live.value?.channels, let big = all.first(where: { $0.name.hasPrefix("Wild Earth ") }) else { return check(false, "a channel that's there three times") }
+        model.playChannel(big, context: [big, all[0]]); await moving("a channel that's there three times")
+        let found = await until(10) { player?.versions.isEmpty == false }
+        check(found != nil && player?.versions.map(\.called) == ["4K", "Normal", "HD"], "its versions: \((player?.versions ?? []).map(\.called))")
+        await set("line=0.7")
+        let slow = await until(120) { player?.lighter != nil }
+        let said = "\(player?.struggle?.words ?? "-"): \(player?.lighter?.called ?? "-")"
+        await set("line=0")
+        check(slow != nil && player?.lighter?.called == "HD", "it comes in too slowly, and a lighter one is offered after \(Int(slow ?? -1)) s: \(said)")
+        if let v = player?.lighter, let i = model.panelItems([v.channel]).first { player?.playInstead(i) }
+        await moving("the lighter one")
+        check(player?.current?.title == "Wild Earth HD" && player?.versions.count == 3 && player?.struggle == nil && player?.items.count == 2, "it's in the other's place (\(player?.current?.title ?? "-"), \(player?.items.count ?? 0))")
+        model.closePlayer()
+        await set("linger=1")
+    }
     /// The first and the third episode of a series are downloaded, and then there's no internet: one follows the other.
     private static func offline(_ model: AppModel) async {
         let dl = DownloadManager.shared
@@ -222,6 +240,7 @@ enum SelfTest {
         guard let chans = model.live.value?.channels, let films = model.movies.value?.movies, chans.count > 8, films.count > 5 else { note("FAIL  catalogue"); note("done"); return }
 
         if DemoMode.value("-testOnly") == "damaged" { await damaged(model, chans); note("done"); return }
+        if DemoMode.value("-testOnly") == "lighter" { await lighter(model); note("done"); return }
         if DemoMode.value("-testOnly") == "leaving" { await leaving(model, films); note("done"); return }
         if DemoMode.value("-testOnly") == "away" { await away(model, films); note("done"); return }
         if DemoMode.value("-testOnly") == "downloads" {
@@ -455,6 +474,8 @@ enum SelfTest {
         model.setLayout(.modern); model.section = .live; await sleep(1)
         model.playChannel(chans[1], context: chans); await moving("back in the modern layout")
         model.closePlayer()
+
+        await lighter(model)
 
         // Packages made of channels that have a category of their own too, as four kinds of panels tell it
         func update() async -> Bool { model.updateContent(); return await until(60) { !model.updating } != nil }
