@@ -1,0 +1,710 @@
+1331.82 [tcp @ 0x600002c5f300] Starting connection attempt to 127.0.0.1 port 8799
+1331.82 [tcp @ 0x600002c5f300] Successfully connected to 127.0.0.1 port 8799
+1331.90 [tcp @ 0x600002ca8e80] Starting connection attempt to 127.0.0.1 port 8799
+1331.90 [tcp @ 0x600002ca8e80] Successfully connected to 127.0.0.1 port 8799
+1331.90 riggy_io 0x60000353fbd0: from 0: open
+1331.93 [h264 @ 0x10eda2720] Reinit context to 1280x720, pix_fmt: yuv420p
+1332.21 [h264 @ 0x1108aaa90] VideoToolbox decoder for this format not found.
+1332.21 [h264 @ 0x1108aaa90] Failed setup for format videotoolbox_vld: hwaccel initialisation returned error.
+1332.21 [h264 @ 0x1108aaa90] Reinit context to 1280x720, pix_fmt: yuv420p
+1335.58 [AVIOContext @ 0x10ed9aad0] Statistics: 12353536 bytes read, 0 seeks
+1335.58 riggy_io 0x60000353fbd0: cut in 0.4 ms
+1427.03 [tcp @ 0x600002c92880] Starting connection attempt to 127.0.0.1 port 8799
+1427.03 [tcp @ 0x600002c92880] Successfully connected to 127.0.0.1 port 8799
+1430.23 [tcp @ 0x600002cb5680] Starting connection attempt to 127.0.0.1 port 8799
+1430.23 [tcp @ 0x600002cb5680] Successfully connected to 127.0.0.1 port 8799
+1430.26 riggy_io 0x600003651760: from 0: open
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] no frame!
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] no frame!
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] no frame!
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] no frame!
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] no frame!
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] no frame!
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] no frame!
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] no frame!
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] no frame!
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] no frame!
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] no frame!
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] no frame!
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] no frame!
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] no frame!
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] no frame!
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] no frame!
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] no frame!
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] no frame!
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] no frame!
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] no frame!
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] no frame!
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] no frame!
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] no frame!
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] no frame!
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] no frame!
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] non-existing PPS 0 referenced
+1430.26 [h264 @ 0x11094e460] no frame!
+1430.27 [h264 @ 0x11094e460] Reinit context to 1280x720, pix_fmt: yuv420p
+1430.27 [h264 @ 0x10ed4dbc0] VideoToolbox decoder for this format not found.
+1430.27 [h264 @ 0x10ed4dbc0] Failed setup for format videotoolbox_vld: hwaccel initialisation returned error.
+1430.27 [h264 @ 0x10ed4dbc0] Reinit context to 1280x720, pix_fmt: yuv420p
+1433.71 [AVIOContext @ 0x10efea060] Statistics: 1184136 bytes read, 0 seeks
+1433.71 riggy_io 0x600003651760: cut in 0.2 ms
+1434.78 [tcp @ 0x600002cc7d80] Starting connection attempt to 127.0.0.1 port 8799
+1434.78 [tcp @ 0x600002cc7d80] Successfully connected to 127.0.0.1 port 8799
+1434.78 [tcp @ 0x600002c9c500] Starting connection attempt to 127.0.0.1 port 8799
+1434.78 [tcp @ 0x600002c9c500] Successfully connected to 127.0.0.1 port 8799
+1434.94 riggy_io 0x60000364c160: from 0: open
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] no frame!
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] no frame!
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] no frame!
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] no frame!
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] no frame!
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] no frame!
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] no frame!
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] no frame!
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] non-existing PPS 0 referenced
+1434.94 [h264 @ 0x10ede0330] no frame!
+1434.95 [h264 @ 0x10ede0330] Reinit context to 1280x720, pix_fmt: yuv420p
+1434.96 [h264 @ 0x1108c3cd0] VideoToolbox decoder for this format not found.
+1434.96 [h264 @ 0x1108c3cd0] Failed setup for format videotoolbox_vld: hwaccel initialisation returned error.
+1434.96 [h264 @ 0x1108c3cd0] Reinit context to 1280x720, pix_fmt: yuv420p
+1443.99 [h264 @ 0x10edfa490] Reinit context to 1280x720, pix_fmt: yuv420p
+1444.21 [AVIOContext @ 0x10efd0d80] Statistics: 1482192 bytes read, 0 seeks
+1444.22 riggy_io 0x60000364c160: cut in 0.8 ms
+1445.85 [tcp @ 0x600002cc8880] Starting connection attempt to 127.0.0.1 port 8799
+1445.85 [tcp @ 0x600002cc8880] Successfully connected to 127.0.0.1 port 8799
+1447.12 [tcp @ 0x600002ccd980] Starting connection attempt to 127.0.0.1 port 8799
+1447.12 [tcp @ 0x600002ccd980] Successfully connected to 127.0.0.1 port 8799
+1447.14 riggy_io 0x60000363bbd0: from 0: open
+1447.14 [h264 @ 0x10efcd050] non-existing PPS 0 referenced
+1447.15 [h264 @ 0x10efcd050] non-existing PPS 0 referenced
+1447.15 [h264 @ 0x10efcd050] non-existing PPS 0 referenced
+1447.15 [h264 @ 0x10efcd050] non-existing PPS 0 referenced
+1447.15 [h264 @ 0x10efcd050] non-existing PPS 0 referenced
+1447.15 [h264 @ 0x10efcd050] no frame!
+1447.15 [h264 @ 0x10efcd050] non-existing PPS 0 referenced
+1447.15 [h264 @ 0x10efcd050] non-existing PPS 0 referenced
+1447.15 [h264 @ 0x10efcd050] non-existing PPS 0 referenced
+1447.15 [h264 @ 0x10efcd050] non-existing PPS 0 referenced
+1447.15 [h264 @ 0x10efcd050] non-existing PPS 0 referenced
+1447.15 [h264 @ 0x10efcd050] no frame!
+1447.15 [h264 @ 0x10efcd050] Reinit context to 1280x720, pix_fmt: yuv420p
+1447.20 [h264 @ 0x1109b66f0] VideoToolbox decoder for this format not found.
+1447.20 [h264 @ 0x1109b66f0] Failed setup for format videotoolbox_vld: hwaccel initialisation returned error.
+1447.20 [h264 @ 0x1109b66f0] Reinit context to 1280x720, pix_fmt: yuv420p
+1449.82 [AVIOContext @ 0x10efbfe60] Statistics: 1078556 bytes read, 0 seeks
+1449.83 riggy_io 0x60000363bbd0: cut in 0.7 ms
+1464.84 [tcp @ 0x600002c78600] Starting connection attempt to 127.0.0.1 port 8799
+1464.84 [tcp @ 0x600002c78600] Successfully connected to 127.0.0.1 port 8799
+1464.86 [tcp @ 0x600002c78600] Starting connection attempt to 127.0.0.1 port 8799
+1464.86 [tcp @ 0x600002c78600] Successfully connected to 127.0.0.1 port 8799
+1464.86 riggy_io 0x60000362c000: from 0: open
+1464.86 [AVIOContext @ 0x11092c900] Statistics: 32768 bytes read, 0 seeks
+1464.86 riggy_io 0x60000362c000: cut in 0.1 ms
+1464.86 [tcp @ 0x600002c42f00] Starting connection attempt to 127.0.0.1 port 8799
+1464.86 [tcp @ 0x600002c42f00] Successfully connected to 127.0.0.1 port 8799
+1464.86 [tcp @ 0x600002c42f00] Starting connection attempt to 127.0.0.1 port 8799
+1464.86 [tcp @ 0x600002c42f00] Successfully connected to 127.0.0.1 port 8799
+1464.86 riggy_io 0x60000362c000: from 176685056: open
+1464.88 [mov,mp4,m4a,3gp,3g2,mj2 @ 0x10ef6fe80] Reconfiguring buffers to size 503728
+1464.88 [h264 @ 0x10ef88a90] Reinit context to 1280x720, pix_fmt: yuv420p
+1464.88 [AVIOContext @ 0x10ed4e090] Statistics: 589311 bytes read, 0 seeks
+1464.88 riggy_io 0x60000362c000: cut in 0.1 ms
+1464.88 [tcp @ 0x600002c9dd80] Starting connection attempt to 127.0.0.1 port 8799
+1464.88 [tcp @ 0x600002c9dd80] Successfully connected to 127.0.0.1 port 8799
+1464.88 [h264 @ 0x1109a11f0] VideoToolbox decoder for this format not found.
+1464.88 [h264 @ 0x1109a11f0] Failed setup for format videotoolbox_vld: hwaccel initialisation returned error.
+1464.88 [h264 @ 0x1109a11f0] Reinit context to 1280x720, pix_fmt: yuv420p
+1464.89 [tcp @ 0x600002c43180] Starting connection attempt to 127.0.0.1 port 8799
+1464.89 [tcp @ 0x600002c43180] Successfully connected to 127.0.0.1 port 8799
+1464.89 riggy_io 0x60000362c000: from 0: open
+1467.52 [AVIOContext @ 0x1109a27e0] Statistics: 12288000 bytes read, 0 seeks
+1467.52 riggy_io 0x60000362c000: cut in 0.1 ms
+1468.76 [tcp @ 0x600002cd7780] Starting connection attempt to 127.0.0.1 port 8799
+1468.76 [tcp @ 0x600002cd7780] Successfully connected to 127.0.0.1 port 8799
+1468.76 [tcp @ 0x600002c7df00] Starting connection attempt to 127.0.0.1 port 8799
+1468.76 [tcp @ 0x600002c7df00] Successfully connected to 127.0.0.1 port 8799
+1468.77 riggy_io 0x600003628b00: from 0: open
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] no frame!
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] no frame!
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] no frame!
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] no frame!
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] no frame!
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] no frame!
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] no frame!
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] non-existing PPS 0 referenced
+1468.78 [h264 @ 0x10ed9b5d0] no frame!
+1468.78 [h264 @ 0x10ed9b5d0] Reinit context to 1280x720, pix_fmt: yuv420p
+1468.81 [h264 @ 0x10ed9b5d0] VideoToolbox decoder for this format not found.
+1468.81 [h264 @ 0x10ed9b5d0] Failed setup for format videotoolbox_vld: hwaccel initialisation returned error.
+1468.81 [h264 @ 0x10ed9b5d0] Reinit context to 1280x720, pix_fmt: yuv420p
+1481.49 [AVIOContext @ 0x10ef852b0] Statistics: 3316696 bytes read, 0 seeks
+1481.50 riggy_io 0x600003628b00: cut in 1.0 ms
+1481.69 [tcp @ 0x600002ccd500] Starting connection attempt to 127.0.0.1 port 8799
+1481.69 [tcp @ 0x600002ccd500] Successfully connected to 127.0.0.1 port 8799
+1482.02 [tcp @ 0x600002cd0400] Starting connection attempt to 127.0.0.1 port 8799
+1482.03 [tcp @ 0x600002cd0400] Successfully connected to 127.0.0.1 port 8799
+1482.11 riggy_io 0x6000036196b0: from 0: open
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] no frame!
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] no frame!
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] no frame!
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] no frame!
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] no frame!
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] no frame!
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] no frame!
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] no frame!
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] no frame!
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] no frame!
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] no frame!
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] no frame!
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] no frame!
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] no frame!
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] no frame!
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] no frame!
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] no frame!
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] no frame!
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] no frame!
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] no frame!
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] no frame!
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] non-existing PPS 0 referenced
+1482.12 [h264 @ 0x10edb3b60] no frame!
+1482.12 [h264 @ 0x10edb3b60] Reinit context to 1280x720, pix_fmt: yuv420p
+1482.13 [h264 @ 0x10efbe6e0] VideoToolbox decoder for this format not found.
+1482.13 [h264 @ 0x10efbe6e0] Failed setup for format videotoolbox_vld: hwaccel initialisation returned error.
+1482.13 [h264 @ 0x10efbe6e0] Reinit context to 1280x720, pix_fmt: yuv420p
+1484.11 [mpegts @ 0x1108f2900] Packet corrupt (stream = 0, dts = 5524490).
+1484.28 [mpegts @ 0x1108f2900] DTS 128090 < 5524490 out of order
+1515.36 [AVIOContext @ 0x10ef925f0] Statistics: 7633176 bytes read, 0 seeks
+1515.36 riggy_io 0x6000036196b0: cut in 0.8 ms
+1515.85 [tcp @ 0x600002ce3880] Starting connection attempt to 127.0.0.1 port 8799
+1515.85 [tcp @ 0x600002ce3880] Successfully connected to 127.0.0.1 port 8799
+1515.85 [tcp @ 0x600002cd7a80] Starting connection attempt to 127.0.0.1 port 8799
+1515.85 [tcp @ 0x600002cd7a80] Successfully connected to 127.0.0.1 port 8799
+1515.86 riggy_io 0x6000036089a0: from 0: open
+1515.86 [h264 @ 0x10ed27320] Reinit context to 1280x720, pix_fmt: yuv420p
+1515.88 [h264 @ 0x11093a920] VideoToolbox decoder for this format not found.
+1515.88 [h264 @ 0x11093a920] Failed setup for format videotoolbox_vld: hwaccel initialisation returned error.
+1515.88 [h264 @ 0x11093a920] Reinit context to 1280x720, pix_fmt: yuv420p
+1518.60 [AVIOContext @ 0x10ef24c50] Statistics: 10780672 bytes read, 0 seeks
+1518.60 riggy_io 0x6000036089a0: cut in 0.2 ms
+1518.60 [tcp @ 0x600002cac000] Starting connection attempt to 127.0.0.1 port 8799
+1518.60 [tcp @ 0x600002cac000] Successfully connected to 127.0.0.1 port 8799
+1518.66 [tcp @ 0x600002cc8100] Starting connection attempt to 127.0.0.1 port 8799
+1518.66 [tcp @ 0x600002cc8100] Successfully connected to 127.0.0.1 port 8799
+1518.70 riggy_io 0x6000036089a0: from 176947200: open
+1518.73 [AVIOContext @ 0x13010c7e0] Statistics: 205617 bytes read, 0 seeks
+1518.73 riggy_io 0x6000036089a0: cut in 0.2 ms
+1518.73 [tcp @ 0x600002c27680] Starting connection attempt to 127.0.0.1 port 8799
+1518.73 [tcp @ 0x600002c27680] Successfully connected to 127.0.0.1 port 8799
+1518.79 [tcp @ 0x600002cbb400] Starting connection attempt to 127.0.0.1 port 8799
+1518.79 [tcp @ 0x600002cbb400] Successfully connected to 127.0.0.1 port 8799
+1518.87 riggy_io 0x6000036089a0: from 88604672: open
+1518.87 [h264 @ 0x11093a920] Reinit context to 1280x720, pix_fmt: yuv420p
+1524.73 [AVIOContext @ 0x1109db3c0] Statistics: 12845056 bytes read, 0 seeks
+1524.73 riggy_io 0x6000036089a0: cut in 0.1 ms
+1525.20 [tcp @ 0x600002cb6700] Starting connection attempt to 127.0.0.1 port 8799
+1525.20 [tcp @ 0x600002cb6700] Successfully connected to 127.0.0.1 port 8799
+1525.23 [tcp @ 0x600002cba680] Starting connection attempt to 127.0.0.1 port 8799
+1525.23 [tcp @ 0x600002cba680] Successfully connected to 127.0.0.1 port 8799
+1525.24 riggy_io 0x600003610e70: from 0: open
+1525.24 [AVIOContext @ 0x10ef39240] Statistics: 32768 bytes read, 0 seeks
+1525.24 riggy_io 0x600003610e70: cut in 0.1 ms
+1525.24 [tcp @ 0x600002c7b600] Starting connection attempt to 127.0.0.1 port 8799
+1525.24 [tcp @ 0x600002c7b600] Successfully connected to 127.0.0.1 port 8799
+1525.25 [tcp @ 0x600002c87680] Starting connection attempt to 127.0.0.1 port 8799
+1525.25 [tcp @ 0x600002c87680] Successfully connected to 127.0.0.1 port 8799
+1525.26 riggy_io 0x600003610e70: from 176685056: open
+1525.32 [mov,mp4,m4a,3gp,3g2,mj2 @ 0x10efaf6a0] Reconfiguring buffers to size 503728
+1525.32 [h264 @ 0x11089f690] Reinit context to 1280x720, pix_fmt: yuv420p
+1525.33 [AVIOContext @ 0x10efc2ad0] Statistics: 589311 bytes read, 0 seeks
+1525.33 riggy_io 0x600003610e70: cut in 0.1 ms
+1525.33 [tcp @ 0x600002cbb780] Starting connection attempt to 127.0.0.1 port 8799
+1525.33 [tcp @ 0x600002cbb780] Successfully connected to 127.0.0.1 port 8799
+1525.33 [h264 @ 0x12f70ecb0] VideoToolbox decoder for this format not found.
+1525.33 [h264 @ 0x12f70ecb0] Failed setup for format videotoolbox_vld: hwaccel initialisation returned error.
+1525.33 [h264 @ 0x12f70ecb0] Reinit context to 1280x720, pix_fmt: yuv420p
+1525.33 [tcp @ 0x600002cadb80] Starting connection attempt to 127.0.0.1 port 8799
+1525.33 [tcp @ 0x600002cadb80] Successfully connected to 127.0.0.1 port 8799
+1525.35 riggy_io 0x600003610e70: from 0: open
+1530.49 [AVIOContext @ 0x10efc2ad0] Statistics: 12779520 bytes read, 0 seeks
+1530.49 riggy_io 0x600003610e70: cut in 0.7 ms
+1531.98 [tcp @ 0x600002cdaa00] Starting connection attempt to 127.0.0.1 port 8799
+1531.98 [tcp @ 0x600002cdaa00] Successfully connected to 127.0.0.1 port 8799
+1532.03 [tcp @ 0x600002cd3880] Starting connection attempt to 127.0.0.1 port 8799
+1532.03 [tcp @ 0x600002cd3880] Successfully connected to 127.0.0.1 port 8799
+1532.05 riggy_io 0x6000036029f0: from 0: open
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] no frame!
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] no frame!
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] no frame!
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] no frame!
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] no frame!
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] no frame!
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] no frame!
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] no frame!
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] no frame!
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] no frame!
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] no frame!
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] no frame!
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] no frame!
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] no frame!
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] no frame!
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] no frame!
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] no frame!
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] no frame!
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] no frame!
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] no frame!
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] no frame!
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] no frame!
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] no frame!
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] no frame!
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] non-existing PPS 0 referenced
+1532.05 [h264 @ 0x1109f5180] no frame!
+1532.05 [h264 @ 0x1109f5180] Reinit context to 1280x720, pix_fmt: yuv420p
+1532.06 [h264 @ 0x10ef5a000] VideoToolbox decoder for this format not found.
+1532.06 [h264 @ 0x10ef5a000] Failed setup for format videotoolbox_vld: hwaccel initialisation returned error.
+1532.06 [h264 @ 0x10ef5a000] Reinit context to 1280x720, pix_fmt: yuv420p
+1534.30 [AVIOContext @ 0x1108bed10] Statistics: 1116344 bytes read, 0 seeks
+1534.30 riggy_io 0x6000036029f0: cut in 0.3 ms

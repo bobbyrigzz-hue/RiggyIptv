@@ -44,3 +44,33 @@ ok    without a television the picture is on the phone
 ok    it's on the television
 ok    on the way there: it goes on, clock +3116 ms, 0 stops
 GO
+ok    the next channel (1.3 s, clock +1304 ms)
+ok    the next channel is there too
+ok    also while the phone shows something else
+ok    while the phone shows something else: it goes on, clock +3055 ms, 0 stops
+GO
+ok    it stands still
+ok    and goes on (1.1 s, clock +2000 ms)
+ok    without the television the picture is back on the phone
+ok    on the way back: it goes on, clock +3045 ms, 0 stops
+GO
+ok    it goes there while it stands still
+GO
+ok    and plays there (0.8 s, clock +1500 ms)
+ok    a film (1.5 s, clock +1538 ms)
+ok    a film goes there at once
+ok    a skip in it (1.1 s, clock +1502 ms)
+ok    and stays there
+ok    the film comes back
+ok    the film: it goes on, clock +3050 ms, 0 stops
+ok    another film (1.1 s, clock +1725 ms)
+ok    another film is there too
+ok    when it isn't wanted there it's on the phone
+ok    and there again when it is
+ok    with nothing on, the television shows the phone
+ok    a channel again (0.8 s, clock +1500 ms)
+ok    and is filled again
+ok    the provider had to refuse 0
+      late 1 times: the Mac had too much to do
+done
+/dev/disk1s1   325Gi   178Gi   130Gi    58%    1.9M  1.4G    0%   /System/Volumes/Data
