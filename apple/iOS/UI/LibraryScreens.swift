@@ -364,7 +364,7 @@ struct DownloadsScreen: View {
                     if tape { LogoPlate(url: r.image, name: r.subtitle.before(","), size: 58) } else { picture(r.poster ?? r.image) }
                     VStack(alignment: .leading, spacing: 5) {
                         Text(tape ? r.title : Tidy.film(r.title).title).font(.system(size: 16, weight: .semibold)).foregroundColor(.white).lineLimit(2)
-                        if !r.subtitle.isEmpty { Text(r.subtitle.plainFacts).font(.system(size: 13)).foregroundColor(Theme.dim).lineLimit(1) }
+                        if !r.subtitle.isEmpty { Text(r.subtitle.plainFacts).font(.system(size: 13)).foregroundColor(Theme.dim).lineLimit(tape ? 2 : 1) }
                         state(r, seen)
                     }
                     .multilineTextAlignment(.leading)
