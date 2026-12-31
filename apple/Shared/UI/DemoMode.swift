@@ -97,6 +97,7 @@ struct DemoScreenRunner: ViewModifier {
     @State private var show: Series?
     @State private var form = false
     @State private var cats = false
+    @State private var borrowed = false
 
     #if os(iOS)
     /// Moves the longest page on the screen down by most of a screen, for a second picture of it.
@@ -197,6 +198,7 @@ struct DemoScreenRunner: ViewModifier {
         case "welcome": model.playlists = []; model.section = .playlists
         case "vpn": model.section = .vpn
         case "cats", "catspin": if screen == "catspin" { model.setPin("2468"); model.parentalUnlocked = true } else if model.hasPin { model.removePin() }; cats = true
+        case "licences": borrowed = true
         case "lands": model.section = .live; await Self.rest(1); model.choosingLands = true
         case "mylands": model.setLands(["GB", "MT", Lands.rest]); model.section = .live
         case "mini": watch(scenic); model.section = .movies; await Self.rest(1); model.playerMini = true
@@ -244,6 +246,9 @@ struct DemoScreenRunner: ViewModifier {
         #if os(iOS)
         if screen.hasSuffix("2") && screen != "movie2" { await Self.rest(2.5); Self.scrollDown() }
         if screen == "settings3" { await Self.rest(2.5); Self.scrollDown(0.62) }
+        // What's on tonight, further down on the home; and more about the first of it.
+        if screen.hasPrefix("tonight") { await Self.rest(2.5); Self.scrollDown(); await Self.rest(1); Self.scrollDown(0.4) }
+        if screen == "tonightcard" { await Self.rest(1.5); NotificationCenter.default.post(name: .demoTap, object: "tonight") }
         if screen == "settings4" { await Self.rest(2.5); Self.scrollDown(); await Self.rest(1); Self.scrollDown(0.8) }
         if screen == "settings5" { await Self.rest(2.5); for _ in 0..<9 { Self.scrollDown(); await Self.rest(0.3) } }
         if screen == "channels" { await Self.rest(8); NotificationCenter.default.post(name: .demoTap, object: nil) }
@@ -260,6 +265,10 @@ struct DemoScreenRunner: ViewModifier {
                 } else if cats {
                     #if os(iOS)
                     NavigationStack { CategoriesScreen().screenBackground() }.zIndex(5)
+                    #endif
+                } else if borrowed {
+                    #if os(iOS)
+                    NavigationStack { LicencesScreen().screenBackground() }.zIndex(5)
                     #endif
                 } else if form {
                     NavigationStack { PlaylistForm(editing: nil).screenBackground() }.zIndex(5)
@@ -286,7 +295,7 @@ struct DemoScreenRunner: ViewModifier {
                         if model.player != nil { model.closePlayer() }
                         NotificationCenter.default.post(name: .demoTap, object: "nonews"); model.tvHelp = false
                         model.choosingLands = false; model.checking = false; if model.lands != nil { model.setLands(nil) }
-                        model.sending = nil; model.sorting = false; model.channelPage = nil; movie = nil; show = nil; form = false; cats = false; model.toast = nil; model.section = .home
+                        model.sending = nil; model.sorting = false; model.channelPage = nil; movie = nil; show = nil; form = false; cats = false; borrowed = false; model.toast = nil; model.section = .home
                         #if os(iOS)
                         Television.shared.pretend(false)
                         NotificationCenter.default.post(name: UIResponder.keyboardWillHideNotification, object: nil)

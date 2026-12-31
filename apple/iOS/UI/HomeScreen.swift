@@ -41,12 +41,22 @@ struct HomeScreen: View {
     @ObservedObject private var minute = Minute.shared
     @StateObject private var films = Shelf<Movie>()
     @StateObject private var shows = Shelf<Series>()
+    /// A programme of this evening somebody wants to know more about.
+    @State private var chosen: GuidePick?
 
     var body: some View {
         if model.activePlaylist == nil {
             Welcome()
         } else {
-            GeometryReader { g in page(g.size) }
+            GeometryReader { g in
+                page(g.size).overlay(alignment: .bottom) {
+                    if let c = chosen {
+                        GuideCard(pick: c, low: g.size.height < 420) { withAnimation(.spring(response: 0.34, dampingFraction: 0.9)) { chosen = nil } }
+                            .id(c).padding(.horizontal, 10).padding(.bottom, 10).frame(maxWidth: 560)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                }
+            }
                 .onAppear(perform: fill)
                 .onChange(of: model.moviesShown.value?.movies.count) { _ in fill() }
                 .onChange(of: model.seriesShown.value?.series.count) { _ in fill() }
@@ -84,6 +94,7 @@ struct HomeScreen: View {
                     }
                     .padding(.horizontal, Theme.pad)
                 }
+                TonightRow(refs: evening(mine), chosen: $chosen)
                 if going.count > 1 {
                     part("Continue watching", .recent) {
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -178,6 +189,13 @@ struct HomeScreen: View {
         } else {
             Shimmer().frame(height: 74).clipShape(RoundedRectangle(cornerRadius: 21, style: .continuous))
         }
+    }
+
+    /// Whose evening is told of: those on the page, and all the favourites besides.
+    private func evening(_ mine: [WatchEntry]) -> [MediaRef] {
+        var out = mine.map(\.ref), had = Set(out.map(\.key))
+        for f in model.visibleFavourites where f.ref.kind == .live && out.count < 30 && had.insert(f.ref.key).inserted { out.append(f.ref) }
+        return out
     }
 
     /// The channels watched most recently, then favourites; before any, the first few of the playlist.

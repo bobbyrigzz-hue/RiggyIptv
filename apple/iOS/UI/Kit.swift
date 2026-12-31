@@ -336,19 +336,32 @@ struct LogoPlate: View {
     }
 }
 
+/// The round flags, each a small picture that's read when it's first needed, at exactly the size it's shown in.
+@MainActor enum FlagPicture {
+    private static let kept: NSCache<NSString, UIImage> = { let c = NSCache<NSString, UIImage>(); c.countLimit = 300; return c }()
+    static func of(_ iso: String, _ size: CGFloat) -> UIImage? {
+        let side = (size * UIScreen.main.scale).rounded(), key = "\(iso)|\(Int(side))" as NSString
+        if let i = kept.object(forKey: key) { return i }
+        guard let path = Bundle.main.path(forResource: "flag-" + iso.lowercased(), ofType: "png"), let whole = UIImage(contentsOfFile: path) else { return nil }
+        let i = whole.preparingThumbnail(of: CGSize(width: side, height: side)) ?? whole
+        kept.setObject(i, forKey: key)
+        return i
+    }
+}
+
 /// A country's flag as a small round pin, or its code for regions.
 struct PlacePin: View {
     let place: String
     var size: CGFloat = 18
     var body: some View {
         Group {
-            if let f = Names.flag(place) {
-                Text(f).font(.system(size: size * 1.55)).frame(width: size, height: size).clipShape(Circle())
+            if let iso = Names.iso(place), let i = FlagPicture.of(iso, size) {
+                Image(uiImage: i).resizable().frame(width: size, height: size)
             } else {
                 Text(short).font(.system(size: size * 0.40, weight: .heavy)).foregroundColor(Theme.ivory).frame(width: size, height: size).background(Circle().fill(Theme.panel2))
             }
         }
-        .overlay(Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 0.8))
+        .overlay(Circle().strokeBorder(Color.white.opacity(0.22), lineWidth: 0.7))
         .accessibilityHidden(true)
     }
     /// Three letters at most: "LAT", and "YU" for "EX-YU".

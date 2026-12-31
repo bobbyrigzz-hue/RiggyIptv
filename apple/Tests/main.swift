@@ -1604,6 +1604,22 @@ do {
     var s = AppSettings(); s.shapeOf["a"] = .old; let back = try! JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s)); check(back == s && (try? JSONDecoder().decode(AppSettings.self, from: Data("{\"shapeOf\":{\"a\":\"round\"}}".utf8)))?.shapeOf.isEmpty == true, "it's kept, and what isn't known is left out")
 }
 
+// MARK: what's on tonight
+
+do {
+    var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "Europe/Malta")!
+    func at(_ h: Int, _ m: Int = 0, day: Int = 31) -> Int { Int(cal.date(from: DateComponents(year: 2026, month: 12, day: day, hour: h, minute: m))!.timeIntervalSince1970 * 1000) }
+    func p(_ t: String, _ h: Int, _ m: Int, _ long: Int) -> Programme { Programme(channelId: "c", start: at(h, m), stop: at(h, m) + long * 60_000, title: t) }
+    let one = [p("Lunch", 12, 0, 120), p("News", 19, 0, 20), p("Quiz", 19, 20, 40), p("The Big Film", 20, 0, 150), p("Late Show", 22, 30, 60), p("Night Film", 23, 30, 120)]
+    let two = [p("Matchday", 18, 45, 135), p("Highlights", 21, 0, 60), p("the big film", 22, 0, 150)], three = [p("Cooking", 19, 30, 30)]
+    func said(_ now: Int, _ most: Int = 12) -> [String] { Tonight.pick([one, two, three], now: now, most: most, calendar: cal).map { "\($0.channel) \($0.programme.title)" } }
+    eq(said(at(9)), ["2 Cooking", "0 The Big Film", "1 Highlights", "0 Late Show"], "in the morning: two of each, the longest, by time, and nothing twice")
+    eq(said(at(9), 3), ["2 Cooking", "0 The Big Film", "1 Highlights"], "everybody's best before anybody's second")
+    eq(said(at(20, 30)), ["1 Highlights", "1 the big film", "0 Late Show"], "what's still to come")
+    check(!said(at(20, 30)).contains("0 The Big Film") && said(at(20, 30)).contains("0 Late Show"), "what has begun isn't there any more: \(said(at(20, 30)))")
+    eq(said(at(23, 20)), [], "the evening is over"); eq(said(at(2)), [], "at two in the morning nobody asks"); eq(Tonight.pick([], now: at(9), calendar: cal).count, 0, "no channels")
+}
+
 // MARK: how long a recording is
 
 do {

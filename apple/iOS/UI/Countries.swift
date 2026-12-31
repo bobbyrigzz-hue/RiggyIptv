@@ -23,16 +23,17 @@ struct LandsNote: View {
         if let n = model.manyLands {
             HStack(spacing: 0) {
                 Button { Knock.light(); model.choosingLands = true } label: {
-                    HStack(spacing: 13) {
-                        if flags.isEmpty { Image(systemName: "globe").font(.system(size: 20, weight: .medium)).foregroundStyle(Theme.metalText).frame(width: 40, height: 40) } else { FlagRow(codes: flags) }
-                        VStack(alignment: .leading, spacing: 2.5) {
-                            Text("Which countries do you watch?").font(.system(size: 15.5, weight: .semibold)).foregroundColor(.white)
-                            Text("\(n.channels.formatted()) channels from \(n.lands) countries. Pick yours for shorter lists.").font(.system(size: 13.5)).monospacedDigit().foregroundColor(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 12) {
+                        if flags.isEmpty { Image(systemName: "globe").font(.system(size: 20, weight: .medium)).foregroundStyle(Theme.metalText).frame(width: 40, height: 40) } else { FlagRow(codes: flags, size: 27) }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Choose your countries").font(.system(size: 15.5, weight: .semibold)).foregroundColor(.white)
+                            Text("Your lists get much shorter").font(.system(size: 13.5)).foregroundColor(Theme.muted)
                         }
-                        .multilineTextAlignment(.leading)
+                        .lineLimit(1).minimumScaleFactor(0.8)
                         Spacer(minLength: 0)
                     }
-                    .padding(.leading, 14).padding(.vertical, 12).contentShape(Rectangle())
+                    .padding(.leading, 14).frame(minHeight: 62).contentShape(Rectangle())
+                    .accessibilityElement(children: .combine).accessibilityHint("This playlist has \(n.channels.formatted()) channels from \(n.lands) countries")
                 }
                 .buttonStyle(CardButtonStyle())
                 Button { Knock.light(); withAnimation(.easeOut(duration: 0.25)) { model.keepsAllLands() } } label: {

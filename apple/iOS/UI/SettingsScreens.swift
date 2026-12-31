@@ -114,7 +114,7 @@ struct SettingsScreen: View {
                 }
                 outside
                 yours
-                SettingGroup(title: "Help") {
+                SettingGroup(title: "Help and about") {
                     NavigationLink { CheckupScreen().screenBackground() } label: {
                         SettingRow(icon: "speedometer", title: "Check the connection", detail: "Finds out whether it's your internet, your provider or your subscription") { Chevron() }
                     }
@@ -122,6 +122,11 @@ struct SettingsScreen: View {
                     RowLine()
                     CopyReport { copied in
                         SettingRow(icon: copied ? "checkmark" : "doc.on.doc", title: copied ? "Copied. Now paste it in a message." : "Copy the playback report", detail: "Something didn't play well? This is what the player noted about the last channels and films. There's no address and no login in it.") { EmptyView() }
+                    }
+                    .buttonStyle(RowPress())
+                    RowLine()
+                    NavigationLink { LicencesScreen().screenBackground() } label: {
+                        SettingRow(icon: "shippingbox", title: "Open-source software", detail: "The work of others that's in the app") { Chevron() }
                     }
                     .buttonStyle(RowPress())
                 }
