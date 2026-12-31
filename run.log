@@ -260,3 +260,34 @@ ok    a damaged channel in HEVC, with something else in it: 20.8 s of pictures w
       19.30 sparing at 16.16, 0.96 behind
       20.08 make at 18.16, -0.26 behind
       21.27 in 10 s: 1.5 Mbit/s, 2.2 s in store, damaged: 2 pieces of sound, 2 pictures, 145 left out, 2 new decoders, 20.7 ms each
+ok    a damaged channel in E-AC-3 sound (2.6 s, clock +1502 ms)
+ok    a damaged channel in E-AC-3 sound: 19.4 s of pictures went by in 22, never the same for longer than 1.0 s, made by the app, 0 damaged, 37 left out, 0 shown in grey, 1 new decoders, 2 stops, 16 pieces of sound damaged, at most 0.107 loud
+      0.78 closed
+      2.17 open: MPEG-TS; 1280 × 720, 25 pictures a second, H.264; Dolby Digital Plus mono, 44.1 kHz
+      2.17 begin at 0.00, -1.00 behind, a key
+      2.20 make at 0.04, -1.00 behind
+      2.31 begins after 0.1 s, with 2.8 s of picture and 2.7 s of sound
+      5.73 sparing at 3.36, -0.00 behind
+      6.60 renew(byPhone: false) at 4.00, 0.22 behind, a key
+      6.61 a new decoder, the app's own
+      6.63 sparing at 4.04, 0.21 behind
+      6.99 make at 0.00, -1.00 behind
+      8.14 stops: 0.0 s of picture and 0.1 s of sound left, 0.2 s read
+      8.25 goes on after 0.9 s, with 3.0 s of picture and 3.0 s of sound
+      8.43 sparing at 5.40, 0.45 behind
+      8.91 make at 6.52, -0.18 behind
+      10.49 stops: 0.0 s of picture and 0.1 s of sound left, 0.1 s read, 1.1 of the 1.8 Mbit/s it needs
+      11.16 in 10 s: 1.4 Mbit/s, 0.1 s in store, 1.6 of the 1.8 Mbit/s it needs, damaged: 9 pieces of sound, 37 left out, 1 new decoders, 8.6 ms each
+      12.72 goes on after 2.3 s, with 2.5 s of picture and 2.5 s of sound
+      21.21 in 10 s: 2.3 Mbit/s, 5.4 s in store, damaged: 6 pieces of sound, 3.5 ms each
+      21.21 the phone didn't show 7 of 223 pictures
+ok    a channel as loud as it's sent (4.0 s, clock +1500 ms)
+ok    it goes on with even volume (0.8 s, clock +1501 ms)
+ok    even volume: -21.8 LUFS becomes -20.0
+ok    even volume is kept
+ok    the next channel (2.4 s, clock +1966 ms)
+ok    and that one again (2.1 s, clock +1498 ms)
+ok    it's remembered how loud that one is: 1.23
+ok    and without it (0.8 s, clock +1499 ms)
+ok    as it's sent again: -21.8
+ok    details of a channel: 1280 × 720, 25 pictures a second, H.264; AAC mono, 44.1 kHz; MPEG-TS; 3333 KB; 3 s; false
