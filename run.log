@@ -98,3 +98,23 @@ ok    a damaged channel in HEVC: 32.8 s of pictures went by in 33, never the sam
       31.26 in 10 s: 1.7 Mbit/s, 2.9 s in store, damaged: 2 pieces of sound, 0.6 ms each
 ok    a damaged channel in HEVC with ten bits (2.6 s, clock +1501 ms)
 STUCK at 6.08
+ok    a damaged channel in HEVC with ten bits: 33.1 s of pictures went by in 33, never the same for longer than 5.2 s, made by the app, 12 damaged, 223 left out, 0 shown in grey, 1 new decoders, 0 stops, 21 pieces of sound damaged, at most 0.134 loud
+      0.21 closed
+      2.09 open: MPEG-TS; 1280 × 720, 25 pictures a second, HEVC; AAC mono, 44.1 kHz
+      2.09 begin at 0.00, -1.00 behind, a key
+      2.09 make at 0.16, -1.00 behind
+      2.20 begins after 0.1 s, with 2.8 s of picture and 2.7 s of sound
+      5.30 a damaged picture is left out
+      5.30 skip at 3.68, -0.64 behind
+      6.16 begin at 6.00, -2.12 behind, a key
+      6.16 skip at 5.96, -2.06 behind
+      6.16 make at 6.16, -2.26 behind
+      6.24 a damaged picture is left out
+      6.24 skip at 6.32, -2.31 behind
+      11.01 in 10 s: 1.9 Mbit/s, 2.9 s in store, damaged: 4 pieces of sound, 9 pictures, 183 left out, 18.9 ms each
+      12.34 renew(byPhone: false) at 13.28, -3.22 behind
+      12.36 a new decoder, the app's own
+      12.36 make at 13.20, -3.12 behind
+      21.19 in 10 s: 1.6 Mbit/s, 2.9 s in store, damaged: 7 pieces of sound, 3 pictures, 40 left out, 1 new decoders, 1.0 ms each
+      31.40 in 10 s: 1.6 Mbit/s, 2.7 s in store, damaged: 4 pieces of sound, 6.1 ms each
+ok    a damaged channel in HEVC, fifty in a second (2.7 s, clock +1499 ms)
