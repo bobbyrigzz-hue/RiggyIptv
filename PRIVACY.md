@@ -31,6 +31,12 @@ you choose "Update now". Android then asks whether it may be installed. Nothing 
 device is sent; GitHub sees your IP address, as any web host does. Versions from an app store don't
 do this.
 
+**Connection check.** When you start it in Settings, it measures how fast your internet is with a test
+file from Cloudflare (on an iPhone or iPad: from Apple), and your provider with the beginning of one of
+its films. Nothing about you or your playlists is sent for it; whoever sends the test file sees your IP
+address, as any web host does. On Android it also reads which kind of Wi-Fi the device is on and how
+strong it is (not the network's name). What it finds out is only shown to you.
+
 **VPN.** RiggyIPTV reads Android's network status to tell you whether a VPN is active. It doesn't
 create VPN connections or see VPN traffic.
 
@@ -45,6 +51,13 @@ nothing about you is collected by RiggyIPTV or sent to its developer.
 - **Stored on your device only:** playlists (including any provider username and password),
   favourites, watch history, settings and the parental PIN (saved only as a scrambled hash). They're
   encrypted with a key kept in the iOS Keychain. "Settings → Erase everything" deletes them.
+- **Your next iPhone:** from version 2.3.0 on, that encrypted data is part of your own iPhone backup,
+  and a copy of its key is kept in your iCloud Keychain if you use that, so that your playlists,
+  favourites and history are there again on a new iPhone. Both belong to you and are protected by Apple;
+  neither can be seen by RiggyIPTV or its developer.
+- **Siri and iPhone search:** the names of your favourite channels and of your downloads are given to
+  your iPhone's own search, so that you can find them there and ask Siri for a channel. This stays on
+  your iPhone, leaves out hidden and locked categories, and can be turned off in Settings.
 - **Downloads** for offline viewing are saved inside the app's own storage and are not backed up to
   iCloud. You can delete them in Downloads at any time; deleting the app removes them too.
 - **Reminders** for TV programmes are local notifications scheduled on your device. Nothing is sent

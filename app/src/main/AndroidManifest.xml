@@ -4,12 +4,15 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- For the check of the connection: which kind of Wi-Fi it is, and how strong. (Not its name, and not where it is.) -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <!-- Lets "Update now" hand a new version to Android's installer, which asks. Left out for app stores (src/store). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Works on TVs (no touchscreen) and on phones/tablets. -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.wifi" android:required="false" />
 
     <!-- Lets the VPN section detect and open these apps on Android 11+ (package visibility). -->
     <queries>

@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.List
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.NetworkCheck
 import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material.icons.outlined.PhoneIphone
 import androidx.compose.material.icons.outlined.PlayCircle
@@ -92,12 +93,13 @@ import kotlinx.coroutines.delay
 
 /** What there is to tell after an update; goes with [AppViewModel.NEWS]. */
 private val NEWS = listOf(
+    "Choose your countries: your lists, the guide and search are then only about those. It's on the home, and here under Categories.",
+    "Connection check, here in Settings: does something stop, it finds out whether it's your Wi-Fi, your internet, your provider or your subscription.",
     "Continue watching has the next episode of each series ready, and says when a new one has come out. To take one away, hold OK on it.",
     "The same channel or film in 4K, Full HD or HD: change it with the Quality button. When a channel keeps stopping, a lighter one is offered.",
     "The app brings new versions itself: choose Update now, here in Settings. You don't need Downloader any more.",
     "Your favourite channels can be in your own order: press Menu on one, or choose the arrows beside it, and move it up or down.",
-    "The language you choose for the sound is remembered, and subtitles stay on for the next episode.",
-    "Subtitles can be larger or smaller, with a black outline or a dark box.",
+    "The language you choose for the sound is remembered, subtitles stay on for the next episode, and they can be larger or smaller.",
     "Under Sound: Even volume, for loud and quiet channels at the same loudness.",
     "Under Playback: the app can open straight away with the channel you watched last.",
     "The next episode shows itself in the last seconds of this one, and films and series have their trailers when your provider sends them.",
@@ -117,6 +119,7 @@ private fun parts(vm: AppViewModel): List<Part> = listOfNotNull(
     Part("words", "Subtitles", Icons.Outlined.Subtitles) { Words(vm) },
     Part("guide", "Guide and clock", Icons.Outlined.DateRange) { Times(vm) },
     Part("look", "Layout and weather", Icons.Outlined.WbSunny) { Look(vm) },
+    Part(LINE, "Connection check", Icons.Outlined.NetworkCheck) { LineCheckPart(vm) },
     Part("phone", "Add from phone", Icons.Outlined.PhoneIphone) { Phone(vm) },
     Part("data", "Data and privacy", Icons.Outlined.Lock) { Data(vm) },
     Part("about", "About", Icons.Outlined.Info) { About() }
@@ -124,6 +127,8 @@ private fun parts(vm: AppViewModel): List<Part> = listOfNotNull(
 
 /** The part of Settings where a newer version is got ([AppViewModel.settingsPart]). */
 const val NEWER = "newer"
+/** And the one with the check of the connection. */
+const val LINE = "line"
 
 /** A menu down the side, and what belongs to its line beside it. On a phone everything is one long page. */
 @OptIn(ExperimentalComposeUiApi::class)

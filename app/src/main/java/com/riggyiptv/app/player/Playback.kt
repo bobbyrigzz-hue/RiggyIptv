@@ -396,6 +396,7 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
         thaws = 0
         lively = 0
         calm()
+        waited = 0; halves = 0; waitsFrom = 0L
         pausedAt = 0L
         queue = items
         index = startIndex.coerceIn(0, items.lastIndex)
@@ -486,10 +487,21 @@ class Playback(private val context: Context, private val scope: CoroutineScope, 
             if (stopped > 0L && now - stopped >= 1_000L && p.playbackState == Player.STATE_READY) stops.addLast(now)
             stopped = 0L
         } else if (stopped == 0L) stopped = now
+        if (waits && waitsFrom == 0L) waitsFrom = now
+        else if (!waits) { if (waitsFrom > 0L && now - waitsFrom >= 1_000L && p.isPlaying) waited++; if (p.isPlaying || waitsFrom > 0L && now - waitsFrom > 60_000L) waitsFrom = 0L }
+        if (p.isPlaying) { halves++; onUntil = now }
         while (stops.isNotEmpty() && now - stops.first() > 120_000L) stops.removeFirst()
         val hard = !putsUp && (stops.size >= 3 || stopped > 0L && (now - stopped > 12_000L || stops.size == 2 && now - stopped > 1_000L))
         if (hard != struggles) struggles = hard
     }
+
+    /** How the last channel went: how often it had to wait, for how many minutes it was on, and how many seconds ago that was. */
+    class Went(val stops: Int, val minutes: Int, val ago: Long)
+    fun lately() = Went(waited, halves / 120, if (onUntil == 0L) Long.MAX_VALUE else (SystemClock.elapsedRealtime() - onUntil) / 1_000)
+    private var waited = 0
+    private var halves = 0
+    private var onUntil = 0L
+    private var waitsFrom = 0L
 
     val canStepNext: Boolean get() = current?.let { it.isLive && queue.size > 1 || index < queue.lastIndex } ?: false
     val canStepPrevious: Boolean get() = current?.let { it.isLive && queue.size > 1 || index > 0 } ?: false

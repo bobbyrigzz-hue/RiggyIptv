@@ -1663,6 +1663,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     /** The channel that was on last, if it's still there and not hidden. */
     private fun lastOn(): WatchEntry? = history.firstOrNull { it.ref.kind == ContentKind.LIVE && it.ref.playlistId == activePlaylist?.id }?.takeIf { channelByRef(it.ref) != null }
 
+    /** Whether it's the internet, the provider or the subscription when something stops. */
+    val lineCheck by lazy { LineCheck(this, viewModelScope) }
+    /** From a channel or film that doesn't play. */
+    fun findOutWhy() {
+        closePlayer()
+        go(Section.SETTINGS); settingsPart = LINE; focus.request("settings:line")
+        lineCheck.start(getApplication<Application>())
+    }
+
     /** Which line of the menu in Settings the remote is on; nothing for the first. */
     var settingsPart by mutableStateOf<String?>(null)
 
@@ -2145,7 +2154,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         const val NEWEST = "★ Newest"
         private const val PLAYER_SLOT = "player"
         /** Goes up when a version has something to tell. */
-        const val NEWS = "2.7"
+        const val NEWS = "2.8"
         private const val ORDER = "order"
         /** A guide is moved by half a day at most. */
         const val MOST_SHIFT = 12 * 60

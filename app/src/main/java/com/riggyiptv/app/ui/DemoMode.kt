@@ -66,6 +66,13 @@ object DemoMode {
             when (screen.removePrefix("box")) {
                 "town" -> vm.push(Screen.TownChoice)
                 "lands" -> vm.push(Screen.LandsChoice)
+                // The check of the connection: while it measures, and what it says about a slow provider.
+                "line", "lineslow" -> {
+                    vm.go(Section.SETTINGS); vm.settingsPart = LINE; vm.focus.request("settings:line"); delay(1_500)
+                    val now = System.currentTimeMillis()
+                    val c = com.riggyiptv.app.core.Checkup(home = 94e6, provider = 6.2e6, answer = 0.3, ends = now + 90 * 86_400_000L, allowed = 2, others = 1, stops = 7, minutes = 34, now = now, band = "2.4", strength = 2)
+                    if (screen.endsWith("line")) vm.lineCheck.pretend(c.copy(provider = null, answer = null), LineCheck.Step.STREAM, 46e6) else vm.lineCheck.pretend(c, LineCheck.Step.DONE, 0.0)
+                }
                 "live" -> vm.go(Section.LIVE, focusContent = true)
                 "guide" -> vm.go(Section.GUIDE, focusContent = true)
                 "movies" -> vm.go(Section.MOVIES, focusContent = true)

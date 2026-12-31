@@ -418,6 +418,16 @@ object SelfTest {
         vm.choosePin("4711"); check(!vm.unlocked && !vm.unlock("4712") && !vm.unlocked && vm.unlock("4711") && vm.unlocked, "only the PIN opens what's hidden")
         vm.lockAgain(); repeat(5) { vm.unlock("0000") }; check(!vm.unlock("4711") && vm.pinWait() > 20_000, "after five wrong ones there's a pause"); vm.removePin(); check(vm.pin == null, "the PIN is gone again")
 
+        // Whether it's the internet, the provider or the subscription
+        vm.go(Section.SETTINGS); vm.settingsPart = LINE; delay(800); vm.lineCheck.start(vm.getApplication<android.app.Application>())
+        check(until(45_000) { vm.lineCheck.step == LineCheck.Step.DONE }, "the check of the connection comes to its end")
+        vm.lineCheck.found.let { c ->
+            check(c.trouble == null && c.answer != null && c.provider != null && (c.provider ?: 0.0) > 1e6, "the provider answers, and sends: ${c.rows.joinToString { it.detail }}")
+            check(c.home != null, "the internet's own speed (${c.home}): ${c.verdict.title}")
+        }
+        delay(1_500); check(connections() == 0, "the check lets go of the provider's connection")
+        vm.go(Section.HOME)
+
         // What the pages of films and series tell
         vm.ensureMovieInfo(films[0]); check(until(6_000) { vm.about[films[0].ref.key]?.backdrop?.endsWith("backdrop-1.png") == true } && vm.about[films[0].ref.key]?.runtime == "2h 4m", "a film's own picture, and how long it is")
         val more = vm.moreLike(films[0]); check(more.isNotEmpty() && more.none { it.ref.key == films[0].ref.key } && more.all { it.isIn(films[0].group) }, "others like it: ${more.size}")

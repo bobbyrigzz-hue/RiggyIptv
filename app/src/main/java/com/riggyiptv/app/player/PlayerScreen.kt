@@ -17,6 +17,7 @@ import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.Audiotrack
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.List
+import androidx.compose.material.icons.outlined.NetworkCheck
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.Subtitles
 import com.riggyiptv.app.core.Names
@@ -271,6 +272,7 @@ fun PlayerScreen(vm: AppViewModel) {
                     TvButton("Try again", { pb.retry() }, icon = Icons.Filled.Refresh, style = ButtonStyle.Primary, modifier = Modifier.onFocusChanged { if (it.isFocused) at[0] = 2 }.focusRequester(retryFocus))
                     if (item.isLive) vm.betterOne?.let { v -> TvButton(if (v.picture.isEmpty()) "Its other version" else "Try it in ${v.picture}", { vm.play(v) }, icon = Icons.Outlined.HighQuality) }
                     if (item.isLive && pb.queue.size > 1) TvButton("Next channel", { pb.step(1); showInfo() }, icon = Icons.Filled.SkipNext)
+                    TvButton("Find out why", { vm.findOutWhy() }, icon = Icons.Outlined.NetworkCheck)
                     TvButton("Close", { vm.closePlayer() }, icon = Icons.Outlined.Close)
                 }
             }
