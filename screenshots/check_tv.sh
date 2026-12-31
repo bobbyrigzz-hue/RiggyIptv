@@ -47,7 +47,7 @@ adb shell settings put global animator_duration_scale 0
 # How long the app's own part of each picture takes while the home turns and slides.
 frames() { adb shell dumpsys gfxinfo $PKG framestats | python3 screenshots/frames.py $1 | tee -a "$OUT/frames.txt"; adb shell dumpsys gfxinfo $PKG reset >/dev/null; }
 n=10
-for s in home live guide catchup catchupday movies movie series show favourites search settings line lineslow playlists addplaylist vpn player film mini slow going boxgoing boxhome boxlands boxlive boxmovies boxguide boxcatchup boxfavourites boxsearch boxsettings boxtown boxplayer episode; do
+for s in home line lineslow live guide catchup catchupday movies movie series show favourites search settings playlists addplaylist vpn player film mini slow going boxgoing boxhome boxlands boxlive boxmovies boxguide boxcatchup boxfavourites boxsearch boxsettings boxtown boxplayer episode; do
   # The Classic box is looked at with a playlist of many countries.
   [ $s = boxhome ] && { adb shell pm clear $PKG >/dev/null; curl -s "http://127.0.0.1:8765/_set?big=0.05&vip=1"; echo; }
   open $s
