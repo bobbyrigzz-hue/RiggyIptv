@@ -1604,6 +1604,17 @@ do {
     var s = AppSettings(); s.shapeOf["a"] = .old; let back = try! JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s)); check(back == s && (try? JSONDecoder().decode(AppSettings.self, from: Data("{\"shapeOf\":{\"a\":\"round\"}}".utf8)))?.shapeOf.isEmpty == true, "it's kept, and what isn't known is left out")
 }
 
+// MARK: where it crashed
+
+do {
+    func tree(_ names: [(String, Int)]) -> String { names.reversed().reduce("") { inner, f in "{\"binaryName\":\"\(f.0)\",\"offsetIntoBinaryTextSegment\":\(f.1),\"sampleCount\":1" + (inner.isEmpty ? "}" : ",\"subFrames\":[" + inner + "]}") } }
+    func json(_ a: String, _ b: String) -> Data { Data("{\"callStackPerThread\":true,\"callStacks\":[{\"threadAttributed\":false,\"callStackRootFrames\":[\(a)]},{\"threadAttributed\":true,\"callStackRootFrames\":[\(b)]}]}".utf8) }
+    let other = tree([("libsystem_kernel.dylib", 1)])
+    eq(CrashTale.frames(json(other, tree([("RiggyIPTV", 4711), ("UIKitCore", 22), ("dyld", 3)]))), ["RiggyIPTV+4711", "UIKitCore+22", "dyld+3"], "the thread that crashed, where it was first")
+    eq(CrashTale.frames(json(other, tree([("dyld", 3), ("UIKitCore", 22), ("RiggyIPTV", 4711)]))), ["RiggyIPTV+4711", "UIKitCore+22", "dyld+3"], "told the other way round it's the same")
+    eq(CrashTale.frames(Data("nonsense".utf8)), [], "nothing out of nothing")
+}
+
 // MARK: playlists on somebody's other devices
 
 do {

@@ -982,3 +982,14 @@ public struct KeyEquivalent: ExpressibleByExtendedGraphemeClusterLiteral { publi
 public struct EventModifiers: OptionSet { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }; public static let command = EventModifiers(rawValue: 1), shift = EventModifiers(rawValue: 2) }
 extension View { public func keyboardShortcut(_ k: KeyEquivalent, modifiers: EventModifiers = .command) -> some View { self }; public func onContinueUserActivity(_ t: String, perform: @escaping (NSUserActivity) -> Void) -> some View { self } }
 public final class NSUserActivity: NSObject { public var userInfo: [AnyHashable: Any]? }
+
+// MetricKit
+public class MXMetricPayload: NSObject {}
+public class MXMetaData: NSObject { public var applicationBuildVersion: String { "" } }
+public class MXCallStackTree: NSObject { public func jsonRepresentation() -> Data { Data() } }
+public class MXDiagnostic: NSObject { public var metaData: MXMetaData { nothing() }; public var applicationVersion: String { "" } }
+public class MXCrashDiagnostic: MXDiagnostic { public var callStackTree: MXCallStackTree { nothing() }; public var terminationReason: String? { nil }; public var exceptionType: NSNumber? { nil }; public var exceptionCode: NSNumber? { nil }; public var signal: NSNumber? { nil } }
+public class MXHangDiagnostic: MXDiagnostic { public var callStackTree: MXCallStackTree { nothing() }; public var hangDuration: Measurement<UnitDuration> { nothing() } }
+public class MXDiagnosticPayload: NSObject { public var crashDiagnostics: [MXCrashDiagnostic]? { nil }; public var hangDiagnostics: [MXHangDiagnostic]? { nil }; public var timeStampBegin: Date { Date() }; public var timeStampEnd: Date { Date() } }
+public protocol MXMetricManagerSubscriber: NSObjectProtocol { func didReceive(_ payloads: [MXMetricPayload]); func didReceive(_ payloads: [MXDiagnosticPayload]) }
+public class MXMetricManager: NSObject { public static var shared: MXMetricManager { nothing() }; public func add(_ s: any MXMetricManagerSubscriber) {} }

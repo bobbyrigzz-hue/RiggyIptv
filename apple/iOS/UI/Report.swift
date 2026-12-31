@@ -18,6 +18,7 @@ extension AppModel {
         out.append(set.joined(separator: ", "))
         let story = RiggyEngine.story { Fmt.format(Int($0.timeIntervalSince1970 * 1000), "HH:mm:ss") }
         out.append(story.isEmpty ? "Nothing has been played since the app was opened." : "\n" + story)
+        if !Aftermath.text.isEmpty { out.append("\n" + Aftermath.text) }
         return out.joined(separator: "\n")
     }
 

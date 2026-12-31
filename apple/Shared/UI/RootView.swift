@@ -68,6 +68,9 @@ struct RiggyApp: App {
         #if os(iOS)
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         #endif
+        #if os(iOS)
+        Aftermath.shared.start()
+        #endif
         // Logos and posters are kept, so lists don't flicker or load again.
         URLCache.shared = URLCache(memoryCapacity: 64 << 20, diskCapacity: 400 << 20)
     }

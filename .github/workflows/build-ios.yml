@@ -189,6 +189,12 @@ jobs:
           xcodebuild -exportArchive -archivePath /tmp/ios.xcarchive -exportPath /tmp/ios-export \
             -exportOptionsPlist /tmp/ExportOptions.plist $AUTH
 
+      # What it takes to read a crash of this build later.
+      - name: Keep its symbols
+        if: steps.first.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with: { name: symbols, path: /tmp/ios.xcarchive/dSYMs/RiggyIPTV.app.dSYM, retention-days: 90, if-no-files-found: ignore }
+
       - name: Archive and upload (Apple TV)
         # Apple TV is paused for now: set the repository variable BUILD_TVOS to true to build it again.
         if: vars.BUILD_TVOS == 'true' && steps.first.outcome == 'success'
