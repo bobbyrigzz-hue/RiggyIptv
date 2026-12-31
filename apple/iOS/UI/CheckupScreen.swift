@@ -230,7 +230,8 @@ private struct Dial: View, Animatable {
 
     /// Small speeds matter more than large ones: SD, HD and 4K are well apart, and 200 Mbit/s is the end of it.
     static func place(_ bits: Double) -> Double { min(1, max(0, log10(1 + bits / 1e6) / log10(201))) }
-    private static let marks: [(String, Double)] = [("SD", Checkup.sd), ("HD", Checkup.hd), ("Full HD", Checkup.fullHd), ("4K", Checkup.fourK)]
+    /// (The third is by how many degrees a word is moved, so that two of them have room between them.)
+    private static let marks: [(String, Double, Double)] = [("SD", Checkup.sd, 0), ("HD", Checkup.hd, -6), ("Full HD", Checkup.fullHd, 2), ("4K", Checkup.fourK, 0)]
     private static let from = 0.125, all = 0.75
 
     var body: some View {
@@ -254,8 +255,8 @@ private struct Dial: View, Animatable {
                     .shadow(color: Theme.accentBright.opacity(0.75), radius: size * 0.045)
             }
             // Where each kind of picture begins.
-            ForEach(Self.marks, id: \.0) { name, need in
-                let f = Self.place(need), a = (-225 + 270 * f) * .pi / 180
+            ForEach(Self.marks, id: \.0) { name, need, nudge in
+                let f = Self.place(need), a = (-225 + 270 * f + nudge) * .pi / 180
                 Text(name).font(.system(size: size * 0.043, weight: .bold)).foregroundColor(!empty && bits >= need ? .white : Theme.dim)
                     .position(x: size / 2 + cos(a) * size * 0.285, y: size / 2 + sin(a) * size * 0.285)
             }

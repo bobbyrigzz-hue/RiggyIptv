@@ -284,6 +284,9 @@ struct DemoScreenRunner: ViewModifier {
                 let marker = docs.appendingPathComponent("demo-ready"), next = docs.appendingPathComponent("demo-next")
                 try? FileManager.default.removeItem(at: marker); try? FileManager.default.removeItem(at: next)
                 var loaded = false
+                #if os(iOS)
+                Rests.after = 900
+                #endif
                 for name in names {
                     var screen = name
                     // "-wide" at the end of a name: the same screen with the phone held sideways.
