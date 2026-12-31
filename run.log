@@ -315,3 +315,8 @@ ok    what came in several pieces plays (1.0 s, clock +1998 ms)
 ok    skip in it (0.8 s, clock +2002 ms)
 ok    download plays offline (1.0 s, clock +2000 ms)
 ok    skip in a download (0.9 s, clock +1500 ms)
+ok    two episodes are downloaded, and together on the page (["", "", "", ""] {NSURLErrorDomain -1 })
+ok    a downloaded episode without internet (0.9 s, clock +2002 ms)
+ok    the next downloaded episode follows by itself, without internet (1.0 s, clock +1499 ms)
+ok    it was the third, and the first counts as watched
+ok    both are deleted at once
