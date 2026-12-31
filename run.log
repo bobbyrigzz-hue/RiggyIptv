@@ -411,3 +411,13 @@ ok    HLS: over https in three qualities (2.2 s, clock +1501 ms)
 FAIL  HLS: one quality is fetched, ["0": 121660, "3": 1647256], 0 without a name   [thrown 1 woken 1 pos 7051 len 0 playing true buffering false alt true engine playing error - ]
 ok    HLS: Apple's player plays it as well (3.3 s, clock +2999 ms, )
 GO
+GO
+      slow: provider said busy 0 times so far, 1 connections
+ok    a film in MKV (4.1 s, clock +1094 ms)
+ok    that's nothing for AirPlay
+      slow: provider said busy 3 times so far, 4 connections
+ok    a film in MP4 (5.3 s, clock +1268 ms)
+      slow: provider said busy 4 times so far, 5 connections
+ok    skip in it (5.7 s, clock +1414 ms)
+ok    that can go to a TV
+ok    a provider that allows one connection: ours goes on after 17 s, from 365 to 365 s
