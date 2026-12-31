@@ -381,3 +381,32 @@ ok    simple list: a channel, the last one watched (2.6 s, clock +1499 ms)
 ok    simple list: it opens with the last channel on top and its category below
 ok    simple list: and that plays (1.1 s, clock +1467 ms)
 ok    back in the modern layout (2.3 s, clock +1499 ms)
+ok    a channel that's there three times (1.6 s, clock +1502 ms)
+ok    its versions: ["4K", "Normal", "HD"]
+ok    it comes in too slowly, and a lighter one is offered after 9 s: 1.0 of the 1.6 Mbit/s it needs: HD
+ok    the lighter one (1.0 s, clock +1502 ms)
+ok    it's in the other's place (Wild Earth HD, 2)
+ok    VIP packages, told by a list of categories: 4 of 14 channels
+ok    VIP films and series, told by a list of categories
+ok    an empty package isn't listed
+ok    VIP packages, told by a line for each: 4 of 14 channels
+ok    VIP films and series, told by a line for each
+ok    an empty package isn't listed
+ok    VIP packages, told by only when asked for: 4 of 14 channels
+ok    VIP films and series, told by only when asked for
+ok    an empty package isn't listed
+ok    VIP packages, told by nowhere: 0 of 14 channels
+ok    VIP films and series, told by nowhere
+ok    an empty package isn't listed
+ok    categories come in the provider's order
+ok    saved packages open the same
+ok    hiding a package leaves its channels in their own category
+ok    an update that fails leaves everything as it was: Couldn't update, so what you had is still here. The server had a problem (HTTP 503). Try again in a moment.
+ok    the next update works: Up to date: 14 channels, 9 movies, 2 series
+ok    the guide moves an hour later at once
+ok    and that's kept
+ok    a newer guide is moved as well
+ok    recordings are asked for an hour later too: 2026-12-26:23-00
+ok    and back
+ok    a channel, the last one watched (1.5 s, clock +1508 ms)
+ok    it opens with the last channel
