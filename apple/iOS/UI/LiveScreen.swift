@@ -271,7 +271,7 @@ struct PlayersPlace: View {
                     if glides { withAnimation(.spring(response: 0.36, dampingFraction: 0.9)) { model.liveDock = now } } else { model.liveDock = now }
                 }
                 // Another one may have taken over by then.
-                .onDisappear { if model.dockKeeper == me { model.liveDock = nil } }
+                .onDisappear { if model.dockKeeper == me { model.dockKeeper = nil; model.liveDock = nil } }
         }
     }
 }

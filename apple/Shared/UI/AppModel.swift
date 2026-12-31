@@ -962,6 +962,8 @@ final class AppModel: ObservableObject {
     func setLayout(_ v: AppLayout) {
         // Only the simple list has that one.
         if lastGroup[.live] == Self.recent { lastGroup[.live] = nil }
+        // The pages of the new one say where the picture may stand.
+        if settings.layout != v { dockKeeper = nil; liveDock = nil }
         settings.layout = v; repo.saveSettings(settings)
     }
     func setGroupOrder(_ v: GroupOrder) { settings.groupOrder = v; repo.saveSettings(settings) }

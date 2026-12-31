@@ -393,7 +393,8 @@ enum SelfTest {
         check(abs(SoundTap.shared.loudness() - sent) < 0.6 && player?.riggy.facts?.louder == nil, String(format: "as it's sent again: %.1f", SoundTap.shared.loudness()))
         SoundTap.shared.listen(false)
 
-        // What the details say
+        // What the details say. (A busy Mac leaves pictures out, and then there are fewer for a while.)
+        _ = await until(20) { (player?.riggy.facts?.perSecond ?? 0) > 22 }
         if let f = player?.riggy.facts {
             let picture = Details.picture(width: f.width, height: f.height, interlaced: f.interlaced, perSecond: f.perSecond, codec: f.picture), heard = Details.sound(codec: f.sound, channels: f.channels, hz: f.hz)
             let kinds = f.format == "mpegts" && f.picture == "h264" && !f.sound.isEmpty
