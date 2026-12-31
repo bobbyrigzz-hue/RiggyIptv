@@ -313,3 +313,29 @@ ok    back 10 (1.4 s, clock +1501 ms)
 ok    back 10 landed (33199 → 24945)
 ok    four quick skips (3.0 s, clock +1499 ms)
 ok    four quick skips landed (24945 → 146441)
+ok    drag to 80% (2.3 s, clock +491 ms, LATE, then +3002 ms)
+ok    drag landed (726573)
+ok    drag near the end (1.7 s, clock +1498 ms)
+ok    drag back to the start (0.9 s, clock +1494 ms)
+ok    subtitles listed
+ok    subtitles show
+ok    the sound later than the picture (0.8 s, clock +1504 ms)
+ok    the sound is 400 ms later (0.40000000000000036)
+ok    only for this film
+ok    and sooner (0.8 s, clock +1502 ms)
+ok    250 ms sooner (-0.25)
+ok    for everything
+ok    the sound doesn't break
+ok    as it comes again (0.8 s, clock +1424 ms)
+ok    film on a connection that keeps dropping (0.8 s, clock +1501 ms)
+ok    still no error
+ok    the last seconds of a film (0.8 s, clock +2000 ms)
+ok    a film that's over closes the player
+ok    an episode from Continue watching (3.8 s, clock +1497 ms)
+ok    the other episodes are around it (7 of 7)
+      slow: provider said busy 103 times so far, 61 connections
+ok    the next episode (4.3 s, clock +1502 ms)
+ok    it's the right one
+      slow: provider said busy 103 times so far, 62 connections
+ok    catch-up starts (4.4 s, clock +1500 ms)
+ok    catch-up length known
