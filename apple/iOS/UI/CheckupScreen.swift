@@ -76,12 +76,12 @@ import SwiftUI
 
     /// Whether the provider's server is there, and what it says about the subscription.
     private func asks(_ model: AppModel, _ c: inout Checkup, mine: Bool) async {
-        guard let p = model.activePlaylist else { return }
+        guard let p = model.activePlaylist else { c.alone = true; return }
         let from = Date()
         guard p.type == .xtream else {
             // A list from an address: whether that answers. One from a file: whether its first channel's server does.
             let first = model.live.value?.channels.first?.ref.directUrl ?? ""
-            guard let u = URL(string: p.type == .m3uUrl ? p.source : first), u.scheme != nil else { return }
+            guard let u = URL(string: p.type == .m3uUrl ? p.source : first), u.scheme != nil else { c.alone = true; return }
             let t = await Prober.run(URLRequest(url: u), seconds: 0.5, most: 200_000)
             c.answer = t.first; c.trouble = t.first == nil ? .silent : [401, 403].contains(t.code) ? .login : t.code >= 400 ? .answered(t.code) : nil
             return

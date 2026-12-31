@@ -1649,6 +1649,7 @@ do {
     c.home = nil; eq(c.verdict.title, "Your internet doesn't answer", "neither does anything else"); c.line = .none; eq(c.verdict.title, "This iPhone is offline", "offline"); check(c.rows.last?.title == "VPN", "and then there's nothing more to say")
     eq(Checkup(home: 50e6, trouble: .login).verdict.title, "Your provider doesn't know this login", "a wrong login"); eq(Checkup(home: 50e6, trouble: .answered(502)).verdict.title, "Your provider's server has a problem", "502")
     eq(Checkup(home: 50e6, answer: 0.4).verdict.title, "Your provider answers", "nothing to measure"); eq(Checkup(home: 2e6, answer: 0.4).verdict.title, "Your internet is slow at the moment", "but a slow line shows")
+    c = Checkup(home: 40e6); c.alone = true; eq(c.verdict.title, "Your internet is fine", "without a playlist"); c.home = nil; eq(c.verdict.title, "Nothing could be measured", "nor anything else")
     // Speeds: it gets going first, and what's half a second old says nothing.
     let steady = (1...70).map { (at: Double($0) / 10, bytes: $0 * 500_000) }; eq(Checkup.pace(steady).map { Int($0 / 1e6) }, 40, "an even speed")
     var slowly: [(at: Double, bytes: Int)] = []

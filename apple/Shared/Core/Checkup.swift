@@ -19,6 +19,8 @@ struct Checkup: Equatable {
     var stops = 0, minutes = 0
     var now = 0
     var device = "iPhone"
+    /// There's no playlist yet, or none with a server of its own.
+    var alone = false
 
     /// What a picture needs, with something to spare: channels aren't sent evenly.
     static let fourK = 32e6, fullHd = 12e6, hd = 7e6, sd = 2.5e6
@@ -51,6 +53,7 @@ struct Checkup: Equatable {
         }
         guard let provider else {
             if let home, home < Self.hd { return slowLine(home) }
+            if alone { return .init(mark: home == nil ? .fair : .good, title: home == nil ? "Nothing could be measured" : "Your internet is fine", text: home.map { "It brings \(Self.speed($0)), \(Self.enough($0)). There's no provider to check yet." } ?? "Try again in a moment.") }
             return .init(mark: .good, title: "Your provider answers", text: "There was nothing to measure its speed with, but it's there and lets you in.")
         }
         if provider >= Self.fourK {
