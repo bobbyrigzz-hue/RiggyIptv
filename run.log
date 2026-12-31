@@ -75,3 +75,5 @@ ok    the provider had to refuse 0
 done
 /dev/disk1s1   325Gi   178Gi   130Gi    58%    1.9M  1.4G    0%   /System/Volumes/Data
 load 44 141 158 | 74.2 diagnosticd, 44.2 apsd, 33.1 diagnosticd, 4.1 provjobd3429815213, 4.0 trustd, 3.4 logd, 2.2 securityd, 1.5 coreaudiod, 1.5 dataaccessd, 1.4 identityservicesd, 1.1 mDNSResponder, 1.1 cfprefsd, 1.0 callservicesd, 1.0 StatusKitAgent
+calm after 118 s, load 29
+failed: 0
