@@ -219,7 +219,7 @@ struct SettingsScreen: View {
                 Toggle("", isOn: Binding(get: { model.settings.evenSound }, set: { model.setEvenSound($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Even volume")
             }
             RowLine()
-            SettingRow(icon: "headphones", title: "Keep listening", detail: "Lock your \(phone), and the sound goes on. The picture is back when you are.") {
+            SettingRow(icon: "headphones", title: "Keep listening", detail: "The sound goes on when you lock your \(phone)") {
                 Toggle("", isOn: Binding(get: { model.settings.listens }, set: { model.setListens($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Keep listening")
             }
             RowLine()
