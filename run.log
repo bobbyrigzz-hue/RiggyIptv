@@ -397,3 +397,17 @@ ok    episode 7 (5.6 s, clock +2001 ms)
 ok    after the last one there's nothing (-)
 ok    a new one has come out (new 403, Signal Lost, S2 E4)
 ok    taken away
+load 526 492 402 | 88.7 RiggyIPTV, 70.3 mediaanalysisd, 57.8 diagnosticd, 23.1 diagnosticd, 18.8 backboardd, 13.6 apsd, 12.4 notifyd, 4.9 SimRenderServer, 3.9 provjobd21400552, 3.7 coreaudiod, 3.6 Runner.Listener, 2.9 cfprefsd, 1.2 trustd, 0.9 logd
+ok    an episode is downloaded
+ok    it plays from the phone (1.3 s, clock +1482 ms)
+FAIL  meanwhile the next one is downloaded, and no more: after -1 s (["The Relay 8 % ", "Pilot done "] {NSURLErrorDomain -1 })   [thrown 1 woken 1 pos 151468 len 900000 playing true buffering false alt true engine playing error - ]
+ok    HLS: a channel of the provider's (2.4 s, clock +1500 ms)
+ok    HLS: hls
+ok    HLS: the next one (3.2 s, clock +1499 ms)
+      slow: provider said busy 0 times so far, 0 connections
+ok    HLS: over https (7.3 s, clock +2000 ms)
+ok    HLS: one quality is fetched, ["0": 1607240], 0 without a name
+ok    HLS: over https in three qualities (2.2 s, clock +1501 ms)
+FAIL  HLS: one quality is fetched, ["0": 121660, "3": 1647256], 0 without a name   [thrown 1 woken 1 pos 7051 len 0 playing true buffering false alt true engine playing error - ]
+ok    HLS: Apple's player plays it as well (3.3 s, clock +2999 ms, )
+GO
