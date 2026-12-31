@@ -236,3 +236,27 @@ ok    a channel as loud as it's sent (7.2 s, clock +1477 ms)
 ok    it goes on with even volume (0.8 s, clock +1500 ms)
 ok    even volume: -21.8 LUFS becomes -20.0
 ok    even volume is kept
+ok    the next channel (2.4 s, clock +1501 ms)
+ok    and that one again (2.3 s, clock +1503 ms)
+ok    it's remembered how loud that one is: 1.23
+ok    and without it (0.8 s, clock +1500 ms)
+ok    as it's sent again: -21.8
+ok    details of a channel: 1280 × 720, 25 pictures a second, H.264; AAC mono, 44.1 kHz; MPEG-TS; 3415 KB; 1 s; false
+ok    an ordinary channel after that (2.7 s, clock +1497 ms)
+ok    a channel with drops starts (2.5 s, clock +1499 ms)
+ok    dropping channel never shows an error
+ok    dropping channel still plays (0.9 s, clock +2000 ms)
+      slow: provider said busy 74 times so far, 44 connections
+ok    MP4 film starts (5.4 s, clock +1500 ms)
+ok    the sound of MP4 film: 6.0 s, 0 holes, at most 0.130, 2.35 % that isn't the tone, 0.00 s too late
+ok    MKV film starts (2.0 s, clock +2000 ms)
+ok    the sound of MKV film: 6.0 s, 0 holes, at most 0.144, 2.24 % that isn't the tone, 0.00 s too late
+      slow: provider said busy 81 times so far, 48 connections
+ok    next film straight away starts (5.4 s, clock +1500 ms)
+ok    MKV film again (1.7 s, clock +1501 ms)
+ok    film length known (900023)
+      slow: provider said busy 81 times so far, 51 connections
+ok    forward 30 (7.2 s, clock +1498 ms)
+ok    forward 30 landed (1614 → 34005)
+ok    back 10 (2.3 s, clock +1500 ms)
+ok    back 10 landed (34005 → 25818)
