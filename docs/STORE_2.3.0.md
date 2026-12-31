@@ -56,7 +56,7 @@ PRIVATE BY DESIGN, instead of what's there now:
 - The size of films, episodes and seasons before a download, and a warning when there isn't enough room
 - Programmes from catch-up can be downloaded
 - Siri and Shortcuts: "Watch a channel", "Carry on watching", "Last channel". The iPhone's own search finds favourites and downloads
-- A keyboard on an iPad: space, arrows, F for favourites, C for channels and more; hold Command to see them
+- A keyboard on an iPad: space, the arrows, C for channels, L for the last channel and more; hold Command to see them
 - Keep listening: lock the phone, and the sound goes on. In Settings, under Watching
 - The shape of the picture can be set for a channel: as it's sent, 16:9, 4:3 or the whole screen
 - One thing can be taken out of Recently watched: hold it down
