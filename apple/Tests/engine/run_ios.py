@@ -174,12 +174,27 @@ def onTv(u):
     print("it's", "there" if running() else "NOT there", flush=True); crashes()
     bad = written(u, "-selfTest", "selftest.txt", "-testOnly", "television", "-realTv", "1", go=lambda n=[]: (n.append(1), shot(u, f"tv-8-{len(n)}"), outside(u, f"tv-8-{len(n)}-tv")))
     television(u, False)
-    # Keys, as with a keyboard on an iPad.
-    launch(u, "-demoServer", base, "-demoScreen", "playerup"); time.sleep(40); shot(u, "keys-0")
-    def press(*what):
-        r = subprocess.run(["osascript", "-e", 'tell application "Simulator" to activate', "-e", "delay 1", "-e", 'tell application "System Events" to ' + " ".join(what)], capture_output=True, text=True, timeout=60); print("pressed", *what, r.returncode, r.stderr.strip(), flush=True); time.sleep(5)
-    press("key code 125"); shot(u, "keys-1-down"); press("key code 49"); shot(u, "keys-2-space"); press("key code 53"); shot(u, "keys-3-escape"); press('keystroke "5" using command down'); shot(u, "keys-4-series")
     return bad
+def keys(u):
+    """Keys, as with a keyboard on an iPad: what's said about the Simulator's own keyboard, and a picture after each."""
+    subprocess.run(["open", "-a", "Simulator"]); time.sleep(8)
+    def tell(what, *before):
+        r = subprocess.run(["osascript", "-e", 'tell application "Simulator" to activate', "-e", "delay 1", *[x for b in before for x in ("-e", b)], "-e", 'tell application "System Events" to ' + what], capture_output=True, text=True, timeout=90)
+        return (r.stdout.strip() or r.stderr.strip())[-300:]
+    io = 'menu 1 of menu bar item "I/O" of menu bar 1'
+    print("windows:", tell('tell process "Simulator" to get name of every window'), flush=True)
+    for m in ("Keyboard", "Input"):
+        its = f'menu 1 of menu item "{m}" of {io}'; names = [n.strip() for n in tell(f'tell process "Simulator" to get name of every menu item of {its}').split(",")]; print(m + ":", names, flush=True)
+        for n in names:
+            if n in ("Connect Hardware Keyboard", "Send Keyboard Shortcuts to Device"):
+                on = tell(f'tell process "Simulator" to get value of attribute "AXMenuItemMarkChar" of menu item "{n}" of {its}')
+                if "missing" in on or not on: tell(f'tell process "Simulator" to click menu item "{n}" of {its}')
+                print(n, repr(on), flush=True)
+    launch(u, "-demoServer", base, "-demoScreen", "playerup"); time.sleep(40)
+    print("raised:", tell('tell process "Simulator" to perform action "AXRaise" of window 1'), flush=True); shot(u, "keys-0")
+    for name, what in (("1-down", "key code 125"), ("2-space", "key code 49"), ("3-again", "key code 49"), ("4-channels", 'keystroke "c"'), ("5-escape", "key code 53"), ("6-small", "key code 53"), ("7-series", 'keystroke "5" using command down')):
+        print("pressed", what, tell(what), flush=True); time.sleep(5); shot(u, "keys-" + name)
+    return 0
 def film(u, name, secs, wait, *a):
     sh("xcrun", "simctl", "terminate", u, ID, check=False)
     if wait: launch(u, *a); time.sleep(wait)
@@ -378,7 +393,7 @@ UPRIGHT = ["home", "home2", "tonight", "tonightcard", "live", "dock", "guide", "
 SIDEWAYS = ["home-wide", "dock-wide", "live-wide", "slow-wide", "guide-wide", "movies-wide", "movie-wide", "show-wide", "search-wide", "settings-wide", "filmplayer-wide", "details-wide", "lips-wide", "sending-wide", "checkup-wide", "checkupslow-wide"]
 LIST = ["home", "live", "dock", "insidedock", "stage", "inside", "movies", "films", "filmpage", "filmbelow", "look", "looknone", "lookchannels", "typing", "guide", "catchup", "favourites", "downloads", "search", "settings", "settings2", "playlists", "recordings", "mini", "stageerror", "player", "home-wide", "live-wide", "insidedock-wide", "films-wide", "player-wide"]
 failed = 0
-if set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "hls", "simple", "more", "others", "asked", "tape", "television", "remote", "tv", "away", "closed", "update", "moved", "perf", "rows", "touch", "touchfar", "touchmore", "phone", "one", "two", "three", "wide", "box", "list", "films", "opening", "big", "small"}:
+if set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "hls", "simple", "more", "others", "asked", "tape", "television", "remote", "tv", "keys", "away", "closed", "update", "moved", "perf", "rows", "touch", "touchfar", "touchmore", "phone", "one", "two", "three", "wide", "box", "list", "films", "opening", "big", "small"}:
     # The tall screens on an ordinary phone, the rest on the largest.
     u = boot(newest("iPhone SE (3rd generation)", "iPhone 16e", "iPhone 17e") if "small" in SETS else newest("iPhone 17 Pro", "iPhone 16 Pro", "iPhone 17") if set(SETS) & {"phone", "one", "two", "three", "big", "list", "remote", "touch", "touchfar", "touchmore"} else newest("iPhone 17 Pro Max", "iPhone 16 Pro Max"))
     if "test" in SETS: failed += written(u, "-selfTest", "selftest.txt")
@@ -386,6 +401,7 @@ if set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "hls", "
     for part in ("damaged", "downloads", "lighter", "following", "hls", "simple", "more", "others", "asked", "tape", "television"):
         if part in SETS: failed += written(u, "-selfTest", "selftest.txt", "-testOnly", part, go=pictures(u, part))
     if "tv" in SETS: failed += onTv(u)
+    if "keys" in SETS: failed += keys(u)
     if "away" in SETS: failed += away(u)
     if "closed" in SETS: failed += closed(u)
     if "update" in SETS: failed += update(u)
