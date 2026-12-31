@@ -7,7 +7,8 @@ on:
   workflow_dispatch:
   push:
     # On the second one the Mac has Xcode 27, and the simulated phone iOS 27. On the third the phone has iOS 18, which only the older Macs have.
-    branches: [riggy-2-one, riggy-2-one27, riggy-2-one18]
+    # On the fourth one the version that's in the App Store is built as well, and the new one is installed over it (see Tests/update).
+    branches: [riggy-2-one, riggy-2-one27, riggy-2-one18, riggy-2-oneupdate]
 
 permissions:
   contents: read
@@ -117,6 +118,14 @@ jobs:
           # (iOS's own downloader only works for an app that's signed, if only by itself.)
           codesign -dv --entitlements - /tmp/dd/Build/Products/Debug-iphonesimulator/RiggyIPTV.app 2>&1 | head -20 || true
           cd /tmp/dd/Build/Products/Debug-iphonesimulator && tar -czf /tmp/app.tgz RiggyIPTV.app && ls -la /tmp/app.tgz
+      # "[old: COMMIT]" in the commit message: another one than 1.0.3.
+      - name: Build the version that's in the App Store
+        if: steps.first.outcome == 'success' && github.ref_name == 'riggy-2-oneupdate'
+        timeout-minutes: 75
+        env: { MESSAGE: "${{ github.event.head_commit.message }}" }
+        run: |
+          old=$(printf '%s' "$MESSAGE" | sed -n 's/.*\[old: \([a-z0-9]*\)\].*/\1/p' | head -1)
+          bash apple/Tests/update/old.sh "${old:-b3ee8e75e9fde35e65e2854c28b1c9069f48bcab}" /tmp/before/RiggyIPTV.app
       - uses: actions/download-artifact@v4
         if: steps.first.outcome == 'success'
         with: { name: media, path: /tmp/media }
@@ -137,8 +146,9 @@ jobs:
           tar -xzf /tmp/app.tgz -C /tmp; cp -r apple/Screenshots/art /tmp/media/art
           nohup python3 apple/Tests/engine/mock_provider.py 8799 /tmp/media > /tmp/mock.log 2>&1 &
           sleep 2; bad=0
-          go() { echo "=== $*"; python3 apple/Tests/engine/run_ios.py /tmp/RiggyIPTV.app http://127.0.0.1:8799 /tmp/shots "$@" ${OLD:+--ios $OLD} 2>&1 | tee -a /tmp/run.log; [ "${PIPESTATUS[0]}" = 0 ] || bad=1; }
+          go() { echo "=== $*"; python3 apple/Tests/engine/run_ios.py /tmp/RiggyIPTV.app http://127.0.0.1:8799 /tmp/shots "$@" ${OLD:+--ios $OLD} $([ -d /tmp/before ] && echo --old /tmp/before/RiggyIPTV.app) 2>&1 | tee -a /tmp/run.log; [ "${PIPESTATUS[0]}" = 0 ] || bad=1; }
           if [ -n "$first" ]; then go phone wide --names "$first"; fi
+          [ "$GITHUB_REF_NAME" = riggy-2-oneupdate ] && sets=${sets:-update}
           for s in ${sets:-test phone wide box ipad perf}; do go $s; done
           sleep 45; exit $bad
       - uses: actions/upload-artifact@v4

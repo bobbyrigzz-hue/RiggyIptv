@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Runs the app in the simulator: run_ios.py APP BASE_URL OUT_DIR SET [SET …] [--names home,live] [--ios 18]
+"""Runs the app in the simulator: run_ios.py APP BASE_URL OUT_DIR SET [SET …] [--names home,live] [--ios 18] [--old OLD_APP]
 What it prints goes to run.log; the pictures go to OUT_DIR.
-Sets: test (the self test), damaged (only its part about damaged channels), downloads, lighter (a channel that comes in too slowly), following (the next episode of a series), simple (the Simple list look), away (another app is used meanwhile), closed (the app is ended in the middle of them), perf (a very large playlist), rows (only what the rows of the lists cost), phone (or a third of it: one, two, three), wide, ipad, box, list, ipadbox, ipadlist, ipadwide (pictures of every screen; box and list are the other two looks),
+Sets: test (the self test), damaged (only its part about damaged channels), downloads, lighter (a channel that comes in too slowly), following (the next episode of a series), simple (the Simple list look), away (another app is used meanwhile), closed (the app is ended in the middle of them), update (OLD_APP, the version that's in the App Store, is used for a while, and then the new one is installed over it), perf (a very large playlist), rows (only what the rows of the lists cost), phone (or a third of it: one, two, three), wide, ipad, box, list, ipadbox, ipadlist, ipadwide (pictures of every screen; box and list are the other two looks),
 touch (a finger on the glass: taps, holds, swipes; touchfar: only its part far down in a list, touchmore: only a film and the menu), films (Home, a film's page and the Classic box's row, filmed), opening (the opening, stopped at a few points),
 big (pictures with a very large, untidy playlist), small (the screens with most on them, on the smallest phone)."""
 import concurrent.futures, json, os, re, subprocess, sys, time, urllib.request
@@ -9,6 +9,7 @@ app, base, out = sys.argv[1:4]
 args = sys.argv[4:]
 # The newest iOS that this Mac has, or the newest of an older kind.
 OLD = args.pop(args.index("--ios") + 1) if "--ios" in args else ""
+BEFORE = args.pop(args.index("--old") + 1) if "--old" in args else ""
 NAMES = set(args[args.index("--names") + 1].split(",")) if "--names" in args else None
 SETS = [a for a in args if not a.startswith("--") and (not NAMES or a != args[args.index("--names") + 1])]
 os.makedirs(out, exist_ok=True)
@@ -187,6 +188,44 @@ def closed(u):
     bad += written(u, "-selfTest", "selftest.txt", "-testOnly", "returning", wait=20, keep=True)
     diary(u); fresh(u)
     return bad
+def lost(old, new, at=""):
+    """What the old one had and the new one doesn't."""
+    if isinstance(old, dict): return [x for k, v in old.items() for x in (lost(v, new[k], f"{at}/{k}") if isinstance(new, dict) and k in new else [f"{at}/{k} is gone"])]
+    if isinstance(old, list):
+        if len(old) != len(new): return [f"{at}: {len(old)} before, {len(new)} now"]
+        return [x for i, (a, b) in enumerate(zip(old, new)) for x in lost(a, b, f"{at}/{i}")]
+    return [] if old == new else [f"{at}: {str(old)[:80]!r} before, {str(new)[:80]!r} now"]
+def update(u):
+    """The version from the App Store is filled as its users did (Tests/update), the new one is installed over it, and everything has to be there."""
+    urllib.request.urlopen(base + "/_reset").read()
+    # (It's fetched by the app from the pretend provider.)
+    os.makedirs("/tmp/media/art", exist_ok=True)
+    open("/tmp/media/art/list.m3u", "w").write("#EXTM3U\n" + "".join(f'#EXTINF:-1 tvg-id="ch{i}" tvg-logo="{base}/art/channel-{i}.png" group-title="Mine",My channel {i}\n{base}/live/u/p/{i}.ts\n' for i in range(1, 6)))
+    sh("xcrun", "simctl", "uninstall", u, ID); sh("xcrun", "simctl", "install", u, BEFORE)
+    bad = written(u, "-seed", "seed.txt", keep=True)
+    shot(u, "update-1-before")
+    a = json.load(open(os.path.join(container(u), "kept-old.json")))
+    sh("xcrun", "simctl", "terminate", u, ID, check=False)
+    # As its users see it, without anything that belongs to a test: the version before, and then the new one's first start and its second.
+    launch(u); time.sleep(12); shot(u, "update-2-before"); sh("xcrun", "simctl", "terminate", u, ID, check=False)
+    sh("xcrun", "simctl", "install", u, app); print("the new one is installed over it", flush=True)
+    launch(u)
+    for i, s in enumerate((1.5, 1.5, 2, 3, 8)): time.sleep(s); shot(u, f"update-3-after-{i}")
+    print("it's", "there" if running() else "NOT there", flush=True); bad += not running(); crashes()
+    sh("xcrun", "simctl", "terminate", u, ID, check=False); time.sleep(2)
+    launch(u); time.sleep(10); shot(u, "update-4-again"); sh("xcrun", "simctl", "terminate", u, ID, check=False)
+    bad += written(u, "-selfTest", "selftest.txt", "-testOnly", "updated", wait=20, keep=True)
+    f = os.path.join(container(u), "kept-new.json")
+    b = json.load(open(f)) if os.path.exists(f) else {}
+    # (Its parts come in any order.)
+    for x in (a, b):
+        if x.get("phone"): x["phone"] = json.loads(x["phone"])
+    gone = lost(a, b)
+    for l in gone: print("FAIL  lost:", l, flush=True)
+    print("everything that was kept is the same:" if not gone else "of what was kept:", {k: len(v) if isinstance(v, (list, dict)) else v for k, v in a.items() if k != "phone"}, flush=True)
+    for n, x in (("kept-old", a), ("kept-new", b)): json.dump(x, open(os.path.join(out, n + ".txt"), "w"), indent=1, sort_keys=True)
+    diary(u); fresh(u)
+    return bad + len(gone)
 def touch(u):
     """A finger on the glass, by Apple's own means (see Tests/touch)."""
     here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "touch"); d = "/tmp/touch"
@@ -233,7 +272,7 @@ UPRIGHT = ["home", "home2", "live", "dock", "guide", "card", "catchup", "movies"
 SIDEWAYS = ["home-wide", "dock-wide", "live-wide", "slow-wide", "guide-wide", "movies-wide", "movie-wide", "show-wide", "search-wide", "settings-wide", "filmplayer-wide", "details-wide", "lips-wide", "sending-wide"]
 LIST = ["home", "live", "dock", "insidedock", "stage", "inside", "movies", "films", "filmpage", "filmbelow", "look", "looknone", "lookchannels", "typing", "guide", "catchup", "favourites", "downloads", "search", "settings", "settings2", "playlists", "recordings", "mini", "stageerror", "player", "home-wide", "live-wide", "insidedock-wide", "films-wide", "player-wide"]
 failed = 0
-if set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "simple", "away", "closed", "perf", "rows", "touch", "touchfar", "touchmore", "phone", "one", "two", "three", "wide", "box", "list", "films", "opening", "big", "small"}:
+if set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "simple", "away", "closed", "update", "perf", "rows", "touch", "touchfar", "touchmore", "phone", "one", "two", "three", "wide", "box", "list", "films", "opening", "big", "small"}:
     # The tall screens on an ordinary phone, the rest on the largest.
     u = boot(newest("iPhone SE (3rd generation)", "iPhone 16e", "iPhone 17e") if "small" in SETS else newest("iPhone 17 Pro", "iPhone 16 Pro", "iPhone 17") if set(SETS) & {"phone", "one", "two", "three", "big", "list", "touch", "touchfar", "touchmore"} else newest("iPhone 17 Pro Max", "iPhone 16 Pro Max"))
     if "test" in SETS: failed += written(u, "-selfTest", "selftest.txt")
@@ -241,6 +280,7 @@ if set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "simple"
         if part in SETS: failed += written(u, "-selfTest", "selftest.txt", "-testOnly", part)
     if "away" in SETS: failed += away(u)
     if "closed" in SETS: failed += closed(u)
+    if "update" in SETS: failed += update(u)
     if set(SETS) & {"touch", "touchfar", "touchmore"}: failed += touch(u)
     if set(SETS) & {"perf", "rows", "big", "small"}:
         # The very large lists are written before anyone asks for them.

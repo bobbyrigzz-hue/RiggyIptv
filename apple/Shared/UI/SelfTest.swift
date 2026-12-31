@@ -267,10 +267,65 @@ enum SelfTest {
         model.closePlayer()
     }
 
+    /// The version that's in the App Store was used for a while, and this one was installed over it (see `update` in Tests/engine/run_ios.py).
+    private static func updated(_ model: AppModel) async {
+        Belongings(model).write("kept-new.json")
+        await set("limit=4&linger=0.3&rate=2e7")
+        let dl = DownloadManager.shared
+        note("      keychain \(Belongings(model).keychain), \(model.playlists.count) playlists, \(model.favourites.count) favourites, \(model.history.count) watched, layout \(model.settings.layout)")
+        guard let p = model.activePlaylist, p.type == .xtream else { check(false, "the provider is still in use"); return }
+        _ = await until(30) { model.live.value != nil }
+        model.ensureMovies(); model.ensureSeries()
+        _ = await until(30) { model.movies.value != nil && model.series.value != nil }
+        guard let live = model.live.value, let films = model.movies.value, let shows = model.series.value else { check(false, "its lists come in"); return }
+
+        // What was hidden and locked is still called the same.
+        func group(_ key: String, _ kind: CategoryKind) -> String? { let a = "\(p.id)|\(kind.rawValue)|"; return key.hasPrefix(a) ? String(key.dropFirst(a.count)) : nil }
+        let hidden = model.settings.hiddenGroups.compactMap { group($0, .live) }, locked = model.settings.lockedGroups.compactMap { group($0, .movie) }
+        check(hidden.count == 1 && hidden.allSatisfy { live.groups.contains($0) && model.liveShown.value?.groups.contains($0) == false }, "a hidden category stays hidden: \(hidden)")
+        check(locked.count == 1 && locked.allSatisfy { films.groups.contains($0) && model.moviesShown.value?.groups.contains($0) == false }, "a locked one stays locked: \(locked)")
+        check(model.checkPin(Belongings.code) && !model.checkPin("1357"), "with the same PIN")
+        model.parentalUnlocked = true
+        check(locked.allSatisfy { model.moviesShown.value?.groups.contains($0) == true }, "which opens it")
+
+        // Everything that was liked and watched is found in the new lists.
+        let there = Set(live.channels.map(\.ref.key) + films.movies.map(\.ref.key) + shows.series.map(\.ref.key))
+        let mine = model.favourites.filter { $0.ref.playlistId == p.id }, seen = model.history.filter { $0.ref.playlistId == p.id }
+        check(mine.count == 6 && mine.allSatisfy { there.contains($0.ref.key) }, "\(mine.count) favourites are in the lists")
+        check(seen.count == 3 && seen.filter { $0.ref.kind != .episode }.allSatisfy { there.contains($0.ref.key) }, "\(seen.count) that were watched are, too")
+        if let e = seen.first(where: { $0.ref.kind == .live }) { model.playEntry(e); await moving("the channel that was on last") }
+        if let e = seen.first(where: { $0.ref.kind == .movie }) {
+            model.playEntry(e); await moving("the film that was begun")
+            check(abs((player?.positionMs ?? 0) - 95_000) < 15_000, "goes on where it was: at \((player?.positionMs ?? 0) / 1000) s, it was at 95")
+        }
+        if let e = seen.first(where: { $0.ref.kind == .episode }) {
+            model.playEntry(e); await moving("the episode that was begun")
+            check(abs((player?.positionMs ?? 0) - 61_000) < 15_000 && shows.series.contains { $0.id == e.parentId }, "goes on where it was: at \((player?.positionMs ?? 0) / 1000) s, it was at 61")
+        }
+        model.closePlayer()
+
+        // One film had been saved, and one was half there.
+        check(dl.records.count == 2, "\(dl.records.count) downloads: \(dl.records.map { "\($0.title) \($0.isDone ? "done" : $0.failure)" })")
+        let t = Date(), all = await until(120) { dl.records.allSatisfy(\.isDone) }
+        check(all != nil, "what was half there is finished after \(Int(Date().timeIntervalSince(t))) s (\(dl.records.map { $0.failure }) {\(dl.lastFailure)})")
+        for r in dl.records where r.isDone { check(dl.localURL(r.ref) != nil, "\(r.title) is there, \(r.bytes / 1_000_000) MB"); model.playDownload(r); await moving("it plays") }
+        model.closePlayer()
+
+        // The lists of their own.
+        for q in model.playlists where q.id != p.id {
+            model.selectPlaylist(q)
+            _ = await until(30) { model.live.value != nil }
+            let c = model.live.value?.channels ?? [], f = model.favourites.filter { $0.ref.playlistId == q.id }
+            check(c.count > 1 && f.count == 1 && f.allSatisfy { x in c.contains { $0.ref.key == x.ref.key } }, "\(q.name): \(c.count) channels, its favourite is one of them")
+            if let e = f.first, let k = model.channel(for: e.ref) { model.playChannel(k, context: c); await moving("which plays"); model.closePlayer() }
+        }
+    }
+
     static func run(_ model: AppModel) async {
         guard let server else { return }
         Whereabouts.shared.start()
         if DemoMode.value("-testOnly") == "returning" { await returning(model); over(); return }
+        if DemoMode.value("-testOnly") == "updated" { await updated(model); over(); return }
         note("engine: \(model.settings.playerEngine)")
         riggy_log_to(file.deletingLastPathComponent().appendingPathComponent("ffmpeg.log").path)
         if let e = await model.saveXtream(editing: nil, name: "Test TV", server: server.replacingOccurrences(of: "http://", with: "Http://"), username: "u", password: "p", epgUrl: "") { note("FAIL  login: \(e)"); over(); return }
