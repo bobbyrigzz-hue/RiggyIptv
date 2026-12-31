@@ -704,6 +704,7 @@ enum SelfTest {
         SoundTap.shared.listen(true); player?.riggy.loseSound(); await moving("iOS threw the sound away")
         model.setListens(false); player?.enteredBackground(); await sleep(3); check(player?.playing == false, "it waits while the app isn't on the screen"); player?.enteredForeground(); await moving("back after a moment")
         player?.enteredBackground(); await sleep(17); player?.enteredForeground(); await moving("back after a while")
+        player?.enteredBackground(); await sleep(2); player?.togglePause(); await sleep(6); check(player?.playing == true && player?.riggy.isAway == true && player?.riggy.facts?.stops == 0, "from the lock screen it goes on, without pictures"); player?.enteredForeground(); await moving("and in the app with them")
         // The phone is locked: only the sound.
         model.setListens(true); player?.enteredBackground(); await sleep(3); let still = player?.riggy.facts?.shown ?? 0, heard = player?.riggy.timeMs ?? 0; SoundTap.shared.fresh(); await sleep(6)
         let ear = SoundTap.shared.heard(tone: 440); check(player?.playing == true && player?.riggy.facts?.shown == still && (player?.riggy.timeMs ?? 0) - heard > 5000 && ear.top > 0.05, "locked, it's heard and no pictures are made (+\((player?.riggy.timeMs ?? 0) - heard) ms, \(String(format: "%.2f", ear.top)) loud)")

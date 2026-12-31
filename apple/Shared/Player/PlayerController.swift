@@ -176,6 +176,7 @@ final class PlayerController: ObservableObject {
         pipChanges = pip.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
         #if os(iOS)
         pip.closed = { [weak self] in self?.windowClosed() }
+        pip.opened = { [weak self] in if let r = self?.riggy, r.isAway { r.setAway(true) } }
         #endif
     }
 
@@ -318,6 +319,11 @@ final class PlayerController: ObservableObject {
     private func waits() { hiddenAt = hiddenAt ?? Date(); riggy.pause(); riggy.setBackgrounded(true) }
     /// The small window is gone. If that didn't bring the app back, nobody wants to see it any more.
     private func windowClosed() { if riggy.isAway { after(0.8) { $0.waits() } } }
+    /// Something begins while the app isn't on the screen, from the lock screen for example: nobody's there who'd see a picture.
+    private func heardOnly() {
+        guard hidden || riggy.isAway, !pip.active else { return }
+        hiddenAt = nil; riggy.setAway(true, seen: false); riggy.setBackgrounded(false)
+    }
     #endif
 
     /// The app went to the background. Apple's player carries on in picture in picture; VLC can't
@@ -452,6 +458,9 @@ final class PlayerController: ObservableObject {
             #endif
             userPaused = false
             lastPosAt = Date()
+            #if os(iOS)
+            if usingAlt, altKind == .riggy { heardOnly() }
+            #endif
             // Paused a live channel for a while: carry on from the paused moment using catch-up, if it has it.
             if isLive, let at = livePausedAt, nowMs() - at > 30_000, playFromEarlier(at) {
                 livePausedAt = nil
@@ -929,6 +938,7 @@ final class PlayerController: ObservableObject {
         usingAlt = true
         #if os(iOS)
         pip.useSample = kind == .riggy
+        if kind == .riggy { heardOnly() }
         #endif
         openedAt = Date()
         #if os(iOS)
@@ -1317,8 +1327,8 @@ final class PipState: NSObject, ObservableObject {
     @Published var possible = false
     @Published var active = false
     #if os(iOS)
-    /// The small window is gone.
-    var closed: (() -> Void)?
+    /// The small window is there, or it's gone.
+    var opened: (() -> Void)?, closed: (() -> Void)?
     private(set) var controller: AVPictureInPictureController?
     private var possibleObservation: NSKeyValueObservation?
 
@@ -1381,7 +1391,7 @@ final class PipState: NSObject, ObservableObject {
 #if os(iOS)
 extension PipState: AVPictureInPictureControllerDelegate {
     func pictureInPictureControllerDidStartPictureInPicture(_ c: AVPictureInPictureController) {
-        DispatchQueue.main.async { self.active = true }
+        DispatchQueue.main.async { self.active = true; self.opened?() }
     }
 
     func pictureInPictureControllerDidStopPictureInPicture(_ c: AVPictureInPictureController) {
