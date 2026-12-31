@@ -74,19 +74,36 @@ extension AppModel {
         }
     }
 
-    /// Which category each item is in: only needed to keep locked ones out.
-    func indexGroups() {
-        guard hasPin else { groupIndex = [:]; return }
-        var idx: [String: [String]] = [:]
-        for c in live.value?.channels ?? [] { idx[c.ref.key] = c.groups }
-        for m in movies.value?.movies ?? [] { idx[m.ref.key] = m.groups }
-        for s in series.value?.series ?? [] { idx[s.ref.key] = s.groups }
-        groupIndex = idx
+    /// Goes through the lists for what's in a locked category, so that nothing has to be asked for its categories later.
+    func findLocked(_ kinds: [CategoryKind] = CategoryKind.allCases) {
+        guard hasPin else { if !lockedItems.isEmpty { lockedItems = [:] }; return }
+        for kind in kinds {
+            let locks = Sieve(prefix: categoryKey(kind, ""), locked: Set(settings.lockedGroups), locks: true, adult: settings.lockAdult, kind: kind)
+            func keys<S: Shelved>(_ all: [S]?, _ groups: [String]?) -> Set<String>? {
+                guard let all, let groups else { return nil }
+                let under = locks.parts(groups).locked
+                return under.isEmpty ? [] : Set(all.lazy.filter { under.contains($0.group) || !$0.also.isEmpty && $0.also.contains(where: under.contains) }.map(\.ref.key))
+            }
+            switch kind {
+            case .live: lockedItems[kind] = keys(live.value?.channels, live.value?.groups)
+            case .movie: lockedItems[kind] = keys(movies.value?.movies, movies.value?.groups)
+            case .series: lockedItems[kind] = keys(series.value?.series, series.value?.groups)
+            }
+        }
+        markLocked()
+    }
+
+    /// What was watched remembers that it's locked, for when its list isn't there: before it has come, or when another playlist is open.
+    func markLocked() {
+        guard hasPin else { return }
+        var h = history
+        for i in h.indices { h[i].locked = isUnderLock(h[i].ref, parentId: h[i].parentId, known: h[i].locked) ? true : nil }
+        if h != history { history = h; repo.saveHistory(h) }
     }
 
     /// A catalogue arrived.
     func changed(_ kind: CategoryKind) {
-        if hasPin { indexGroups() }
+        if hasPin { findLocked([kind]) }
         refilter(kind)
     }
 
@@ -150,29 +167,29 @@ extension AppModel {
         }
     }
 
-    /// True when the item sits in a locked category and the PIN hasn't been entered.
-    func isRestricted(_ ref: MediaRef, parentId: String = "") -> Bool {
-        guard hasPin, !parentalUnlocked else { return false }
-        let kind: CategoryKind
-        let key: String
+    /// The item sits in a locked category, whether or not the PIN was entered. `known`: what's to be thought when its list isn't there.
+    func isUnderLock(_ ref: MediaRef, parentId: String = "", known: @autoclosure () -> Bool? = nil) -> Bool {
+        guard hasPin else { return false }
+        let kind: CategoryKind = ref.kind == .live || ref.kind == .catchup ? .live : ref.kind == .movie ? .movie : .series
+        guard ref.playlistId == settings.activePlaylistId, let under = lockedItems[kind] else { return known() ?? false }
+        if under.isEmpty { return false }
         switch ref.kind {
-        case .live:
-            kind = .live; key = ref.key
-        case .catchup:
-            kind = .live
-            key = MediaRef(playlistId: ref.playlistId, kind: .live, id: ref.id.before("|")).key
-        case .movie:
-            kind = .movie; key = ref.key
-        case .series:
-            kind = .series; key = ref.key
-        case .episode:
-            kind = .series; key = parentId
+        case .live, .movie, .series: return under.contains(ref.key)
+        case .catchup: return under.contains(MediaRef(playlistId: ref.playlistId, kind: .live, id: ref.id.before("|")).key)
+        case .episode: return under.contains(parentId)
         }
-        return groupIndex[key]?.contains { isLocked(kind, $0) } ?? false
+    }
+    /// The same of a favourite, which knows its category.
+    func isUnderLock(_ f: Favourite) -> Bool {
+        isUnderLock(f.ref, known: { let kind: CategoryKind = f.ref.kind == .live ? .live : f.ref.kind == .movie ? .movie : .series
+            return settings.lockedGroups.contains("\(f.ref.playlistId)|\(kind.rawValue)|\(f.group)") || settings.lockAdult && Self.looksAdult(f.group) }())
     }
 
-    var visibleHistory: [WatchEntry] { history.filter { !isRestricted($0.ref, parentId: $0.parentId) } }
-    var visibleFavourites: [Favourite] { favourites.filter { !isRestricted($0.ref) } }
+    /// True when the item sits in a locked category and the PIN hasn't been entered.
+    func isRestricted(_ ref: MediaRef, parentId: String = "", known: @autoclosure () -> Bool? = nil) -> Bool { hasPin && !parentalUnlocked && isUnderLock(ref, parentId: parentId, known: known()) }
+
+    var visibleHistory: [WatchEntry] { hasPin && !parentalUnlocked ? history.filter { !isUnderLock($0.ref, parentId: $0.parentId, known: $0.locked) } : history }
+    var visibleFavourites: [Favourite] { hasPin && !parentalUnlocked ? favourites.filter { !isUnderLock($0) } : favourites }
 
     // MARK: PIN
 
@@ -183,7 +200,6 @@ extension AppModel {
     func setPin(_ pin: String) {
         settings.pinHash = pinHashFor(pin)
         repo.saveSettings(settings)
-        indexGroups()
         parentalUnlocked = false
         show("Parental PIN set")
     }

@@ -103,7 +103,7 @@ enum Elsewhere {
         for e in history.sorted(by: { $0.updatedAt > $1.updatedAt }) where out.count < most {
             guard e.ref.kind == .movie || e.ref.kind == .episode, let of = whose[e.ref.playlistId], e.positionMs > 0, now - e.updatedAt < 45 * 86_400_000, e.ref.kind == .movie || series.insert(e.parentId).inserted else { continue }
             var x = e
-            x.ref.playlistId = ""
+            x.ref.playlistId = ""; x.locked = nil
             if x.parentId.hasPrefix(e.ref.playlistId + "|") { x.parentId.removeFirst(e.ref.playlistId.count) }
             if x.image.utf8.count > 240 { x.image = "" }
             out.append(.init(of: of, entry: x))

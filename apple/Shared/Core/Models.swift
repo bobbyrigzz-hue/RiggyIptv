@@ -332,6 +332,8 @@ struct WatchEntry: Codable, Identifiable, Equatable {
     var parentId: String = ""
     /// It was taken away from "Continue watching". Watching it again, or another episode of the same series, brings it back.
     var aside: Bool? = nil
+    /// It's in a locked category, for when its list isn't there to be asked.
+    var locked: Bool? = nil
 
     var id: String { ref.key }
     var progress: Double { durationMs > 0 ? min(1, max(0, Double(positionMs) / Double(durationMs))) : 0 }

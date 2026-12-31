@@ -106,6 +106,7 @@ final class AppModel: ObservableObject {
             if oldValue.hiddenGroups != settings.hiddenGroups || oldValue.lockedGroups != settings.lockedGroups
                 || oldValue.lockAdult != settings.lockAdult || oldValue.pinHash != settings.pinHash
                 || oldValue.activePlaylistId != settings.activePlaylistId || oldValue.landsOf != settings.landsOf { refilter() }
+            if oldValue.pinHash != settings.pinHash || hasPin && (oldValue.lockedGroups != settings.lockedGroups || oldValue.lockAdult != settings.lockAdult || oldValue.activePlaylistId != settings.activePlaylistId) { findLocked() }
             #if os(iOS)
             Tidy.on = settings.tidyNames
             #endif
@@ -148,8 +149,8 @@ final class AppModel: ObservableObject {
     @Published var pinPrompt: PinPrompt?
     /// Ids of programme reminders waiting to go off.
     @Published var reminders: Set<String> = []
-    /// Item key -> its categories, for checking history and favourites against locked ones.
-    var groupIndex: [String: [String]] = [:]
+    /// What is in a locked category, by kind: for history, favourites and the player (see findLocked).
+    var lockedItems: [CategoryKind: Set<String>] = [:]
     var pendingChannelKey: String?
     var pendingChannelName = ""
     @Published var epg: Load<EpgData> = .idle
@@ -1348,7 +1349,7 @@ final class AppModel: ObservableObject {
         let existing = history.first { $0.ref.key == item.ref.key }
         let entry = WatchEntry(ref: item.ref, title: item.title, subtitle: item.subtitle, image: item.image,
                                positionMs: existing?.positionMs ?? 0, durationMs: existing?.durationMs ?? 0,
-                               updatedAt: nowMs(), parentId: item.parentId)
+                               updatedAt: nowMs(), parentId: item.parentId, locked: isUnderLock(item.ref, parentId: item.parentId, known: existing?.locked) ? true : nil)
         history = Following.trimmed([entry] + history.filter { $0.ref.key != item.ref.key })
         repo.saveHistory(history)
         lastHistorySave = Date()
