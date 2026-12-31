@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs the app in the simulator: run_ios.py APP BASE_URL OUT_DIR SET [SET …] [--names home,live] [--ios 18] [--old OLD_APP]
 What it prints goes to run.log; the pictures go to OUT_DIR.
-Sets: test (the self test), damaged (only its part about damaged channels), downloads, lighter (a channel that comes in too slowly), following (the next episode of a series), hls (channels in pieces), simple (the Simple list look), away (another app is used meanwhile), closed (the app is ended in the middle of them), update (OLD_APP, the version that's in the App Store, is used for a while, and then the new one is installed over it), perf (a very large playlist), rows (only what the rows of the lists cost), phone (or a third of it: one, two, three), wide, ipad, box, list, ipadbox, ipadlist, ipadwide (pictures of every screen; box and list are the other two looks),
+Sets: test (the self test), damaged (only its part about damaged channels), downloads, lighter (a channel that comes in too slowly), following (the next episode of a series), hls (channels in pieces), simple (the Simple list look), away (another app is used meanwhile), closed (the app is ended in the middle of them), update (OLD_APP, the version that's in the App Store, is used for a while, and then the new one is installed over it), moved (it's opened on somebody's next phone), perf (a very large playlist), rows (only what the rows of the lists cost), phone (or a third of it: one, two, three), wide, ipad, box, list, ipadbox, ipadlist, ipadwide (pictures of every screen; box and list are the other two looks),
 more (sizes, countries, a television), television (only that), remote (pictures of it), tv (a real one, as far as the simulator has them),
 touch (a finger on the glass: taps, holds, swipes; touchfar: only its part far down in a list, touchmore: only a film and the menu), films (Home, a film's page and the Classic box's row, filmed), opening (the opening, stopped at a few points),
 big (pictures with a very large, untidy playlist), small (the screens with most on them, on the smallest phone)."""
@@ -158,11 +158,21 @@ def onTv(u):
     """The app with a television beside the phone."""
     warm(u); fresh(u)
     if not television(u): return 1
-    launch(u, "-demoServer", base, "-demoScreen", "home"); time.sleep(45); shot(u, "tv-home"); outside(u, "tv-home-outside")
-    launch(u, "-demoServer", base, "-demoScreen", "playerup"); time.sleep(55); shot(u, "tv-player"); outside(u, "tv-player-outside")
-    time.sleep(4); outside(u, "tv-player-outside2"); print("it's", "there" if running() else "NOT there", flush=True); crashes()
-    television(u, False); time.sleep(4); shot(u, "tv-without")
-    return 0
+    def scenes():
+        f = os.path.join(container(u), "scenes.txt"); print(open(f).read() if os.path.exists(f) else "nothing is said about its screens", flush=True)
+    # What iOS itself puts there, and another app: whether the simulated television shows the phone at all.
+    time.sleep(3); outside(u, "tv-0-nobody"); sh("xcrun", "simctl", "launch", u, "com.apple.Preferences", check=False); time.sleep(8); outside(u, "tv-0-settings"); sh("xcrun", "simctl", "terminate", u, "com.apple.Preferences", check=False)
+    def go(name, screen, wait, *more):
+        launch(u, "-demoServer", base, "-demoScreen", screen, *more); time.sleep(wait); shot(u, name); outside(u, name + "-tv"); print("==", name, flush=True); scenes()
+    go("tv-1-before-home", "home", 40, "-asBefore"); go("tv-1-before-player", "playerup", 45, "-asBefore")
+    go("tv-2-home", "home", 35); go("tv-3-player", "playerup", 40); time.sleep(5); outside(u, "tv-3-player-tv-later")
+    # Switched off and on again while it plays.
+    television(u, False); time.sleep(3); shot(u, "tv-4-without"); television(u); time.sleep(3); shot(u, "tv-5-again"); outside(u, "tv-5-again-tv")
+    go("tv-6-film", "tvpaused", 50); go("tv-7-mini", "mini", 45)
+    print("it's", "there" if running() else "NOT there", flush=True); crashes()
+    bad = written(u, "-selfTest", "selftest.txt", "-testOnly", "television", "-realTv", "1", go=lambda n=[]: (n.append(1), shot(u, f"tv-8-{len(n)}"), outside(u, f"tv-8-{len(n)}-tv")))
+    television(u, False)
+    return bad
 def film(u, name, secs, wait, *a):
     sh("xcrun", "simctl", "terminate", u, ID, check=False)
     if wait: launch(u, *a); time.sleep(wait)
@@ -255,6 +265,24 @@ def update(u):
     if not open(os.path.join(out, "version-old.txt")).read().startswith("1."): bad += updated(u, "held")
     fresh(u)
     return bad
+def moved(u):
+    """Somebody's next phone: what was saved came with the backup, and the key to it comes by iCloud, at once or later."""
+    bad = 0
+    for how in ("now", "late"):
+        fresh(u); sh("xcrun", "simctl", "keychain", u, "reset", check=False); print("=== the key comes", how, flush=True)
+        bad += written(u, "-selfTest", "selftest.txt", "-testOnly", "filled", wait=60, keep=True)
+        a = json.load(open(os.path.join(container(u), "kept-old.json")))
+        bad += written(u, "-selfTest", "selftest.txt", "-testOnly", "moved", "-nextPhone", how, wait=20, keep=True, go=pictures(u, f"moved-{how}"))
+        f = os.path.join(container(u), "kept-new.json"); b = json.load(open(f)) if os.path.exists(f) else {}
+        for x in (a, b):
+            for p in x.get("playlists", []): p.pop("expiresAt", None)
+        gone = lost(a, b); bad += len(gone)
+        for l in gone: print("FAIL  lost:", l, flush=True)
+        print("everything is the same:" if not gone else "of what there was:", {k: len(v) if isinstance(v, (list, dict)) else v for k, v in a.items() if k != "phone"}, flush=True)
+        # And from then on by itself.
+        launch(u); time.sleep(14); shot(u, f"moved-{how}-again")
+    fresh(u)
+    return bad
 def updated(u, ends):
     sh("xcrun", "simctl", "uninstall", u, ID); sh("xcrun", "simctl", "install", u, BEFORE)
     plist = os.path.join(BEFORE, "Info.plist"); version = sh("/usr/libexec/PlistBuddy", "-c", "Print CFBundleShortVersionString", plist).strip()
@@ -339,7 +367,7 @@ UPRIGHT = ["home", "home2", "live", "dock", "guide", "card", "catchup", "movies"
 SIDEWAYS = ["home-wide", "dock-wide", "live-wide", "slow-wide", "guide-wide", "movies-wide", "movie-wide", "show-wide", "search-wide", "settings-wide", "filmplayer-wide", "details-wide", "lips-wide", "sending-wide"]
 LIST = ["home", "live", "dock", "insidedock", "stage", "inside", "movies", "films", "filmpage", "filmbelow", "look", "looknone", "lookchannels", "typing", "guide", "catchup", "favourites", "downloads", "search", "settings", "settings2", "playlists", "recordings", "mini", "stageerror", "player", "home-wide", "live-wide", "insidedock-wide", "films-wide", "player-wide"]
 failed = 0
-if set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "hls", "simple", "more", "television", "remote", "tv", "away", "closed", "update", "perf", "rows", "touch", "touchfar", "touchmore", "phone", "one", "two", "three", "wide", "box", "list", "films", "opening", "big", "small"}:
+if set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "hls", "simple", "more", "television", "remote", "tv", "away", "closed", "update", "moved", "perf", "rows", "touch", "touchfar", "touchmore", "phone", "one", "two", "three", "wide", "box", "list", "films", "opening", "big", "small"}:
     # The tall screens on an ordinary phone, the rest on the largest.
     u = boot(newest("iPhone SE (3rd generation)", "iPhone 16e", "iPhone 17e") if "small" in SETS else newest("iPhone 17 Pro", "iPhone 16 Pro", "iPhone 17") if set(SETS) & {"phone", "one", "two", "three", "big", "list", "remote", "touch", "touchfar", "touchmore"} else newest("iPhone 17 Pro Max", "iPhone 16 Pro Max"))
     if "test" in SETS: failed += written(u, "-selfTest", "selftest.txt")
@@ -349,6 +377,7 @@ if set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "hls", "
     if "away" in SETS: failed += away(u)
     if "closed" in SETS: failed += closed(u)
     if "update" in SETS: failed += update(u)
+    if "moved" in SETS: failed += moved(u)
     if set(SETS) & {"touch", "touchfar", "touchmore"}: failed += touch(u)
     if set(SETS) & {"perf", "rows", "big", "small"}:
         # The very large lists are written before anyone asks for them.

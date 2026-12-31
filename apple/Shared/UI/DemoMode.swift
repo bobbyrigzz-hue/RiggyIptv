@@ -231,6 +231,8 @@ struct DemoScreenRunner: ViewModifier {
             if screen != "remote", screen != "tvlive" { await Self.rest(1); model.playerMini = true }
         case "remotefilm", "tvfilm": tvWindow(front: screen == "tvfilm"); if let m = model.movies.value?.movies.first { model.playMovie(m) }
             await Self.rest(12); if screen == "tvfilm" { SelfTest.player?.togglePause() }
+        // (With a real one.)
+        case "tvpaused": if let m = model.movies.value?.movies.first { model.playMovie(m) }; await Self.rest(12); SelfTest.player?.togglePause()
         case "tvhelp": watch(scenic); await Self.rest(3); NotificationCenter.default.post(name: .demoTap, object: "tvhelp")
         #endif
         default: model.section = .home
@@ -300,6 +302,9 @@ struct DemoScreenRunner: ViewModifier {
                     await Self.rest(["player", "playerup", "dock", "insidedock", "filmplayer", "mini", "remote", "remotedock", "remotemini", "remotestage"].contains(screen) ? 12 : loaded ? 3.5 : 6)
                     if screen == "error" || screen == "stageerror" { await Self.rest(26) }
                     loaded = true
+                    #if os(iOS)
+                    try? Data(Television.report().utf8).write(to: docs.appendingPathComponent("scenes.txt"))
+                    #endif
                     try? Data(name.utf8).write(to: marker)
                     guard names.count > 1 else { return }
                     for _ in 0..<3000 where !FileManager.default.fileExists(atPath: next.path) { await Self.rest(0.1) }

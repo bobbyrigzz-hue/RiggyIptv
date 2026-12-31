@@ -403,7 +403,7 @@ enum SelfTest {
             check(went > 2300 && went < 4200 && player?.buffering == false && player?.riggy.facts?.stops == stops, "\(what): it goes on, clock +\(went) ms, \((player?.riggy.facts?.stops ?? 0) - stops) stops")
         }
         _ = try? await Http.data(server! + "/_reset")
-        model.setFillsTv(true)
+        model.setFillsTv(true); tv.pretend(false)
         model.playChannel(chans[1], context: chans); await moving("a channel"); await sleep(3)
         check(here(), "without a television the picture is on the phone")
         tv.pretend(true); await sleep(0.3); check(there(), "it's on the television"); await goesOn("on the way there"); note("GO"); await sleep(4)
@@ -497,11 +497,47 @@ enum SelfTest {
         }
     }
 
+    /// Somebody uses the app on one phone …
+    private static func filled(_ model: AppModel) async {
+        await set("limit=4&linger=0.3&dated=1")
+        let e = await model.saveXtream(editing: nil, name: "My TV", server: server!, username: "u", password: "p", epgUrl: "")
+        _ = await until(30) { model.live.value != nil }
+        model.ensureMovies(); model.ensureSeries()
+        _ = await until(30) { model.movies.value != nil && model.series.value != nil }
+        guard let c = model.live.value?.channels, let f = model.movies.value?.movies, c.count > 8, f.count > 5 else { check(false, "a provider \(e ?? "")"); return }
+        for x in c[1...3] { model.toggleFavourite(x) }
+        model.toggleFavourite(f[1])
+        for (x, at) in [(f[2], 95_000), (f[3], 200_000)] { let i = PlayItem(ref: x.ref, title: x.name, subtitle: x.year, image: x.poster); model.onStarted(i); model.onProgress(i, positionMs: at, durationMs: 600_000, final: true) }
+        model.setPin(Belongings.code); model.setLayout(.classic); model.setUse24h(false)
+        await sleep(2)
+        check(model.playlists.count == 1 && model.favourites.count == 4 && model.history.count == 2, "a playlist, \(model.favourites.count) favourites, \(model.history.count) films that were begun")
+        note("      \(SecureStore.report())")
+        Belongings(model).write("kept-old.json")
+    }
+    /// … and opens it on the next (see `moved` in Tests/engine/run_ios.py).
+    private static func moved(_ model: AppModel) async {
+        if DemoMode.value("-nextPhone") == "late" {
+            check(model.playlists.isEmpty && model.comesLater && model.section == .playlists, "the key isn't there yet: the app is as new, and says what's on its way")
+            await sleep(2); note("GO"); await sleep(4)
+            model.setRoomLight(false); await sleep(1)
+            SecureStore.hides = false
+            let t = await until(15) { !model.playlists.isEmpty }
+            check(t != nil && !model.comesLater, "it comes, and \(String(format: "%.1f", t ?? -1)) s later everything is there")
+        }
+        note("      \(SecureStore.report()), \(model.playlists.count) playlists, \(model.favourites.count) favourites, \(model.history.count) watched, layout \(model.settings.layout)")
+        Belongings(model).write("kept-new.json")
+        let on = await until(30) { model.live.value != nil }
+        check(on != nil && model.section == .home, "its channels are there after \(String(format: "%.1f", on ?? -1)) s"); await sleep(3); note("GO"); await sleep(4)
+        if let e = model.history.first(where: { $0.ref.kind == .movie }) { model.playEntry(e); await moving("a film goes on"); check(abs((player?.positionMs ?? 0) - e.positionMs) < 15_000, "from where it was: \((player?.positionMs ?? 0) / 1000) s"); model.closePlayer() }
+    }
+
     static func run(_ model: AppModel) async {
         guard let server else { return }
         Whereabouts.shared.start()
         if DemoMode.value("-testOnly") == "returning" { await returning(model); over(); return }
         if DemoMode.value("-testOnly") == "updated" { await updated(model); over(); return }
+        if DemoMode.value("-testOnly") == "filled" { await filled(model); over(); return }
+        if DemoMode.value("-testOnly") == "moved" { await moved(model); over(); return }
         note("engine: \(model.settings.playerEngine)")
         riggy_log_to(file.deletingLastPathComponent().appendingPathComponent("ffmpeg.log").path)
         if let e = await model.saveXtream(editing: nil, name: "Test TV", server: server.replacingOccurrences(of: "http://", with: "Http://"), username: "u", password: "p", epgUrl: "") { note("FAIL  login: \(e)"); over(); return }

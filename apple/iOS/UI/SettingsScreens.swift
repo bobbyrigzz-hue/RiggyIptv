@@ -346,7 +346,7 @@ struct SettingsScreen: View {
     private var privacy: some View {
         VStack(alignment: .leading, spacing: 9) {
             Text("Privacy").font(.wide(15, .bold)).foregroundColor(.white).accessibilityAddTraits(.isHeader)
-            Text("There's no account, no analytics, no ads and no tracking. Playlists, logins, favourites and history stay on this device, encrypted with a key kept in the Keychain.")
+            Text("There's no account, no analytics, no ads and no tracking. Playlists, logins, favourites and history are stored on this device, encrypted. When you change to a new one they come along with your own backup, and the key to them with your iCloud Keychain.")
             Text("RiggyIPTV connects only to your provider, the TV guide address you use and, for “Add from another phone” and “Send to your TV”, the ntfy.sh relay, which only ever sees encrypted messages.")
             Text("RiggyIPTV doesn't provide any channels or content.")
         }
@@ -508,6 +508,7 @@ struct PlaylistsScreen: View {
                         Text("Add the login or link from your TV provider and everything appears here.").font(.system(size: 16)).foregroundColor(Theme.muted).multilineTextAlignment(.center).lineSpacing(2)
                     }
                     .frame(maxWidth: .infinity)
+                    ComingNote()
                 }
                 ForEach(model.playlists) { p in PlaylistCard(playlist: p) { throwing = p } }
                 NavigationLink { PlaylistForm(editing: nil).screenBackground() } label: {
@@ -519,7 +520,7 @@ struct PlaylistsScreen: View {
                 .buttonStyle(CardButtonStyle())
                 if !model.playlists.isEmpty { SendPanel() }
                 PhonePanel()
-                Text("Your logins are stored encrypted, on this device only. RiggyIPTV doesn't provide any channels or content: use playlists from a provider you have the rights to watch.")
+                Text("Your logins are stored on this device, encrypted, and come along to your next one with your own backup. RiggyIPTV doesn't provide any channels or content: use playlists from a provider you have the rights to watch.")
                     .font(.system(size: 13)).foregroundColor(Theme.dim).lineSpacing(2).padding(.horizontal, 4)
             }
             .padding(.horizontal, Theme.pad).padding(.top, 8).padding(.bottom, 44)
@@ -528,6 +529,29 @@ struct PlaylistsScreen: View {
         .confirmationDialog("Delete \(throwing?.name ?? "this playlist")?", isPresented: Binding(get: { throwing != nil }, set: { if !$0 { throwing = nil } }), titleVisibility: .visible) {
             Button("Delete playlist", role: .destructive) { if let p = throwing { model.deletePlaylist(p) }; throwing = nil }
         } message: { Text("Its favourites and watch history are removed too.") }
+    }
+}
+
+/// On a new phone: what was on the one before is there, and only the key to it is missing.
+struct ComingNote: View {
+    @EnvironmentObject var model: AppModel
+    var body: some View {
+        if model.comesLater {
+            let device = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
+            HStack(alignment: .top, spacing: 14) {
+                IconPlate(icon: "key.fill", size: 40)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Your playlists are on their way").font(.system(size: 16, weight: .semibold)).foregroundColor(.white)
+                    Text("They came with your backup. The key to them comes with iCloud: in Settings, tap your name, then iCloud, and turn on Passwords and Keychain on both. They appear here by themselves.")
+                        .font(.system(size: 14)).foregroundColor(Theme.muted).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(15).lacquer(18)
+            .accessibilityElement(children: .combine)
+            .accessibilityHint("From your last \(device)")
+            .task { while !Task.isCancelled { model.bringBack(); try? await Task.sleep(nanoseconds: 8_000_000_000) } }
+        }
     }
 }
 

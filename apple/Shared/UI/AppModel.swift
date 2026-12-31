@@ -230,6 +230,7 @@ final class AppModel: ObservableObject {
     private var lastHistorySave = Date.distantPast
 
     init() {
+        _ = repo.bringBack()
         playlists = repo.loadPlaylists()
         let kept = repo.loadSettings(), saved = repo.loadFavourites()
         settings = kept
@@ -272,6 +273,25 @@ final class AppModel: ObservableObject {
         }
         DownloadManager.shared.onSize = { [weak self] key, bytes in MainActor.assumeIsolated { self?.weighs(key, bytes) } }
         DownloadManager.shared.startNext()
+        #endif
+    }
+
+    /// Everything from the phone before this one is there, and only the key to it hasn't come yet (see KeyRing).
+    var comesLater: Bool { playlists.isEmpty && repo.store.waits }
+    /// Looks whether it has. Then everything is as it was on that phone.
+    func bringBack() {
+        guard comesLater, repo.bringBack() else { return }
+        settings = repo.loadSettings(); playlists = repo.loadPlaylists()
+        history = repo.loadHistory(); nexts = repo.loadNexts(); favourites = repo.loadFavourites(); comingFavourites = repo.loadComing()
+        (pairing, pairingSince) = repo.loadOrCreatePairing()
+        guard let p = activePlaylist ?? playlists.first else { return }
+        settings.activePlaylistId = p.id
+        section = .home
+        clearCatalogues()
+        loadLive(p)
+        #if os(iOS)
+        showOpening(.full)
+        show("Everything from your last \(UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone") is here")
         #endif
     }
 

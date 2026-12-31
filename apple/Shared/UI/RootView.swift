@@ -40,6 +40,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         if let i = options.shortcutItem { SceneDelegate.waiting = i.type }
         let c = UISceneConfiguration(name: nil, sessionRole: session.role)
         c.delegateClass = session.role == .windowExternalDisplayNonInteractive ? TvSceneDelegate.self : SceneDelegate.self
+        #if DEBUG
+        // As it was before 2.3, to see what that did.
+        if DemoMode.args.contains("-asBefore") { c.delegateClass = SceneDelegate.self }
+        #endif
         return c
     }
 
@@ -58,6 +62,9 @@ struct RiggyApp: App {
     @Environment(\.scenePhase) private var phase
 
     init() {
+        #if DEBUG
+        if let how = DemoMode.value("-nextPhone") { SecureStore.pretendNext(late: how == "late") }
+        #endif
         #if os(iOS)
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         #endif
@@ -73,7 +80,7 @@ struct RiggyApp: App {
                 .tint(Theme.accentBright)
         }
         .onChange(of: phase) { p in
-            if p == .active { model.refreshVpn(); model.refreshReminders(); model.freshen() }
+            if p == .active { model.bringBack(); model.refreshVpn(); model.refreshReminders(); model.freshen() }
             #if os(iOS)
             if p == .active { model.clearWatched() }
             #endif

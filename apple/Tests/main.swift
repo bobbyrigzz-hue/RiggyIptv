@@ -1594,6 +1594,58 @@ do {
                              ("http://a/b/c.m3u8?t=1", "?t=2", "http://a/b/c.m3u8?t=2"), ("http://a", "x", "http://a/x"), ("http://a/b/", "./x", "http://a/b/x"), ("http://a/b/c", "x?u=http://z/y", "http://a/b/x?u=http://z/y")] { eq(HlsList.join(base, to), want, "\(to) from \(base)") }
 }
 
+// MARK: the key to what's saved, on somebody's next phone
+
+do {
+    /// What a person has in iCloud, and a phone of theirs. What's "sealed" says which key it's sealed with.
+    final class Cloud { var items: [String: Data] = [:] }
+    final class Phone {
+        var keys: [String: (Data, loose: Bool)] = [:], shelf: [String: String] = [:], shut = false, sees = true, puts = 0
+        let cloud: Cloud
+        init(_ c: Cloud) { cloud = c }
+        var made = 0
+        lazy var ring = KeyRing(
+            chest: .init(read: { [self] n, across in shut ? .shut : (across ? (sees ? cloud.items[n] : nil) : keys[n]?.0).map { .key($0) } ?? .none },
+                         put: { [self] n, across, k in puts += 1; if across { guard sees else { return false }; cloud.items[n] = k } else { keys[n] = (k, true) }; return true },
+                         loosen: { [self] n in if let k = keys[n] { keys[n] = (k.0, true) } },
+                         remove: { [self] n, across in if across { cloud.items[n] = nil } else { keys[n] = nil } }),
+            shelf: .init(names: { [self] in Array(shelf.keys) }, read: { [self] in shelf[$0] }, write: { [self] in shelf[$0] = $1 }),
+            called: { String(decoding: $0.reversed(), as: UTF8.self) }, fresh: { [self] in made += 1; return Data("k\(made)\(Int.random(in: 1_000_000...9_999_999))".utf8) })
+        func save(_ name: String, _ text: String) { if let k = ring.key() { shelf[KeyRing.kept + name] = String(decoding: k, as: UTF8.self) + ":" + text } }
+        func load(_ name: String) -> String? { guard let k = ring.key(), let v = shelf[KeyRing.kept + name], v.hasPrefix(String(decoding: k, as: UTF8.self) + ":") else { return nil }; return v.split(separator: ":", maxSplits: 1).last.map(String.init) }
+        /// Another one, set up from this one's backup; or held next to it, and then the keys that may come along too.
+        func next(beside: Bool = false) -> Phone { let p = Phone(cloud); p.shelf = shelf; if beside { p.keys = keys.filter { $0.value.loose } }; return p }
+    }
+    var a = Phone(Cloud()); a.save("playlists", "mine"); let k = a.ring.key()
+    check(a.load("playlists") == "mine" && a.cloud.items.count == 1 && a.cloud.items.values.first == k && a.shelf[KeyRing.note] != nil, "a new key has a copy in iCloud")
+    let puts = a.puts; check(a.ring.key() == k && a.puts == puts && a.made == 1, "and that's done once")
+    var b = a.next(); check(b.load("playlists") == "mine" && b.keys[KeyRing.local]?.0 == k && b.made == 0, "another phone from a backup: everything is there")
+    b.save("playlists", "more"); check(b.load("playlists") == "more" && a.load("playlists") == "mine" && a.cloud.items.count == 1, "and each goes on by itself")
+    b = a.next(beside: true); b.sees = false; check(b.load("playlists") == "mine" && b.made == 0, "phone to phone, without iCloud")
+
+    // As the versions before 2.3 kept it: for one phone only, and without a name for it.
+    a = Phone(Cloud()); a.keys[KeyRing.local] = (Data("old".utf8), false); a.shelf[KeyRing.kept + "playlists"] = "old:mine"
+    b = Phone(Cloud()); b.shelf = a.shelf; check(b.load("playlists") == nil, "(that was lost with the phone)")
+    check(a.load("playlists") == "mine" && a.keys[KeyRing.local]?.loose == true && a.cloud.items.count == 1, "the key of an older version may come along from now on")
+    check(a.next().load("playlists") == "mine" && a.next(beside: true).load("playlists") == "mine", "and does")
+
+    // iCloud takes its time.
+    b = a.next(); b.sees = false; b.save("settings", "new")
+    check(b.load("playlists") == nil && b.load("settings") == "new" && b.ring.waits && b.made == 1, "without the key the app is new, and what came waits")
+    check(b.ring.comeBack() == nil && b.load("settings") == "new", "nothing changes while it isn't there")
+    b.sees = true; b.save("favourites", "x"); let useless = a.cloud.items.count
+    check(b.ring.comeBack() != nil && b.load("playlists") == "mine" && b.load("settings") == nil && b.load("favourites") == nil && !b.ring.waits, "then everything is back as it was")
+    check(useless == 2 && a.cloud.items.count == 1 && !b.shelf.keys.contains { $0.hasPrefix(KeyRing.aside) }, "and nothing is left over")
+    check(b.next().load("playlists") == "mine", "the phone after that has it too")
+    b = a.next(); b.sees = false; b.save("playlists", "second"); let c = b.next(); c.sees = false; c.save("playlists", "third")
+    check(c.shelf.keys.filter { $0.hasPrefix(KeyRing.aside) }.count <= 1 && c.load("playlists") == "third", "two phones on, only one waits")
+
+    a = Phone(Cloud()); a.save("playlists", "mine"); let before = a.shelf; a.shut = true
+    check(a.ring.key() == nil && a.shelf == before && a.made == 1, "after a restart nothing happens until the phone is unlocked")
+    b = a.next(); b.shut = true; check(b.ring.key() == nil && b.shelf == before && b.made == 0, "nor on another phone"); b.shut = false; check(b.load("playlists") == "mine", "and then it's there")
+    b.ring.forget(); check(b.shelf.isEmpty && b.keys.isEmpty && b.cloud.items.isEmpty, "erased is erased, in iCloud as well"); check(b.ring.key() != nil && b.load("playlists") == nil, "and it begins anew")
+}
+
 #if canImport(CryptoKit)
 // From this phone to the TV
 do {

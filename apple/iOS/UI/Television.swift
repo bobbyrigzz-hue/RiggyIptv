@@ -100,10 +100,20 @@ final class TvSceneDelegate: UIResponder, UIWindowSceneDelegate {
     func pretend(_ on: Bool, front: Bool = false) {
         if let scene { went(scene) }
         pretended = nil
-        guard on, let s = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first(where: { $0.session.role == .windowApplication }) else { return }
+        let all = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        // Where the simulator has a real one, that's switched on and off.
+        if on, let real = all.first(where: { $0.session.role == .windowExternalDisplayNonInteractive }) { return came(real) }
+        guard on, let s = all.first(where: { $0.session.role == .windowApplication }) else { return }
         let b = s.screen.bounds, w = min(b.width, b.height * 16 / 9)
         pretended = (front, CGRect(x: (b.width - w) / 2, y: (b.height - w * 9 / 16) / 2, width: w, height: w * 9 / 16))
         came(s)
+    }
+    /// Which screens there are, and what has a window on them.
+    static func report() -> String {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.map { (s: UIWindowScene) -> String in
+            let w = s.windows.map { "\(type(of: $0))\($0.isHidden ? " (hidden)" : "") \(Int($0.bounds.width))x\(Int($0.bounds.height)) with \($0.rootViewController.map { String(describing: type(of: $0)).prefix(60).description } ?? "nothing")" }
+            return "\(s.session.role.rawValue) on \(Int(s.screen.bounds.width))x\(Int(s.screen.bounds.height)) at \(s.screen.scale), \(s.activationState == .foregroundActive ? "active" : "state \(s.activationState.rawValue)"), delegate \(s.delegate.map { String(describing: type(of: $0)) } ?? "none"): " + (w.isEmpty ? "no window" : w.joined(separator: "; "))
+        }.joined(separator: "\n") + "\nfilled: \(shared.player != nil), there: \(shared.there), the engine's picture is \(shared.showsPicture ? "" : "not ")on it"
     }
     var showsPicture: Bool { window != nil && window?.isHidden == false && player?.riggy.view.window === window }
     #endif

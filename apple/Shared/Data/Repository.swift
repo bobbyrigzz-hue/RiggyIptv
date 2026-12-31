@@ -27,6 +27,9 @@ final class Repository {
         store.write(key, String(decoding: d, as: UTF8.self))
     }
 
+    /// What was saved on the phone before this one, once the key to it has come, unless there's something new here by then. Whether it came.
+    func bringBack() -> Bool { store.waits && loadPlaylists().isEmpty && store.comeBack() }
+
     func loadPlaylists() -> [Playlist] { load("playlists", []) }
     func loadHistory() -> [WatchEntry] { load("history", []) }
     func loadFavourites() -> [Favourite] { load("favourites", []) }
