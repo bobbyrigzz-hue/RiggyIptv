@@ -8,3 +8,21 @@ Created project at /tmp/touch/Touch.xcodeproj
 load 169 393 253 | 94.4 amsengagementd, 84.6 diagnosticd, 52.1 apsd, 45.2 diagnosticd, 12.4 trustd, 10.0 spindump, 9.6 BackgroundShortcutRunner, 9.4 duetexpertd, 9.3 ManagedSettingsSubscriber, 9.0 IntelligencePlatformComputeS, 5.5 softwareupdated, 2.8 securityd, 2.6 biomed, 2.1 identityservicesd
 load 70 300 231 | 84.0 diagnosticd, 45.2 apsd, 43.3 provjobd3894029503, 43.0 diagnosticd, 26.2 nsurlsessiond, 21.8 amsengagementd, 14.7  14.7 (diskutil), 4.7 trustd, 3.3 diskarbitrationd, 2.9 storagekitd, 2.5 launchd, 2.4 securityd, 2.3 identityservicesd, 1.9 logd
 calm after 242 s, load 50
+ok    film: the posters are there
+ok    film: a touch opens its page
+ok    film: it plays (2 s, 8 s of 900)
+ok    film: there's a button to pause
+ok    film: it stands still (28, 28)
+ok    film: there's a button to skip
+ok    film: three touches skip three times 30 s (28 to 117)
+ok    film: there's a button back
+ok    film: and back 10 s (117 to 107)
+ok    film: dragged to six tenths of it (559 of 900)
+ok    film: a touch at three tenths goes there (261)
+ok    film: and it goes on (261, 272)
+ok    film: there's a button to make it small
+ok    film: small, and its page is there
+ok    film: the small one can be touched
+ok    film: and is large again
+ok    film: there's a button to close it
+ok    film: closed, and its page offers to resume

@@ -12,3 +12,7 @@ ok    film: a touch at three tenths goes there (261)
 ok    film: and it goes on (261, 272)
 ok    film: there's a button to make it small
 ok    film: small, and its page is there
+ok    film: the small one can be touched
+ok    film: and is large again
+ok    film: there's a button to close it
+ok    film: closed, and its page offers to resume
