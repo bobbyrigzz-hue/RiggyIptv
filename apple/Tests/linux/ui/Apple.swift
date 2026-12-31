@@ -581,7 +581,10 @@ open class UIImage: NSObject, @unchecked Sendable {
     public struct SymbolConfiguration { public init(pointSize: CGFloat, weight: SymbolWeight = .regular) {} }; public enum SymbolWeight { case light, regular, medium, semibold, bold }; public convenience init?(systemName: String, withConfiguration c: SymbolConfiguration?) { self.init() }
 }
 @preconcurrency @MainActor open class UIResponder: NSObject { public class var keyboardWillShowNotification: NSNotification.Name { nothing() }; public class var keyboardWillHideNotification: NSNotification.Name { nothing() }; public override init() { super.init() }; open func resignFirstResponder() -> Bool { true }; open func becomeFirstResponder() -> Bool { true }; open var next: UIResponder? { nil } }
-public protocol UIContentConfiguration {}
+@MainActor public protocol UIContentView: NSObjectProtocol { var configuration: any UIContentConfiguration { get set } }
+@MainActor public protocol UIContentConfiguration {}
+extension UIContentConfiguration { @MainActor public func makeContentView() -> any UIView & UIContentView { nothing() } }
+public struct UIBackgroundConfiguration { public static func clear() -> UIBackgroundConfiguration { UIBackgroundConfiguration() } }
 @preconcurrency @MainActor open class UIView: UIResponder {
     public enum ContentMode { case scaleToFill, scaleAspectFit, scaleAspectFill, redraw, center, top, bottom, left, right }
     public struct AutoresizingMask: OptionSet { public let rawValue: UInt; public init(rawValue: UInt) { self.rawValue = rawValue }; public static let flexibleWidth = AutoresizingMask(rawValue: 1), flexibleHeight = AutoresizingMask(rawValue: 2) }
@@ -650,7 +653,7 @@ public struct UITextContentType { public static let username = UITextContentType
 }
 @MainActor public protocol UITableViewDelegate: UIScrollViewDelegate {}
 @MainActor public protocol UITableViewDataSource: AnyObject { func tableView(_ t: UITableView, numberOfRowsInSection s: Int) -> Int; func tableView(_ t: UITableView, cellForRowAt i: IndexPath) -> UITableViewCell }
-@preconcurrency @MainActor open class UITableViewCell: UIView { public enum SelectionStyle { case none, `default` }; open var contentConfiguration: (any UIContentConfiguration)?, backgroundConfiguration: Any?, selectionStyle = SelectionStyle.default; open var contentView: UIView { nothing() }; open func prepareForReuse() {} }
+@preconcurrency @MainActor open class UITableViewCell: UIView { public enum SelectionStyle { case none, `default` }; public enum CellStyle { case `default`, subtitle }; public init(style: CellStyle, reuseIdentifier: String?) { super.init(frame: .zero) }; public required init?(coder: NSCoder) { super.init(coder: coder) };  open var contentConfiguration: (any UIContentConfiguration)?, backgroundConfiguration: UIBackgroundConfiguration?, automaticallyUpdatesBackgroundConfiguration = true, automaticallyUpdatesContentConfiguration = true, selectionStyle = SelectionStyle.default; open var contentView: UIView { nothing() }; open func prepareForReuse() {} }
 @preconcurrency @MainActor open class UITableView: UIScrollView {
     public enum Style { case plain, grouped }; public enum SeparatorStyle { case none, singleLine }; public enum ScrollPosition { case none, top, middle, bottom }; public enum RowAnimation { case none, automatic, fade }; public static let automaticDimension: CGFloat = -1
     public init(frame: CGRect, style: Style) { super.init(frame: frame) }; public required init?(coder: NSCoder) { super.init(coder: coder) }

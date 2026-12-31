@@ -31,7 +31,7 @@ struct BigList<Row: View>: UIViewRepresentable {
         // The heights are known: a row that's drawn again never moves the others.
         t.selfSizingInvalidation = .disabled
         t.keyboardDismissMode = .onDrag
-        t.register(UITableViewCell.self, forCellReuseIdentifier: "row")
+        t.register(RowCell.self, forCellReuseIdentifier: "row"); t.register(RowCell.self, forCellReuseIdentifier: "tall")
         t.dataSource = context.coordinator; t.delegate = context.coordinator
         context.coordinator.table = t
         t.resized = { [weak k = context.coordinator] old in k?.keepInSight(old) }
@@ -100,7 +100,7 @@ struct BigList<Row: View>: UIViewRepresentable {
         }
         private func fill(_ c: UITableViewCell, _ i: Int) {
             let w = table?.bounds.width ?? 0
-            c.contentConfiguration = UIHostingConfiguration { list.row(i).environment(\.rowWidth, w) }.margins(.all, 0).minSize(width: 0, height: 0)
+            (c as? RowCell)?.show(UIHostingConfiguration { list.row(i).environment(\.rowWidth, w) }.margins(.all, 0).minSize(width: 0, height: 0))
         }
         func tableView(_ t: UITableView, numberOfRowsInSection section: Int) -> Int { list.count }
         func tableView(_ t: UITableView, heightForRowAt p: IndexPath) -> CGFloat {
@@ -108,11 +108,41 @@ struct BigList<Row: View>: UIViewRepresentable {
             p.row < list.count ? list.tall(p.row) ?? list.height : list.height
         }
         func tableView(_ t: UITableView, cellForRowAt p: IndexPath) -> UITableViewCell {
-            let c = t.dequeueReusableCell(withIdentifier: "row", for: p)
-            c.backgroundColor = .clear; c.selectionStyle = .none
+            // The titles between the rows have cells of their own: what's on one would have to go for what's on the other.
+            let c = t.dequeueReusableCell(withIdentifier: p.row < list.count && list.tall(p.row) != nil ? "tall" : "row", for: p)
             fill(c, p.row)
             return c
         }
+    }
+}
+
+/// A row's cell. What's on it stays there for all the rows that the cell is used for one after another, and only shows
+/// something else. Filled the usual way, everything on a cell is thrown away when its row leaves the screen and made anew
+/// for the next one, which takes several times as long.
+final class RowCell: UITableViewCell {
+    private var page: (UIView & UIContentView)?
+    #if DEBUG
+    /// For comparing: the usual way.
+    static var usual = false
+    #endif
+
+    override init(style: CellStyle, reuseIdentifier: String?) {
+        super.init(style: style, reuseIdentifier: reuseIdentifier)
+        selectionStyle = .none
+        backgroundConfiguration = .clear()
+        automaticallyUpdatesBackgroundConfiguration = false
+        automaticallyUpdatesContentConfiguration = false
+    }
+    required init?(coder: NSCoder) { fatalError("not from a file") }
+
+    func show(_ what: some UIContentConfiguration) {
+        #if DEBUG
+        if Self.usual { contentConfiguration = what; return }
+        #endif
+        if let page { page.configuration = what; return }
+        let p = what.makeContentView()
+        p.frame = contentView.bounds; p.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        contentView.addSubview(p); page = p
     }
 }
 

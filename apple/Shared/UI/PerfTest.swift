@@ -114,7 +114,16 @@ enum PerfTest {
             await steps("  without the bar", with: .hidden)
             await steps("  the bar doesn't look at it", with: .elsewhere)
         }
-        note("--- Where the time goes while the channels fly by")
+        note("--- The channels fly by: everything on a row made anew, and kept")
+        for layout in AppLayout.allCases {
+            for usual in [true, false, true, false] {
+                model.section = .home; model.settings.layout = layout; RowCell.usual = usual; await sleep(1)
+                model.section = .live; model.lastGroup[.live] = AppModel.all; if layout == .list { await sleep(1); model.within = .live }; await sleep(2)
+                await scroll("  \(layout.label), \(usual ? "anew" : "kept")")
+            }
+        }
+        model.section = .home; RowCell.usual = false; await sleep(1)
+        note("--- Where the time goes")
         for layout in [AppLayout.modern, .list] {
             model.settings.layout = layout; model.section = .live; model.lastGroup[.live] = AppModel.all; if layout == .list { await sleep(1); model.within = .live }; await sleep(2)
             let p = Profile(); p.start()
