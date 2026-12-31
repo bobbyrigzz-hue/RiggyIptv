@@ -99,3 +99,536 @@ everything that was saved     work   347 ms (app  3950), longest  109 ms,   109 
           1×  <<< $s7SwiftUI17EnvironmentValuesV9RiggyIPTVE8rowWidth14CoreFoundation7CGFloatVvpACTK < main
           1× UIKitCore:-[UIView(UIKitManual) superview] < UIKitCore:-[UIView _parentTraitEnvironment] < UIKitCore:-[UIView _parentTraitCollection] <<< SwiftUI:$s7SwiftUI17KitRendererCommon33_ACC2C5639A7D76F611E170E831FCA491LLys5NeverOyXlXpFAESpySpys4Int8VGSgGXEfU_ < SwiftUI:$s7SwiftUI6runAppys5NeverOxAA0D0RzlF < SwiftUI:$s7SwiftUI3AppPAAE4mainyyFZ <<< main
           1× UIKitCore:__swift_instantiateConcreteTypeFromMangledNameV2 < UIKitCore:__swift_instantiateConcreteTypeFromMangledNameV2 < UIKitCore:__swift_instantiateConcreteTypeFromMangledNameV2 <<< SwiftUI:$s7SwiftUI17KitRendererCommon33_ACC2C5639A7D76F611E170E831FCA491LLys5NeverOyXlXpFAESpySpys4Int8VGSgGXEfU_ < SwiftUI:$s7SwiftUI6runAppys5NeverOxAA0D0RzlF < SwiftUI:$s7SwiftUI3AppPAAE4mainyyFZ <<< main
+  Simple list, anew           work  4710 ms (app  4958), longest   52 ms,   139 ms in all in 3 stops, took 5.6 s, 159 MB
+          1× UIKitCore:-[_UITouchDownClickInteractionDriver init] < UIKitCore:-[_UIVariableGestureContextMenuInteraction _interactionDrivers] < UIKitCore:-[_UIVariableGestureContextMenuInteraction didMoveToView:] <<< SwiftUICore:$s14AttributeGraph0A0VyACyxGqd__c5ValueQyd__RszAA4RuleRd__lufcADSPyqd__GXEfU_ySv_So11AGAttributeatcyXEfU_ySv_AJtcfu_7SwiftUI11DisplayListV_AK014RendererEffecthI033_49800242E3DD04CB91F7CE115272DDC3LLVyAK08_OpacityK0VGTt1g5Tm < AttributeGraph:_ZN2AG5Graph11UpdateStack6updateEv < AttributeGraph:_ZN2AG5Graph16update_attributeENS_4data3ptrINS_4NodeEEEj <<< $s9RiggyIPTV8RowTableC14layoutSubviewsyyF < $s9RiggyIPTV8RowTableC14layoutSubviewsyyFTo < main
+  Simple list, kept           work  3591 ms (app  3843), longest   67 ms,   731 ms in all in 16 stops, took 5.8 s, 163 MB
+          1× libdispatch.dylib:_dispatch_async_f_slow < QuartzCore:_ZN2CA7Context18commit_transactionEPNS_11TransactionEdPd < QuartzCore:_ZN2CA11Transaction6commitEv <<< SwiftUI:$s7SwiftUI17KitRendererCommon33_ACC2C5639A7D76F611E170E831FCA491LLys5NeverOyXlXpFAESpySpys4Int8VGSgGXEfU_ < SwiftUI:$s7SwiftUI6runAppys5NeverOxAA0D0RzlF < SwiftUI:$s7SwiftUI3AppPAAE4mainyyFZ <<< main
+          1× AttributeGraph:AGGraphReadCachedAttribute < AttributeGraph:__swift_memcpy0_1 < SwiftUICore:$s7SwiftUI16ViewLayoutEngineV6layout7context8childrenACyxGx_AA21SizeAndSpacingContextVAA0D15ProxyCollectionVtcfCAA07_HStackD0V_Tt3B5Tm <<< SwiftUICore:$s7SwiftUI14_PaddingLayoutVAA05UnaryD0A2aDP12sizeThatFits2in7context5childSo6CGSizeVAA13_ProposedSizeV_AA0N17AndSpacingContextVAA0D5ProxyVtFTW < SwiftUICore:$s7SwiftUI17UnaryLayoutEngine33_1C3B77B617AD058A6802F719E38F5D79LLV12sizeThatFitsySo6CGSizeVAA13_ProposedSizeVFTm < SwiftUICore:$s7SwiftUI17UnaryLayoutEngine33_1C3B77B617AD058A6802F719E38F5D79LLVyxGAA0dE0A2aFP7spacingAA7SpacingVyFTW <<< $s9RiggyIPTV8RowTableC14layoutSubviewsyyF < $s9RiggyIPTV8RowTableC14layoutSubviewsyyFTo
+          1× UIKitCore:-[UIViewController _contentScrollViewHeuristic] < UIKitCore:-[UIViewController _defaultContentScrollViewForEdge:] < UIKitCore:-[UIViewController _resolveContentScrollViewForEdge:] <<< SwiftUI:$s7SwiftUI17KitRendererCommon33_ACC2C5639A7D76F611E170E831FCA491LLys5NeverOyXlXpFAESpySpys4Int8VGSgGXEfU_ < SwiftUI:$s7SwiftUI6runAppys5NeverOxAA0D0RzlF < SwiftUI:$s7SwiftUI3AppPAAE4mainyyFZ <<< main
+          1× UIFoundation:-[NSCoreTypesetter _stringDrawingCoreTextEngineWithOriginalString:rect:padding:graphicsContext:forceClipping:attributes:stringDrawingOptions:drawingContext:stringDrawingInterface:] < UIFoundation:__NSStringDrawingEngine < UIFoundation:-[NSAttributedString(NSExtendedStringDrawing) boundingRectWithSize:options:context:] <<< SwiftUICore:$s7SwiftUI16ViewLayoutEngineV12sizeThatFitsySo6CGSizeVAA13_ProposedSizeVFAFyXEfU_ < SwiftUICore:$s7SwiftUI16ViewLayoutEngineV12sizeThatFitsySo6CGSizeVAA13_ProposedSizeVF < SwiftUICore:$s7SwiftUI15LayoutEngineBox33_91FCB5522C30220AE13689E45789FEF2LLC12sizeThatFitsySo6CGSizeVAA13_ProposedSizeVF <<< $s9RiggyIPTV8RowTableC14layoutSubviewsyyF < $s9RiggyIPTV8RowTableC14layoutSubviewsyyFTo < main
+          1× SwiftUICore:$sypSgSo8_NSRangeVSpy10ObjectiveC8ObjCBoolVGIegnyy_yXlSgAcGIyByyy_TR < Foundation:-[NSAttributedString enumerateAttribute:inRange:options:usingBlock:] < SwiftUICore:$sSo18NSAttributedStringC7SwiftUIE12MetricsCacheV7metrics13requestedSize13layoutMargins26wantsNumberOfLineFragments7contextAbCE0E0VSo6CGSizeV_AC10EdgeInsetsVSbAC18TextDrawingContextCtF <<< SwiftUICore:$s7SwiftUI16ViewLayoutEngineV12sizeThatFitsySo6CGSizeVAA13_ProposedSizeVF < SwiftUICore:$s7SwiftUI15LayoutEngineBox33_91FCB5522C30220AE13689E45789FEF2LLC12sizeThatFitsySo6CGSizeVAA13_ProposedSizeVF < SwiftUICore:$s7SwiftUI11LayoutProxyV4size2inSo6CGSizeVAA13_ProposedSizeV_tF <<< $s9RiggyIPTV8RowTableC14layoutSubviewsyyF < $s9RiggyIPTV8RowTableC14layoutSubviewsyyFTo < main
+          1× UIKitCore:block_destroy_helper.37 < SwiftUICore:$s7SwiftUI9ViewGraphC17renderDisplayList_14asynchronously4time8nextTime15targetTimestamp7version10maxVersionAA0K0VAA0fG0V_SbA3LSgAN0P0VAQtF < SwiftUICore:$s7SwiftUI9ViewGraphCAA0cD10RenderHostA2aDP17renderDisplayList_14asynchronously4time8nextTime15targetTimestamp7version10maxVersionAA0M0VAA0hI0V_SbA3NSgAP0R0VAStFTW <<< UIKitCore:-[UITableView _updateVisibleCellsForRanges:createIfNecessary:] < UIKitCore:-[UITableView _updateVisibleCellsNow:] < UIKitCore:-[UITableView layoutSubviews] <<< $s9RiggyIPTV8RowTableC14layoutSubviewsyyF < $s9RiggyIPTV8RowTableC14layoutSubviewsyyFTo < main
+--- Where the time goes
+  Modern                      work  3089 ms (app  3498), longest   59 ms,   527 ms in all in 12 stops, took 5.4 s, 169 MB
+          1× UIKitCore:block_destroy_helper.2 < UIKitCore:-[UIView(CALayerDelegate) layoutSublayersOfLayer:] < QuartzCore:_ZN2CA5Layer15perform_update_EPS0_P7CALayerjNS_17LayerUpdateReasonEPNS_11TransactionE <<< SwiftUI:$s7SwiftUI17KitRendererCommon33_ACC2C5639A7D76F611E170E831FCA491LLys5NeverOyXlXpFAESpySpys4Int8VGSgGXEfU_ < SwiftUI:$s7SwiftUI6runAppys5NeverOxAA0D0RzlF < SwiftUI:$s7SwiftUI3AppPAAE4mainyyFZ <<< main
+          1× UIKitCore:-[UIViewController _resolveContentScrollViewForEdge:] < UIKitCore:-[UIViewController _contentOrObservableScrollViewForEdge:] < UIKitCore:_insetCoordinatableContentScrollViewForEdgePotentiallyIgnoringSearch <<< SwiftUI:$s7SwiftUI17KitRendererCommon33_ACC2C5639A7D76F611E170E831FCA491LLys5NeverOyXlXpFAESpySpys4Int8VGSgGXEfU_ < SwiftUI:$s7SwiftUI6runAppys5NeverOxAA0D0RzlF < SwiftUI:$s7SwiftUI3AppPAAE4mainyyFZ <<< main
+          1× SwiftUI:$s7SwiftUI19_TaskValueModifier2V13InnerModifier33_293A0AF83C78DECE53AFAAF3EDCBA9D4LLV4body7contentQrAA05_ViewG8_ContentVyAFyx_GG_tF < SwiftUICore:$s7SwiftUI20ModifierBodyAccessor33_2BA0A33A15B7F322F46AFB9D0D1A262DLLV06updateD02of7changedyx_SbtFyyScMYcXEfU_ < SwiftUICore:$s7SwiftUI20ModifierBodyAccessor33_2BA0A33A15B7F322F46AFB9D0D1A262DLLV06updateD02of7changedyx_SbtF <<< UIKitCore:-[UITableView _updateVisibleCellsForRanges:createIfNecessary:] < UIKitCore:-[UITableView _updateVisibleCellsNow:] < UIKitCore:-[UITableView layoutSubviews] <<< $s9RiggyIPTV8RowTableC14layoutSubviewsyyF < $s9RiggyIPTV8RowTableC14layoutSubviewsyyFTo < main
+      looked 1065 times, busy 736
+      100.0 % SwiftUI:$s7SwiftUI17KitRendererCommon33_ACC2C5639A7D76F611E170E831FCA491LLys5NeverOyXlXpFAESpySpys4Int8VGSgGXEfU_
+      100.0 % UIKitCore:-[UIApplication _run]
+      100.0 % ?
+      100.0 % UIKitCore:UIApplicationMain
+      100.0 % SwiftUI:$s7SwiftUI3AppPAAE4mainyyFZ
+      100.0 % RiggyIPTV:main
+      100.0 % CoreFoundation:_CFRunLoopRunSpecificWithOptions
+      100.0 % GraphicsServices:GSEventRunModal
+      100.0 % SwiftUI:$s7SwiftUI6runAppys5NeverOxAA0D0RzlF
+      99.9 % CoreFoundation:__CFRunLoopRun
+      90.6 % UpdateCycle:_ZN2UC10DriverCore18continueProcessingEv
+      90.4 % UIKitCore:_UIUpdateSequenceRunNext
+      90.4 % UIKitCore:schedulerStepScheduledMainSectionContinue
+      89.3 % UIKitCore:_UIApplicationFlushCATransaction
+      89.3 % QuartzCore:_ZN2CA11Transaction25flush_as_runloop_observerEb
+      89.3 % UIKitCore:__setupUpdateSequence_block_invoke_2
+      89.1 % QuartzCore:_ZN2CA11Transaction6commitEv
+      88.5 % QuartzCore:_ZN2CA7Context18commit_transactionEPNS_11TransactionEdPd
+      84.6 % QuartzCore:_ZN2CA5Layer28layout_and_display_if_neededEPNS_11TransactionE
+      79.5 % QuartzCore:_ZN2CA5Layer17update_if_needed_EPNS_11TransactionENS_17LayerUpdateReasonE
+      79.1 % QuartzCore:_ZN2CA5Layer15perform_update_EPS0_P7CALayerjNS_17LayerUpdateReasonEPNS_11TransactionE
+      78.9 % UIKitCore:-[UIView(CALayerDelegate) layoutSublayersOfLayer:]
+      76.2 % UIKitCore:block_destroy_helper.13
+      73.5 % RiggyIPTV:$s9RiggyIPTV8RowTableC14layoutSubviewsyyF
+      73.5 % RiggyIPTV:$s9RiggyIPTV8RowTableC14layoutSubviewsyyFTo
+      73.5 % UIKitCore:-[UITableView layoutSubviews]
+      72.3 % UIKitCore:-[UITableView _updateVisibleCellsNow:]
+      71.3 % UIKitCore:-[UITableView _updateVisibleCellsForRanges:createIfNecessary:]
+      71.2 % UIKitCore:-[UITableView _createPreparedCellForGlobalRow:withIndexPath:willDisplay:]
+      68.5 % UIKitCore:+[UIView(Animation) performWithoutAnimation:]
+      62.2 % UIKitCore:block_destroy_helper.37
+      61.8 % SwiftUI:$s7SwiftUI14_UIHostingViewC14layoutSubviewsyyFTo
+      61.8 % SwiftUI:$s7SwiftUI14_UIHostingViewC14layoutSubviewsyyF
+      61.5 % SwiftUICore:$s7SwiftUI25ViewGraphRootValueUpdaterPAAE6render8interval17updateDisplayList15targetTimestampySd_SbAA4TimeVSgtF
+      61.1 % UIKitCore:-[UIView(Hierarchy) layoutBelowIfNeeded]
+      61.1 % SwiftUICore:$s7SwiftUI25ViewGraphRootValueUpdaterPAAE6render8interval17updateDisplayList15targetTimestampySd_SbAA4TimeVSgtFyyXEfU_
+      59.2 % SwiftUI:$s7SwiftUI20UIHostingContentView33_57D99A1BF35446A09F91A1066009F644LLC14layoutSubviewsyyF
+      59.2 % SwiftUI:$s7SwiftUI20UIHostingContentView33_57D99A1BF35446A09F91A1066009F644LLC14layoutSubviewsyyFTo
+      49.9 % AttributeGraph:_ZN2AG8Subgraph6updateEj
+      49.7 % SwiftUICore:$s7SwiftUI9ViewGraphC13updateOutputs2atyAA4TimeV_tF
+      49.6 % AttributeGraph:_ZN2AG5Graph11UpdateStack6updateEv
+      48.5 % CoreFoundation:__CFRunLoopDoSource1
+      48.5 % CoreFoundation:__CFRUNLOOP_IS_CALLING_OUT_TO_A_SOURCE1_PERFORM_FUNCTION__
+      48.5 % SwiftUICore:$s7SwiftUI9GraphHostC14runTransaction_2do2idyAA0F0VSg_yyXEs6UInt32VSgtF03$s7a3UI9cD27C14runTransactionyyFyyXEfU_Tf1ncnn_n
+      48.5 % CoreFoundation:__CFMachPortPerform
+      42.9 % CoreFoundation:__CFRunLoopDoSources0
+      42.7 % CoreFoundation:__CFRunLoopDoSource0
+      42.7 % CoreFoundation:__CFRUNLOOP_IS_CALLING_OUT_TO_A_SOURCE0_PERFORM_FUNCTION__
+      16.2 % SwiftUICore:$s7SwiftUI15LayoutEngineBox33_91FCB5522C30220AE13689E45789FEF2LLC12sizeThatFitsySo6CGSizeVAA13_ProposedSizeVF
+      16.2 % SwiftUICore:$s7SwiftUI17UnaryLayoutEngine33_1C3B77B617AD058A6802F719E38F5D79LLVyxGAA0dE0A2aFP7spacingAA7SpacingVyFTW
+      15.9 % SwiftUICore:$s7SwiftUI12RootGeometryV5valueAA04ViewD0Vvg
+      15.9 % SwiftUICore:$s7SwiftUI16_FlexFrameLayoutVAA05UnaryE0A2aDP12sizeThatFits2in7context5childSo6CGSizeVAA13_ProposedSizeV_AA0O17AndSpacingContextVAA0E5ProxyVtFTW
+      15.9 % SwiftUICore:$s7SwiftUI17UnaryLayoutEngine33_1C3B77B617AD058A6802F719E38F5D79LLV12sizeThatFitsySo6CGSizeVAA13_ProposedSizeVFTm
+      15.9 % SwiftUICore:$s14AttributeGraph0A0VyACyxGqd__c5ValueQyd__RszAA4RuleRd__lufcADSPyqd__GXEfU_ySv_So11AGAttributeatcyXEfU_ySv_AJtcfu_7SwiftUI12ViewGeometryV_AK04RootI0VTt1g5
+      15.8 % SwiftUICore:$s7SwiftUI14_PaddingLayoutV12sizeThatFits2in7context5childSo6CGSizeVAA13_ProposedSizeV_AA0M17AndSpacingContextVAA0D5ProxyVtF
+      15.8 % SwiftUICore:$s7SwiftUI11LayoutProxyV4size2inSo6CGSizeVAA13_ProposedSizeV_tF
+      15.8 % SwiftUICore:$s7SwiftUI16_FlexFrameLayoutV12sizeThatFits2in7context5childSo6CGSizeVAA13_ProposedSizeV_AA0N17AndSpacingContextVAA0E5ProxyVtF
+      15.8 % SwiftUICore:$s7SwiftUI14_PaddingLayoutVAA05UnaryD0A2aDP12sizeThatFits2in7context5childSo6CGSizeVAA13_ProposedSizeV_AA0N17AndSpacingContextVAA0D5ProxyVtFTW
+      15.8 % SwiftUICore:$s7SwiftUI11LayoutProxyV10dimensions2inAA14ViewDimensionsVAA13_ProposedSizeV_tF
+      15.8 % SwiftUICore:$s7SwiftUI16ViewLayoutEngineV12sizeThatFitsySo6CGSizeVAA13_ProposedSizeVF
+      15.6 % SwiftUICore:$s7SwiftUI16ViewLayoutEngineV12sizeThatFitsySo6CGSizeVAA13_ProposedSizeVFAFyXEfU_
+      15.5 % SwiftUICore:$s7SwiftUI12VStackLayoutVAA0D0A2aDP12sizeThatFits8proposal8subviews5cacheSo6CGSizeVAA16ProposedViewSizeV_AA0D8SubviewsV5CacheQzztFTWTm
+      15.5 % SwiftUICore:$s7SwiftUI11StackLayoutV23UnmanagedImplementation33_00690F480F8D293143B214DBE6D72CD0LLV14placeChildren12in21minorProposalForChildyAA16ProposedViewSizeV_12CoreGraphics7CGFloatVSgAC0T0AELLVXEtF03$s7a4UI11cd3V23e22Impleme
+      15.5 % SwiftUICore:$s7SwiftUI11StackLayoutV23UnmanagedImplementation33_00690F480F8D293143B214DBE6D72CD0LLV6resize_8proposal5proxyyAC5ChildAELLVz_AA16ProposedViewSizeVAA0D7SubviewVtF
+      15.5 % SwiftUICore:$s7SwiftUI11StackLayoutV23UnmanagedImplementation33_00690F480F8D293143B214DBE6D72CD0LLV13placeChildren2inyAA16ProposedViewSizeV_tF
+      15.5 % SwiftUICore:$s7SwiftUI11StackLayoutV23UnmanagedImplementation33_00690F480F8D293143B214DBE6D72CD0LLV46sizeChildrenGenerallyWithConcreteMajorProposal2in05minorT8ForChildyAA16ProposedViewSizeV_12CoreGraphics7CGFloatVSgAC0X0AELLVXEtF0
+      14.7 % SwiftUICore:$s14AttributeGraph0A0VyACyxGqd__c5ValueQyd__RszAA12StatefulRuleRd__lufcADSPyqd__GXEfU_ySv_So11AGAttributeatcyXEfU_ySv_AJtcfu_TA
+      13.6 % SwiftUICore:$s7SwiftUI12LayoutEnginePAAE14lengthThatFits_2in12CoreGraphics7CGFloatVAA13_ProposedSizeV_AA4AxisOtF
+      13.6 % SwiftUICore:$s7SwiftUI11StackLayoutV23UnmanagedImplementation33_00690F480F8D293143B214DBE6D72CD0LLV10prioritize_12proposedSizeySryAC5ChildAELLVG_AA012ProposedViewP0VtF
+      13.6 % SwiftUICore:$s7SwiftUI15LayoutEngineBox33_91FCB5522C30220AE13689E45789FEF2LLC14lengthThatFits_2in12CoreGraphics7CGFloatVAA13_ProposedSizeV_AA4AxisOtF
+      11.8 % SwiftUICore:$ss17withUnsafePointer2to_q0_xz_q0_SPyxGq_YKXEtq_YKs5ErrorR_Ri_zRi_0_r1_lF
+       9.1 % SwiftUICore:$s7SwiftUI22StyledTextLayoutEngineV12sizeThatFitsySo6CGSizeVAA13_ProposedSizeVF
+       9.1 % SwiftUICore:$s7SwiftUI18ResolvedStyledTextC13StringDrawingC12sizeThatFitsySo6CGSizeVAA13_ProposedSizeVF
+       9.0 % SwiftUICore:$sSo18NSAttributedStringC7SwiftUIE12MetricsCacheV7metrics13requestedSize13layoutMargins26wantsNumberOfLineFragments7contextAbCE0E0VSo6CGSizeV_AC10EdgeInsetsVSbAC18TextDrawingContextCtF
+       8.7 % UIFoundation:__NSStringDrawingEngine
+       8.7 % RiggyIPTV:$s9RiggyIPTV7BigListV6KeeperC9tableView_12cellForRowAtSo07UITableG4CellCSo0lG0C_10Foundation9IndexPathVtFTo
+       8.6 % RiggyIPTV:$s9RiggyIPTV7BigListV6KeeperC9tableView_12cellForRowAtSo07UITableG4CellCSo0lG0C_10Foundation9IndexPathVtF
+       8.6 % SwiftUICore:$s7SwiftUI14MoveTransitionV0C6LayoutVAA05UnaryE0A2aFP12sizeThatFits2in7context5childSo6CGSizeVAA13_ProposedSizeV_AA0O17AndSpacingContextVAA0E5ProxyVtFTW
+       8.4 % UIFoundation:-[NSAttributedString(NSExtendedStringDrawing) boundingRectWithSize:options:context:]
+       8.4 % SwiftUICore:$s7SwiftUI16ViewBodyAccessorV06updateD02of7changedyx_SbtF
+       8.4 % SwiftUICore:$s7SwiftUI16ViewBodyAccessorVyxGAA0dE0A2aEP06updateD02of7changedy9ContainerQz_SbtFTW
+       8.2 % UIFoundation:-[NSCoreTypesetter _stringDrawingCoreTextEngineWithOriginalString:rect:padding:graphicsContext:forceClipping:attributes:stringDrawingOptions:drawingContext:stringDrawingInterface:]
+       8.0 % SwiftUICore:$s7SwiftUI16ViewBodyAccessorV06updateD02of7changedyx_SbtFyyScMYcXEfU_
+       7.3 % SwiftUICore:$s7SwiftUI11DynamicBody33_A4C1D658B3717A3062FEFC91A812D6EBLLV11updateValueyyF
+       6.9 % SwiftUICore:$s7SwiftUI11DynamicBody33_A4C1D658B3717A3062FEFC91A812D6EBLLV11updateValueyyFyyXEfU_
+       6.4 % SwiftUICore:$s7SwiftUI18ResolvedTextFilter33_641995D812913A47B866B20B88782376LLV11updateValueyyF
+       6.4 % SwiftUICore:$s14AttributeGraph0A0VyACyxGqd__c5ValueQyd__RszAA12StatefulRuleRd__lufcADSPyqd__GXEfU_ySv_So11AGAttributeatcyXEfU_ySv_AJtcfu_7SwiftUI18ResolvedStyledTextC_AK0iK6Filter33_641995D812913A47B866B20B88782376LLVTt1g5
+       6.4 % libdispatch.dylib:_dispatch_main_queue_callback_4CF
+       6.4 % CoreFoundation:__CFRUNLOOP_IS_SERVICING_THE_MAIN_DISPATCH_QUEUE__
+       6.2 % UIKitCore:-[UITableView _dequeueReusableCellWithIdentifier:forIndexPath:usingPresentationValues:]
+       6.2 % libdispatch.dylib:_dispatch_main_queue_drain
+       6.2 % UIKitCore:-[UITableView dequeueReusableCellWithIdentifier:forIndexPath:]
+       6.0 % AttributeGraph:AGGraphSetOutputValue
+       5.7 % SwiftUICore:$s7SwiftUI18ResolvedTextHelperV7resolve_4with11sizeFittingAA0c6StyledD0CSgAA0D0VSg_AA17EnvironmentValuesVSbtF
+       5.3 % SwiftUICore:$s7SwiftUI9ViewGraphCAA0cD10RenderHostA2aDP17renderDisplayList_14asynchronously4time8nextTime15targetTimestamp7version10maxVersionAA0M0VAA0hI0V_SbA3NSgAP0R0VAStFTW
+       5.3 % SwiftUICore:$s7SwiftUI9ViewGraphC17renderDisplayList_14asynchronously4time8nextTime15targetTimestamp7version10maxVersionAA0K0VAA0fG0V_SbA3LSgAN0P0VAQtF
+       5.2 % AttributeGraph:_ZN2AG5Graph16update_attributeENS_4data3ptrINS_4NodeEEEj
+       5.2 % SwiftUICore:$s14AttributeGraph0A0VyACyxGqd__c5ValueQyd__RszAA4RuleRd__lufcADSPyqd__GXEfU_ySv_So11AGAttributeatcyXEfU_ySv_AJtcfu_
+       4.9 % QuartzCore:-[CALayer _display]
+       4.8 % SwiftUICore:$s7SwiftUI4TextVAAE36resolveAttributedStringAndProperties2in24includeDefaultAttributes7options5idiomSo09NSMutableeF0CSg_AC08ResolvedH0VtAA17EnvironmentValuesV_SbAC14ResolveOptionsVAA17AnyInterfaceIdiomVSgtF
+       4.8 % SwiftUICore:$s7SwiftUI16_FixedSizeLayoutVAA05UnaryE0A2aDP12sizeThatFits2in7context5childSo6CGSizeVAA09_ProposedD0V_AA0D17AndSpacingContextVAA0E5ProxyVtFTW
+       4.6 % QuartzCore:CABackingStoreUpdate_
+       4.6 % QuartzCore:___ZN2CA5Layer8display_Ev_block_invoke
+       4.5 % libswiftCore.dylib:_ZN5swift9RefCountsINS_13RefCountBitsTILNS_19RefCountInlinednessE1EEEE15doDecrementSlowILNS_13PerformDeinitE1EEEbS3_j
+       4.2 % AttributeGraph:AGGraphGetValue
+       4.1 % SwiftUICore:$s7SwiftUI20DynamicContainerInfoV11updateValueyyFAA0C17LayoutViewAdaptorV_Tg5
+       4.1 % libswiftCore.dylib:_swift_release_dealloc
+       4.1 % SwiftUICore:$s14AttributeGraph0A0VyACyxGqd__c5ValueQyd__RszAA12StatefulRuleRd__lufcADSPyqd__GXEfU_ySv_So11AGAttributeatcyXEfU_ySv_AJtcfu_7SwiftUI16DynamicContainerV4InfoV_AK0ijK0VyAK0I17LayoutViewAdaptorVGTt1g5
+       3.8 % UIKitCore:-[UITableView _dequeueReusableViewOfType:withIdentifier:]
+       3.8 % SwiftUICore:$s7SwiftUI9ViewGraphC17renderDisplayList_14asynchronously4time8nextTime15targetTimestamp7version10maxVersionAA0K0VAA0fG0V_SbA3LSgAN0P0VAQtF0E12OnMainThreadL_ALyFALyXEfU_
+       3.8 % AttributeGraph:_ZN2AG16LayoutDescriptor7CompareclEPKhS3_S3_mmj
+       3.8 % UIKitCore:-[UITableView dequeueReusableCellWithIdentifier:]
+       3.8 % SwiftUICore:$s7SwiftUI4TextV7resolve4into2in4withyxz_AA17EnvironmentValuesVAC14ResolveOptionsVtAA08ResolvedC9ContainerRzlFAC0L0V_TB5
+       3.8 % SwiftUICore:$s7SwiftUI21ResolvedTextContainerPAAE6append_2in4withyqd___AA17EnvironmentValuesVAA0D0V14ResolveOptionsVtSyRd__lFAJ0C0V_SSTB5
+       3.8 % SwiftUICore:$s7SwiftUI20DynamicContainerInfoV11updateItems33_E7D4CD2D59FB8C77D6C7E9C534464C17LL18disableTransitionsSb7changed_Sb8hasDepthtSb_tFAA0C17LayoutViewAdaptorV_Tg5
+       3.8 % SwiftUICore:$s7SwiftUI9ViewGraphC17renderDisplayList_14asynchronously4time8nextTime15targetTimestamp7version10maxVersionAA0K0VAA0fG0V_SbA3LSgAN0P0VAQtF0E12OnMainThreadL_ALyFALyXEfU_TATm
+       3.7 % libswiftCore.dylib:_ZL25_swift_getGenericMetadataN5swift15MetadataRequestEPKPKvPKNS_27TargetTypeContextDescriptorINS_9InProcessEEE
+       3.5 % SwiftUICore:$s7SwiftUI11DisplayListV11ViewUpdaterC6render04rootE04from4time7version10maxVersion11environmentAA4TimeVyXl_AcnC0M0VApcAE0E8RendererC11EnvironmentVtF
+       3.5 % UIKitCore:-[UITableViewCell prepareForReuse]
+       3.5 % SwiftUICore:$s7SwiftUI8ViewListPAAE13applySublists4from4list2toSbSiz_14AttributeGraph0J0VyAaB_pGSgSbAA01_cD8_SublistVXEtF
+       3.5 % UIKitCore:__53-[UITableView _configureCellForDisplay:forIndexPath:]_block_invoke
+       3.5 % UIKitCore:-[UITableView _configureCellForDisplay:forIndexPath:]
+       3.4 % SwiftUICore:$s7SwiftUI14_ViewList_NodeO13applySublists4from5style9transform2toSbSiz_AA01_cD14_IteratorStyleVAA01_cD26_TemporarySublistTransformVSbAA01_cd1_O0VXEtF
+       3.4 % SwiftUICore:$s7SwiftUI10StaticBody33_A4C1D658B3717A3062FEFC91A812D6EBLLV11updateValueyyF
+       3.4 % SwiftUICore:$s7SwiftUI14_ViewList_NodeO13applySublists4from5style9transform2toSbSiz_AA01_cD14_IteratorStyleVAA01_cD26_TemporarySublistTransformVSbAA01_cd1_O0VXEtFSbSiz_AjcLtXEfU_TATm
+       3.3 % SwiftUICore:$s7SwiftUI23ResettableListContainer33_6EC83A31B57F45269398E452A4758CA7LLV07WrappedD0V10applyNodes4from5style4list9transform2toSbSiz_AA05_ViewD14_IteratorStyleV14AttributeGraph0X0VyAA0uD0_pGSgAA01_uD26_TemporarySublistT
+       3.3 % SwiftUICore:$s7SwiftUI35_ViewList_TemporarySublistTransformV14withPushedItem_2doxq__xACXEtAA01_cd1_fg1_J0R_r0_lFxSpyAC0J4Node33_E479C0E92CDD045BAF2EF653123E2E0BLLVGXEfU_TA
+       3.3 % SwiftUICore:$s7SwiftUI10StaticBody33_A4C1D658B3717A3062FEFC91A812D6EBLLV11updateValueyyFyyXEfU_
+       3.3 % SwiftUICore:$s7SwiftUI15DynamicViewList031_3FB6ABB0477B815AB3C89DD5EDC9F0M0LLV07WrappedE0V10applyNodes4from5style4list9transform2toSbSiz_AA01_dE14_IteratorStyleV14AttributeGraph0X0VyAA0dE0_pGSgAA01_dE26_TemporarySublistTransformVS
+       3.3 % libswift_Concurrency.dylib:_ZL17swift_job_runImplPN5swift3JobENS_17SerialExecutorRefE
+       3.3 % AttributeGraph:_ZN2AG5Graph20input_value_ref_slowENS_4data3ptrINS_4NodeEEENS_11AttributeIDEjjPK15AGSwiftMetadataRhl
+       3.3 % SwiftUICore:$s7SwiftUI23ResettableListContainer33_6EC83A31B57F45269398E452A4758CA7LLV07WrappedD0V10applyNodes4from5style4list9transform2toSbSiz_AA05_ViewD14_IteratorStyleV14AttributeGraph0X0VyAA0uD0_pGSgAA01_uD26_TemporarySublistT
+       3.3 % SwiftUICore:$s7SwiftUI35_ViewList_TemporarySublistTransformV14withPushedItem_2doxq__xACXEtAA01_cd1_fg1_J0R_r0_lF
+       3.1 % SwiftUICore:$s7SwiftUI16ModifiedViewList33_E479C0E92CDD045BAF2EF653123E2E0BLLV10applyNodes4from5style4list9transform2toSbSiz_AA01_dE14_IteratorStyleV14AttributeGraph0W0VyAA0dE0_pGSgAA01_dE26_TemporarySublistTransformVSbSiz_AlA01_d
+       3.1 % libswift_Concurrency.dylib:_ZN5swift34runJobInEstablishedExecutorContextEPNS_3JobE
+       3.1 % SwiftUICore:$s7SwiftUI12BaseViewList33_E479C0E92CDD045BAF2EF653123E2E0BLLV10applyNodes4from5style4list9transform2toSbSiz_AA01_dE14_IteratorStyleV14AttributeGraph0W0VyAA0dE0_pGSgAA01_dE26_TemporarySublistTransformVSbSiz_AlA01_dE5_N
+       3.1 % SwiftUICore:$s7SwiftUI11DisplayListV11ViewUpdaterC010updateItemE033_B86250B2E056EB47628ECF46032DFA4CLL9container4from10localStateyAE9ContainerAGLLVz_AC0H0VAE5ModelO0R0VztF
+       3.1 % libdispatch.dylib:_dispatch_client_callout
+       3.0 % SwiftUICore:$s7SwiftUI14ViewDimensionsVAAEy12CoreGraphics7CGFloatVAA12AlignmentKeyVcig
+       3.0 % libdispatch.dylib:_dispatch_main_queue_drain.cold.8
+       3.0 % SwiftUICore:$s7SwiftUI11DisplayListV11ViewUpdaterC015updateInheritedE033_B86250B2E056EB47628ECF46032DFA4CLL9container4from11parentStateyAE9ContainerAGLLVz_AC4ItemVSPyAE5ModelO0R0VGtF
+       2.7 % UIFoundation:__NSCoreTypesetterCreateBaseLineFromAttributedString
+       2.7 % SwiftUICore:$s7SwiftUI11DisplayListV11ViewUpdaterC6update33_B86250B2E056EB47628ECF46032DFA4CLL9container4from11parentStateyAE9ContainerAGLLVz_ACSPyAE5ModelO0Q0VGtF
+       2.7 % CoreText:CTLineCreateWithAttributedString
+       2.7 % SwiftUICore:$s7SwiftUI15_ViewList_GroupVAA0cD0A2aDP10applyNodes4from5style4list9transform2toSbSiz_AA01_cD14_IteratorStyleV14AttributeGraph0O0VyAaD_pGSgAA01_cD26_TemporarySublistTransformVSbSiz_AmA01_cD5_NodeOATtXEtFTW
+       2.7 % SwiftUICore:$s7SwiftUI15LayoutEngineBox33_91FCB5522C30220AE13689E45789FEF2LLC17explicitAlignment_2at12CoreGraphics7CGFloatVSgAA0L3KeyV_AA8ViewSizeVtF
+       2.6 % UIKitCore:-[UIScrollView setContentOffset:]
+       2.6 % UIKitCore:-[UITableView setContentOffset:]
+       2.6 % libswiftCore.dylib:_ZN5swift20LockingConcurrentMapINS_17GenericCacheEntryENS_27LockingConcurrentMapStorageIS1_Lt14EEEE11getOrInsertINS_16MetadataCacheKeyEJRNS_15MetadataRequestERPKNS_27TargetTypeContextDescriptorINS_9InProcessEEER
+       2.6 % AttributeGraph:_ZN2AG16LayoutDescriptor7compareEPKhS2_S2_mj
+       2.6 % libobjc.A.dylib:_ZN11objc_object17sidetable_releaseEbb
+       2.6 % RiggyIPTV:$s9RiggyIPTV8PerfTestO6scroll33_0F82026AE61DE9F0ABF9942D2D9DB3E2LL_2by5stepsySS_12CoreGraphics7CGFloatVSitYaFZyyYaXEfU_Tf4nnnd_nTY4_
+       2.4 % SwiftUICore:$s7SwiftUI17UnaryLayoutEngine33_1C3B77B617AD058A6802F719E38F5D79LLV17explicitAlignment_2at12CoreGraphics7CGFloatVSgAA0P3KeyV_AA8ViewSizeVtF
+       2.4 % AttributeGraph:_ZN2AG5Graph9value_refENS_11AttributeIDEjPK15AGSwiftMetadataRh
+       2.4 % CoreText:_ZN21TTypesetterAttrStringC2EPK20__CFAttributedStringPK14__CFDictionaryb
+       2.3 % SwiftUICore:$s7SwiftUI4TextV5StyleVAAE12nsAttributes7content11environment014includeDefaultF04with10propertiesSDySo21NSAttributedStringKeyaypGSSycSg_AA17EnvironmentValuesVSbAC14ResolveOptionsVAC18ResolvedPropertiesVztF
+       2.3 % SwiftUICore:$s7SwiftUI20DynamicContainerInfoV11updateItems33_E7D4CD2D59FB8C77D6C7E9C534464C17LL18disableTransitionsSb7changed_Sb8hasDepthtSb_tFy4ItemQzXEfU_AA0C17LayoutViewAdaptorV_Tg5
+       2.3 % SwiftUICore:__swift_instantiateGenericMetadata
+       2.3 % AttributeGraph:AGGraphGetInputValue
+       2.3 % UIFoundation:__NSCoreTypesetterTruncateLine
+       2.3 % SwiftUICore:$s7SwiftUI9GraphHostC14runTransaction_2do2idyAA0F0VSg_yyXEs6UInt32VSgtF03$s7a3UI9cD97C17flushTransactionsyyFyycAA16AsyncTransaction33_F9F204BD2F8DB167A76F17F3FB1B3335LLVYbcfu_yycfu0_AA0pF001_rstuvwxyZ5B3335LLVTf1ncnn_n
+       2.3 % SwiftUICore:$s7SwiftUI14TextChildQuery33_641995D812913A47B866B20B88782376LLV5valueQrvg
+       2.3 % SwiftUICore:$s7SwiftUI9GraphHostC17flushTransactionsyyF
+       2.2 % SwiftUICore:$s7SwiftUI11DisplayListV11ViewUpdaterC0E5CacheV6update4item8platform5state3tag2inAG6ResultVAC4ItemV_AE8PlatformVSPyAE5ModelO5StateVGAG3TagOAE0E4InfoV2IDVtF
+       2.2 % SwiftUICore:$sypSgSo8_NSRangeVSpy10ObjectiveC8ObjCBoolVGIgnyy_AacGIegnyy_TRTA
+       2.2 % SwiftUICore:$s7SwiftUI20DynamicContainerInfoV11updateItems33_E7D4CD2D59FB8C77D6C7E9C534464C17LL18disableTransitionsSb7changed_Sb8hasDepthtSb_tFy4ItemQzXEfU_AA0C17LayoutViewAdaptorV_Tg5TA
+       2.2 % SwiftUICore:$s7SwiftUI11DisplayListV11ViewUpdaterC8PlatformV010updateItemE0_5index4item5stateyAE0E4InfoVz_AC5IndexVAC0I0VSPyAE5ModelO5StateVGtF
+       2.2 % libswiftCore.dylib:_ZN5swift38StableAddressConcurrentReadableHashMapINS_17GenericCacheEntryENS_23TaggedMetadataAllocatorILt14EEENS_5MutexEE11getOrInsertINS_16MetadataCacheKeyEJRNS_17MetadataWaitQueue6WorkerERNS_15MetadataRequestER
+       2.2 % SwiftUICore:$s7SwiftUI24DynamicLayoutViewAdaptorV11foreachItem5items_yAA0E4List_p_yAA0cejH0VXEtFSbAA01_eJ8_SublistVXEfU_
+       2.0 % SwiftUICore:$s7SwiftUI11DisplayListV11ViewUpdaterC8PlatformV010updateItemE0_5index4item5stateyAE0E4InfoVz_AC5IndexVAC0I0VSPyAE5ModelO5StateVGtFySo6CGSizeVcfU_
+       2.0 % SwiftUICore:$s7SwiftUI14CGDrawingLayer33_863CCF9D49B535DAEB1C7D61BEE53B59LLC4draw2inySo12CGContextRefa_tFTo
+       2.0 % SwiftUICore:$s14AttributeGraph0A0VyACyxGqd__c5ValueQyd__RszAA12StatefulRuleRd__lufcADSPyqd__GXEfU_ySv_So11AGAttributeatcyXEfU_ySv_AJtcfu_7SwiftUI14LayoutComputerV_AK010StyledTextiJ033_641995D812913A47B866B20B88782376LLVTt1g5
+       2.0 % SwiftUICore:$s7SwiftUI23PlatformDrawableContentV4draw2in4size13contentsScale5stateySo12CGContextRefa_So6CGSizeV12CoreGraphics7CGFloatVAC5StateVztF
+       2.0 % libdispatch.dylib:_dispatch_call_block_and_release
+       2.0 % CoreText:_ZN21TTypesetterAttrString10InitializeEPK20__CFAttributedStringb
+       1.9 % libobjc.A.dylib:_ZL38objc_destructInstance_nonnull_realizedP11objc_object
+       1.9 % UIKitCore:-[UIView _updateInferredLayoutMarginsFromSuperview:]
+       1.9 % RiggyIPTV:$s9RiggyIPTV7BigListV6KeeperC4fill33_BB52C40CFBC1A63782FD2F7FCD287075LLyySo15UITableViewCellC_SitF
+       1.8 % UIKitCore:block_destroy_helper.279
+       1.8 % RiggyIPTV:$sIegh_IeyBh_TR
+       1.8 % UIKitCore:-[UIView(Animation) _removeAllAnimations:]
+       1.8 % SwiftUICore:$s14AttributeGraph4RulePAAE7_update_9attributeySv_So11AGAttributeatFZySPy5ValueQzGXEfU_TA
+       1.8 % RiggyIPTV:$s9RiggyIPTV9MainWatchC5startyyFyyYbcfU_yyScMYccfU_TA
+       1.8 % SwiftUICore:$s7SwiftUI18ResolvedStyledTextC13StringDrawingC4draw2in4with21applyingMarginOffsets18containsResolvable7context8rendererySo6CGRectV_So6CGSizeVS2bAA0eG7ContextCAA0E15RendererBoxBaseCSgtF
+       1.8 % SwiftUICore:$s7SwiftUI12BodyAccessorPAAE03setC0yy0C0QzyXEFySPyAFGXEfU0_TA
+       1.8 % AttributeGraph:AGGraphGetWeakValue
+       1.8 % SwiftUICore:$s7SwiftUI12BodyAccessorPAAE03setC0yy0C0QzyXEFySPyAFGXEfU0_
+       1.8 % libswiftCore.dylib:swift_allocObject
+       1.8 % libdispatch.dylib:_dispatch_semaphore_signal_slow
+       1.8 % libswiftCore.dylib:swift_slowAlloc
+       1.8 % SwiftUICore:$s14AttributeGraph0A0VyACyxGqd__c5ValueQyd__RszAA4RuleRd__lufcADSPyqd__GXEfU_ySv_So11AGAttributeatcyXEfU_ySv_AJtcfu_Say7SwiftUI12ViewGeometryVG_AK21LayoutChildGeometriesVTt1g5
+       1.8 % libdispatch.dylib:_dispatch_event_loop_poke
+       1.8 % SwiftUICore:$s7SwiftUI17UnaryLayoutEngine33_1C3B77B617AD058A6802F719E38F5D79LLV14childPlacement2atAA01_P0VAA8ViewSizeV_tF
+       1.8 % AttributeGraph:AGDispatchEquatable
+       1.6 % libsystem_kernel.dylib:mach_msg
+       1.6 % QuartzCore:_ZN2CA6Render7Encoder12send_messageEjjPjm
+       1.6 % SwiftUICore:$s7SwiftUI15_RendererEffectPAAE05_makecD06effect6inputs4bodyAA12_ViewOutputsVAA11_GraphValueVyxG_AA01_I6InputsVAiA01_K0V_ANtctFZAA07OpacitycD0V_Tt3B5
+       1.6 % UIKitCore:-[UIViewController _updateContentOverlayInsetsFromParentIfNecessary]
+       1.6 % RiggyIPTV:$s9RiggyIPTV11ChannelLineV4line33_F76D8614B456C2C95DC1840D1EB200A5LLQrvg
+       1.6 % RiggyIPTV:$s9RiggyIPTV11ChannelLineV4bodyQrvg
+       1.6 % QuartzCore:_ZN2CA6Render7Message12send_messageEv
+       1.6 % SwiftUICore:$s7SwiftUI25ViewGraphRootValueUpdaterPAAE06updateD0yyF
+       1.6 % libsystem_kernel.dylib:mach_msg_overwrite
+       1.6 % RiggyIPTV:$s9RiggyIPTV11ChannelLineV7SwiftUI4ViewAadEP4body4BodyQzvgTW
+       1.6 % SwiftUICore:$s7SwiftUI25ViewGraphRootValueUpdaterPAAE06updateD0yyFyyXEfU_
+       1.6 % libobjc.A.dylib:objc_destructInstance
+       1.5 % SwiftUICore:$s7SwiftUI10TransitionPAAE8makeView4view6inputs4bodyAA01_E7OutputsVAA11_GraphValueVy4BodyQzG_AA01_E6InputsVAiA01_J0V_APtctFZ
+       1.5 % SwiftUICore:$s7SwiftUI24DynamicLayoutViewAdaptorV14MakeTransition33_FF3C661D9D8317A1C8FE2B7FD4EDE12CLLV5visityyxAA0H0RzlF
+       1.5 % SwiftUICore:$s7SwiftUI16ModifiedElements33_E479C0E92CDD045BAF2EF653123E2E0BLLVAA010_ViewList_D0A2aEP04makeD04from6inputs11indirectMap4bodyAA01_M7OutputsVSg_SbtSiz_AA01_M6InputsVAA017IndirectAttributeS0CSgAN_SbtAP_AmPctXEtFTW
+       1.5 % SwiftUICore:$s7SwiftUI18_ViewList_ElementsPAAE07makeAllE06inputs11indirectMap4bodyAA01_C7OutputsVSgAA01_C6InputsV_AA017IndirectAttributeJ0CSgAjL_AiLctXEtFA2jL_AiLctcXEfU_AJ_SbtAL_AiLctXEfU_
+       1.5 % libswiftCore.dylib:_ZL30swift_getTypeByMangledNameImplN5swift15MetadataRequestEN7__swift9__runtime4llvm9StringRefEPKPKvNSt3__18functionIFS6_jjEEENSA_IFPKNS_18TargetWitnessTableINS_9InProcessEEEPKNS_14TargetMetadataISE_EEjEEE
+       1.5 % SwiftUI:$s7SwiftUI14_UIHostingViewC010updateRootD0yyF
+       1.5 % SwiftUICore:$s14AttributeGraph0A0VyACyxGqd__c5ValueQyd__RszAA4RuleRd__lufcADSPyqd__GXEfU_ySv_So11AGAttributeatcyXEfU_ySv_AJtcfu_7SwiftUI12ViewGeometryV_AK010UnaryChildI033_1C3B77B617AD058A6802F719E38F5D79LLVyAK29IgnoresAutomaticPa
+       1.5 % CoreText:_ZN14TKerningEngine14PositionGlyphsER8TRunGlueRK11TCharStreama
+       1.5 % SwiftUICore:$s7SwiftUI24DynamicLayoutViewAdaptorV08makeItemD04item8uniqueId6inputs13containerInfo0M6InputsAA01_E7OutputsV_AC0hD0VtAA0ce4ListH0V_s6UInt32VAA01_eO0V14AttributeGraph0S0VyAA0C9ContainerV0N0VGyASzXEtFAKSgAS_AkSctXEfU0_
+       1.5 % SwiftUICore:$s7SwiftUI15DynamicViewList031_3FB6ABB0477B815AB3C89DD5EDC9F0M0LLV11updateValueyyF
+       1.5 % libswiftCore.dylib:swift_getTypeByMangledName
+       1.5 % SwiftUI:$s7SwiftUI14ButtonBehaviorVyxGAA4ViewA2aEP4body4BodyQzvgTW
+       1.5 % SwiftUICore:$s7SwiftUI13UnaryElements33_E479C0E92CDD045BAF2EF653123E2E0BLLV04makeD04from6inputs11indirectMap4bodyAA12_ViewOutputsVSg_SbtSiz_AA01_S6InputsVAA017IndirectAttributeQ0CSgAL_SbtAN_AkNctXEtF
+       1.5 % SwiftUICore:$s7SwiftUI16ModifiedElements33_E479C0E92CDD045BAF2EF653123E2E0BLLV04makeD04from6inputs11indirectMap4bodyAA12_ViewOutputsVSg_SbtSiz_AA01_S6InputsVAA017IndirectAttributeQ0CSgAL_SbtAN_AkNctXEtFAL_SbtAL_SbtAN_AkNctcXEfU_AL
+       1.5 % libsystem_malloc.dylib:tiny_malloc_should_clear
+       1.5 % SwiftUICore:$s7SwiftUI24DynamicLayoutViewAdaptorV08makeItemD04item8uniqueId6inputs13containerInfo0M6InputsAA01_E7OutputsV_AC0hD0VtAA0ce4ListH0V_s6UInt32VAA01_eO0V14AttributeGraph0S0VyAA0C9ContainerV0N0VGyASzXEtFAKSgAS_AkSctXEfU0_T
+       1.5 % SwiftUICore:$s7SwiftUI16ModifiedElements33_E479C0E92CDD045BAF2EF653123E2E0BLLV04makeD04from6inputs11indirectMap4bodyAA12_ViewOutputsVSg_SbtSiz_AA01_S6InputsVAA017IndirectAttributeQ0CSgAL_SbtAN_AkNctXEtFAL_SbtAL_SbtAN_AkNctcXEfU_AL
+       1.5 % CoreFoundation:_CFRelease
+       1.5 % SwiftUICore:$s7SwiftUI15ModifiedContentVA2A4ViewRzAA0E8ModifierR_rlE05_makeE04view6inputsAA01_E7OutputsVAA11_GraphValueVyACyxq_GG_AA01_E6InputsVtFZ
+       1.5 % libdispatch.dylib:_dispatch_async_f_slow
+       1.5 % SwiftUICore:$s7SwiftUI13TransitionBox33_142ABD4E569D763299C4081019352BCDLLC9visitBase8applyingyqd__z_tAA0C7VisitorRd__lF
+       1.5 % SwiftUICore:$s7SwiftUI21OpacityRendererEffectV9_makeView8modifier6inputs4bodyAA01_G7OutputsVAA11_GraphValueVyACG_AA01_G6InputsVAiA01_L0V_ANtctFZ
+       1.5 % SwiftUICore:$s7SwiftUI11_ViewInputsVAcA01_C7OutputsVIegnr_AESgIgngr_A2cEIegnr_AFIegngr_TR
+       1.4 % SwiftUICore:$s7SwiftUI15ModifiedContentVA2A4ViewRzAA0E8ModifierR_rlE05_makeE04view6inputsAA01_E7OutputsVAA11_GraphValueVyACyxq_GG_AA01_E6InputsVtFZAjA01_K0V_APtcfU0_
+      innermost:
+      51.5 % ?
+       1.4 % libsystem_malloc.dylib:tiny_malloc_should_clear
+       1.0 % libobjc.A.dylib:_ZN12_GLOBAL__N_113SideTablesMapE
+       1.0 % libswiftCore.dylib:_ZN5swift38StableAddressConcurrentReadableHashMapINS_17GenericCacheEntryENS_23TaggedMetadataAllocatorILt14EEENS_5MutexEE11getOrInsertINS_16Me
+       0.8 % libswiftCore.dylib:_ZNK5swift16MetadataCacheKeyeqERKS0_
+       0.8 % AttributeGraph:_ZN2AG16LayoutDescriptor7CompareclEPKhS3_S3_mmj
+       0.8 % libswiftCore.dylib:_ZL25_swift_getGenericMetadataN5swift15MetadataRequestEPKPKvPKNS_27TargetTypeContextDescriptorINS_9InProcessEEE
+       0.7 % SwiftUICore:$s7SwiftUI16ExclusiveGestureVwcp
+       0.7 % libsystem_malloc.dylib:tiny_malloc_from_free_list
+       0.7 % QuartzCore:_ZN2CA5Layer15collect_layers_EPNS0_17CollectLayersDataE
+       0.5 % libswiftCore.dylib:_ZN5swift20LockingConcurrentMapINS_17GenericCacheEntryENS_27LockingConcurrentMapStorageIS1_Lt14EEEE11getOrInsertINS_16MetadataCacheKeyEJRNS_1
+       0.5 % libobjc.A.dylib:_ZN4objc12DenseMapBaseINS_8DenseMapI12DisguisedPtrIK11objc_objectEmN12_GLOBAL__N_125RefcountMapValuePurgeableENS_12DenseMapInfoIS5_EENS_6detail1
+       0.5 % libobjc.A.dylib:_ZN11objc_object17sidetable_releaseEbb
+       0.5 % RiggyIPTV:uavs3d_funs_handle
+       0.4 % libswiftCore.dylib:_swiftEmptyArrayStorage
+       0.4 % SwiftUICore:$s10Foundation3URLV7SwiftUIE8urlValueACSgypSg_tcfC
+       0.4 % UIFoundation:__NSStringDrawingEngine
+       0.4 % libdispatch.dylib:_dispatch_semaphore_signal_slow
+       0.4 % SwiftUICore:$s7SwiftUI16ExclusiveGestureVwxx
+       0.4 % CoreFoundation:_CFRelease
+       0.4 % UIKitCore:-[UIView(Animation) _removeAllAnimations:]
+       0.4 % libobjc.A.dylib:objc_destructInstance
+       0.4 % AttributeGraph:_ZN2AG16LayoutDescriptor7compareEPKhS2_S2_mj
+       0.4 % UIFoundation:-[NSAttributedString(NSExtendedStringDrawing) boundingRectWithSize:options:context:]
+       0.3 % libsystem_malloc.dylib:nanov2_find_block_and_allocate
+  Simple list                 work  3661 ms (app  4193), longest   54 ms,   145 ms in all in 3 stops, took 5.3 s, 173 MB
+          1× SwiftUI:$s7SwiftUI13ToolbarBridgeC20preferencesDidChange_7contextAA0C0O7UpdatesVAA16PreferenceValuesV_AG13UpdateContextVntFyxXEfU0_ < SwiftUI:$s7SwiftUI13ToolbarBridgeC20preferencesDidChange_7contextAA0C0O7UpdatesVAA16PreferenceValuesV_AG13UpdateContextVntFyxXEfU0_TA < SwiftUI:$s7SwiftUI15ToolbarStrategyPAAE11withUpdater__4bodyqd__AA0C6BridgeCyxG_AA0C0O13UpdateContextVqd__xXEtlFZ <<< SwiftUI:$s7SwiftUI17KitRendererCommon33_ACC2C5639A7D76F611E170E831FCA491LLys5NeverOyXlXpFAESpySpys4Int8VGSgGXEfU_ < SwiftUI:$s7SwiftUI6runAppys5NeverOxAA0D0RzlF < SwiftUI:$s7SwiftUI3AppPAAE4mainyyFZ <<< main
+          1× UIKitCore:block_destroy_helper.37 < SwiftUI:$s7SwiftUI14_UIHostingViewC14layoutSubviewsyyF < SwiftUI:$s7SwiftUI14_UIHostingViewC14layoutSubviewsyyFTo <<< UIKitCore:-[UITableView _updateVisibleCellsForRanges:createIfNecessary:] < UIKitCore:-[UITableView _updateVisibleCellsNow:] < UIKitCore:-[UITableView layoutSubviews] <<< $s9RiggyIPTV8RowTableC14layoutSubviewsyyF < $s9RiggyIPTV8RowTableC14layoutSubviewsyyFTo < main
+      looked 1074 times, busy 748
+      100.0 % UIKitCore:-[UIApplication _run]
+      100.0 % SwiftUI:$s7SwiftUI17KitRendererCommon33_ACC2C5639A7D76F611E170E831FCA491LLys5NeverOyXlXpFAESpySpys4Int8VGSgGXEfU_
+      100.0 % RiggyIPTV:main
+      100.0 % CoreFoundation:_CFRunLoopRunSpecificWithOptions
+      100.0 % SwiftUI:$s7SwiftUI3AppPAAE4mainyyFZ
+      100.0 % GraphicsServices:GSEventRunModal
+      100.0 % ?
+      100.0 % UIKitCore:UIApplicationMain
+      100.0 % SwiftUI:$s7SwiftUI6runAppys5NeverOxAA0D0RzlF
+      99.3 % CoreFoundation:__CFRunLoopRun
+      87.3 % UpdateCycle:_ZN2UC10DriverCore18continueProcessingEv
+      86.9 % UIKitCore:schedulerStepScheduledMainSectionContinue
+      86.9 % UIKitCore:_UIUpdateSequenceRunNext
+      86.6 % QuartzCore:_ZN2CA11Transaction25flush_as_runloop_observerEb
+      86.5 % UIKitCore:_UIApplicationFlushCATransaction
+      86.5 % UIKitCore:__setupUpdateSequence_block_invoke_2
+      86.4 % QuartzCore:_ZN2CA11Transaction6commitEv
+      86.2 % QuartzCore:_ZN2CA7Context18commit_transactionEPNS_11TransactionEdPd
+      84.5 % QuartzCore:_ZN2CA5Layer28layout_and_display_if_neededEPNS_11TransactionE
+      79.8 % QuartzCore:_ZN2CA5Layer17update_if_needed_EPNS_11TransactionENS_17LayerUpdateReasonE
+      79.7 % QuartzCore:_ZN2CA5Layer15perform_update_EPS0_P7CALayerjNS_17LayerUpdateReasonEPNS_11TransactionE
+      79.1 % UIKitCore:-[UIView(CALayerDelegate) layoutSublayersOfLayer:]
+      75.3 % UIKitCore:block_destroy_helper.13
+      69.9 % RiggyIPTV:$s9RiggyIPTV8RowTableC14layoutSubviewsyyF
+      69.9 % RiggyIPTV:$s9RiggyIPTV8RowTableC14layoutSubviewsyyFTo
+      69.9 % UIKitCore:-[UITableView layoutSubviews]
+      68.2 % UIKitCore:-[UITableView _updateVisibleCellsNow:]
+      67.8 % UIKitCore:-[UITableView _updateVisibleCellsForRanges:createIfNecessary:]
+      67.1 % UIKitCore:-[UITableView _createPreparedCellForGlobalRow:withIndexPath:willDisplay:]
+      65.6 % UIKitCore:+[UIView(Animation) performWithoutAnimation:]
+      60.2 % UIKitCore:block_destroy_helper.37
+      60.0 % SwiftUI:$s7SwiftUI14_UIHostingViewC14layoutSubviewsyyF
+      60.0 % SwiftUI:$s7SwiftUI14_UIHostingViewC14layoutSubviewsyyFTo
+      59.5 % SwiftUICore:$s7SwiftUI25ViewGraphRootValueUpdaterPAAE6render8interval17updateDisplayList15targetTimestampySd_SbAA4TimeVSgtF
+      59.1 % SwiftUICore:$s7SwiftUI25ViewGraphRootValueUpdaterPAAE6render8interval17updateDisplayList15targetTimestampySd_SbAA4TimeVSgtFyyXEfU_
+      57.8 % UIKitCore:-[UIView(Hierarchy) layoutBelowIfNeeded]
+      55.1 % SwiftUI:$s7SwiftUI20UIHostingContentView33_57D99A1BF35446A09F91A1066009F644LLC14layoutSubviewsyyFTo
+      55.1 % SwiftUI:$s7SwiftUI20UIHostingContentView33_57D99A1BF35446A09F91A1066009F644LLC14layoutSubviewsyyF
+      54.1 % CoreFoundation:__CFRunLoopDoSource1
+      53.6 % CoreFoundation:__CFMachPortPerform
+      53.5 % CoreFoundation:__CFRUNLOOP_IS_CALLING_OUT_TO_A_SOURCE1_PERFORM_FUNCTION__
+      45.3 % SwiftUICore:$s7SwiftUI9ViewGraphC13updateOutputs2atyAA4TimeV_tF
+      44.0 % AttributeGraph:_ZN2AG5Graph11UpdateStack6updateEv
+      43.3 % SwiftUICore:$s7SwiftUI9GraphHostC14runTransaction_2do2idyAA0F0VSg_yyXEs6UInt32VSgtF03$s7a3UI9cD27C14runTransactionyyFyyXEfU_Tf1ncnn_n
+      42.9 % AttributeGraph:_ZN2AG8Subgraph6updateEj
+      34.5 % CoreFoundation:__CFRunLoopDoSources0
+      34.4 % CoreFoundation:__CFRUNLOOP_IS_CALLING_OUT_TO_A_SOURCE0_PERFORM_FUNCTION__
+      34.4 % CoreFoundation:__CFRunLoopDoSource0
+      17.0 % SwiftUICore:$s7SwiftUI15LayoutEngineBox33_91FCB5522C30220AE13689E45789FEF2LLC12sizeThatFitsySo6CGSizeVAA13_ProposedSizeVF
+      16.6 % SwiftUICore:$s7SwiftUI16ViewLayoutEngineV12sizeThatFitsySo6CGSizeVAA13_ProposedSizeVF
+      16.6 % SwiftUICore:$s7SwiftUI17UnaryLayoutEngine33_1C3B77B617AD058A6802F719E38F5D79LLV12sizeThatFitsySo6CGSizeVAA13_ProposedSizeVFTm
+      16.4 % SwiftUICore:$s7SwiftUI11LayoutProxyV10dimensions2inAA14ViewDimensionsVAA13_ProposedSizeV_tF
+      16.4 % SwiftUICore:$s7SwiftUI14_PaddingLayoutV12sizeThatFits2in7context5childSo6CGSizeVAA13_ProposedSizeV_AA0M17AndSpacingContextVAA0D5ProxyVtF
+      16.4 % SwiftUICore:$s7SwiftUI14_PaddingLayoutVAA05UnaryD0A2aDP12sizeThatFits2in7context5childSo6CGSizeVAA13_ProposedSizeV_AA0N17AndSpacingContextVAA0D5ProxyVtFTW
+      16.4 % SwiftUICore:$s7SwiftUI16ViewLayoutEngineV12sizeThatFitsySo6CGSizeVAA13_ProposedSizeVFAFyXEfU_
+      16.4 % SwiftUICore:$s14AttributeGraph0A0VyACyxGqd__c5ValueQyd__RszAA4RuleRd__lufcADSPyqd__GXEfU_ySv_So11AGAttributeatcyXEfU_ySv_AJtcfu_7SwiftUI12ViewGeometryV_AK04RootI0VTt1g5
+      16.4 % SwiftUICore:$s7SwiftUI16_FlexFrameLayoutV12sizeThatFits2in7context5childSo6CGSizeVAA13_ProposedSizeV_AA0N17AndSpacingContextVAA0E5ProxyVtF
+      16.4 % SwiftUICore:$s7SwiftUI11LayoutProxyV4size2inSo6CGSizeVAA13_ProposedSizeV_tF
+      16.4 % SwiftUICore:$s7SwiftUI12RootGeometryV5valueAA04ViewD0Vvg
+      16.4 % SwiftUICore:$s7SwiftUI17UnaryLayoutEngine33_1C3B77B617AD058A6802F719E38F5D79LLVyxGAA0dE0A2aFP7spacingAA7SpacingVyFTW
+      16.4 % SwiftUICore:$s7SwiftUI16_FlexFrameLayoutVAA05UnaryE0A2aDP12sizeThatFits2in7context5childSo6CGSizeVAA13_ProposedSizeV_AA0O17AndSpacingContextVAA0E5ProxyVtFTW
+      16.3 % SwiftUICore:$s7SwiftUI11StackLayoutV23UnmanagedImplementation33_00690F480F8D293143B214DBE6D72CD0LLV46sizeChildrenGenerallyWithConcreteMajorProposal2in05minorT8ForChildyAA16ProposedViewSizeV_12CoreGraphics7CGFloatVSgAC0X0AELLVXEtF0
+      16.3 % SwiftUICore:$s7SwiftUI11StackLayoutV23UnmanagedImplementation33_00690F480F8D293143B214DBE6D72CD0LLV6resize_8proposal5proxyyAC5ChildAELLVz_AA16ProposedViewSizeVAA0D7SubviewVtF
+      16.3 % SwiftUICore:$s7SwiftUI12VStackLayoutVAA0D0A2aDP12sizeThatFits8proposal8subviews5cacheSo6CGSizeVAA16ProposedViewSizeV_AA0D8SubviewsV5CacheQzztFTWTm
+      16.3 % SwiftUICore:$s7SwiftUI11StackLayoutV23UnmanagedImplementation33_00690F480F8D293143B214DBE6D72CD0LLV13placeChildren2inyAA16ProposedViewSizeV_tF
+      16.3 % SwiftUICore:$s7SwiftUI11StackLayoutV23UnmanagedImplementation33_00690F480F8D293143B214DBE6D72CD0LLV14placeChildren12in21minorProposalForChildyAA16ProposedViewSizeV_12CoreGraphics7CGFloatVSgAC0T0AELLVXEtF03$s7a4UI11cd3V23e22Impleme
+      15.5 % SwiftUICore:$s7SwiftUI12LayoutEnginePAAE14lengthThatFits_2in12CoreGraphics7CGFloatVAA13_ProposedSizeV_AA4AxisOtF
+      15.5 % SwiftUICore:$s7SwiftUI11StackLayoutV23UnmanagedImplementation33_00690F480F8D293143B214DBE6D72CD0LLV10prioritize_12proposedSizeySryAC5ChildAELLVG_AA012ProposedViewP0VtF
+      15.5 % SwiftUICore:$s7SwiftUI15LayoutEngineBox33_91FCB5522C30220AE13689E45789FEF2LLC14lengthThatFits_2in12CoreGraphics7CGFloatVAA13_ProposedSizeV_AA4AxisOtF
+      14.3 % SwiftUICore:$s14AttributeGraph0A0VyACyxGqd__c5ValueQyd__RszAA12StatefulRuleRd__lufcADSPyqd__GXEfU_ySv_So11AGAttributeatcyXEfU_ySv_AJtcfu_TA
+      12.0 % SwiftUICore:$s7SwiftUI22StyledTextLayoutEngineV12sizeThatFitsySo6CGSizeVAA13_ProposedSizeVF
+      11.6 % SwiftUICore:$s7SwiftUI18ResolvedStyledTextC13StringDrawingC12sizeThatFitsySo6CGSizeVAA13_ProposedSizeVF
+      11.4 % SwiftUICore:$sSo18NSAttributedStringC7SwiftUIE12MetricsCacheV7metrics13requestedSize13layoutMargins26wantsNumberOfLineFragments7contextAbCE0E0VSo6CGSizeV_AC10EdgeInsetsVSbAC18TextDrawingContextCtF
+      10.2 % UIFoundation:-[NSAttributedString(NSExtendedStringDrawing) boundingRectWithSize:options:context:]
+       9.8 % UIFoundation:__NSStringDrawingEngine
+       9.8 % SwiftUICore:$ss17withUnsafePointer2to_q0_xz_q0_SPyxGq_YKXEtq_YKs5ErrorR_Ri_zRi_0_r1_lF
+       8.8 % UIFoundation:-[NSCoreTypesetter _stringDrawingCoreTextEngineWithOriginalString:rect:padding:graphicsContext:forceClipping:attributes:stringDrawingOptions:drawingContext:stringDrawingInterface:]
+       8.4 % CoreFoundation:__CFRUNLOOP_IS_SERVICING_THE_MAIN_DISPATCH_QUEUE__
+       8.4 % libdispatch.dylib:_dispatch_main_queue_callback_4CF
+       8.3 % libdispatch.dylib:_dispatch_main_queue_drain
+       7.9 % SwiftUICore:$s7SwiftUI14MoveTransitionV0C6LayoutVAA05UnaryE0A2aFP12sizeThatFits2in7context5childSo6CGSizeVAA13_ProposedSizeV_AA0O17AndSpacingContextVAA0E5ProxyVtFTW
+       7.5 % SwiftUICore:$s7SwiftUI16ViewBodyAccessorVyxGAA0dE0A2aEP06updateD02of7changedy9ContainerQz_SbtFTW
+       7.4 % SwiftUICore:$s7SwiftUI16ViewBodyAccessorV06updateD02of7changedyx_SbtF
+       7.4 % SwiftUICore:$s7SwiftUI14ViewDimensionsVAAEy12CoreGraphics7CGFloatVAA12AlignmentKeyVcig
+       7.2 % SwiftUICore:$s7SwiftUI16ViewBodyAccessorV06updateD02of7changedyx_SbtFyyScMYcXEfU_
+       7.2 % SwiftUICore:$s7SwiftUI15LayoutEngineBox33_91FCB5522C30220AE13689E45789FEF2LLC17explicitAlignment_2at12CoreGraphics7CGFloatVSgAA0L3KeyV_AA8ViewSizeVtF
+       6.8 % SwiftUICore:$s7SwiftUI17UnaryLayoutEngine33_1C3B77B617AD058A6802F719E38F5D79LLV17explicitAlignment_2at12CoreGraphics7CGFloatVSgAA0P3KeyV_AA8ViewSizeVtF
+       6.6 % RiggyIPTV:$s9RiggyIPTV7BigListV6KeeperC9tableView_12cellForRowAtSo07UITableG4CellCSo0lG0C_10Foundation9IndexPathVtFTo
+       6.4 % libswift_Concurrency.dylib:_ZL17swift_job_runImplPN5swift3JobENS_17SerialExecutorRefE
+       6.4 % SwiftUICore:$s7SwiftUI17UnaryLayoutEngine33_1C3B77B617AD058A6802F719E38F5D79LLV14childPlacement2atAA01_P0VAA8ViewSizeV_tF
+       6.4 % RiggyIPTV:$s9RiggyIPTV7BigListV6KeeperC9tableView_12cellForRowAtSo07UITableG4CellCSo0lG0C_10Foundation9IndexPathVtF
+       6.0 % libswift_Concurrency.dylib:_ZN5swift34runJobInEstablishedExecutorContextEPNS_3JobE
+       5.7 % SwiftUICore:$s7SwiftUI9ViewGraphC17renderDisplayList_14asynchronously4time8nextTime15targetTimestamp7version10maxVersionAA0K0VAA0fG0V_SbA3LSgAN0P0VAQtF
+       5.7 % SwiftUICore:$s7SwiftUI9ViewGraphCAA0cD10RenderHostA2aDP17renderDisplayList_14asynchronously4time8nextTime15targetTimestamp7version10maxVersionAA0M0VAA0hI0V_SbA3NSgAP0R0VAStFTW
+       5.6 % UIKitCore:-[UITableView dequeueReusableCellWithIdentifier:forIndexPath:]
+       5.6 % UIKitCore:-[UITableView _dequeueReusableCellWithIdentifier:forIndexPath:usingPresentationValues:]
+       5.5 % SwiftUICore:$s7SwiftUI16_FlexFrameLayoutV9placement2of2inAA10_PlacementVAA0E5ProxyV_AA0I7ContextVtF
+       5.5 % SwiftUICore:$s7SwiftUI16_FlexFrameLayoutVAA05UnaryE0A2aDP9placement2of2inAA10_PlacementVAA0E5ProxyV_0J11ContextTypeQztFTW
+       5.5 % SwiftUICore:$s7SwiftUI17FrameLayoutCommon33_73C64038119BBD0A6D8557B14379A404LLPAAE15commonPlacement2of2in13childProposalAA01_M0VAA0D5ProxyV_AA0M7ContextVAA13_ProposedSizeVtFAA05_FlexcD0V_TB5
+       5.2 % UIKitCore:-[UITableView _configureCellForDisplay:forIndexPath:]
+       5.1 % UIKitCore:__53-[UITableView _configureCellForDisplay:forIndexPath:]_block_invoke
+       4.5 % RiggyIPTV:$s9RiggyIPTV8PerfTestO6scroll33_0F82026AE61DE9F0ABF9942D2D9DB3E2LL_2by5stepsySS_12CoreGraphics7CGFloatVSitYaFZyyYaXEfU_Tf4nnnd_nTY4_
+       4.4 % UIKitCore:-[UITableView setContentOffset:]
+       4.4 % SwiftUICore:$s7SwiftUI11DynamicBody33_A4C1D658B3717A3062FEFC91A812D6EBLLV11updateValueyyF
+       4.3 % SwiftUICore:$s7SwiftUI10StaticBody33_A4C1D658B3717A3062FEFC91A812D6EBLLV11updateValueyyF
+       4.3 % SwiftUICore:$s7SwiftUI11DynamicBody33_A4C1D658B3717A3062FEFC91A812D6EBLLV11updateValueyyFyyXEfU_
+       4.3 % SwiftUICore:$s7SwiftUI10StaticBody33_A4C1D658B3717A3062FEFC91A812D6EBLLV11updateValueyyFyyXEfU_
+       4.3 % AttributeGraph:_ZN2AG5Graph16update_attributeENS_4data3ptrINS_4NodeEEEj
+       4.3 % SwiftUICore:$s7SwiftUI18ResolvedTextHelperV7resolve_4with11sizeFittingAA0c6StyledD0CSgAA0D0VSg_AA17EnvironmentValuesVSbtF
+       4.3 % UIKitCore:-[UIScrollView setContentOffset:]
+       4.1 % SwiftUICore:$s14AttributeGraph0A0VyACyxGqd__c5ValueQyd__RszAA12StatefulRuleRd__lufcADSPyqd__GXEfU_ySv_So11AGAttributeatcyXEfU_ySv_AJtcfu_7SwiftUI18ResolvedStyledTextC_AK0iK6Filter33_641995D812913A47B866B20B88782376LLVTt1g5
+       4.1 % SwiftUICore:$s7SwiftUI18ResolvedTextFilter33_641995D812913A47B866B20B88782376LLV11updateValueyyF
+       4.0 % SwiftUICore:$s7SwiftUI22StyledTextLayoutEngineV14lengthThatFits_2in12CoreGraphics7CGFloatVAA13_ProposedSizeV_AA4AxisOtF
+       4.0 % AttributeGraph:AGGraphSetOutputValue
+       4.0 % QuartzCore:-[CALayer _display]
+       3.9 % QuartzCore:___ZN2CA5Layer8display_Ev_block_invoke
+       3.9 % QuartzCore:CABackingStoreUpdate_
+       3.7 % SwiftUICore:$s7SwiftUI4TextVAAE36resolveAttributedStringAndProperties2in24includeDefaultAttributes7options5idiomSo09NSMutableeF0CSg_AC08ResolvedH0VtAA17EnvironmentValuesV_SbAC14ResolveOptionsVAA17AnyInterfaceIdiomVSgtF
+       3.7 % libswiftCore.dylib:_ZL25_swift_getGenericMetadataN5swift15MetadataRequestEPKPKvPKNS_27TargetTypeContextDescriptorINS_9InProcessEEE
+       3.6 % CoreText:CTLineCreateWithAttributedString
+       3.6 % UIFoundation:__NSCoreTypesetterCreateBaseLineFromAttributedString
+       3.5 % CoreText:_ZN21TTypesetterAttrStringC2EPK20__CFAttributedStringPK14__CFDictionaryb
+       3.5 % libswiftCore.dylib:_ZN5swift38StableAddressConcurrentReadableHashMapINS_17GenericCacheEntryENS_23TaggedMetadataAllocatorILt14EEENS_5MutexEE11getOrInsertINS_16MetadataCacheKeyEJRNS_17MetadataWaitQueue6WorkerERNS_15MetadataRequestER
+       3.3 % SwiftUICore:$s7SwiftUI9ViewGraphC17renderDisplayList_14asynchronously4time8nextTime15targetTimestamp7version10maxVersionAA0K0VAA0fG0V_SbA3LSgAN0P0VAQtF0E12OnMainThreadL_ALyFALyXEfU_TATm
+       3.3 % SwiftUICore:$s7SwiftUI9ViewGraphC17renderDisplayList_14asynchronously4time8nextTime15targetTimestamp7version10maxVersionAA0K0VAA0fG0V_SbA3LSgAN0P0VAQtF0E12OnMainThreadL_ALyFALyXEfU_
+       3.2 % AttributeGraph:_ZN2AG5Graph9value_setENS_4data3ptrINS_4NodeEEEPK15AGSwiftMetadataPKv
+       3.1 % SwiftUICore:$s14AttributeGraph0A0VyACyxGqd__c5ValueQyd__RszAA4RuleRd__lufcADSPyqd__GXEfU_ySv_So11AGAttributeatcyXEfU_ySv_AJtcfu_
+       3.1 % SwiftUICore:$s7SwiftUI11DisplayListV11ViewUpdaterC6render04rootE04from4time7version10maxVersion11environmentAA4TimeVyXl_AcnC0M0VApcAE0E8RendererC11EnvironmentVtF
+       3.1 % libswiftCore.dylib:_ZN5swift20LockingConcurrentMapINS_17GenericCacheEntryENS_27LockingConcurrentMapStorageIS1_Lt14EEEE11getOrInsertINS_16MetadataCacheKeyEJRNS_15MetadataRequestERPKNS_27TargetTypeContextDescriptorINS_9InProcessEEER
+       3.1 % UIFoundation:__NSCoreTypesetterTruncateLine
+       3.1 % SwiftUICore:$s7SwiftUI25ViewGraphRootValueUpdaterPAAE06updateD0yyF
+       3.1 % SwiftUICore:$s7SwiftUI25ViewGraphRootValueUpdaterPAAE06updateD0yyFyyXEfU_
+       2.9 % libobjc.A.dylib:_ZN11objc_object17sidetable_releaseEbb
+       2.9 % libdispatch.dylib:_dispatch_client_callout
+       2.9 % AttributeGraph:_ZN2AG5Graph9value_refENS_11AttributeIDEjPK15AGSwiftMetadataRh
+       2.8 % SwiftUICore:$s7SwiftUI4TextV7resolve4into2in4withyxz_AA17EnvironmentValuesVAC14ResolveOptionsVtAA08ResolvedC9ContainerRzlFAC0L0V_TB5
+       2.7 % AttributeGraph:AGGraphGetWeakValue
+       2.7 % libswiftCore.dylib:_ZN5swift9RefCountsINS_13RefCountBitsTILNS_19RefCountInlinednessE1EEEE15doDecrementSlowILNS_13PerformDeinitE1EEEbS3_j
+       2.7 % SwiftUI:$s7SwiftUI14_UIHostingViewC010updateRootD0yyF
+       2.5 % SwiftUICore:$s7SwiftUI11DisplayListV11ViewUpdaterC015updateInheritedE033_B86250B2E056EB47628ECF46032DFA4CLL9container4from11parentStateyAE9ContainerAGLLVz_AC4ItemVSPyAE5ModelO0R0VGtF
+       2.5 % SwiftUICore:$s7SwiftUI11DisplayListV11ViewUpdaterC010updateItemE033_B86250B2E056EB47628ECF46032DFA4CLL9container4from10localStateyAE9ContainerAGLLVz_AC0H0VAE5ModelO0R0VztF
+       2.5 % libobjc.A.dylib:objc_retain
+       2.5 % CoreText:_ZN21TTypesetterAttrString10InitializeEPK20__CFAttributedStringb
+       2.5 % UIKitCore:-[UITableView dequeueReusableCellWithIdentifier:]
+       2.5 % SwiftUICore:$s7SwiftUI21ResolvedTextContainerPAAE6append_2in4withyqd___AA17EnvironmentValuesVAA0D0V14ResolveOptionsVtSyRd__lFAJ0C0V_SSTB5
+       2.5 % SwiftUICore:$s7SwiftUI9ViewGraphC07setRootC0yyxAA0C0RzlF
+       2.5 % UIKitCore:-[UITableView _dequeueReusableViewOfType:withIdentifier:]
+       2.5 % libdispatch.dylib:_dispatch_main_queue_drain.cold.8
+       2.5 % AttributeGraph:_ZN2AG16LayoutDescriptor7CompareclEPKhS3_S3_mmj
+       2.5 % SwiftUICore:$s14AttributeGraph0A0V8setValueySbxFSbSPyxGXEfU_TA
+       2.5 % SwiftUICore:$s7SwiftUI11DisplayListV11ViewUpdaterC6update33_B86250B2E056EB47628ECF46032DFA4CLL9container4from11parentStateyAE9ContainerAGLLVz_ACSPyAE5ModelO0Q0VGtF
+       2.4 % SwiftUICore:$s7SwiftUI11DisplayListV11ViewUpdaterC0E5CacheV6update4item8platform5state3tag2inAG6ResultVAC4ItemV_AE8PlatformVSPyAE5ModelO5StateVGAG3TagOAE0E4InfoV2IDVtF
+       2.4 % SwiftUICore:$s14AttributeGraph0A0VyACyxGqd__c5ValueQyd__RszAA12StatefulRuleRd__lufcADSPyqd__GXEfU_ySv_So11AGAttributeatcyXEfU_ySv_AJtcfu_7SwiftUI16DynamicContainerV4InfoV_AK0ijK0VyAK0I17LayoutViewAdaptorVGTt1g5
+       2.4 % UIKitCore:-[UITableViewCell prepareForReuse]
+       2.4 % SwiftUICore:__swift_instantiateGenericMetadata
+       2.4 % SwiftUICore:$s7SwiftUI20DynamicContainerInfoV11updateValueyyFAA0C17LayoutViewAdaptorV_Tg5
+       2.3 % SwiftUICore:$s7SwiftUI20DynamicContainerInfoV11updateItems33_E7D4CD2D59FB8C77D6C7E9C534464C17LL18disableTransitionsSb7changed_Sb8hasDepthtSb_tFAA0C17LayoutViewAdaptorV_Tg5
+       2.1 % RiggyIPTV:$s9RiggyIPTV11ChannelLineV4bodyQrvg
+       2.1 % AttributeGraph:AGGraphGetValue
+       2.1 % RiggyIPTV:$s9RiggyIPTV11ChannelLineV7SwiftUI4ViewAadEP4body4BodyQzvgTW
+       2.1 % SwiftUICore:$s7SwiftUI11DisplayListV11ViewUpdaterC8PlatformV010updateItemE0_5index4item5stateyAE0E4InfoVz_AC5IndexVAC0I0VSPyAE5ModelO5StateVGtF
+       2.1 % UIKitCore:-[UIViewController _updateContentOverlayInsetsFromParentIfNecessary]
+       2.0 % CoreText:_ZN10TTruncator8TruncateEd20CTLineTruncationTypePK8__CTLineU13block_pointerFPK7__CTRunS3_P7CFRangePK14__CFDictionaryE
+       2.0 % UIKitCore:-[UINavigationController _calculateEdgeInsetsForChildViewController:insetsAreAbsolute:]
+       2.0 % SwiftUICore:$s7SwiftUI14_ViewList_NodeO13applySublists4from5style9transform2toSbSiz_AA01_cD14_IteratorStyleVAA01_cD26_TemporarySublistTransformVSbAA01_cd1_O0VXEtFSbSiz_AjcLtXEfU_TATm
+       2.0 % CoreText:_ZL19CreateTruncatedLinePK8__CTLined20CTLineTruncationTypeS1_U13block_pointerFPK7__CTRunS1_P7CFRangePK14__CFDictionaryE
+       2.0 % UIKitCore:-[UIViewController __updateContentOverlayInsetsWithOurRect:inBoundsOfAncestorViewController:viaImmediateChildOfAncestor:]
+       2.0 % SwiftUICore:$s7SwiftUI8ViewListPAAE13applySublists4from4list2toSbSiz_14AttributeGraph0J0VyAaB_pGSgSbAA01_cD8_SublistVXEtF
+       2.0 % RiggyIPTV:$s9RiggyIPTV11ChannelLineV4line33_F76D8614B456C2C95DC1840D1EB200A5LLQrvg
+       2.0 % UIKitCore:-[UINavigationController _edgeInsetsForChildViewController:insetsAreAbsolute:]
+       2.0 % CoreText:_ZN10TTruncator24TruncateWithTokenHandlerEdR5TLine20CTLineTruncationTypeU13block_pointerFPK7__CTRunPK8__CTLineP7CFRangePK14__CFDictionaryE
+       1.9 % libswiftCore.dylib:_swift_release_dealloc
+       1.9 % libobjc.A.dylib:_ZN12_GLOBAL__N_113SideTablesMapE
+       1.9 % SwiftUICore:$s7SwiftUI14_ViewList_NodeO13applySublists4from5style9transform2toSbSiz_AA01_cD14_IteratorStyleVAA01_cD26_TemporarySublistTransformVSbAA01_cd1_O0VXEtF
+       1.7 % UIKitCore:block_destroy_helper.279
+       1.7 % SwiftUICore:$s14AttributeGraph0A0VyACyxGqd__c5ValueQyd__RszAA4RuleRd__lufcADSPyqd__GXEfU_ySv_So11AGAttributeatcyXEfU_ySv_AJtcfu_7SwiftUI12ViewGeometryV_AK010UnaryChildI033_1C3B77B617AD058A6802F719E38F5D79LLVyAK29IgnoresAutomaticPa
+       1.7 % libswiftCore.dylib:swift_allocObject
+       1.7 % libswiftCore.dylib:swift_slowAlloc
+       1.7 % SwiftUICore:$s7SwiftUI15_ViewList_GroupVAA0cD0A2aDP10applyNodes4from5style4list9transform2toSbSiz_AA01_cD14_IteratorStyleV14AttributeGraph0O0VyAaD_pGSgAA01_cD26_TemporarySublistTransformVSbSiz_AmA01_cD5_NodeOATtXEtFTW
+       1.7 % SwiftUICore:$s7SwiftUI23PlatformDrawableContentV4draw2in4size13contentsScale5stateySo12CGContextRefa_So6CGSizeV12CoreGraphics7CGFloatVAC5StateVztF
+       1.7 % SwiftUICore:$s14AttributeGraph0A0VyACyxGqd__c5ValueQyd__RszAA4RuleRd__lufcADSPyqd__GXEfU_ySv_So11AGAttributeatcyXEfU_ySv_AJtcfu_Say7SwiftUI12ViewGeometryVG_AK21LayoutChildGeometriesVTt1g5
+       1.7 % SwiftUICore:$s7SwiftUI14CGDrawingLayer33_863CCF9D49B535DAEB1C7D61BEE53B59LLC4draw2inySo12CGContextRefa_tFTo
+       1.7 % QuartzCore:_ZN2CA5Layer12begin_changeEPNS_11TransactionEjP11objc_objectRS4_
+       1.7 % AttributeGraph:_ZN2AG5Graph20input_value_ref_slowENS_4data3ptrINS_4NodeEEENS_11AttributeIDEjjPK15AGSwiftMetadataRhl
+       1.6 % UIKitCore:-[UINavigationController _calculateTopLayoutInfoForViewController:]
+       1.6 % libdispatch.dylib:_dispatch_call_block_and_release
+       1.6 % SwiftUICore:$s7SwiftUI18UnaryChildGeometry33_1C3B77B617AD058A6802F719E38F5D79LLV5valueAA04ViewE0VvgAA29IgnoresAutomaticPaddingLayout33_47C1BD8C61550BB60F4F3D12F752D53DLLV_Tg5Tm
+       1.6 % SwiftUICore:$s7SwiftUI11DisplayListV11ViewUpdaterC8PlatformV010updateItemE0_5index4item5stateyAE0E4InfoVz_AC5IndexVAC0I0VSPyAE5ModelO5StateVGtFySo6CGSizeVcfU_
+       1.6 % UIFoundation:____NSCoreTypesetterTruncateLine_block_invoke
+       1.6 % CoreText:_ZN10TTruncator11CreateTokenER7CFRangeU13block_pointerFPK7__CTRunPK8__CTLinePS0_PK14__CFDictionaryE
+       1.6 % AttributeGraph:_ZN2AG16LayoutDescriptor7compareEPKhS2_S2_mj
+       1.5 % SwiftUICore:$s7SwiftUI21_ValueActionModifier2V04sendD03oldyACyxGSg_tF
+       1.5 % SwiftUICore:$s7SwiftUI12BodyAccessorPAAE03setC0yy0C0QzyXEFySPyAFGXEfU0_TA
+       1.5 % SwiftUICore:$s7SwiftUI16ViewLayoutEngineV17explicitAlignment_2at12CoreGraphics7CGFloatVSgAA0G3KeyV_AA0C4SizeVtFAISpyACyxGGXEfU_
+       1.5 % SwiftUICore:$s7SwiftUI15DynamicViewList031_3FB6ABB0477B815AB3C89DD5EDC9F0M0LLV07WrappedE0V10applyNodes4from5style4list9transform2toSbSiz_AA01_dE14_IteratorStyleV14AttributeGraph0X0VyAA0dE0_pGSgAA01_dE26_TemporarySublistTransformVS
+       1.5 % SwiftUICore:$s7SwiftUI6UpdateO15dispatchActionsyyFZ
+       1.5 % SwiftUICore:$s7SwiftUI12BaseViewList33_E479C0E92CDD045BAF2EF653123E2E0BLLV10applyNodes4from5style4list9transform2toSbSiz_AA01_dE14_IteratorStyleV14AttributeGraph0W0VyAA0dE0_pGSgAA01_dE26_TemporarySublistTransformVSbSiz_AlA01_dE5_N
+       1.5 % SwiftUICore:$s7SwiftUI35_ViewList_TemporarySublistTransformV14withPushedItem_2doxq__xACXEtAA01_cd1_fg1_J0R_r0_lFxSpyAC0J4Node33_E479C0E92CDD045BAF2EF653123E2E0BLLVGXEfU_TA
+       1.5 % UIKitCore:-[UIView(Animation) _removeAllAnimations:]
+       1.5 % libobjc.A.dylib:_ZL38objc_destructInstance_nonnull_realizedP11objc_object
+       1.5 % UIKitCore:-[UIView _updateInferredLayoutMarginsFromSuperview:]
+       1.5 % SwiftUICore:$s7SwiftUI21ValueActionDispatcherV06updateC0yyFyycfU0_TA
+       1.5 % SwiftUICore:$s7SwiftUI16ViewLayoutEngineV17explicitAlignment_2at12CoreGraphics7CGFloatVSgAA0G3KeyV_AA0C4SizeVtFAISpyACyxGGXEfU_AISpyAA0G4Data33_57DDCF0A00C1B77B475771403C904EF9LLVGXEfU_
+       1.5 % SwiftUICore:$s7SwiftUI4TextV5StyleVAAE12nsAttributes7content11environment014includeDefaultF04with10propertiesSDySo21NSAttributedStringKeyaypGSSycSg_AA17EnvironmentValuesVSbAC14ResolveOptionsVAC18ResolvedPropertiesVztF
+       1.5 % UIKitCore:-[UIView(Internal) _removeAllRetargetableAnimations:]
+       1.5 % SwiftUICore:$s7SwiftUI16ViewLayoutEngineV17explicitAlignment_2at12CoreGraphics7CGFloatVSgAA0G3KeyV_AA0C4SizeVtF
+       1.5 % SwiftUICore:$s14AttributeGraph12StatefulRuleP7SwiftUIAD14LayoutComputerV5ValueRtzrlE6update6modify6createyyqd__zXE_qd__yXEtAD0G6EngineRd__lFyqd__zXEfU_TA
+       1.5 % SwiftUICore:$s7SwiftUI23ResettableListContainer33_6EC83A31B57F45269398E452A4758CA7LLV07WrappedD0V10applyNodes4from5style4list9transform2toSbSiz_AA05_ViewD14_IteratorStyleV14AttributeGraph0X0VyAA0uD0_pGSgAA01_uD26_TemporarySublistT
+       1.5 % SwiftUICore:$s7SwiftUI16ViewLayoutEngineV17explicitAlignment_2at12CoreGraphics7CGFloatVSgAA0G3KeyV_AA0C4SizeVtFAISpyACyxGGXEfU_TA
+       1.5 % SwiftUICore:$s7SwiftUI35_ViewList_TemporarySublistTransformV14withPushedItem_2doxq__xACXEtAA01_cd1_fg1_J0R_r0_lF
+       1.5 % SwiftUICore:$s7SwiftUI17UnwrapConditional33_2319071E64CA2FA820BFB26F46C6ECC6LLV11updateValueyyF
+       1.5 % SwiftUICore:$s7SwiftUI23ResettableListContainer33_6EC83A31B57F45269398E452A4758CA7LLV07WrappedD0V10applyNodes4from5style4list9transform2toSbSiz_AA05_ViewD14_IteratorStyleV14AttributeGraph0X0VyAA0uD0_pGSgAA01_uD26_TemporarySublistT
+       1.3 % SwiftUICore:$s7SwiftUI15DynamicViewList031_3FB6ABB0477B815AB3C89DD5EDC9F0M0LLV11updateValueyyF
+       1.3 % SwiftUI:$s7SwiftUI19_TaskValueModifier2V13InnerModifier33_293A0AF83C78DECE53AFAAF3EDCBA9D4LLV4body7contentQrAA05_ViewG8_ContentVyAFyx_GG_tFyycfU1_
+       1.3 % UIKitCore:CACornerRadiiMake
+       1.3 % libobjc.A.dylib:_ZN11objc_object16sidetable_retainEb
+       1.3 % AttributeGraph:_ZN2AG5Graph15propagate_dirtyENS_11AttributeIDE
+       1.3 % UIKitCore:block_destroy_helper.14
+       1.3 % SwiftUICore:$s7SwiftUI12BodyAccessorPAAE03setC0yy0C0QzyXEFySPyAFGXEfU0_
+       1.3 % UIFoundation:-[NSCoreTypesetter _truncationTokenRunRefWithContext:token:attributes:]
+       1.2 % CoreGraphics:CGDisplayListDrawInContextDelegate
+       1.2 % AttributeGraph:AGGraphGetInputValue
+       1.2 % UIKitCore:-[UIScrollView _notifyDidScroll]
+       1.2 % UIKitCore:-[UITableView _notifyDidScroll]
+       1.2 % SwiftUICore:$s7SwiftUI24DynamicLayoutViewAdaptorV11foreachItem5items_yAA0E4List_p_yAA0cejH0VXEtFSbAA01_eJ8_SublistVXEfU_
+       1.2 % UIKitCore:-[UIScrollView _enumerateAllScrollObserversWithBlock:]
+       1.2 % SwiftUICore:$s14AttributeGraph0A0VyACyxGqd__c5ValueQyd__RszAA12StatefulRuleRd__lufcADSPyqd__GXEfU_ySv_So11AGAttributeatcyXEfU_ySv_AJtcfu_7SwiftUI12ViewGeometryV_AK013DynamicLayouti5ChildJ033_FF3C661D9D8317A1C8FE2B7FD4EDE12CLLVTt1g
+       1.2 % RiggyIPTV:$s9RiggyIPTV9MainWatchC5startyyFyyYbcfU_yyScMYccfU_TA
+       1.2 % libswiftCore.dylib:_ZL31swift_getOpaqueTypeMetadataImplN5swift15MetadataRequestEPKPKvPKNS_26TargetOpaqueTypeDescriptorINS_9InProcessEEEj
+       1.2 % SwiftUICore:$s14AttributeGraph12StatefulRulePAAE5value5ValueQzvsySPyAFGXEfU_TA
+      innermost:
+      50.8 % ?
+       1.9 % libobjc.A.dylib:_ZN12_GLOBAL__N_113SideTablesMapE
+       1.7 % libswiftCore.dylib:_ZN5swift38StableAddressConcurrentReadableHashMapINS_17GenericCacheEntryENS_23TaggedMetadataAllocatorILt14EEENS_5MutexEE11getOrInsertINS_16Me
+       1.1 % libswiftCore.dylib:_ZNK5swift16MetadataCacheKeyeqERKS0_
+       0.9 % SwiftUICore:$sSo18NSAttributedStringC7SwiftUIE12MetricsCacheV7metrics13requestedSize13layoutMargins26wantsNumberOfLineFragments7contextAbCE0E0VSo6CGSizeV_AC10Ed
+       0.8 % libswiftCore.dylib:_ZN5swift20LockingConcurrentMapINS_17GenericCacheEntryENS_27LockingConcurrentMapStorageIS1_Lt14EEEE11getOrInsertINS_16MetadataCacheKeyEJRNS_1
+       0.7 % QuartzCore:_ZN2CA5Layer15collect_layers_EPNS0_17CollectLayersDataE
+       0.7 % libdispatch.dylib:_dispatch_event_loop_poke
+       0.7 % libobjc.A.dylib:_ZN4objc12DenseMapBaseINS_8DenseMapI12DisguisedPtrIK11objc_objectEmN12_GLOBAL__N_125RefcountMapValuePurgeableENS_12DenseMapInfoIS5_EENS_6detail1
+       0.5 % QuartzCore:_ZN2CA5Layer15perform_update_EPS0_P7CALayerjNS_17LayerUpdateReasonEPNS_11TransactionE
+       0.5 % libdispatch.dylib:_dispatch_semaphore_signal_slow
+       0.5 % libobjc.A.dylib:_ZN11objc_object17sidetable_releaseEbb
+       0.4 % QuartzCore:_ZN2CA5Layer12begin_changeEPNS_11TransactionEjP11objc_objectRS4_
+       0.4 % libobjc.A.dylib:objc_release
+       0.4 % CoreFoundation:_CFRunLoopRunSpecificWithOptions
+       0.4 % AttributeGraph:_ZN2AG16LayoutDescriptor7CompareclEPKhS3_S3_mmj
+       0.4 % UIKitCore:-[UIViewAnimationState sendDelegateAnimationDidStop:finished:]
+       0.4 % SwiftUICore:$s7SwiftUI16ExclusiveGestureVwxx
+       0.4 % libobjc.A.dylib:objc_retain
+       0.4 % UIKitCore:block_destroy_helper.37
+       0.4 % libsystem_malloc.dylib:nanov2_allocate_outlined
+       0.4 % libsystem_pthread.dylib:_pthread_mutex_firstfit_lock_slow
+       0.4 % SwiftUICore:$s7SwiftUI18ResolvedStyledTextC13StringDrawingC12sizeThatFitsySo6CGSizeVAA13_ProposedSizeVF
+       0.4 % RiggyIPTV:uavs3d_funs_handle
+       0.4 % libobjc.A.dylib:_ZN4objc12DenseMapBaseINS_8DenseMapI12DisguisedPtrIK11objc_objectEmN12_GLOBAL__N_125RefcountMapValuePurgeableENS_12DenseMapInfoIS5_EENS_6detail1
+done
+/dev/disk1s1   325Gi   178Gi   130Gi    58%    1.9M  1.4G    0%   /System/Volumes/Data
