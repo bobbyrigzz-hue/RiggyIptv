@@ -665,6 +665,7 @@ enum SelfTest {
         await set("vip=0"); _ = await update()
 
         // The guide, an hour later than the provider says
+        _ = await until(40) { model.epg.value != nil }
         if let c = chans.first(where: { model.programmes(for: $0).count > 4 }), let p = model.activePlaylist {
             let was = model.programmes(for: c), one = was[was.count / 2], hour = 3_600_000
             func there(_ by: Int) -> Bool { model.programmes(for: c).contains { $0.title == one.title && $0.start == one.start + by && $0.stop == one.stop + by } }
