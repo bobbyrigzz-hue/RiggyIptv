@@ -241,7 +241,10 @@ private fun Dial(bits: Double, empty: Boolean, runs: Boolean, label: String, siz
     val at by animateFloatAsState(if (empty) 0f else place(bits), tween(if (runs) 260 else 600), label = "dial")
     val measurer = rememberTextMeasurer()
     val marks = remember(measurer) {
-        listOf("SD" to Checkup.SD, "HD" to Checkup.HD, "Full HD" to Checkup.FULL_HD, "4K" to Checkup.FOUR_K).map { (t, need) -> Triple(measurer.measure(t, TextStyle(fontFamily = Faces.Text, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)), place(need), need) }
+        // (The third is by how many degrees a word is moved, so that two of them have room between them.)
+        listOf(Triple("SD", Checkup.SD, 0), Triple("HD", Checkup.HD, -6), Triple("Full HD", Checkup.FULL_HD, 2), Triple("4K", Checkup.FOUR_K, 0)).map { (t, need, nudge) ->
+            Triple(measurer.measure(t, TextStyle(fontFamily = Faces.Text, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)), -225.0 + 270.0 * place(need) + nudge, need)
+        }
     }
     Box(Modifier.size(size).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(size)) {
@@ -261,8 +264,8 @@ private fun Dial(bits: Double, empty: Boolean, runs: Boolean, label: String, siz
                     drawArc(Brush.sweepGradient(0f to Color(0xFF7A0F1F), 0.25f to Color(0xFFD3142D), 0.55f to Color(0xFFFF5A60), 0.75f to Color(0xFFFFC2B8), 0.76f to Color(0xFF7A0F1F), 1f to Color(0xFF7A0F1F)), 0f, 270f * at, false, Offset(inset, inset), Size(w - inset * 2, w - inset * 2), style = Stroke(thick, cap = StrokeCap.Round))
                 }
             }
-            for ((t, f, need) in marks) {
-                val a = Math.toRadians(-225.0 + 270.0 * f)
+            for ((t, degrees, need) in marks) {
+                val a = Math.toRadians(degrees)
                 drawText(t, if (!empty && bits >= need) Color.White else Riggy.Dim, Offset(r + (cos(a) * w * 0.285).toFloat() - t.size.width / 2, r + (sin(a) * w * 0.285).toFloat() - t.size.height / 2))
             }
         }
