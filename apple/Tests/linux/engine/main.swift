@@ -345,6 +345,38 @@ func look(from: Double, to: Double) -> Seen {
         }
         RiggyEngine.asPhone = false
     }
+    // The phone is locked: nobody sees the picture, and its decoder isn't to be had. The sound goes on; when it's opened the picture is there again.
+    func given(since: Double) -> Int { e.view.displayLayer.given.lazy.filter { $0.came > since }.count }
+    for (path, name) in [("/live/u/p/35.ts", "HEVC"), ("/live/u/p/32.ts", "H.264"), ("/live/u/p/23.ts", "MPEG-2"), ("/movie/u/p/101.mkv", "a film")] where wanted("the phone is locked") {
+        RiggyEngine.asPhone = ["H.264", "a film"].contains(name); open(e, path, live: path.hasPrefix("/live")); _ = await until(25) { e.isPlaying }; await sleep(3.3)
+        let own = e.facts?.byPhone, anew = e.facts?.renewed ?? 0
+        for skips in [false, true] where !skips || name == "a film" {
+            e.setAway(true, seen: false); Apple.manner.gone = true; Apple.endAll(); if name == "a film" { RiggyEngine.asPhone = false }
+            let from = hostNow(); if skips { await sleep(2); e.seek(toMs: 200_000); _ = await until(20) { e.isPlaying } }
+            let on = hostNow(); await sleep(12); let dark = look(from: on, to: hostNow()), made = given(since: from + 0.7)
+            Apple.manner.gone = false; RiggyEngine.asPhone = ["H.264", "a film"].contains(name)
+            let back = hostNow(); e.setAway(false); await sleep(6); let seen = look(from: back, to: hostNow()), later = look(from: back + 1.6, to: hostNow()), f = e.facts
+            check(dark.stops == 0 && dark.silent < 0.1 && dark.ran > 11.5 && made == 0, "the phone is locked, \(name)\(skips ? ", at another place" : ""): the sound goes on (\(dark.text)), and \(made) pictures are made")
+            check(seen.stops == 0 && seen.silent < 0.1 && later.still < 0.2 && later.ran > 4 && f?.byPhone == own && (f?.renewed ?? 9) == anew, String(format: "and opened again: %@, the same picture for at most %.2f s, later %.2f, %d new decoders, by the phone's %@", seen.text, seen.still, later.still, (f?.renewed ?? 0) - anew, f?.byPhone == own ? "as before" : "not any more"))
+        }
+        RiggyEngine.asPhone = false
+    }
+    if wanted("the phone is locked") {
+        // While the small window is there: the phone's decoder is asked for again and again, and FFmpeg's never.
+        open(e, "/live/u/p/35.ts", live: true); _ = await until(25) { e.isPlaying }; await sleep(3.3)
+        e.setAway(true, seen: true); Apple.manner.gone = true; Apple.endAll(); var from = hostNow(); await sleep(15); var seen = look(from: from, to: hostNow())
+        check(seen.stops == 0 && seen.silent < 0.1 && given(since: from + 0.7) == 0, "with the small window, and no decoder: \(seen.text), \(given(since: from + 0.7)) pictures")
+        Apple.manner.gone = false; from = hostNow(); await sleep(9); seen = look(from: from + 4, to: hostNow())
+        check(seen.stops == 0 && seen.silent < 0.1 && seen.still < 0.2 && e.facts?.byPhone == true, String(format: "it's there again: four seconds later %@, the same picture for at most %.2f s", seen.text, seen.still)); e.setAway(false)
+        // The next channel, from the lock screen.
+        for id in [32, 35, 23] {
+            RiggyEngine.asPhone = id == 32
+            e.setAway(true, seen: false); open(e, "/live/u/p/\(id).ts", live: true); let t = await until(25) { e.isPlaying }; from = hostNow(); await sleep(5); let dark = look(from: from, to: hostNow()), made = given(since: 0)
+            let back = hostNow(); e.setAway(false); await sleep(6); seen = look(from: back + 2.5, to: hostNow())
+            check(t != nil && t! < 8 && dark.stops == 0 && dark.silent < 0.1 && made == 0 && seen.stops == 0 && seen.silent < 0.1 && seen.still < 0.2 && seen.ran > 3, String(format: "another channel while it's locked (%d): heard after %.1f s, %@, %d pictures; opened again, 2.5 s later %@, the same picture for at most %.2f s", id, t ?? -1, dark.text, made, seen.text, seen.still))
+        }
+        RiggyEngine.asPhone = false
+    }
     // A phone that takes longer for a picture than there is: the sound goes on all the same, and the picture as well as it can.
     if wanted("a slow phone") {
         for (toll, still) in [(0.026, 0.1), (0.09, 2.2)] where ProcessInfo.processInfo.environment["TOLL"].map { Double($0) == toll } ?? true {

@@ -174,7 +174,7 @@ final class RiggyEngine {
         let previous = session ?? Self.last
         previous?.cancel()
         synchronizer.setRate(0, time: .zero)
-        synchronizer.delaysRateChangeUntilHasSufficientMediaData = true
+        synchronizer.delaysRateChangeUntilHasSufficientMediaData = !dark
         view.displayLayer.flushAndRemoveImage()
         audioRenderer.flush()
         paused = false
@@ -189,6 +189,7 @@ final class RiggyEngine {
         s.evens = evens
         s.later = later
         s.close = close
+        s.goes(away: isAway, dark: dark)
         session = s
         Self.last = s
         Self.showing = self
@@ -279,6 +280,23 @@ final class RiggyEngine {
 
     /// Answers picture in picture's questions (play / pause, live or not) for this engine.
     lazy var pipPlayback = RiggyPipPlayback(engine: self)
+
+    /// The app has left the screen and goes on, or it's back. `seen`: the small window shows the picture. Otherwise there's only the sound, and
+    /// no pictures are made: the phone doesn't lend its decoder to an app that isn't to be seen, and FFmpeg's would only make it hot.
+    func setAway(_ away: Bool, seen: Bool = true) {
+        let was = isAway
+        isAway = away; dark = away && !seen
+        // It isn't to wait for pictures that don't come.
+        synchronizer.delaysRateChangeUntilHasSufficientMediaData = !dark
+        session?.goes(away: away, dark: dark)
+        guard was, !away, view.displayLayer.status == .failed else { return }
+        view.displayLayer.flush()
+        session?.cameBack(emptied: true)
+    }
+    private(set) var isAway = false
+    private var dark = false
+    /// There's sound in it, or may be: it isn't open yet.
+    var isHeard: Bool { state == .opening || !audioTracks.isEmpty }
 
     func setBackgrounded(_ b: Bool) {
         let was = backgrounded; backgrounded = b
@@ -738,6 +756,9 @@ private final class Session {
     /// The app is on the screen again. `emptied`: and what was handed over ahead of its time is lost.
     private var _back: Bool?
     func cameBack(emptied: Bool) { locked { _back = emptied || _back == true } }
+    /// The app isn't on the screen; and nobody sees its picture, not in the small window either.
+    private var _away = false, _dark = false
+    func goes(away: Bool, dark: Bool) { locked { _away = away; _dark = dark } }
 
     func seek(toMs ms: Int) { locked { _seekToMs = ms; _seekTarget = Double(ms) / 1000 } }
     func selectAudio(stream: Int) { locked { _wantedAudio = Int32(stream) } }
@@ -1351,6 +1372,16 @@ private final class Session {
         var upTo = -Double.infinity
         /// Spoken to directly, the phone's decoder made nothing of this channel, not once: then by FFmpeg's way to it, like the others.
         var useless = false
+        /// No pictures are made: nobody sees them, or the phone's decoder isn't to be had because the app isn't on the screen, and is asked for again then.
+        var wasDark = false, restUntil = 0.0
+        func isDark() -> Bool { let (d, a) = locked { (_dark, _away) }; return d || a && ticking() < restUntil }
+        func rests() -> Bool { guard locked({ _away }) else { return false }; restUntil = ticking() + 2; return true }
+        /// A decoder can begin with it.
+        func isKey(_ p: UnsafeMutablePointer<AVPacket>) -> Bool {
+            guard let d = p.pointee.data else { return false }
+            let n = Int(p.pointee.size)
+            return hevc ? Hevc.look(d, Hevc.parts(d, n, lengthSize: lengths)).isKey : p.pointee.flags & 1 != 0 || unmarked && WholePicture.h264(d, count: n)
+        }
         func ffmpegs(byPhone: Bool) -> UnsafeMutablePointer<AVCodecContext>? {
             let hard = byPhone && (!hevc || useless)
             return openCodec(st, hardware: hard, hands: hard ? 1 : hands, hw: &hw) ?? openCodec(st, hardware: false, hands: hands, hw: &hw)
@@ -1381,6 +1412,7 @@ private final class Session {
         #endif
 
         func trouble(_ e: Int32) {
+            if kind.byPhone, e == AVERROR_EXTERNAL_VALUE, rests() { return }
             rule.failed(e == AVERROR_UNKNOWN_VALUE ? .picture : e == AVERROR_EXTERNAL_VALUE ? .decoder : .data, clock: ticking())
         }
         /// A picture that was made, to the screen with it if there's still time for that.
@@ -1401,9 +1433,11 @@ private final class Session {
             while !abort.isSet, let vctx = ctx {
                 let e = avcodec_receive_frame(vctx, frame)
                 if e == AVERROR_EAGAIN_VALUE || e == AVERROR_EOF_VALUE || abort.isSet { return }
-                if e < 0 { trouble(e); wrong += 1; if wrong > 8 { return }; continue }
+                if e < 0 { trouble(e); wrong += 1; if wrong > 8 || isDark() { return }; continue }
                 defer { av_frame_unref(frame) }
                 let byPhone = frame.pointee.format == AV_PIX_FMT_VIDEOTOOLBOX.rawValue || pretends
+                // Where the phone's isn't to be had FFmpeg's steps in without a word.
+                if !byPhone, kind.byPhone, rests() { return }
                 rule.large = isLarge(Int(frame.pointee.width), Int(frame.pointee.height))
                 rule.came(byPhone: byPhone, clock: ticking())
                 let pts = frame.pointee.best_effort_timestamp != NOPTS ? frame.pointee.best_effort_timestamp : frame.pointee.pts
@@ -1449,6 +1483,7 @@ private final class Session {
                     // It says so with the first one: FFmpeg's makes them.
                     if PhoneDecoder.isStrange(m.error), m.number == 0, kept.isWhole, !proven.isComplete { taken = true; strange = true; break }
                     let gone = PhoneDecoder.isGone(m.error)
+                    if gone, rests() { taken = true; break }
                     note("a picture\(m.spare ? " that isn't needed" : "") at \(String(format: "%.2f", m.at)) came to nothing: \(m.error)", kind: "nothing")
                     // Those after it are made all the same, and nearly right: the picture doesn't stand still. Unless it's the one that they
                     // all go back to, or nothing comes of them either.
@@ -1487,6 +1522,7 @@ private final class Session {
             guard let d = phone, d.isStuck else { return false }
             note("the phone's decoder doesn't answer any more: \(d.story)")
             d.giveUp(); phone = nil; locked { _underWay = false }
+            if rests() { taken = true; return true }
             rule.failed(.silent, clock: ticking())
             showRest()
             return true
@@ -1500,12 +1536,27 @@ private final class Session {
         }
 
         while !abort.isSet {
+            let dark = isDark()
+            if dark != wasDark {
+                wasDark = dark
+                if dark {
+                    note("no pictures while the app is away")
+                    phone?.leave(wait: 0); phone = nil; locked { _underWay = false }
+                    if !direct, kind.byPhone || known && !told { avcodec_free_context(&ctx) }
+                    order.begin(); row = 0; bad = false; good = 0; doubts = []; greySince = 0; taken = false; notBefore = 0
+                } else if direct || ctx == nil {
+                    taken = true
+                } else {
+                    // FFmpeg's own goes on from the last key picture as well.
+                    avcodec_flush_buffers(ctx); again.put(before: &kept); flushedAtEnd = false; upTo = seen; rule.begins(at: ticking())
+                }
+            }
             // The phone's decoder doesn't outlive that the app isn't on the screen. A new one goes on where that was.
-            if let emptied = locked({ () -> Bool? in defer { _back = nil }; return _back }), known, direct || kind.byPhone, kept.isWhole, vq.serial == serial {
+            if !dark, let emptied = locked({ () -> Bool? in defer { _back = nil }; return _back }), known, direct || kind.byPhone, kept.isWhole, vq.serial == serial {
                 if emptied { ahead = []; seen = place() ?? seen }
                 taken = true
             }
-            if taken { retake() }
+            if taken, !dark { retake() }
             // It may be back in a moment.
             if ticking() < notBefore, vq.serial == serial { checkUnderrun(); Thread.sleep(forTimeInterval: 0.01); continue }
             guard let (pkt, s) = vq.serial == serial ? again.pop().map({ ($0, serial) }) ?? vq.pop() : vq.pop() else {
@@ -1527,6 +1578,12 @@ private final class Session {
                 kept.clear(); again.clear(); seen = -.infinity; upTo = -.infinity; notBefore = 0
             }
             let clock = ticking(), size = Int(pkt.pointee.size), t = seconds(pkt.pointee.pts != NOPTS ? pkt.pointee.pts : pkt.pointee.dts, st)
+            if dark {
+                // It's let go by when its time comes, and not before: the screen may come on again.
+                while let t, place().map({ t - later > $0 + 0.4 }) ?? true, !abort.isSet, vq.serial == serial, isDark() { tick(); Thread.sleep(forTimeInterval: 0.02) }
+                if isKey(pkt) { kept.clear(); kept.add(pkt) } else if kept.isWhole { kept.add(pkt) }
+                continue
+            }
             if lastAt == nil { lastAt = t }
             var look: Hevc.Look?, hurt = hurtNext, refused = false
             // The word that a part is missing comes with the picture before. (2: AV_PKT_FLAG_CORRUPT)
@@ -1971,7 +2028,7 @@ private final class Session {
     /// Both halves as the clock's rule sees them; under `lock`.
     private func sides() -> (picture: ClockRule.Side, sound: ClockRule.Side) {
         // A picture is there for a moment too; `_lastVideo` is where that begins.
-        (ClockRule.Side(exists: vIndex >= 0, first: _firstVideo, last: _lastVideo + 0.02, waiting: vq.count > 0 || _underWay, full: _fullVideo, ended: vq.isDrained, gaps: _gapsVideo, read: _readTo),
+        (ClockRule.Side(exists: vIndex >= 0 && !_dark, first: _firstVideo, last: _lastVideo + 0.02, waiting: vq.count > 0 || _underWay, full: _fullVideo, ended: vq.isDrained, gaps: _gapsVideo, read: _readTo),
          ClockRule.Side(exists: aIndex >= 0, first: _firstAudio, last: _lastAudio, waiting: aq.count > 0, full: _fullAudio, ended: aq.isDrained, gaps: _gapsAudio, read: _readSound))
     }
 

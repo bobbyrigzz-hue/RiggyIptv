@@ -1058,6 +1058,7 @@ final class AppModel: ObservableObject {
     func setShape(_ v: PictureShape, of key: String) { settings.shapeOf[key] = v == .sent ? nil : v; repo.saveSettings(settings) }
     func setWordsBoxed(_ v: Bool) { settings.wordsBoxed = v; repo.saveSettings(settings) }
     func setOpenLast(_ v: Bool) { settings.openLast = v; repo.saveSettings(settings) }
+    func setListens(_ v: Bool) { settings.listens = v; repo.saveSettings(settings) }
     #if os(iOS)
     func setLanes(_ n: Int) { settings.lanes = n; repo.saveSettings(settings); DownloadManager.shared.wished = n }
     func setSavesOnMobile(_ on: Bool) { settings.savesOnMobile = on; repo.saveSettings(settings); DownloadManager.shared.onMobile = on }

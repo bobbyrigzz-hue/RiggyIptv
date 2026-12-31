@@ -396,6 +396,8 @@ struct AppSettings: Codable, Equatable {
     var evenSound: Bool = false
     /// The app opens with the channel that was on last.
     var openLast: Bool = false
+    /// The sound goes on when the phone is locked.
+    var listens: Bool = true
     /// How many connections fetch a download at the same time; 0 is as many as the subscription has to spare.
     var lanes: Int = 0
     /// Films are saved over mobile data as well, not only over Wi-Fi.
@@ -457,6 +459,7 @@ extension AppSettings {
         inPhoneSearch = try c.decodeIfPresent(Bool.self, forKey: .inPhoneSearch) ?? inPhoneSearch
         evenSound = try c.decodeIfPresent(Bool.self, forKey: .evenSound) ?? evenSound
         openLast = try c.decodeIfPresent(Bool.self, forKey: .openLast) ?? openLast
+        listens = try c.decodeIfPresent(Bool.self, forKey: .listens) ?? listens
         lanes = min(Lanes.most, max(0, try c.decodeIfPresent(Int.self, forKey: .lanes) ?? 0))
         savesOnMobile = try c.decodeIfPresent(Bool.self, forKey: .savesOnMobile) ?? savesOnMobile
         clearsWatched = try c.decodeIfPresent(Bool.self, forKey: .clearsWatched) ?? clearsWatched

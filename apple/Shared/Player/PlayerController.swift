@@ -172,6 +172,9 @@ final class PlayerController: ObservableObject {
         #endif
         // Redraw the controls when picture in picture becomes available or starts.
         pipChanges = pip.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+        #if os(iOS)
+        pip.closed = { [weak self] in self?.windowClosed() }
+        #endif
     }
 
     private var monitorStarted = false
@@ -293,11 +296,36 @@ final class PlayerController: ObservableObject {
     }
     #endif
 
+    #if os(iOS)
+    private var awayTask: Task<Void, Never>?
+    /// The app has left the screen while something plays. The small window takes over when somebody does something else on the phone, but not
+    /// when it's locked, nor where people have turned that off: then the sound goes on alone, if that's wanted, or all of it waits.
+    private func leaves() {
+        riggy.setAway(true)
+        // (The window takes a moment to be there.)
+        after(1.2) { c in if c.model?.settings.listens ?? true, c.riggy.isHeard { c.riggy.setAway(true, seen: false) } else { c.waits() } }
+    }
+    private func after(_ s: Double, _ act: @escaping @MainActor (PlayerController) -> Void) {
+        awayTask?.cancel()
+        awayTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(s * 1e9))
+            guard let self, !Task.isCancelled, self.riggy.isAway, !self.pip.active, !self.userPaused else { return }
+            act(self)
+        }
+    }
+    private func waits() { hiddenAt = hiddenAt ?? Date(); riggy.pause(); riggy.setBackgrounded(true) }
+    /// The small window is gone. If that didn't bring the app back, nobody wants to see it any more.
+    private func windowClosed() { if riggy.isAway { after(0.8) { $0.waits() } } }
+    #endif
+
     /// The app went to the background. Apple's player carries on in picture in picture; VLC can't
     /// show video there, so it pauses instead of playing sound on its own.
     func enteredBackground() {
         #if os(iOS)
-        if usingAlt && altKind == .riggy && pip.willContinueInBackground { return }
+        if usingAlt && altKind == .riggy {
+            if !userPaused, error == nil, pip.willContinueInBackground || model?.settings.listens ?? true { return leaves() }
+            if pip.active { return riggy.setAway(true) }
+        }
         hiddenAt = hiddenAt ?? Date()
         #endif
         if usingAlt { alt.pause(); alt.setBackgrounded(true); return }
@@ -306,6 +334,8 @@ final class PlayerController: ObservableObject {
 
     func enteredForeground() {
         #if os(iOS)
+        awayTask?.cancel()
+        if riggy.isAway { riggy.setAway(false) }
         let away = hiddenAt.map { Date().timeIntervalSince($0) } ?? 0
         hiddenAt = nil
         if resumesLater { resumesLater = false; if usingAlt { alt.setBackgrounded(false) }; return goesOn() }
@@ -1282,6 +1312,8 @@ final class PipState: NSObject, ObservableObject {
     @Published var possible = false
     @Published var active = false
     #if os(iOS)
+    /// The small window is gone.
+    var closed: (() -> Void)?
     private(set) var controller: AVPictureInPictureController?
     private var possibleObservation: NSKeyValueObservation?
 
@@ -1348,7 +1380,7 @@ extension PipState: AVPictureInPictureControllerDelegate {
     }
 
     func pictureInPictureControllerDidStopPictureInPicture(_ c: AVPictureInPictureController) {
-        DispatchQueue.main.async { self.active = false }
+        DispatchQueue.main.async { self.active = false; self.closed?() }
     }
 
     func pictureInPictureController(_ c: AVPictureInPictureController,

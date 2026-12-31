@@ -219,6 +219,10 @@ struct SettingsScreen: View {
                 Toggle("", isOn: Binding(get: { model.settings.evenSound }, set: { model.setEvenSound($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Even volume")
             }
             RowLine()
+            SettingRow(icon: "headphones", title: "Keep listening", detail: "Lock your \(phone), and the sound goes on. The picture is back when you are.") {
+                Toggle("", isOn: Binding(get: { model.settings.listens }, set: { model.setListens($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Keep listening")
+            }
+            RowLine()
             SettingRow(icon: "tv", title: "Open last channel", detail: "Like a television: what was on last is on again") {
                 Toggle("", isOn: Binding(get: { model.settings.openLast }, set: { model.setOpenLast($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Open last channel")
             }

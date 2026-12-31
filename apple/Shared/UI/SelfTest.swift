@@ -702,8 +702,13 @@ enum SelfTest {
         call(.ended, [AVAudioSessionInterruptionOptionKey: AVAudioSession.InterruptionOptions.shouldResume.rawValue]); await moving("and after it it goes on")
         player?.riggy.trip(); await sleep(4); await moving("the clock was stopped by something else"); check(player?.riggy.facts?.woken == 1, "it was set going again once (\(player?.riggy.facts?.woken ?? -1))")
         SoundTap.shared.listen(true); player?.riggy.loseSound(); await moving("iOS threw the sound away")
-        player?.enteredBackground(); await sleep(3); check(player?.playing == false, "it waits while the app isn't on the screen"); player?.enteredForeground(); await moving("back after a moment")
+        model.setListens(false); player?.enteredBackground(); await sleep(3); check(player?.playing == false, "it waits while the app isn't on the screen"); player?.enteredForeground(); await moving("back after a moment")
         player?.enteredBackground(); await sleep(17); player?.enteredForeground(); await moving("back after a while")
+        // The phone is locked: only the sound.
+        model.setListens(true); player?.enteredBackground(); await sleep(3); let still = player?.riggy.facts?.shown ?? 0, heard = player?.riggy.timeMs ?? 0; SoundTap.shared.fresh(); await sleep(6)
+        let ear = SoundTap.shared.heard(tone: 440); check(player?.playing == true && player?.riggy.facts?.shown == still && (player?.riggy.timeMs ?? 0) - heard > 5000 && ear.top > 0.05, "locked, it's heard and no pictures are made (+\((player?.riggy.timeMs ?? 0) - heard) ms, \(String(format: "%.2f", ear.top)) loud)")
+        player?.next(); await sleep(8); check(player?.playing == true && player?.riggy.hasVideo == false, "the next channel too")
+        player?.enteredForeground(); await moving("opened again"); check(player?.riggy.facts?.stops == 0 && player?.riggy.hasVideo == true, "with its picture, and it never stopped"); player?.previous(); await moving("and back to the first")
         for i in 1...3 { player?.next(); await moving("next channel \(i)") }
         for _ in 0..<7 { player?.next(); await sleep(0.15) }
         check(player?.index == 10, "seven quick presses end on the right channel")
