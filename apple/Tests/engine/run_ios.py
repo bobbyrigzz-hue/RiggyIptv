@@ -2,7 +2,7 @@
 """Runs the app in the simulator: run_ios.py APP BASE_URL OUT_DIR SET [SET …] [--names home,live] [--ios 18]
 What it prints goes to run.log; the pictures go to OUT_DIR.
 Sets: test (the self test), damaged (only its part about damaged channels), downloads, lighter (a channel that comes in too slowly), following (the next episode of a series), simple (the Simple list look), away (another app is used meanwhile), closed (the app is ended in the middle of them), perf (a very large playlist), rows (only what the rows of the lists cost), phone (or a third of it: one, two, three), wide, ipad, box, list, ipadbox, ipadlist, ipadwide (pictures of every screen; box and list are the other two looks),
-films (Home, a film's page and the Classic box's row, filmed), opening (the opening, stopped at a few points),
+touch (a finger on the glass: taps, holds, swipes), films (Home, a film's page and the Classic box's row, filmed), opening (the opening, stopped at a few points),
 big (pictures with a very large, untidy playlist), small (the screens with most on them, on the smallest phone)."""
 import concurrent.futures, json, os, re, subprocess, sys, time, urllib.request
 app, base, out = sys.argv[1:4]
@@ -187,6 +187,31 @@ def closed(u):
     bad += written(u, "-selfTest", "selftest.txt", "-testOnly", "returning", wait=20, keep=True)
     diary(u); fresh(u)
     return bad
+def touch(u):
+    """A finger on the glass, by Apple's own means (see Tests/touch)."""
+    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "touch"); d = "/tmp/touch"
+    subprocess.run(["rm", "-rf", d]); subprocess.run(["cp", "-R", here, d], check=True)
+    gen = os.path.expanduser("~/tools/xcodegen/bin/xcodegen")
+    if not os.path.exists(gen):
+        os.makedirs(os.path.expanduser("~/tools"), exist_ok=True)
+        for _ in range(3):
+            if subprocess.run(["gh", "release", "download", "2.44.1", "-R", "yonaskolb/XcodeGen", "-p", "xcodegen.zip", "-D", "/tmp", "--clobber"], timeout=180).returncode == 0: break
+        subprocess.run(["unzip", "-qo", "/tmp/xcodegen.zip", "-d", os.path.expanduser("~/tools")], check=True)
+    print(sh(gen, "generate", "--spec", d + "/project.yml").strip()[-200:], flush=True)
+    f = os.path.join(out, "touch.txt"); failed = 0
+    env = dict(os.environ, TEST_RUNNER_BASE=base, TEST_RUNNER_OUT=out)
+    for big, tests in ((0, ["testSimpleList"]), (1, ["testFarSimple", "testFarModern", "testFarClassic"])):
+        urllib.request.urlopen(base + f"/_set?big={big}").read(); fresh(u); calm(240)
+        for t in tests:
+            before = open(f).read() if os.path.exists(f) else ""
+            try: r = subprocess.run(["xcodebuild", "test", "-project", d + "/Touch.xcodeproj", "-scheme", "Touch", "-destination", "id=" + u, "-derivedDataPath", "/tmp/touchdd", "-only-testing:Touch/Touch/" + t], capture_output=True, text=True, env=env, timeout=1500); said = r.stdout + r.stderr
+            except subprocess.TimeoutExpired as e: said = "too slow " + str(e.stdout or b"")[-3000:]
+            new = (open(f).read() if os.path.exists(f) else "")[len(before):].strip()
+            print(new or "FAIL  " + t + " said nothing", flush=True)
+            failed += len(re.findall(r"^FAIL", new, re.M)) + (not new)
+            if not new or "FAIL" in new or "TEST FAILED" in said: print("\n".join([l for l in said.split("\n") if "error" in l or "Test Case" in l][-30:]), flush=True)
+    urllib.request.urlopen(base + "/_set?big=0").read(); fresh(u)
+    return failed
 def opening(u, name, screen):
     """The opening, stopped at a few points: with nothing saved (full), then with everything saved (quick)."""
     for run, stops in (("full", (0.02, 0.3, 0.6, 0.9, 1.25, 1.6, 2.0)), ("quick", (0.4, 1.3))):
@@ -207,14 +232,15 @@ UPRIGHT = ["home", "home2", "live", "dock", "guide", "card", "catchup", "movies"
 SIDEWAYS = ["home-wide", "dock-wide", "live-wide", "slow-wide", "guide-wide", "movies-wide", "movie-wide", "show-wide", "search-wide", "settings-wide", "filmplayer-wide", "details-wide", "lips-wide", "sending-wide"]
 LIST = ["home", "live", "dock", "insidedock", "stage", "inside", "movies", "films", "filmpage", "filmbelow", "look", "looknone", "lookchannels", "typing", "guide", "catchup", "favourites", "downloads", "search", "settings", "settings2", "playlists", "recordings", "mini", "stageerror", "player", "home-wide", "live-wide", "insidedock-wide", "films-wide", "player-wide"]
 failed = 0
-if set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "simple", "away", "closed", "perf", "rows", "phone", "one", "two", "three", "wide", "box", "list", "films", "opening", "big", "small"}:
+if set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "simple", "away", "closed", "perf", "rows", "touch", "phone", "one", "two", "three", "wide", "box", "list", "films", "opening", "big", "small"}:
     # The tall screens on an ordinary phone, the rest on the largest.
-    u = boot(newest("iPhone SE (3rd generation)", "iPhone 16e", "iPhone 17e") if "small" in SETS else newest("iPhone 17 Pro", "iPhone 16 Pro", "iPhone 17") if set(SETS) & {"phone", "one", "two", "three", "big", "list"} else newest("iPhone 17 Pro Max", "iPhone 16 Pro Max"))
+    u = boot(newest("iPhone SE (3rd generation)", "iPhone 16e", "iPhone 17e") if "small" in SETS else newest("iPhone 17 Pro", "iPhone 16 Pro", "iPhone 17") if set(SETS) & {"phone", "one", "two", "three", "big", "list", "touch"} else newest("iPhone 17 Pro Max", "iPhone 16 Pro Max"))
     if "test" in SETS: failed += written(u, "-selfTest", "selftest.txt")
     for part in ("damaged", "downloads", "lighter", "following", "simple"):
         if part in SETS: failed += written(u, "-selfTest", "selftest.txt", "-testOnly", part)
     if "away" in SETS: failed += away(u)
     if "closed" in SETS: failed += closed(u)
+    if "touch" in SETS: failed += touch(u)
     if set(SETS) & {"perf", "rows", "big", "small"}:
         # The very large lists are written before anyone asks for them.
         q = "/player_api.php?username=u&password=p&action="

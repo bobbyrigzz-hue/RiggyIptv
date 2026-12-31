@@ -1,0 +1,21 @@
+# A finger on the glass: taps, holds, swipes and scrolls in the app that's installed on the simulated phone (see run_ios.py, set "touch").
+# It's a project of its own, so that the app's has nothing in it that doesn't go to the App Store.
+name: Touch
+options:
+  deploymentTarget: { iOS: "16.0" }
+settings:
+  base: { SWIFT_VERSION: "5.0" }
+targets:
+  Touch:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Touch.swift]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.riggyiptv.touch
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
+schemes:
+  Touch:
+    build: { targets: { Touch: [test] } }
+    test: { targets: [Touch] }
