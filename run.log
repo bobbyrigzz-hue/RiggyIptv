@@ -7,3 +7,5 @@ get_vod_streams 18619 KB 2.2 s
 get_series 5242 KB 0.2 s
 p 18509 KB 2.3 s
 0 0 KB 0.0 s
+load 37 90 58 | 19.1 diagnosticd, 11.6 diagnosticd, 8.7 apsd, 8.3 provjobd1405585435, 1.2 securityd, 0.7 RiggyIPTV, 0.4 trustd, 0.4 logd, 0.1 notifyd, 0.1 SpringBoard, 0.1 configd_sim, 0.1 mDNSResponder, 0.0 MTLCompilerService, 0.0 MTLCompilerService
+calm after 107 s, load 29
