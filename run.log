@@ -5,3 +5,4 @@ load 162 260 165 | 90.3 diagnosticd, 60.9 apsd, 47.1 diagnosticd, 25.5 trustd, 2
 load 57 199 151 | 94.1 diagnosticd, 59.1 apsd, 56.6 amsengagementd, 54.0 diagnosticd, 38.2 provjobd1706585557, 5.3 trustd, 2.8 securityd, 2.5 identityservicesd, 2.2 logd, 1.9 notifyd, 1.6 RiggyIPTV, 1.5 cfprefsd, 1.3 runningboardd, 1.1 mDNSResponder
 calm after 235 s, load 28
 phone-home 14.1 s 
+phone-dock 36.0 s 
