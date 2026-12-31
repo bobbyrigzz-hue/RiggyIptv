@@ -231,9 +231,10 @@ def update(u):
     bad += written(u, "-selfTest", "selftest.txt", "-testOnly", "updated", wait=20, keep=True)
     f = os.path.join(container(u), "kept-new.json")
     b = json.load(open(f)) if os.path.exists(f) else {}
-    # (Its parts come in any order.)
+    # (Its parts come in any order. And the pretend provider's subscription always ends ninety days from now.)
     for x in (a, b):
         if x.get("phone"): x["phone"] = json.loads(x["phone"])
+        for p in x.get("playlists", []): p.pop("expiresAt", None)
     gone = lost(a, b)
     for l in gone: print("FAIL  lost:", l, flush=True)
     print("everything that was kept is the same:" if not gone else "of what was kept:", {k: len(v) if isinstance(v, (list, dict)) else v for k, v in a.items() if k != "phone"}, flush=True)
