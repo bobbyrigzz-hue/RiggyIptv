@@ -35,3 +35,12 @@ ok    carry on (3.1 s, clock +1499 ms)
 ok    with what was on last
 ok    the Search page is open
 GO
+ok    a film from the iPhone's search opens its page
+GO
+ok    which plays (1.0 s, clock +1997 ms)
+ok    and gives way to the player
+ok    a channel (1.1 s, clock +1505 ms)
+ok    without a television the picture is on the phone
+ok    it's on the television
+ok    on the way there: it goes on, clock +3116 ms, 0 stops
+GO
