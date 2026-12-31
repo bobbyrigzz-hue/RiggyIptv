@@ -29,7 +29,7 @@ jobs:
           keytool -genkeypair -keystore /tmp/check.jks -storepass check123 -alias check -keyalg RSA -validity 9 -dname CN=check
           mkdir -p /tmp/apks /tmp/got; S="$ANDROID_HOME/build-tools/35.0.0/apksigner sign --ks /tmp/check.jks --ks-pass pass:check123"
           $S --out /tmp/apks/new.apk app/build/outputs/apk/release/app-release-unsigned.apk
-          for v in v1.1.0-build124 v2.2.7-build250 v2.3.0-build305 v2.4.0-build328; do
+          for v in v1.1.0-build124 v2.2.7-build250 v2.5.1-build374 v2.7.0-build435; do
             gh release download $v -R $GITHUB_REPOSITORY -p RiggyIPTV.apk -O /tmp/got/$v.apk
             $ANDROID_HOME/build-tools/35.0.0/apksigner verify --print-certs /tmp/got/$v.apk | grep SHA-256 | head -1
             $S --out /tmp/apks/${v%-*}.apk /tmp/got/$v.apk
@@ -56,7 +56,7 @@ jobs:
           profile: tv_1080p
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: python3 screenshots/update_test.py /tmp/update /tmp/apks/new.apk /tmp/apks/v2.4.0.apk /tmp/apks/v2.3.0.apk /tmp/apks/v2.2.7.apk /tmp/apks/v1.1.0.apk
+          script: python3 screenshots/update_test.py /tmp/update /tmp/apks/new.apk /tmp/apks/v2.7.0.apk /tmp/apks/v2.5.1.apk /tmp/apks/v2.2.7.apk /tmp/apks/v1.1.0.apk
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "tv-update-${{ matrix.api }}", path: /tmp/update }
