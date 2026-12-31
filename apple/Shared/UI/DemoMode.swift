@@ -115,6 +115,10 @@ struct DemoScreenRunner: ViewModifier {
     }
     #endif
 
+    #if os(iOS)
+    @MainActor private func tvWindow(front: Bool) { Television.shared.pretend(true, front: front) }
+    #endif
+
     @MainActor private func watch(_ c: Channel?) { if let c, let lib = model.live.value { model.playChannel(c, context: lib.channels) } }
 
     /// Goes to a screen the way a person would.
@@ -218,6 +222,17 @@ struct DemoScreenRunner: ViewModifier {
             if screen == "stageerror" { model.section = .live; await Self.rest(1) }
             if var c = first { c.ref.id = "99"; c.name = "Skyline Weather"; watch(c); model.playerMini = screen == "stageerror" }
         case "filmplayer": if let m = model.movies.value?.movies.first { model.playMovie(m) }
+        #if os(iOS)
+        // With a television: the phone as the remote, and what's on the television itself (tv…).
+        case "remote", "remotedock", "remotemini", "remotestage", "tvlive": tvWindow(front: screen == "tvlive")
+            if screen == "remotedock" || screen == "remotestage" { model.section = .live; await Self.rest(1.5) }
+            watch(scenic)
+            if screen == "remotemini" { model.section = .movies }
+            if screen != "remote", screen != "tvlive" { await Self.rest(1); model.playerMini = true }
+        case "remotefilm", "tvfilm": tvWindow(front: screen == "tvfilm"); if let m = model.movies.value?.movies.first { model.playMovie(m) }
+            await Self.rest(12); if screen == "tvfilm" { SelfTest.player?.togglePause() }
+        case "tvhelp": watch(scenic); await Self.rest(3); NotificationCenter.default.post(name: .demoTap, object: "tvhelp")
+        #endif
         default: model.section = .home
         }
         #if os(iOS)
@@ -262,6 +277,7 @@ struct DemoScreenRunner: ViewModifier {
                         model.choosingLands = false; if model.lands != nil { model.setLands(nil) }
                         model.sending = nil; model.sorting = false; model.channelPage = nil; movie = nil; show = nil; form = false; model.toast = nil; model.section = .home
                         #if os(iOS)
+                        Television.shared.pretend(false)
                         NotificationCenter.default.post(name: UIResponder.keyboardWillHideNotification, object: nil)
                         #endif
                     }
@@ -281,7 +297,7 @@ struct DemoScreenRunner: ViewModifier {
                     await present(screen)
                     if screen == "opening" { try? Data(name.utf8).write(to: marker); return }
                     // Give pictures and video time to appear, then tell the screenshot script it can shoot.
-                    await Self.rest(["player", "playerup", "dock", "insidedock", "filmplayer", "mini"].contains(screen) ? 12 : loaded ? 3.5 : 6)
+                    await Self.rest(["player", "playerup", "dock", "insidedock", "filmplayer", "mini", "remote", "remotedock", "remotemini", "remotestage"].contains(screen) ? 12 : loaded ? 3.5 : 6)
                     if screen == "error" || screen == "stageerror" { await Self.rest(26) }
                     loaded = true
                     try? Data(name.utf8).write(to: marker)

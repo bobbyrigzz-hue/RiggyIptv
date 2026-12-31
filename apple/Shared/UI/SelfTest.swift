@@ -391,6 +391,47 @@ enum SelfTest {
         model.setPlayerEngine(.riggy); model.closePlayer(); await set("limit=1&linger=1")
     }
 
+    /// The phone's screen is on a television: the picture goes there and comes back, and nothing stops because of it.
+    private static func television(_ model: AppModel, _ chans: [Channel], _ films: [Movie]) async {
+        let tv = Television.shared
+        func here() -> Bool { player.map { $0.riggy.view.window != nil && !tv.showsPicture && tv.player == nil } ?? false }
+        func there() -> Bool { tv.showsPicture && tv.player === player }
+        /// It goes on by itself: the clock runs, and nobody had to wait.
+        func goesOn(_ what: String) async {
+            let x = player?.riggy.timeMs ?? 0, stops = player?.riggy.facts?.stops ?? 0; await sleep(3)
+            let went = (player?.riggy.timeMs ?? 0) - x
+            check(went > 2300 && went < 4200 && player?.buffering == false && player?.riggy.facts?.stops == stops, "\(what): it goes on, clock +\(went) ms, \((player?.riggy.facts?.stops ?? 0) - stops) stops")
+        }
+        _ = try? await Http.data(server! + "/_reset")
+        model.setFillsTv(true)
+        model.playChannel(chans[1], context: chans); await moving("a channel"); await sleep(3)
+        check(here(), "without a television the picture is on the phone")
+        tv.pretend(true); await sleep(0.3); check(there(), "it's on the television"); await goesOn("on the way there"); note("GO"); await sleep(4)
+        player?.next(); await moving("the next channel"); check(there(), "the next channel is there too")
+        model.playerMini = true; await sleep(1); check(there(), "also while the phone shows something else"); await goesOn("while the phone shows something else"); note("GO"); await sleep(4)
+        model.playerMini = false; await sleep(1)
+        player?.togglePause(); await sleep(2); check(player?.playing == false && there(), "it stands still"); player?.togglePause(); await moving("and goes on")
+        tv.pretend(false); await sleep(0.3); check(here(), "without the television the picture is back on the phone"); await goesOn("on the way back"); note("GO"); await sleep(4)
+        // While it stands still.
+        player?.togglePause(); await sleep(1); tv.pretend(true); await sleep(1.5); check(there() && player?.playing == false, "it goes there while it stands still"); note("GO"); await sleep(4)
+        player?.togglePause(); await moving("and plays there")
+        // A film, with skips; and one after the other.
+        if let f = films.first(where: { $0.ref.ext == "mkv" }) ?? films.first, let g = films.first(where: { $0.ref.key != f.ref.key }) {
+            model.playMovie(f); await moving("a film"); check(there(), "a film goes there at once")
+            player?.seek(toFraction: 0.5); await moving("a skip in it"); check(there(), "and stays there")
+            tv.pretend(false); await sleep(0.3); check(here(), "the film comes back"); await goesOn("the film")
+            tv.pretend(true); await sleep(0.3); model.playMovie(g); await moving("another film"); check(there(), "another film is there too")
+        }
+        model.setFillsTv(false); await sleep(1.2); check(here(), "when it isn't wanted there it's on the phone")
+        model.setFillsTv(true); await sleep(1); check(there(), "and there again when it is")
+        model.closePlayer(); await sleep(2); check(tv.player == nil && !tv.showsPicture, "with nothing on, the television shows the phone")
+        model.playChannel(chans[0], context: chans); await moving("a channel again"); check(there(), "and is filled again")
+        model.closePlayer(); tv.pretend(false); await sleep(1)
+        struct Told: Decodable { var refused: Int }
+        let t = (try? await Http.data(server! + "/_stats")).flatMap { try? JSONDecoder().decode(Told.self, from: $0) }
+        check(t?.refused == 0, "the provider had to refuse nothing (\(t?.refused ?? -1))")
+    }
+
     /// The version that's in the App Store was used for a while, and this one was installed over it (see `update` in Tests/engine/run_ios.py).
     private static func updated(_ model: AppModel) async {
         Belongings(model).write("kept-new.json")
@@ -474,7 +515,8 @@ enum SelfTest {
         if DemoMode.value("-testOnly") == "following" { await following(model); over(); return }
         if DemoMode.value("-testOnly") == "hls" { await inPieces(model, chans); over(); return }
         if DemoMode.value("-testOnly") == "simple" { await simple(model, chans, films); over(); return }
-        if DemoMode.value("-testOnly") == "more" { await sizes(model, films); await lands(model); over(); return }
+        if DemoMode.value("-testOnly") == "more" { await sizes(model, films); await lands(model); await television(model, chans, films); over(); return }
+        if DemoMode.value("-testOnly") == "television" { await television(model, chans, films); over(); return }
         if DemoMode.value("-testOnly") == "leaving" { await leaving(model, films); over(); return }
         if DemoMode.value("-testOnly") == "away" { await away(model, films); over(); return }
         if DemoMode.value("-testOnly") == "downloads" {

@@ -10,6 +10,8 @@ struct StageControls: View {
     let channel: Channel?
     /// Made small to leave room for the keyboard.
     let small: Bool
+    /// The picture is on a television: there's nothing here that they'd be in the way of.
+    var stays = false
     let play: (ChannelVersion) -> Void
     let open: () -> Void, close: () -> Void
     @State private var lit = true
@@ -33,6 +35,7 @@ struct StageControls: View {
             }
         }
         .onAppear { light() }
+        .onChange(of: stays) { _ in light() }
         .onChange(of: c.current?.id) { _ in light() }
         .onChange(of: c.playing) { on in if on { light(again: false) } }
         .onChange(of: c.buffering) { on in if !on { light(again: false) } }
@@ -48,7 +51,7 @@ struct StageControls: View {
         touches += 1
         let now = touches
         DispatchQueue.main.asyncAfter(deadline: .now() + 3.6) {
-            guard touches == now, c.playing, !c.buffering else { return }
+            guard touches == now, c.playing, !c.buffering, !stays else { return }
             withAnimation(.easeOut(duration: 0.3)) { lit = false }
         }
     }

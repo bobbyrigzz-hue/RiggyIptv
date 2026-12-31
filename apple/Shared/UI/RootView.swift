@@ -39,7 +39,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     func application(_ application: UIApplication, configurationForConnecting session: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
         if let i = options.shortcutItem { SceneDelegate.waiting = i.type }
         let c = UISceneConfiguration(name: nil, sessionRole: session.role)
-        c.delegateClass = SceneDelegate.self
+        c.delegateClass = session.role == .windowExternalDisplayNonInteractive ? TvSceneDelegate.self : SceneDelegate.self
         return c
     }
 
@@ -129,6 +129,7 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: .riggyOpenChannel)) { _ in openReminderChannel() }
         .onAppear { openReminderChannel() }
         .modifier(Shortcuts())
+        .onAppear { DispatchQueue.main.async { Television.shared.meet(model) } }
         .onOpenURL { model.opened($0) }
         .sheet(item: $model.sending) { SendSheet(tv: $0.tv).environmentObject(model) }
         .sheet(isPresented: $model.sorting) { SortSheet().environmentObject(model) }

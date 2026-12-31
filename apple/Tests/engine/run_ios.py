@@ -2,6 +2,7 @@
 """Runs the app in the simulator: run_ios.py APP BASE_URL OUT_DIR SET [SET …] [--names home,live] [--ios 18] [--old OLD_APP]
 What it prints goes to run.log; the pictures go to OUT_DIR.
 Sets: test (the self test), damaged (only its part about damaged channels), downloads, lighter (a channel that comes in too slowly), following (the next episode of a series), hls (channels in pieces), simple (the Simple list look), away (another app is used meanwhile), closed (the app is ended in the middle of them), update (OLD_APP, the version that's in the App Store, is used for a while, and then the new one is installed over it), perf (a very large playlist), rows (only what the rows of the lists cost), phone (or a third of it: one, two, three), wide, ipad, box, list, ipadbox, ipadlist, ipadwide (pictures of every screen; box and list are the other two looks),
+more (sizes, countries, a television), television (only that), remote (pictures of it), tv (a real one, as far as the simulator has them),
 touch (a finger on the glass: taps, holds, swipes; touchfar: only its part far down in a list, touchmore: only a film and the menu), films (Home, a film's page and the Classic box's row, filmed), opening (the opening, stopped at a few points),
 big (pictures with a very large, untidy playlist), small (the screens with most on them, on the smallest phone)."""
 import concurrent.futures, json, os, re, subprocess, sys, time, urllib.request
@@ -338,11 +339,11 @@ UPRIGHT = ["home", "home2", "live", "dock", "guide", "card", "catchup", "movies"
 SIDEWAYS = ["home-wide", "dock-wide", "live-wide", "slow-wide", "guide-wide", "movies-wide", "movie-wide", "show-wide", "search-wide", "settings-wide", "filmplayer-wide", "details-wide", "lips-wide", "sending-wide"]
 LIST = ["home", "live", "dock", "insidedock", "stage", "inside", "movies", "films", "filmpage", "filmbelow", "look", "looknone", "lookchannels", "typing", "guide", "catchup", "favourites", "downloads", "search", "settings", "settings2", "playlists", "recordings", "mini", "stageerror", "player", "home-wide", "live-wide", "insidedock-wide", "films-wide", "player-wide"]
 failed = 0
-if set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "hls", "simple", "more", "tv", "away", "closed", "update", "perf", "rows", "touch", "touchfar", "touchmore", "phone", "one", "two", "three", "wide", "box", "list", "films", "opening", "big", "small"}:
+if set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "hls", "simple", "more", "television", "remote", "tv", "away", "closed", "update", "perf", "rows", "touch", "touchfar", "touchmore", "phone", "one", "two", "three", "wide", "box", "list", "films", "opening", "big", "small"}:
     # The tall screens on an ordinary phone, the rest on the largest.
-    u = boot(newest("iPhone SE (3rd generation)", "iPhone 16e", "iPhone 17e") if "small" in SETS else newest("iPhone 17 Pro", "iPhone 16 Pro", "iPhone 17") if set(SETS) & {"phone", "one", "two", "three", "big", "list", "touch", "touchfar", "touchmore"} else newest("iPhone 17 Pro Max", "iPhone 16 Pro Max"))
+    u = boot(newest("iPhone SE (3rd generation)", "iPhone 16e", "iPhone 17e") if "small" in SETS else newest("iPhone 17 Pro", "iPhone 16 Pro", "iPhone 17") if set(SETS) & {"phone", "one", "two", "three", "big", "list", "remote", "touch", "touchfar", "touchmore"} else newest("iPhone 17 Pro Max", "iPhone 16 Pro Max"))
     if "test" in SETS: failed += written(u, "-selfTest", "selftest.txt")
-    for part in ("damaged", "downloads", "lighter", "following", "hls", "simple", "more"):
+    for part in ("damaged", "downloads", "lighter", "following", "hls", "simple", "more", "television"):
         if part in SETS: failed += written(u, "-selfTest", "selftest.txt", "-testOnly", part, go=pictures(u, part))
     if "tv" in SETS: failed += onTv(u)
     if "away" in SETS: failed += away(u)
@@ -377,6 +378,11 @@ if set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "hls", "
     if "wide" in SETS: screens(u, SIDEWAYS, "phone-")
     if "box" in SETS: screens(u, ["home", "live", "dock", "categories", "keypad", "movies", "settings", "player", "home-wide", "live-wide", "dock-wide", "keypad-wide", "movies-wide"], "box-", "-demoLayout", "classic")
     if "list" in SETS: screens(u, LIST, "list-", "-demoLayout", "list")
+    if "remote" in SETS:
+        # The phone while the picture is on a television, and what's on the television.
+        screens(u, ["remote", "remotefilm", "remotedock", "remotemini", "tvhelp", "tvlive-wide", "tvfilm-wide", "remote-wide", "remotefilm-wide", "remotedock-wide"], "phone-")
+        screens(u, ["remotestage", "remote"], "list-", "-demoLayout", "list")
+        screens(u, ["remote", "remotedock-wide"], "box-", "-demoLayout", "classic")
     if "films" in SETS:
         film(u, "film-home", 16, 0, "-demoServer", base, "-demoScreen", "home")
         film(u, "film-movie", 16, 0, "-demoServer", base, "-demoScreen", "movie")

@@ -92,6 +92,8 @@ final class PlayerController: ObservableObject {
     private var busySince: Date?
     /// Set while watching a live channel from earlier (paused or started over); "Go live" returns.
     @Published private(set) var behindLive = false
+    /// Counts the skips to another place.
+    @Published private(set) var jumps = 0
     /// Called when the sleep timer stops playback.
     var onSleep: (() -> Void)?
     /// Called when a film, a recording or the last episode has come to its end.
@@ -276,6 +278,14 @@ final class PlayerController: ObservableObject {
         if let o = avEndObserver { NotificationCenter.default.removeObserver(o); avEndObserver = nil }
         avEnded = false
     }
+
+    #if os(iOS)
+    /// Its picture has gone to the television, or has come back from there (see Television).
+    func changedScreen(outside: Bool) {
+        pip.outside = outside
+        if usingAlt && altKind == .riggy { riggy.moved() }
+    }
+    #endif
 
     /// The app went to the background. Apple's player carries on in picture in picture; VLC can't
     /// show video there, so it pauses instead of playing sound on its own.
@@ -663,6 +673,7 @@ final class PlayerController: ObservableObject {
 
     func seek(bySeconds s: Int) {
         guard canSeek else { return }
+        jumps += 1
         if isCatchup {
             // Always move at least one whole minute the way that was asked.
             let here = positionMs / 60_000
@@ -677,6 +688,7 @@ final class PlayerController: ObservableObject {
 
     func seek(toFraction f: Double) {
         guard canSeek else { return }
+        jumps += 1
         let target = Int(Double(durationMs) * max(0, min(1, f)))
         if isCatchup { jumpCatchup(toMinute: target / 60_000); return }
         seekEngine(toMs: min(target, durationMs - 1000))
@@ -1298,16 +1310,19 @@ final class PipState: NSObject, ObservableObject {
         refresh()
     }
 
+    /// The picture is on a television: there's nothing on the phone that could shrink to a small window.
+    var outside = false { didSet { if outside != oldValue { refresh() } } }
+
     private func refresh() {
         // Only the picture in use may start picture in picture by itself when leaving the app.
-        controller?.canStartPictureInPictureAutomaticallyFromInline = !useSample
-        sampleController?.canStartPictureInPictureAutomaticallyFromInline = useSample
-        let p = useSample ? samplePossible : avPossible
+        controller?.canStartPictureInPictureAutomaticallyFromInline = !useSample && !outside
+        sampleController?.canStartPictureInPictureAutomaticallyFromInline = useSample && !outside
+        let p = !outside && (useSample ? samplePossible : avPossible)
         if possible != p { possible = p }
     }
 
     /// Picture in picture would take over when the app goes to the background.
-    var willContinueInBackground: Bool { active || (useSample && samplePossible) }
+    var willContinueInBackground: Bool { active || (useSample && samplePossible && !outside) }
 
     func invalidate() { sampleController?.invalidatePlaybackState() }
 

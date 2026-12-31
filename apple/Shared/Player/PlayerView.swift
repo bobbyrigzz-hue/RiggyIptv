@@ -22,6 +22,20 @@ struct VideoSurface: UIViewRepresentable {
 }
 
 #if os(iOS)
+/// Where our engine's picture is. There can be one place on the phone and one on a television: whoever asks last has it.
+final class PictureSeat: UIView {
+    func take(_ v: UIView) {
+        guard v.superview !== self else { return }
+        v.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        v.frame = bounds
+        addSubview(v)
+    }
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        for v in subviews where v.frame != bounds { v.frame = bounds }
+    }
+}
+
 /// The RiggyIPTV engine's picture; it follows the view's size by itself.
 struct RiggySurface: UIViewRepresentable {
     let engine: RiggyEngine
@@ -29,11 +43,17 @@ struct RiggySurface: UIViewRepresentable {
     var fill = false
     /// Lets what's behind show where the picture leaves room.
     var clear = false
-    func makeUIView(context: Context) -> UIView {
+    /// The picture is somewhere else.
+    var away = false
+    func makeUIView(context: Context) -> PictureSeat {
         pip.attachSample(engine.view.displayLayer, playback: engine.pipPlayback)
-        return engine.view
+        let s = PictureSeat()
+        if !away { s.take(engine.view) }
+        return s
     }
-    func updateUIView(_ uiView: UIView, context: Context) {
+    func updateUIView(_ s: PictureSeat, context: Context) {
+        guard !away else { return }
+        s.take(engine.view)
         let gravity: AVLayerVideoGravity = fill ? .resizeAspectFill : .resizeAspect
         if engine.view.displayLayer.videoGravity != gravity { engine.view.displayLayer.videoGravity = gravity }
         engine.view.backgroundColor = clear ? .clear : .black
@@ -77,6 +97,8 @@ struct AVSurface: UIViewRepresentable {
     let player: AVPlayer
     let pip: PipState
     var fill = false
+    /// The picture is somewhere else.
+    var away = false
 
     final class LayerView: UIView {
         override class var layerClass: AnyClass { AVPlayerLayer.self }
@@ -86,14 +108,15 @@ struct AVSurface: UIViewRepresentable {
     func makeUIView(context: Context) -> LayerView {
         let v = LayerView()
         v.backgroundColor = .black
-        v.playerLayer.player = player
+        v.playerLayer.player = away ? nil : player
         v.playerLayer.videoGravity = .resizeAspect
         pip.attach(v.playerLayer)
         return v
     }
 
     func updateUIView(_ uiView: LayerView, context: Context) {
-        if uiView.playerLayer.player !== player { uiView.playerLayer.player = player }
+        let p = away ? nil : player
+        if uiView.playerLayer.player !== p { uiView.playerLayer.player = p }
         let gravity: AVLayerVideoGravity = fill ? .resizeAspectFill : .resizeAspect
         if uiView.playerLayer.videoGravity != gravity { uiView.playerLayer.videoGravity = gravity }
     }
@@ -118,6 +141,11 @@ struct PlayerView: View {
 
     #if os(iOS)
     private var mini: Bool { model.playerMini }
+    @ObservedObject private var tv = Television.shared
+    /// The picture is on a television, and this is the remote.
+    private var away: Bool { tv.player === c }
+    /// How it gets there is being explained.
+    @State private var tvHelp = false
     @State private var corner = UnitPoint.bottomTrailing
     @State private var drag = CGSize.zero
     /// Just changed channel with the controls away: its name shows for a moment.
@@ -148,7 +176,7 @@ struct PlayerView: View {
                 .frame(width: w, height: h)
                 .clipShape(PlayerClip(mini: mini, radius: dock.map { $0.width > g.size.width - 2 ? 0 : 15 } ?? 16))
                 .overlay {
-                    if mini, onTop, let dock { StageControls(c: c, channel: channel, small: dock.width < 200, play: play, open: { setMini(false) }, close: close) }
+                    if mini, onTop, let dock { StageControls(c: c, channel: channel, small: dock.width < 200, stays: away, play: play, open: { setMini(false) }, close: close) }
                     else if mini { miniControls(g.size, docked: dock != nil) }
                 }
                 .overlay {
@@ -162,6 +190,13 @@ struct PlayerView: View {
         }
         .accessibilityAddTraits(mini ? [] : .isModal)
         .modifier(TellsNowPlaying(c: c))
+        .modifier(GoesToTv(c: c))
+        .modifier(Rests(on: away && !mini && c.error == nil))
+        .onChange(of: away) { _ in showControls() }
+        .onChange(of: scrub) { if away { tv.scrub = $0 } }
+        // The buttons are all there is on the remote: they're back when what was over them is gone.
+        .onChange(of: showChannels || lips) { if !$0, away { showControls() } }
+        .sheet(isPresented: $tvHelp) { TvHelp().environmentObject(model) }
         .task(id: c.current?.id) { await c.findEpisodes() }
         .sheet(isPresented: $showKeypad) {
             let near = model.liveChannelsForPanel(channel?.group)
@@ -176,12 +211,13 @@ struct PlayerView: View {
         .onReceive(NotificationCenter.default.publisher(for: .demoTap)) { n in
             if ["stage", "film"].contains(n.object as? String) { return }
             if n.object as? String == "details" { details = true } else if n.object as? String == "lips" { c.moveSound(by: 150, everything: false); lips = true; controlsVisible = false }
+            else if n.object as? String == "tvhelp" { tvHelp = true }
             else if n.object as? String == "slow" { c.pretendStruggle(); controlsVisible = false } else { showChannels = true; controlsVisible = false }
         }
         #endif
         .onChange(of: c.current?.id) { _ in
             lips = false
-            guard c.isLive, !mini, !controlsVisible else { return }
+            guard c.isLive, !mini, !controlsVisible, !away else { return }
             zaps += 1
             let now = zaps
             withAnimation(.spring(response: 0.36, dampingFraction: 0.9)) { zapped = true }
@@ -283,10 +319,10 @@ struct PlayerView: View {
             }
             .ignoresSafeArea(edges: out)
             .clipped()
-            AVSurface(player: c.av, pip: c.pip, fill: c.fill).ignoresSafeArea(edges: out).opacity(c.usingAV ? 1 : 0).allowsHitTesting(false)
+            AVSurface(player: c.av, pip: c.pip, fill: c.fill, away: away).ignoresSafeArea(edges: out).opacity(c.usingAV && !away ? 1 : 0).allowsHitTesting(false)
             if c.usingAlt {
                 if c.altKind == .riggy {
-                    if !mini && !c.fill && model.settings.roomLight {
+                    if !mini && !c.fill && !away && model.settings.roomLight {
                         GeometryReader { g in
                             // An upright phone leaves room above and below the picture: that's lit by it.
                             let v = c.videoSize, w = g.size.width, h = v.width > 0 ? w * v.height / v.width : w * 9 / 16
@@ -294,13 +330,14 @@ struct PlayerView: View {
                         }
                         .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
                     }
-                    RiggySurface(engine: c.riggy, pip: c.pip, fill: c.fill && !mini, clear: !mini).ignoresSafeArea(edges: out).allowsHitTesting(false)
+                    RiggySurface(engine: c.riggy, pip: c.pip, fill: c.fill && !mini, clear: !mini, away: away).ignoresSafeArea(edges: out).allowsHitTesting(false)
                 } else {
                     MpvSurface(player: c.mpv).ignoresSafeArea(edges: out).allowsHitTesting(false)
                 }
             }
             // Until a film's first picture is there, its poster lights the room.
-            if !mini, !c.isLive, c.buffering, c.videoSize == .zero, c.error == nil, let art = c.current?.image, !art.isBlank {
+            if away { OnTheTv(c: c, channel: channel, mini: mini, buttons: mini && onTop).ignoresSafeArea(edges: out).allowsHitTesting(false).transition(.opacity) }
+            else if !mini, !c.isLive, c.buffering, c.videoSize == .zero, c.error == nil, let art = c.current?.image, !art.isBlank {
                 SoftPicture(url: art).opacity(0.55)
                     .overlay(RadialGradient(colors: [.clear, .black.opacity(0.75)], center: .center, startRadius: 60, endRadius: 520))
                     .ignoresSafeArea().transition(.opacity)
@@ -319,10 +356,10 @@ struct PlayerView: View {
                 .onPlayPauseCommand { c.togglePause(); showControls() }
             #else
             if !mini {
-                PlayerGestureLayer(c: c) { controlsVisible ? hideControls() : showControls() }
+                PlayerGestureLayer(c: c) { controlsVisible && !away ? hideControls() : showControls() }
                     .ignoresSafeArea()
             }
-            subtitles
+            if !away { subtitles }
             #endif
 
             if c.buffering && c.error == nil {
@@ -524,8 +561,9 @@ struct PlayerView: View {
                     .accessibilityElement(children: .combine).accessibilityLabel("Stops at \(Fmt.clock(Int(s.timeIntervalSince1970 * 1000), use24h: model.settings.use24h))")
             }
             HStack(spacing: 0) {
-                if c.usingAV { AirPlayButton().frame(width: 44, height: 44).accessibilityLabel("AirPlay") } else if c.fitsAirPlay {
-                    Button { Knock.light(); c.forAirPlay() } label: { topIcon("airplayvideo") }.buttonStyle(.plain).accessibilityLabel("AirPlay")
+                // What Apple's player can't play gets there with the whole screen.
+                if away {} else if c.usingAV { AirPlayButton().frame(width: 44, height: 44).accessibilityLabel("AirPlay") } else {
+                    Button { Knock.light(); if c.fitsAirPlay { c.forAirPlay() } else { hideTask?.cancel(); tvHelp = true } } label: { topIcon("airplayvideo") }.buttonStyle(.plain).accessibilityLabel(c.fitsAirPlay ? "AirPlay" : "Watch on your TV")
                 }
                 if (c.usingAV || (c.usingAlt && c.altKind == .riggy)) && c.pip.possible {
                     Button { Knock.light(); c.pip.start() } label: { topIcon("pip.enter") }.buttonStyle(.plain).accessibilityLabel("Picture in picture")
@@ -549,7 +587,8 @@ struct PlayerView: View {
         let name = ch.map { Tidy.channel($0.name).title } ?? Tidy.film(c.current?.title ?? "").title
         let sub = c.isLive ? (now == nil ? "" : name) : c.current?.subtitle ?? ""
         return HStack(spacing: 13) {
-            if let ch { LogoPlate(url: ch.logo, name: ch.name, size: big ? 52 : 44) }
+            // (On the remote it's there already, larger.)
+            if let ch, !(away && big) { LogoPlate(url: ch.logo, name: ch.name, size: big ? 52 : 44) }
             VStack(alignment: .leading, spacing: 3) {
                 Text(now?.title ?? name).font(.wide(big ? 19 : 16.5, .bold)).foregroundColor(.white).lineLimit(big ? 2 : 1).minimumScaleFactor(0.8)
                 HStack(spacing: 7) {
@@ -1004,6 +1043,9 @@ struct PlayerView: View {
         hideTask?.cancel()
         #if DEBUG
         if DemoMode.active { return }   // keep the controls on screen for the App Store pictures
+        #endif
+        #if os(iOS)
+        if away { return }
         #endif
         hideTask = Task {
             try? await Task.sleep(nanoseconds: 6_000_000_000)

@@ -372,6 +372,8 @@ struct AppSettings: Codable, Equatable {
     var tidyNames: Bool = true
     /// The picture that's playing lights the page around it.
     var roomLight: Bool = true
+    /// With the phone's screen on a television, what's watched fills it (see Television).
+    var fillsTv: Bool = true
     /// Loud and quiet channels are played equally loud (see Evener).
     var evenSound: Bool = false
     /// The app opens with the channel that was on last.
@@ -424,6 +426,7 @@ extension AppSettings {
         autoplayNext = try c.decodeIfPresent(Bool.self, forKey: .autoplayNext) ?? autoplayNext
         tidyNames = try c.decodeIfPresent(Bool.self, forKey: .tidyNames) ?? tidyNames
         roomLight = try c.decodeIfPresent(Bool.self, forKey: .roomLight) ?? roomLight
+        fillsTv = try c.decodeIfPresent(Bool.self, forKey: .fillsTv) ?? fillsTv
         evenSound = try c.decodeIfPresent(Bool.self, forKey: .evenSound) ?? evenSound
         openLast = try c.decodeIfPresent(Bool.self, forKey: .openLast) ?? openLast
         lanes = min(Lanes.most, max(0, try c.decodeIfPresent(Int.self, forKey: .lanes) ?? 0))

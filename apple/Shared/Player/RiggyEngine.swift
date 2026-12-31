@@ -281,6 +281,18 @@ final class RiggyEngine {
         if was { session?.cameBack(emptied: failed) }
     }
 
+    /// The picture is in another place now, on another screen perhaps. What it lost on the way is made again; and while it's paused no
+    /// new one would come.
+    func moved() {
+        func look(still: Bool) {
+            let failed = view.displayLayer.status == .failed
+            if failed { view.displayLayer.flush() }
+            if failed || still { session?.cameBack(emptied: true) }
+        }
+        look(still: paused)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in if self?.session != nil { look(still: false) } }
+    }
+
     var audioTracks: [Track] { session?.audioTracks ?? [] }
     var subtitleTracks: [Track] { (session?.subtitleTracks ?? []).map { Track(id: $0.id, name: $0.name, selected: $0.id == chosenSubtitle, language: $0.language, title: $0.title) } }
     func selectAudio(id: Int) { session?.selectAudio(stream: id) }
