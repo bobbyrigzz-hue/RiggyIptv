@@ -490,3 +490,25 @@ ok    saved packages open the same
 ok    hiding a package leaves its channels in their own category
 ok    an update that fails leaves everything as it was: Couldn't update, so what you had is still here. The server had a problem (HTTP 503). Try again in a moment.
 ok    the next update works: Up to date: 14 channels, 9 movies, 2 series
+ok    the guide moves an hour later at once
+ok    and that's kept
+ok    a newer guide is moved as well
+ok    recordings are asked for an hour later too: 2026-12-27:00-00
+ok    and back
+load 572 539 460 | 117.0 mediaanalysisd, 91.1 RiggyIPTV, 68.8 diagnosticd, 35.0 diagnosticd, 19.3 apsd, 13.2 notifyd, 8.4 coreaudiod, 6.4 provjobd21400552, 5.4 SimMetalHost, 3.7 backboardd, 2.6 diskimagesiod, 2.3 dasd, 1.5 trustd, 1.3   1.3 diskutil
+ok    a channel, the last one watched (3.0 s, clock +1484 ms)
+ok    it opens with the last channel
+      slow: provider said busy 16 times so far, 41 connections
+FAIL  and that plays (8.6 s, clock +0 ms, LATE, then +252 ms)   [thrown 1 woken 1 pos 8253 len 0 playing false buffering true alt true engine playing error - ]
+ok    the TV's code is shown
+ok    a playlist arrives at the TV as it was
+ok    and its favourites ([RiggyIPTV.ContentKind.live: ["3"], RiggyIPTV.ContentKind.movie: ["101"]])
+ok    favourites come along: Test TV came from your phone again, with its 2 favourites.
+ok    a link to a TV opens the page for sending
+ok    a film is found by its name
+ok    nothing is found where nothing is
+ok    an empty search shows everything
+ok    another page starts with everything
+      late 6 times: the Mac had too much to do
+done
+/dev/disk1s1   325Gi   179Gi   129Gi    59%    2.0M  1.4G    0%   /System/Volumes/Data
