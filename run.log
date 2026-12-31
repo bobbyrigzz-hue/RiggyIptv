@@ -69,3 +69,7 @@ ok    a channel whose sound comes much later than its picture (4.2 s, clock +144
 ok    a channel whose sound comes much later than its picture: 10.1 s went by in 11.0 s, 13.4 s of sound, 0 holes, 0.00 s too late
 ok    a channel that lost four seconds on its way (2.3 s, clock +1499 ms)
 ok    a channel that lost four seconds on its way: 14.6 s went by in 11.0 s, 14.0 s of sound, 1 holes, 0.00 s too late
+ok    a channel that plays in a loop (2.2 s, clock +1498 ms)
+ok    a channel that plays in a loop: 16.2 s went by in 16.2 s, 19.6 s of sound, 1 holes, 0.00 s too late
+ok    a damaged channel in HEVC (2.3 s, clock +1501 ms)
+STUCK at 2.96
