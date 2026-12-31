@@ -309,3 +309,9 @@ ok    shows it's behind live
 ok    go live (3.3 s, clock +1499 ms)
 ok    download waits while watching
 ok    watching isn't disturbed by the download (0.8 s, clock +1500 ms)
+ok    download finishes ( {})
+ok    a download with several connections: 3 of them, 16 MB/s, 34 % there after five seconds, -100 % while the app was away, done after 22 s ( {NSURLErrorDomain -1 })
+ok    what came in several pieces plays (1.0 s, clock +1998 ms)
+ok    skip in it (0.8 s, clock +2002 ms)
+ok    download plays offline (1.0 s, clock +2000 ms)
+ok    skip in a download (0.9 s, clock +1500 ms)
