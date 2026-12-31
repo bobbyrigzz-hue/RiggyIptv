@@ -26,6 +26,7 @@ jobs:
     outputs:
       sets: ${{ steps.plan.outputs.sets }}
       names: ${{ steps.plan.outputs.names }}
+      app: ${{ steps.plan.outputs.app }}
     steps:
       - uses: actions/checkout@v4
       - id: plan
@@ -35,7 +36,9 @@ jobs:
           names=$(printf '%s' "$MESSAGE" | sed -n 's/.*\[names: \([a-z0-9,]*\)\].*/\1/p' | head -1)
           [ -n "$sets" ] || { [ "$GITHUB_REF_NAME" = riggy-2 ] && sets="test perf one,two three,wide box,list,ipad,ipadlist" || sets="one two three wide box"; }
           echo "sets=$(printf '%s' "$sets" | tr -s ' ' '\n' | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
-          echo "names=$names" >> "$GITHUB_OUTPUT"; echo "$sets / $names"
+          # "[app: 52886075479]": the app that this run built is taken again, when only the checks have changed.
+          app=$(printf '%s' "$MESSAGE" | sed -n 's/.*\[app: \([0-9]*\)\].*/\1/p' | head -1)
+          echo "names=$names" >> "$GITHUB_OUTPUT"; echo "app=$app" >> "$GITHUB_OUTPUT"; echo "$sets / $names / $app"
       - id: kept
         uses: actions/cache@v4
         with: { path: /tmp/media, key: "ios-media-${{ hashFiles('apple/Tests/engine/make_media.sh', 'apple/Tests/engine/remux.py', 'apple/Tests/engine/samples/*') }}" }
@@ -48,6 +51,7 @@ jobs:
         with: { name: media, path: /tmp/media, retention-days: 3, compression-level: 0 }
 
   build:
+    if: "!contains(github.event.head_commit.message, '[app: ')"
     strategy:
       fail-fast: false
       matrix: { os: "${{ fromJson(github.ref_name == 'riggy-2-try' && '[\"macos-26\",\"macos-15\"]' || github.ref_name == 'riggy-2-check-arm' && '[\"macos-26\"]' || '[\"macos-26-intel\"]') }}" }
@@ -108,6 +112,7 @@ jobs:
 
   check:
     needs: [media, build]
+    if: ${{ !cancelled() && needs.media.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
     strategy:
       fail-fast: false
       matrix: { set: "${{ fromJson(needs.media.outputs.sets) }}" }
@@ -124,15 +129,16 @@ jobs:
         continue-on-error: true
         with: { name: media, path: /tmp/media }
       - uses: actions/download-artifact@v4
+        if: needs.media.outputs.app == ''
         timeout-minutes: 5
         continue-on-error: true
         with: { name: app, path: /tmp }
       - name: Run
-        env: { SETS: "${{ matrix.set }}", NAMES: "${{ needs.media.outputs.names }}", TOKEN: "${{ github.token }}", GH_TOKEN: "${{ github.token }}", MEDIA: "${{ steps.media.outcome }}" }
+        env: { SETS: "${{ matrix.set }}", NAMES: "${{ needs.media.outputs.names }}", TOKEN: "${{ github.token }}", GH_TOKEN: "${{ github.token }}", MEDIA: "${{ steps.media.outcome }}", APP: "${{ needs.media.outputs.app || github.run_id }}" }
         run: |
-          fetch() { rm -rf "$2"; perl -e 'alarm 480; exec @ARGV' gh run download "$GITHUB_RUN_ID" -n "$1" -D "$2"; }
-          [ "$MEDIA" = success ] || fetch media /tmp/media || fetch media /tmp/media
-          for i in 1 2 3; do gzip -t /tmp/app.tgz && break; fetch app /tmp/app-$i && mv /tmp/app-$i/app.tgz /tmp/app.tgz || true; done
+          fetch() { rm -rf "$3"; perl -e 'alarm 480; exec @ARGV' gh run download "$1" -n "$2" -D "$3"; }
+          [ "$MEDIA" = success ] || fetch $GITHUB_RUN_ID media /tmp/media || fetch $GITHUB_RUN_ID media /tmp/media
+          for i in 1 2 3; do gzip -t /tmp/app.tgz && break; fetch $APP app /tmp/app-$i && mv /tmp/app-$i/app.tgz /tmp/app.tgz || true; done
           # The pictures go to a branch of their own as they're taken, so there's no waiting for the last one.
           mkdir -p /tmp/pics /tmp/shots; (set +e; cd /tmp/pics; git init -q; git config user.name check; git config user.email check@localhost
           while sleep 40; do
