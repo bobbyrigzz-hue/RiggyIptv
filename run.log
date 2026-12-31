@@ -283,3 +283,29 @@ ok    250 ms sooner (-0.25)
 ok    for everything
 ok    the sound doesn't break
 ok    as it comes again (0.8 s, clock +1981 ms)
+      slow: provider said busy 99 times so far, 57 connections
+ok    film on a connection that keeps dropping (6.4 s, clock +1500 ms)
+ok    still no error
+ok    the last seconds of a film (2.2 s, clock +1441 ms)
+ok    a film that's over closes the player
+      slow: provider said busy 104 times so far, 63 connections
+ok    an episode from Continue watching (5.1 s, clock +1498 ms)
+ok    the other episodes are around it (7 of 7)
+      slow: provider said busy 109 times so far, 66 connections
+ok    the next episode (6.6 s, clock +2001 ms)
+ok    it's the right one
+      slow: provider said busy 110 times so far, 67 connections
+ok    catch-up starts (8.6 s, clock +1500 ms)
+ok    catch-up length known
+ok    catch-up forward (2.5 s, clock +1501 ms)
+ok    catch-up forward landed (61903)
+      slow: provider said busy 114 times so far, 69 connections
+ok    catch-up drag to the middle (5.7 s, clock +2001 ms)
+ok    catch-up drag landed (1802641 of 3600000)
+ok    catch-up back (1.7 s, clock +1503 ms)
+ok    live after catch-up (3.1 s, clock +1501 ms)
+ok    start over (3.3 s, clock +1501 ms)
+ok    shows it's behind live
+ok    go live (3.3 s, clock +1499 ms)
+ok    download waits while watching
+ok    watching isn't disturbed by the download (0.8 s, clock +1500 ms)
