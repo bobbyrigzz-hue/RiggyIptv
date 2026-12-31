@@ -301,6 +301,7 @@ struct DemoScreenRunner: ViewModifier {
                         if model.player != nil { model.closePlayer() }
                         NotificationCenter.default.post(name: .demoTap, object: "nonews"); model.tvHelp = false
                         model.choosingLands = false; model.checking = false; if model.lands != nil { model.setLands(nil) }
+                        NotificationCenter.default.post(name: .demoTap, object: "chosen"); await Self.rest(0.4)
                         model.sending = nil; model.sorting = false; model.channelPage = nil; movie = nil; show = nil; form = false; cats = false; borrowed = false; model.toast = nil; model.section = .home
                         #if os(iOS)
                         Television.shared.pretend(false); model.pretendOther(nil); model.offers = []

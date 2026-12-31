@@ -512,14 +512,19 @@ struct PlayerView: View {
                     topRow(wide: wide, box: box)
                     Spacer(minLength: 0)
                     VStack(alignment: .leading, spacing: 13) {
-                        if !wide && !box { titleBlock(big: true) }
+                        if !wide && !box {
+                            HStack(spacing: 12) {
+                                titleBlock(big: true).frame(maxWidth: .infinity, alignment: .leading)
+                                if let channel { heart(channel, iconOnly: true) }
+                            }
+                        }
                         if box { ClassicInfoBar(channel: channel, title: c.current?.title ?? "", wide: wide) }
                         else if c.isLive { liveBar }
                         else if c.canSeek {
                             // The film jumps when you let go, not at every step while dragging.
                             Scrubber(position: c.positionMs, length: c.durationMs, scrub: $scrub) { hideTask?.cancel() } ended: { s in c.seek(toFraction: s); scrub = nil; scheduleHide() }
                         }
-                        actionRow(roomy: wide)
+                        actionRow(roomy: wide, saves: wide || box)
                     }
                     .padding(.horizontal, 20).padding(.bottom, wide ? 6 : 18)
                 }
@@ -620,7 +625,13 @@ struct PlayerView: View {
         }
     }
 
-    private func actionRow(roomy: Bool) -> some View {
+    private func heart(_ ch: Channel, iconOnly: Bool) -> some View {
+        let saved = model.isFavourite(ch.ref)
+        return GlassPill(icon: saved ? "heart.fill" : "heart", title: saved ? "Saved" : "Favourite", on: saved, iconOnly: iconOnly) { model.toggleFavourite(ch); showControls() }
+    }
+
+    /// `saves`: the heart is in this row, and not beside the title.
+    private func actionRow(roomy: Bool, saves: Bool) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
                 if c.behindLive { GlassPill(icon: "dot.radiowaves.left.and.right", title: "Go live", primary: true) { c.goLive(); showControls() } }
@@ -633,10 +644,7 @@ struct PlayerView: View {
                     if c.versions.count > 1 { versionsMenu }
                     if c.canStartOver { GlassPill(icon: "arrow.counterclockwise", title: "Start over") { c.startOver(); showControls() } }
                 }
-                if let ch = channel {
-                    let saved = model.isFavourite(ch.ref)
-                    GlassPill(icon: saved ? "heart.fill" : "heart", title: saved ? "Saved" : "Favourite", on: saved, iconOnly: !roomy) { model.toggleFavourite(ch); showControls() }
-                }
+                if saves, let channel { heart(channel, iconOnly: !roomy) }
             }
             .padding(.vertical, 2).padding(.horizontal, 20)
         }

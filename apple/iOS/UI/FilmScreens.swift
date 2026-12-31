@@ -458,8 +458,9 @@ struct FilmScreen: View {
             // One that's on the phone already, or on its way.
             if DownloadManager.shared.record(m.ref) == nil, let v = found.first(where: { DownloadManager.shared.record($0.movie.ref) != nil }) { change(to: v) }
         }
+        .onDisappear { choosing = false }
         #if DEBUG
-        .onReceive(NotificationCenter.default.publisher(for: .demoTap)) { if $0.object as? String == "choose" { choosing = true } }
+        .onReceive(NotificationCenter.default.publisher(for: .demoTap)) { if let what = $0.object as? String, ["choose", "chosen"].contains(what) { choosing = what == "choose" } }
         #endif
     }
 
