@@ -83,18 +83,22 @@ final class Touch: XCTestCase {
         sleep(8)
         for _ in 0..<6 { fling() }
         picture("\(layout)-far")
-        // The channel in the middle of the screen
+        // The channel in the middle of the screen. (All of it is read at once: asked for one by one, the rows take seconds each.)
         let mid = app.frame.midY + 80
-        let rows = table.cells.allElementsBoundByIndex.filter { $0.frame.minY < mid && $0.frame.maxY > mid - 1 }
-        guard let row = rows.first else { check(false, "\(name): there's a row"); return }
-        let b = row.buttons.firstMatch, words = b.label.components(separatedBy: ", ")
+        func all(_ s: any XCUIElementSnapshot) -> [any XCUIElementSnapshot] { [s] + s.children.flatMap(all) }
+        let rows = ((try? table.snapshot()).map(all) ?? []).filter { $0.elementType == .button && $0.frame.minY < mid && $0.frame.maxY > mid && $0.frame.width > 120 }
+        guard let b = rows.first else { check(false, "\(name): there's a row"); return }
+        let words = b.label.components(separatedBy: ", ")
         // The Classic box says the number first.
         let called = words.count > 1 && Int(words[0]) != nil ? words[1] : words[0]
         note("      a touch at \(Int(mid)) on \(b.label)")
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: b.frame.midX, dy: mid)).tap()
-        let named = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", called)), t = Date()
+        let t = Date()
         var on = false
-        while !on, Date().timeIntervalSince(t) < 40 { sleep(2); on = named.allElementsBoundByIndex.contains { $0.isSelected || $0.label.contains("Playing") } }
+        while !on, Date().timeIntervalSince(t) < 60 {
+            sleep(2)
+            on = ((try? app.snapshot()).map(all) ?? []).contains { $0.elementType == .button && $0.label.contains(called) && ($0.isSelected || $0.label.contains("Playing")) }
+        }
         check(on, "\(name): far down in it, a touch on “\(called)” plays that one")
         picture("\(layout)-far-playing")
     }
