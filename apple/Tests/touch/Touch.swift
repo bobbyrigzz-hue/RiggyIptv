@@ -91,7 +91,8 @@ final class Touch: XCTestCase {
     }
 
     func testFilm() {
-        start("modern", "movie2")
+        // (The other one has been watched for longer than the pretend provider's films are.)
+        start("modern", "movie")
         // (Home, which stands behind it, has one with the film's name.)
         let play = app.buttons.matching(NSPredicate(format: "label == 'Play' OR label BEGINSWITH 'Play,' OR label BEGINSWITH 'Resume,'")).firstMatch
         guard check(play.waitForExistence(timeout: 90), "film: its page") else { return }
@@ -177,7 +178,10 @@ final class Touch: XCTestCase {
         var on = false
         while !on, Date().timeIntervalSince(t) < 60 {
             sleep(2)
-            on = ((try? app.snapshot()).map(all) ?? []).contains { $0.elementType == .button && $0.label.contains(called) && ($0.isSelected || $0.label.contains("Playing")) }
+            let seen = (try? app.snapshot()).map(all) ?? []
+            // Beside the list or over it the row says so itself; where it fills the screen, the name stands under the picture.
+            on = seen.contains { $0.elementType == .button && $0.label.contains(called) && ($0.isSelected || $0.label.contains("Playing")) }
+                || seen.contains { $0.label == "Channels" } && seen.contains { $0.elementType == .staticText && $0.label.count > 4 && called.contains($0.label) }
         }
         check(on, "\(name): far down in it, a touch on “\(called)” plays that one")
         picture("\(layout)-far-playing")
