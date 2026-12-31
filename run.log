@@ -6,3 +6,5 @@ of 362 programs 59 were sent away in 29 s
 ⚙️  Writing project...
 Created project at /tmp/touch/Touch.xcodeproj
 load 129 355 232 | 40.9 diagnosticd, 24.7 apsd, 18.9 diagnosticd, 2.3 provjobd1502199666, 1.9 trustd, 1.6 symptomsd, 1.5 logd, 1.1 securityd, 0.9 identityservicesd, 0.8 dataaccessd, 0.8 fileproviderd, 0.6 cfprefsd, 0.6 SpringBoard, 0.6 mDNSResponder
+load 34 264 209 | 35.6 diagnosticd, 20.7 apsd, 15.9 diagnosticd, 1.7 trustd, 1.5 logd, 1.0 provjobd1502199666, 1.0 securityd, 0.8 dataaccessd, 0.7 Python, 0.6 identityservicesd, 0.5 symptomsd, 0.5 SpringBoard, 0.5 mDNSResponder, 0.5 StatusKitAgent
+calm after 204 s, load 29
