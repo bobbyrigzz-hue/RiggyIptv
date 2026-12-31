@@ -27,7 +27,7 @@ struct LandsNote: View {
                         if flags.isEmpty { Image(systemName: "globe").font(.system(size: 20, weight: .medium)).foregroundStyle(Theme.metalText).frame(width: 40, height: 40) } else { FlagRow(codes: flags) }
                         VStack(alignment: .leading, spacing: 2.5) {
                             Text("Which countries do you watch?").font(.system(size: 15.5, weight: .semibold)).foregroundColor(.white)
-                            Text("\(n.channels.formatted()) channels from \(n.lands) countries. Pick yours, and your lists get short.").font(.system(size: 13.5)).monospacedDigit().foregroundColor(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                            Text("\(n.channels.formatted()) channels from \(n.lands) countries. Pick yours for shorter lists.").font(.system(size: 13.5)).monospacedDigit().foregroundColor(Theme.muted).fixedSize(horizontal: false, vertical: true)
                         }
                         .multilineTextAlignment(.leading)
                         Spacer(minLength: 0)
@@ -67,11 +67,16 @@ struct LandsLine: View {
         Button { Knock.light(); model.choosingLands = true } label: {
             HStack(spacing: slim ? 7 : 10) {
                 Image(systemName: "globe").font(.system(size: big ? 19 : slim ? 14 : 16, weight: .medium)).foregroundColor(Theme.dim).frame(width: big ? 24 : slim ? 17 : 20)
-                VStack(alignment: .leading, spacing: 1.5) {
-                    Text(chosen == nil ? "Choose countries" : "Countries").font(.system(size: big ? 17 : slim ? 13 : 15, weight: .medium)).foregroundColor(Theme.muted)
-                    if let chosen { Text(Lands.words(chosen)).font(.system(size: big ? 14 : 12)).foregroundColor(Theme.dim) }
+                VStack(alignment: .leading, spacing: slim ? 5 : 2) {
+                    Text(chosen == nil ? "Choose countries" : "Countries").font(.system(size: big ? 17 : slim ? 13 : 15, weight: .medium)).foregroundColor(Theme.muted).lineLimit(2)
+                    if let chosen {
+                        // Where there's no room for their names there are their flags.
+                        let some = chosen.filter { $0 != Lands.rest }
+                        if slim { HStack(spacing: 4) { ForEach(some.prefix(some.count > 4 ? 3 : 4), id: \.self) { PlacePin(place: Lands.place($0), size: 15) }; if some.count > 4 { Text("+\(some.count - 3)").font(.system(size: 11, weight: .semibold)).foregroundColor(Theme.dim) } } }
+                        else { Text(Lands.words(chosen)).font(.system(size: big ? 14 : 12)).foregroundColor(Theme.dim).lineLimit(2) }
+                    }
                 }
-                .lineLimit(2).multilineTextAlignment(.leading).minimumScaleFactor(0.8)
+                .multilineTextAlignment(.leading).minimumScaleFactor(0.8)
                 Spacer(minLength: 0)
             }
             .padding(.leading, big ? 14 : 10).padding(.trailing, big ? 14 : slim ? 5 : 12)
@@ -80,6 +85,7 @@ struct LandsLine: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(chosen.map { "Countries: \(Lands.words($0))" } ?? "Choose countries")
         .accessibilityHint("Shows only the countries you watch")
     }
 }
@@ -99,6 +105,8 @@ struct LandsSheet: View {
     var body: some View {
         let find = Fmt.fold(text.trimmed), low = height == .compact
         let shown = all.filter { !$0.along && $0.code != Lands.rest }
+        // One or two in a row of their own would look lost: then they only stand in front of the others.
+        let apart = first.count > 2
         let hits = find.isEmpty ? shown.filter { !first.contains($0.code) } : shown.filter { Fmt.fold(Lands.name($0.code)).contains(find) || Fmt.fold(Lands.place($0.code)) == find }
         VStack(spacing: 0) {
             ScrollView {
@@ -111,8 +119,9 @@ struct LandsSheet: View {
                         LoadingView(text: "Counting…").frame(maxWidth: .infinity).frame(height: 240)
                     } else {
                         if shown.count > 12 { SearchField(text: $text, prompt: "Find a country") }
-                        if find.isEmpty, !first.isEmpty { grid(first.compactMap { c in shown.first { $0.code == c } }) }
-                        if !hits.isEmpty { grid(hits.sorted { Lands.name($0.code).localizedCaseInsensitiveCompare(Lands.name($1.code)) == .orderedAscending }) }
+                        let front = find.isEmpty ? first.compactMap { c in shown.first { $0.code == c } } : []
+                        if apart, !front.isEmpty { grid(front) }
+                        if !hits.isEmpty { grid((apart ? [] : front) + hits.sorted { Lands.name($0.code).localizedCaseInsensitiveCompare(Lands.name($1.code)) == .orderedAscending }) }
                         else if !find.isEmpty { Text("This playlist has nothing from there.").font(.system(size: 15)).foregroundColor(Theme.dim) }
                         if find.isEmpty, let r = all.first(where: { $0.code == Lands.rest }) { others(r) }
                     }

@@ -113,8 +113,14 @@ struct SettingsScreen: View {
                     }
                     .buttonStyle(RowPress())
                 }
+                outside
                 yours
                 SettingGroup(title: "Help") {
+                    NavigationLink { CheckupScreen().screenBackground() } label: {
+                        SettingRow(icon: "speedometer", title: "Check the connection", detail: "Finds out whether it's your internet, your provider or your subscription") { Chevron() }
+                    }
+                    .buttonStyle(RowPress())
+                    RowLine()
                     CopyReport { copied in
                         SettingRow(icon: copied ? "checkmark" : "doc.on.doc", title: copied ? "Copied. Now paste it in a message." : "Copy the playback report", detail: "Something didn't play well? This is what the player noted about the last channels and films. There's no address and no login in it.") { EmptyView() }
                     }
@@ -259,6 +265,21 @@ struct SettingsScreen: View {
         return "More at the same time are faster. Auto uses what your subscription has to spare." + had + (n == 1 ? " Your provider may refuse more." : "")
     }
 
+    // MARK: Siri and the iPhone's search
+
+    private var outside: some View {
+        SettingGroup(title: "Siri and search") {
+            Button { Knock.light(); if let u = URL(string: "shortcuts://") { UIApplication.shared.open(u) } } label: {
+                SettingRow(icon: "waveform", title: "Ask Siri", detail: "Say “Watch \(model.favouriteChannels.first.map { model.shownName($0) } ?? "BBC One") on Riggy”, or “Carry on watching on Riggy”. In the Shortcuts app you can put it on a button.") { Chevron() }
+            }
+            .buttonStyle(RowPress())
+            RowLine()
+            SettingRow(icon: "magnifyingglass", title: "Find from the Home Screen", detail: "The iPhone's own search finds your favourites and downloads. What you've locked it doesn't.") {
+                Toggle("", isOn: Binding(get: { model.settings.inPhoneSearch }, set: { model.setInPhoneSearch($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Find from the Home Screen")
+            }
+        }
+    }
+
     // MARK: subtitles and languages
 
     private var speech: some View {
@@ -347,7 +368,7 @@ struct SettingsScreen: View {
         VStack(alignment: .leading, spacing: 9) {
             Text("Privacy").font(.wide(15, .bold)).foregroundColor(.white).accessibilityAddTraits(.isHeader)
             Text("There's no account, no analytics, no ads and no tracking. Playlists, logins, favourites and history are stored on this device, encrypted. When you change to a new one they come along with your own backup, and the key to them with your iCloud Keychain.")
-            Text("RiggyIPTV connects only to your provider, the TV guide address you use and, for “Add from another phone” and “Send to your TV”, the ntfy.sh relay, which only ever sees encrypted messages.")
+            Text("RiggyIPTV connects only to your provider, the TV guide address you use and, for “Add from another phone” and “Send to your TV”, the ntfy.sh relay, which only ever sees encrypted messages. “Check the connection” fetches a test file from Apple.")
             Text("RiggyIPTV doesn't provide any channels or content.")
         }
         .font(.system(size: 13.5)).foregroundColor(Theme.dim).lineSpacing(2.5).fixedSize(horizontal: false, vertical: true)

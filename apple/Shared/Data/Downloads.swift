@@ -218,6 +218,13 @@ final class DownloadManager: NSObject, ObservableObject {
         return (p.status != .satisfied ? "no internet" : p.usesInterfaceType(.wifi) ? "Wi-Fi" : p.usesInterfaceType(.cellular) ? "mobile data" : "a cable") + (p.isConstrained ? ", low data mode" : "")
     }
 
+    var lineKind: Checkup.Line {
+        let p = network.currentPath
+        return p.status != .satisfied ? .none : p.usesInterfaceType(.wifi) ? .wifi : p.usesInterfaceType(.cellular) ? .mobile : .cable
+    }
+    /// The phone was told to be sparing with it.
+    var saves: Bool { network.currentPath.isConstrained }
+
     func record(_ ref: MediaRef) -> DownloadRecord? { records.first { $0.id == ref.key } }
 
     /// The saved file for an item, if it has finished downloading.

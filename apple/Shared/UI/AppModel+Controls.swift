@@ -210,15 +210,16 @@ extension AppModel {
 
     // MARK: opening a channel from a reminder
 
-    func openChannel(key: String) {
-        pendingChannelKey = key
+    /// Where the provider has given it another number, it's found by its name.
+    func openChannel(key: String, name: String = "") {
+        pendingChannelKey = key; pendingChannelName = name
         openPendingChannel()
     }
 
     func openPendingChannel() {
         guard let key = pendingChannelKey, let lib = live.value, liveShown.value != nil else { return }
         pendingChannelKey = nil
-        guard let c = lib.channels.first(where: { key.hasSuffix($0.ref.id) && $0.id == key }) else {
+        guard let c = lib.channels.first(where: { key.hasSuffix($0.ref.id) && $0.id == key }) ?? (pendingChannelName.isEmpty ? nil : lib.channels.first { shownName($0) == pendingChannelName }) else {
             show("That channel isn't in the playlist you're using now.", error: true)
             return
         }

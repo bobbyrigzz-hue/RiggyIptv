@@ -345,12 +345,14 @@ struct PlacePin: View {
             if let f = Names.flag(place) {
                 Text(f).font(.system(size: size * 1.55)).frame(width: size, height: size).clipShape(Circle())
             } else {
-                Text(place.prefix(3)).font(.system(size: size * 0.40, weight: .heavy)).foregroundColor(Theme.ivory).frame(width: size, height: size).background(Circle().fill(Theme.panel2))
+                Text(short).font(.system(size: size * 0.40, weight: .heavy)).foregroundColor(Theme.ivory).frame(width: size, height: size).background(Circle().fill(Theme.panel2))
             }
         }
         .overlay(Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 0.8))
         .accessibilityHidden(true)
     }
+    /// Three letters at most: "LAT", and "YU" for "EX-YU".
+    private var short: String { String((place.split(separator: "-").last.map(String.init) ?? place).prefix(3)) }
 }
 
 // MARK: words on the page

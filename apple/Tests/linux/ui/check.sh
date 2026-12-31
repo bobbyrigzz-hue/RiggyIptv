@@ -6,7 +6,7 @@ export PATH="$PATH:/opt/swift/usr/bin"; HERE="$(cd "$(dirname "$0")" && pwd)"; A
 set -o pipefail
 if [ ! -f "$D/m/AppleStub.swiftmodule" ] || [ "$HERE/Apple.swift" -nt "$D/m/AppleStub.swiftmodule" ]; then
   swiftc -swift-version 5 -emit-module -module-name AppleStub -parse-as-library -emit-module-path "$D/m/AppleStub.swiftmodule" "$HERE/Apple.swift" > "$D/stub.log" 2>&1 || { grep -E "Apple.swift.*error:" "$D/stub.log" | head -40; exit 1; }
-  for m in SwiftUI UIKit AVFoundation AVKit CoreMedia CoreVideo CoreImage CoreMotion MediaPlayer Network UserNotifications UniformTypeIdentifiers Security CryptoKit ImageIO Combine CFNetwork Accelerate MobileVLCKit QuartzCore Compression VideoToolbox BackgroundTasks os; do
+  for m in SwiftUI UIKit AVFoundation AVKit CoreMedia CoreVideo CoreImage CoreMotion MediaPlayer Network UserNotifications UniformTypeIdentifiers Security CryptoKit ImageIO Combine CFNetwork Accelerate MobileVLCKit QuartzCore Compression VideoToolbox BackgroundTasks AppIntents CoreSpotlight os; do
     echo "@_exported import AppleStub" > "$D/$m.swift"; [ -f "$D/m/$m.swiftmodule" ] || swiftc -emit-module -module-name $m -parse-as-library -I "$D/m" -emit-module-path "$D/m/$m.swiftmodule" "$D/$m.swift" || exit 1
   done
 fi

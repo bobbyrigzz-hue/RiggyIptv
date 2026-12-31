@@ -374,6 +374,8 @@ struct AppSettings: Codable, Equatable {
     var roomLight: Bool = true
     /// With the phone's screen on a television, what's watched fills it (see Television).
     var fillsTv: Bool = true
+    /// The iPhone's own search finds the favourites and downloads.
+    var inPhoneSearch: Bool = true
     /// Loud and quiet channels are played equally loud (see Evener).
     var evenSound: Bool = false
     /// The app opens with the channel that was on last.
@@ -427,6 +429,7 @@ extension AppSettings {
         tidyNames = try c.decodeIfPresent(Bool.self, forKey: .tidyNames) ?? tidyNames
         roomLight = try c.decodeIfPresent(Bool.self, forKey: .roomLight) ?? roomLight
         fillsTv = try c.decodeIfPresent(Bool.self, forKey: .fillsTv) ?? fillsTv
+        inPhoneSearch = try c.decodeIfPresent(Bool.self, forKey: .inPhoneSearch) ?? inPhoneSearch
         evenSound = try c.decodeIfPresent(Bool.self, forKey: .evenSound) ?? evenSound
         openLast = try c.decodeIfPresent(Bool.self, forKey: .openLast) ?? openLast
         lanes = min(Lanes.most, max(0, try c.decodeIfPresent(Int.self, forKey: .lanes) ?? 0))

@@ -1594,6 +1594,53 @@ do {
                              ("http://a/b/c.m3u8?t=1", "?t=2", "http://a/b/c.m3u8?t=2"), ("http://a", "x", "http://a/x"), ("http://a/b/", "./x", "http://a/b/x"), ("http://a/b/c", "x?u=http://z/y", "http://a/b/x?u=http://z/y")] { eq(HlsList.join(base, to), want, "\(to) from \(base)") }
 }
 
+// MARK: a check of the connection
+
+do {
+    let day = 86_400_000, now = 1_798_740_000_000
+    var c = Checkup(home: 94e6, provider: 48e6, answer: 0.2, ends: now + 60 * day, allowed: 2, others: 1, stops: 0, minutes: 42, now: now)
+    eq(c.verdict.title, "Everything is fine", "a good line and a good provider"); check(c.verdict.mark == .good && c.rows.allSatisfy { $0.mark == .good }, "all is good: \(c.rows.map(\.detail))")
+    eq(c.rows.map(\.detail), ["Wi-Fi, 94 Mbit/s", "Answers in 0.2 seconds", "Until 1 March 2027, 1 of 2 connections in use elsewhere", "48 Mbit/s, enough for 4K", "Played without a stop for 42 minutes"], "what it says")
+    c.stops = 9; eq(c.verdict.title, "It's fine right now", "it isn't always")
+    c.provider = 6e6; eq(c.verdict.title, "Your provider is slow at the moment", "the provider is to blame"); check(c.verdict.text.contains("94 Mbit/s") && c.verdict.text.contains("6.0 Mbit/s") && c.verdict.text.contains("in SD"), c.verdict.text)
+    c.home = 7.5e6; eq(c.verdict.title, "Your internet is slow at the moment", "their own line is"); c.line = .mobile; check(c.verdict.text.contains("Try Wi-Fi"), "with advice for mobile data")
+    c.home = 24e6; c.provider = 20e6; eq(c.verdict.title, "Fine for Full HD, slow for 4K", "in between"); check(c.verdict.text.contains("your internet brings"), "because of the line"); c.home = 200e6; check(c.verdict.text.contains("sends only 20"), "or of the provider")
+    c.home = nil; check(c.verdict.text.hasPrefix("It sends 20 Mbit/s."), "when nothing else could be measured")
+    c.others = 2; eq(c.verdict.title, "Somebody else is watching", "no connection is left"); c.allowed = 1; c.others = 1; check(c.verdict.text.contains("one connection, and it's in use on another"), c.verdict.text)
+    c.ends = now - day; eq(c.verdict.title, "Your subscription has ended", "it's over"); check(c.verdict.text.contains("30 December 2026"), c.verdict.text)
+    c = Checkup(home: 50e6, trouble: .silent, now: now); eq(c.verdict.title, "Your provider doesn't answer", "their server is down"); check(!c.verdict.text.contains("VPN"), "no word of a VPN"); c.vpn = true; check(c.verdict.text.contains("VPN") && c.rows.contains { $0.title == "VPN" }, "unless there is one")
+    c.home = nil; eq(c.verdict.title, "Your internet doesn't answer", "neither does anything else"); c.line = .none; eq(c.verdict.title, "This iPhone is offline", "offline"); check(c.rows.last?.title == "VPN", "and then there's nothing more to say")
+    eq(Checkup(home: 50e6, trouble: .login).verdict.title, "Your provider doesn't know this login", "a wrong login"); eq(Checkup(home: 50e6, trouble: .answered(502)).verdict.title, "Your provider's server has a problem", "502")
+    eq(Checkup(home: 50e6, answer: 0.4).verdict.title, "Your provider answers", "nothing to measure"); eq(Checkup(home: 2e6, answer: 0.4).verdict.title, "Your internet is slow at the moment", "but a slow line shows")
+    // Speeds: it gets going first, and what's half a second old says nothing.
+    let steady = (1...70).map { (at: Double($0) / 10, bytes: $0 * 500_000) }; eq(Checkup.pace(steady).map { Int($0 / 1e6) }, 40, "an even speed")
+    var slowly: [(at: Double, bytes: Int)] = []
+    for i in 1...70 { let n: Int = i < 12 ? i * 50_000 : 550_000 + (i - 11) * 500_000; slowly.append((at: Double(i) / 10, bytes: n)) }
+    check((Checkup.pace(slowly) ?? 0) > 38e6, "one that gets going: \(Checkup.pace(slowly) ?? 0)")
+    check(Checkup.pace([(at: 0.1, bytes: 5_000_000)]) == nil && Checkup.pace([]) == nil, "too short to tell")
+}
+
+// MARK: channels that are named to Siri
+
+do {
+    eq(Spoken.words("UK: ITV2 +1 FHD"), ["uk", "itv", "2", "plus", "1", "fhd"], "the words of a name")
+    eq(Spoken.words("BBC One"), Spoken.words("bbc 1"), "a number is a number"); eq(Spoken.words("Sky Cinema 4K"), ["sky", "cinema", "4k"], "4K is one word")
+    let names = ["BBC One", "BBC One HD", "BBC Two", "ITV", "ITV2", "ITV2 +1", "Sky Sports News", "Sky Sports Main Event", "Sky Sports Main Event 4K", "Sky Sports F1", "Channel 4", "Channel 5", "E4", "Film4", "MTV", "Τηλεόραση 1", "TNT Sports 1", "TNT Sports 10", "Discovery Channel", "The Food Network"]
+    var all = names.enumerated().map { Spoken.Entry(key: "\($0.offset)", name: $0.element, group: "UK") }
+    func first(_ t: String) -> String { Spoken.find(t, in: all).first?.name ?? "-" }
+    eq(first("BBC 1"), "BBC One", "BBC 1"); eq(first("bbc one"), "BBC One", "bbc one"); eq(first("BBC one HD"), "BBC One HD", "with its quality")
+    eq(first("ITV 2"), "ITV2", "ITV 2"); eq(first("ITV"), "ITV", "ITV"); eq(first("ITV two plus one"), "ITV2 +1", "an hour later")
+    eq(first("sky sports main event"), "Sky Sports Main Event", "the plain one"); eq(first("sky sports main event in 4K"), "Sky Sports Main Event 4K", "in 4K")
+    eq(first("main event"), "Sky Sports Main Event", "a part of it"); eq(first("F1"), "Sky Sports F1", "F1"); eq(first("channel 4"), "Channel 4", "Channel 4"); eq(first("Channel five"), "Channel 5", "Channel five")
+    eq(first("Film 4"), "Film4", "Film 4"); eq(first("TNT Sports one"), "TNT Sports 1", "1, not 10"); eq(first("discovery"), "Discovery Channel", "without the word channel"); eq(first("food network"), "The Food Network", "nor the")
+    eq(first("τηλεοραση ένα"), "-", "(other languages' numbers aren't known)"); eq(first("τηλεοραση"), "Τηλεόραση 1", "Greek"); eq(first("nonsense"), "-", "nothing is nothing"); eq(first("the channel"), "-", "nor is that a name")
+    all[7].mine = 0; all[8].mine = 30; eq(first("sky sports main event"), "Sky Sports Main Event 4K", "one that's a favourite comes first")
+    all[0].mine = 3; all[4].mine = 9; eq(Spoken.mine(all).map(\.name), ["Sky Sports Main Event 4K", "ITV2", "BBC One"], "theirs")
+    let e = Spoken.entry(Spoken.id(all[2])); check(e.key == "2" && e.name == "BBC Two", "what a shortcut keeps")
+    let many = (0..<60_000).map { Spoken.Entry(key: "\($0)", name: "UK| CHANNEL NUMBER \($0) FHD", group: "x") }, t = Date()
+    let hit = Spoken.find("number 41234", in: many).first?.key; print("one of sixty thousand is found in", String(format: "%.2f", Date().timeIntervalSince(t)), "s"); check(hit == "41234" && Date().timeIntervalSince(t) < 5, "one of sixty thousand, after \(String(format: "%.2f", Date().timeIntervalSince(t))) s")
+}
+
 // MARK: the key to what's saved, on somebody's next phone
 
 do {

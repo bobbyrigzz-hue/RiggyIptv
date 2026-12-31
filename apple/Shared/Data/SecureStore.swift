@@ -5,6 +5,7 @@ import Security
 /// Encrypted storage on the phone: what's saved is sealed with AES-GCM before it's written, with a random AES-256 key that the Keychain
 /// keeps. It gets to somebody's next phone with their own backup, and the key with their iCloud Keychain (see KeyRing).
 final class SecureStore {
+    static let shared = SecureStore()
     private let defaults = UserDefaults.standard
     private let prefix = KeyRing.kept
     private let lock = NSLock()

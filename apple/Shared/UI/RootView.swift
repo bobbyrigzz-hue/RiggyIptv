@@ -136,11 +136,14 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: .riggyOpenChannel)) { _ in openReminderChannel() }
         .onAppear { openReminderChannel() }
         .modifier(Shortcuts())
+        .modifier(Asked())
+        .background { AppKeys() }
         .onAppear { DispatchQueue.main.async { Television.shared.meet(model) } }
         .onOpenURL { model.opened($0) }
         .sheet(item: $model.sending) { SendSheet(tv: $0.tv).environmentObject(model) }
         .sheet(isPresented: $model.sorting) { SortSheet().environmentObject(model) }
         .sheet(isPresented: $model.choosingLands) { LandsSheet().environmentObject(model) }
+        .sheet(isPresented: $model.checking) { CheckupSheet().environmentObject(model) }
         .onChange(of: model.player != nil && !model.playerMini) { LivingPictureView.covered = $0 }
         #endif
     }

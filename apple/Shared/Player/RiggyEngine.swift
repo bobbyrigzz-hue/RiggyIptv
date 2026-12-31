@@ -96,6 +96,14 @@ final class RiggyEngine {
         shelf.lock(); defer { shelf.unlock() }
         return playbook.text(on, clock: clock)
     }
+    /// The last one that was on for a while: how often it had to stop, for how many minutes it was on, and how many seconds ago that was.
+    static func lately() -> (stops: Int, minutes: Int, ago: Double) {
+        let on = last.flatMap { $0.isOver ? nil : $0.page }
+        shelf.lock(); defer { shelf.unlock() }
+        guard let p = on ?? playbook.pages.last(where: { $0.lasted > 50 }) ?? playbook.pages.last else { return (0, 0, .infinity) }
+        let end = playbook.pages.last.map { $0.at.addingTimeInterval($0.lasted) } ?? p.at
+        return (p.waits, Int((p.lasted / 60).rounded()), on != nil ? 0 : Date().timeIntervalSince(end))
+    }
     let view = RiggyVideoView()
     private let audioRenderer = AVSampleBufferAudioRenderer()
     private let synchronizer = AVSampleBufferRenderSynchronizer()
@@ -530,7 +538,10 @@ private final class Session {
     /// What happens to it is written down.
     private var book = Logbook()
     private let bookLock = NSLock(), began = ticking(), since = Date()
-    var page: Playbook.Page { bookLock.lock(); defer { bookLock.unlock() }; return .init(title: title, at: since, log: book.text) }
+    var page: Playbook.Page { bookLock.lock(); defer { bookLock.unlock() }; return .init(title: title, at: since, log: book.text, waits: waits, lasted: ticking() - began) }
+    /// How often it had to stop since it was opened.
+    private var waits: Int { locked { _waits } }
+    private var _waits = 0
     var isOver: Bool { doneCond.lock(); defer { doneCond.unlock() }; return done }
     private weak var layer: AVSampleBufferDisplayLayer?
     private weak var audio: AVSampleBufferAudioRenderer?
@@ -2088,6 +2099,7 @@ private final class Session {
             _resumeAt = s.exists && s.last < now && s.last > now - 0.3 ? s.last : now
             _startWait = Date()
             _rule.stopped(at: ticking())
+            _waits += 1
             Experience.stopped(large: _large)
             return true
         }

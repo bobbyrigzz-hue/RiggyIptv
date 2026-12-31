@@ -38,7 +38,8 @@ struct Logbook: Equatable {
 
 /// What happened to the last streams, the one that's playing at the end.
 struct Playbook {
-    struct Page { var title: String, at: Date, log: String }
+    /// `waits`: how often it had to stop, `lasted`: for how many seconds it was on.
+    struct Page { var title: String, at: Date, log: String, waits = 0, lasted = 0.0 }
     private(set) var pages: [Page] = []
     let most: Int
     init(most: Int = 8) { self.most = most }
@@ -46,6 +47,7 @@ struct Playbook {
     /// One that was gone again at once says nothing.
     mutating func add(_ p: Page, lasted: Double) {
         guard lasted > 3, !p.log.isEmpty else { return }
+        var p = p; p.lasted = lasted.isFinite ? lasted : 0
         pages.append(p)
         if pages.count > most { pages.removeFirst() }
     }

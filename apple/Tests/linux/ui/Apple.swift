@@ -619,13 +619,14 @@ public enum NSLineBreakMode { case byWordWrapping, byCharWrapping, byClipping, b
 @preconcurrency @MainActor open class UILabel: UIView { open var text: String?, font: UIFont!, textColor: UIColor!, numberOfLines = 1, textAlignment = NSTextAlignment.natural, lineBreakMode = NSLineBreakMode.byTruncatingTail, adjustsFontSizeToFitWidth = false, minimumScaleFactor: CGFloat = 0, attributedText: NSAttributedString?, shadowColor: UIColor?, allowsDefaultTighteningForTruncation = false }
 @preconcurrency @MainActor open class UIWindow: UIView { public struct Level { public init(rawValue: CGFloat) {}; public static let normal = Level(rawValue: 0), alert = Level(rawValue: 0), statusBar = Level(rawValue: 0) }; public init(windowScene: UIWindowScene) { super.init(frame: .zero) }; public required init?(coder: NSCoder) { nil }; open var windowLevel = Level.normal, windowScene: UIWindowScene?, rootViewController: UIViewController?, isKeyWindow = false; open var screen: UIScreen { nothing() }; open var safeAreaLayoutGuide: Int { 0 } }
 @preconcurrency @MainActor open class UIViewController: UIResponder { open var view: UIView!, presentedViewController: UIViewController?; open func setNeedsUpdateOfSupportedInterfaceOrientations() {}; open func present(_ v: UIViewController, animated: Bool, completion: (() -> Void)? = nil) {}; open func dismiss(animated: Bool, completion: (() -> Void)? = nil) {}; open func viewDidLoad() {}; open func setNeedsUpdateOfHomeIndicatorAutoHidden() {} }
-@preconcurrency @MainActor public final class UIScreen: NSObject { public static var main: UIScreen { nothing() }; public var bounds: CGRect { .zero }; public var nativeBounds: CGRect { .zero }; public var scale: CGFloat { 1 }; public var maximumFramesPerSecond: Int { 60 }; public var brightness: CGFloat = 1; public var isCaptured: Bool { false }}
+@preconcurrency @MainActor public final class UIScreen: NSObject { public static var main: UIScreen { nothing() }; public static let modeDidChangeNotification = NSNotification.Name(""); public var preferredMode: UIScreenMode? { nil }; public var availableModes: [UIScreenMode] { [] }; public var currentMode: UIScreenMode?; public var bounds: CGRect { .zero }; public var nativeBounds: CGRect { .zero }; public var scale: CGFloat { 1 }; public var maximumFramesPerSecond: Int { 60 }; public var brightness: CGFloat = 1; public var isCaptured: Bool { false }}
 public enum UIUserInterfaceIdiom { case phone, pad, tv, mac, unspecified }
 public enum UIDeviceOrientation { case unknown, portrait, landscapeLeft, landscapeRight; public var isLandscape: Bool { false } }
 @preconcurrency @MainActor public final class UIDevice: NSObject { public static var current: UIDevice { nothing() }; public var userInterfaceIdiom: UIUserInterfaceIdiom { .phone }; public var systemVersion: String { "" }; public var model: String { "" }; public var name: String { "" }; public var orientation: UIDeviceOrientation { .portrait }; public var systemName: String { "" }; public static let orientationDidChangeNotification = Notification.Name(""); public func beginGeneratingDeviceOrientationNotifications() {} }
 public enum UIInterfaceOrientation: Int { case unknown, portrait, portraitUpsideDown, landscapeRight, landscapeLeft; public var isLandscape: Bool { false }; public var isPortrait: Bool { true } }
 public struct UIInterfaceOrientationMask: OptionSet { public let rawValue: UInt; public init(rawValue: UInt) { self.rawValue = rawValue }; public static let portrait = UIInterfaceOrientationMask(rawValue: 1), landscapeLeft = UIInterfaceOrientationMask(rawValue: 2), landscapeRight = UIInterfaceOrientationMask(rawValue: 4), landscape = UIInterfaceOrientationMask(rawValue: 6), allButUpsideDown = UIInterfaceOrientationMask(rawValue: 7), all = UIInterfaceOrientationMask(rawValue: 15) }
-@preconcurrency @MainActor open class UIScene: UIResponder { public enum ActivationState: Int { case unattached, foregroundActive, foregroundInactive, background }; public class ConnectionOptions { public var shortcutItem: UIApplicationShortcutItem? { nil } }; open var activationState: ActivationState { .background }; open var delegate: AnyObject?; open var session: UISceneSession { nothing() } }
+public final class UIScreenMode: NSObject { public var size: CGSize { .zero } }
+@preconcurrency @MainActor open class UIScene: UIResponder { public class var willConnectNotification: NSNotification.Name { nothing() }; public class var didDisconnectNotification: NSNotification.Name { nothing() }; public enum ActivationState: Int { case unattached, foregroundActive, foregroundInactive, background }; public class ConnectionOptions { public var shortcutItem: UIApplicationShortcutItem? { nil } }; open var activationState: ActivationState { .background }; open var delegate: AnyObject?; open var session: UISceneSession { nothing() } }
 @preconcurrency @MainActor public final class UIWindowScene: UIScene { public var windows: [UIWindow] { [] }; public var keyWindow: UIWindow? { nil }; public var interfaceOrientation: UIInterfaceOrientation { .portrait }; public var screen: UIScreen { nothing() }; public enum GeometryPreferences { public struct iOS { public init(interfaceOrientations: UIInterfaceOrientationMask) {} } }; public func requestGeometryUpdate(_ g: Geometry, errorHandler: ((any Error) -> Void)? = nil) {}; public struct Geometry { public static func iOS(interfaceOrientations: UIInterfaceOrientationMask) -> Geometry { nothing() } } }
 public final class UISceneSession: NSObject { public var role: Role { Role() }; public struct Role: Equatable { public var rawValue: String { "" }; public static let windowApplication = Role(), windowExternalDisplayNonInteractive = Role() } }
 public final class UISceneConfiguration: NSObject { public init(name: String?, sessionRole: UISceneSession.Role) { super.init() }; public var delegateClass: AnyClass?, sceneClass: AnyClass? }
@@ -683,7 +684,7 @@ public final class UIPasteboard: NSObject { public static var general: UIPastebo
 
 // MARK: - The rest
 
-public struct UTType: Hashable { public init?(filenameExtension: String) {}; public init?(_ s: String) {}; init() {}; public static let item = UTType(), data = UTType(), text = UTType(), plainText = UTType(), m3uPlaylist = UTType(), xml = UTType() }
+public struct UTType: Hashable { public init?(filenameExtension: String) {}; public init?(_ s: String) {}; init() {}; public static let movie = UTType(), item = UTType(), data = UTType(), text = UTType(), plainText = UTType(), m3uPlaylist = UTType(), xml = UTType() }
 public final class CIImage { public init(cgImage: CGImage) {}; public init(cvPixelBuffer: CVPixelBuffer) {}; public var extent: CGRect { .zero }; public func transformed(by t: CGAffineTransform) -> CIImage { self }; public func cropped(to r: CGRect) -> CIImage { self }; public func clampedToExtent() -> CIImage { self }; public func applyingGaussianBlur(sigma: Double) -> CIImage { self }; public func applyingFilter(_ n: String, parameters: [String: Any] = [:]) -> CIImage { self } }
 public final class CIContext { public init() {}; public init(options: [CIContextOption: Any]?) {}; public func createCGImage(_ i: CIImage, from r: CGRect) -> CGImage? { nil } }
 public struct CIContextOption: Hashable { public static let useSoftwareRenderer = CIContextOption(), workingColorSpace = CIContextOption(), cacheIntermediates = CIContextOption(), priorityRequestLow = CIContextOption(), name = CIContextOption() }
@@ -930,3 +931,54 @@ open class UIAlertController: UIViewController {}
 extension UIView { public static func appearance(whenContainedInInstancesOf: [UIAppearanceContainer.Type]) -> UIView { UIView() } }
 
 public struct SymbolRenderingMode { public static let palette = SymbolRenderingMode(), hierarchical = SymbolRenderingMode(), monochrome = SymbolRenderingMode() }
+
+// MARK: AppIntents and CoreSpotlight
+
+public struct LocalizedStringResource: ExpressibleByStringInterpolation, Sendable { public init(stringLiteral: String) {} }
+public struct TypeDisplayRepresentation: ExpressibleByStringInterpolation, Sendable { public init(stringLiteral: String) {} }
+public struct DisplayRepresentation: Sendable { public init(title: LocalizedStringResource, subtitle: LocalizedStringResource? = nil) {} }
+public struct IntentDialog: ExpressibleByStringInterpolation, Sendable { public init(stringLiteral: String) {} }
+public struct IntentDescription: ExpressibleByStringInterpolation, Sendable { public init(stringLiteral: String) {}; public init(_ s: LocalizedStringResource) {} }
+public protocol AppEntity: Identifiable, Sendable { associatedtype DefaultQuery: EntityQuery; static var defaultQuery: DefaultQuery { get }; static var typeDisplayRepresentation: TypeDisplayRepresentation { get }; var displayRepresentation: DisplayRepresentation { get } }
+public protocol EntityQuery: Sendable { associatedtype Entity: AppEntity; init(); func entities(for ids: [Entity.ID]) async throws -> [Entity]; func suggestedEntities() async throws -> [Entity] }
+public protocol EntityStringQuery: EntityQuery { func entities(matching: String) async throws -> [Entity] }
+@propertyWrapper public final class IntentParameter<Value> { public init(title: LocalizedStringResource, requestValueDialog: IntentDialog? = nil) {}; public var wrappedValue: Value { get { nothing() } set {} }; public var projectedValue: IntentParameter<Value> { self } }
+public protocol IntentResult {}
+public struct EmptyIntentResult: IntentResult {}
+extension IntentResult where Self == EmptyIntentResult { public static func result() -> EmptyIntentResult { EmptyIntentResult() } }
+public protocol ParameterSummary {}
+public struct ParameterSummaryString<I: AppIntent>: ExpressibleByStringInterpolation {
+    public struct StringInterpolation: StringInterpolationProtocol { public init(literalCapacity: Int, interpolationCount: Int) {}; public mutating func appendLiteral(_ s: String) {}; public mutating func appendInterpolation<V>(_ k: KeyPath<I, IntentParameter<V>>) {} }
+    public init(stringLiteral: String) {}; public init(stringInterpolation: StringInterpolation) {}
+}
+public struct IntentParameterSummary<I: AppIntent>: ParameterSummary { public init(_ s: ParameterSummaryString<I>) {}; public init() {} }
+public protocol AppIntent: Sendable { associatedtype PerformResult: IntentResult; associatedtype SummaryContent: ParameterSummary; init(); static var title: LocalizedStringResource { get }; func perform() async throws -> PerformResult; static var parameterSummary: SummaryContent { get } }
+extension AppIntent { public typealias Parameter = IntentParameter; public typealias Summary = IntentParameterSummary<Self>; public static var parameterSummary: IntentParameterSummary<Self> { .init() } }
+public enum AppShortcutPhraseToken { case applicationName }
+public struct AppShortcutPhrase<I: AppIntent>: ExpressibleByStringInterpolation {
+    public struct StringInterpolation: StringInterpolationProtocol { public init(literalCapacity: Int, interpolationCount: Int) {}; public mutating func appendLiteral(_ s: String) {}; public mutating func appendInterpolation(_ t: AppShortcutPhraseToken) {}; public mutating func appendInterpolation<V>(_ k: KeyPath<I, IntentParameter<V>>) {} }
+    public init(stringLiteral: String) {}; public init(stringInterpolation: StringInterpolation) {}
+}
+public struct AppShortcut { public init<I: AppIntent>(intent: I, phrases: [AppShortcutPhrase<I>], shortTitle: LocalizedStringResource, systemImageName: String) {} }
+@resultBuilder public enum AppShortcutsBuilder { public static func buildBlock(_ a: AppShortcut...) -> [AppShortcut] { a } }
+public enum ShortcutTileColor { case red, grey }
+public protocol AppShortcutsProvider { @AppShortcutsBuilder static var appShortcuts: [AppShortcut] { get }; static var shortcutTileColor: ShortcutTileColor { get } }
+extension AppShortcutsProvider { public static func updateAppShortcutParameters() {} }
+public struct ShortcutsLink: View { public init() {}; public var body: Never { fatalError() } }
+
+public let CSSearchableItemActionType = "", CSSearchableItemActivityIdentifier = ""
+public final class CSSearchableItemAttributeSet: NSObject { public init(contentType: UTType) {}; public var title: String?, contentDescription: String?, thumbnailData: Data? }
+public final class CSSearchableItem: NSObject { public init(uniqueIdentifier: String?, domainIdentifier: String?, attributeSet: CSSearchableItemAttributeSet) {}; public var expirationDate: Date! }
+public final class CSSearchableIndex: NSObject, @unchecked Sendable {
+    public static func `default`() -> CSSearchableIndex { CSSearchableIndex() }
+    public func deleteSearchableItems(withDomainIdentifiers: [String], completionHandler: ((Error?) -> Void)? = nil) {}
+    public func deleteSearchableItems(withDomainIdentifiers: [String]) async throws {}
+    public func indexSearchableItems(_ i: [CSSearchableItem]) async throws {}
+}
+
+// MARK: keys
+
+public struct KeyEquivalent: ExpressibleByExtendedGraphemeClusterLiteral { public init(extendedGraphemeClusterLiteral c: Character) {}; public static let upArrow: KeyEquivalent = "a", downArrow: KeyEquivalent = "a", leftArrow: KeyEquivalent = "a", rightArrow: KeyEquivalent = "a", escape: KeyEquivalent = "a", space: KeyEquivalent = "a", `return`: KeyEquivalent = "a" }
+public struct EventModifiers: OptionSet { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }; public static let command = EventModifiers(rawValue: 1), shift = EventModifiers(rawValue: 2) }
+extension View { public func keyboardShortcut(_ k: KeyEquivalent, modifiers: EventModifiers = .command) -> some View { self }; public func onContinueUserActivity(_ t: String, perform: @escaping (NSUserActivity) -> Void) -> some View { self } }
+public final class NSUserActivity: NSObject { public var userInfo: [AnyHashable: Any]? }

@@ -5,7 +5,7 @@ import UIKit
 // The iPhone's screen is on a television, by Screen Mirroring or through a cable. What's watched fills the television then, and the
 // phone in the hand is the remote. While nothing plays the television shows the phone, as iOS does by itself.
 
-/// The television's side of the app. iOS says when there is one, and when it's gone.
+/// The television's side of the app, for iOS 27, which wants to know who that is. (Before that SwiftUI doesn't ask: see `Television.init`.)
 final class TvSceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ s: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) { if let s = s as? UIWindowScene { Television.shared.came(s) } }
     func sceneDidDisconnect(_ s: UIScene) { Television.shared.went(s) }
@@ -26,7 +26,19 @@ final class TvSceneDelegate: UIResponder, UIWindowSceneDelegate {
     private weak var wants: PlayerController?
     private weak var model: AppModel?
 
+    private init() {
+        // iOS says when there is one, and when it's gone.
+        let c = NotificationCenter.default
+        c.addObserver(forName: UIScene.willConnectNotification, object: nil, queue: .main) { n in MainActor.assumeIsolated { if let s = n.object as? UIWindowScene, s.session.role == .windowExternalDisplayNonInteractive { Television.shared.came(s) } } }
+        c.addObserver(forName: UIScene.didDisconnectNotification, object: nil, queue: .main) { n in MainActor.assumeIsolated { if let s = n.object as? UIScene { Television.shared.went(s) } } }
+        c.addObserver(forName: UIScreen.modeDidChangeNotification, object: nil, queue: .main) { _ in MainActor.assumeIsolated { Television.shared.fits() } }
+    }
+
     func came(_ s: UIWindowScene) {
+        guard s !== scene else { return }
+        // As sharp as the television is, if iOS has begun with less than that.
+        func dots(_ m: UIScreenMode?) -> CGFloat { m.map { $0.size.width * $0.size.height } ?? 0 }
+        if s.session.role == .windowExternalDisplayNonInteractive, let best = s.screen.preferredMode ?? s.screen.availableModes.max(by: { dots($0) < dots($1) }), dots(best) > dots(s.screen.currentMode) { s.screen.currentMode = best }
         scene = s; there = true
         look()
         if wants == nil, model?.settings.fillsTv == true { model?.show("Your TV is ready. What you play fills it.") }
@@ -47,8 +59,13 @@ final class TvSceneDelegate: UIResponder, UIWindowSceneDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.look() }
         }
     }
-    /// The app is there and can say something about a television.
-    func meet(_ m: AppModel) { model = m; announce() }
+    /// The app is there. (The television may have been there before it.)
+    func meet(_ m: AppModel) {
+        model = m; announce()
+        if scene == nil, let s = Self.scenes.first(where: { $0.session.role == .windowExternalDisplayNonInteractive }) { came(s) }
+    }
+    private static var scenes: [UIWindowScene] { UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene } }
+    private func fits() { if let window, let scene, scene.session.role == .windowExternalDisplayNonInteractive, window.frame != scene.screen.bounds { window.frame = scene.screen.bounds } }
 
     private func look() {
         let c = scene == nil ? nil : wants
@@ -60,7 +77,11 @@ final class TvSceneDelegate: UIResponder, UIWindowSceneDelegate {
             page.view.backgroundColor = .black
             w.overrideUserInterfaceStyle = .dark
             #if DEBUG
-            if let p = pretended { w.frame = p.frame; w.windowLevel = p.front ? .alert : UIWindow.Level(rawValue: -1); w.isUserInteractionEnabled = false }
+            if let front = pretended {
+                let b = scene.screen.bounds, k = min(b.width, b.height * 16 / 9)
+                w.frame = CGRect(x: (b.width - k) / 2, y: (b.height - k * 9 / 16) / 2, width: k, height: k * 9 / 16)
+                w.windowLevel = front ? .alert : UIWindow.Level(rawValue: -1); w.isUserInteractionEnabled = false
+            }
             #endif
             // Said first: the place on the phone doesn't ask for the picture any more when the one on the television does.
             player = c
@@ -84,7 +105,7 @@ final class TvSceneDelegate: UIResponder, UIWindowSceneDelegate {
     private func announce() {
         guard #available(iOS 27.0, *), promise == nil,
               let kind = NSClassFromString("UISceneAccessory") as? NSObject.Type,
-              let root = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first(where: { $0.session.role == .windowApplication })?.windows.first(where: { $0.rootViewController != nil })?.rootViewController else { return }
+              let root = Self.scenes.first(where: { $0.session.role == .windowApplication })?.windows.first(where: { $0.rootViewController != nil })?.rootViewController else { return }
         let make = NSSelectorFromString("externalNonInteractiveSceneAccessoryWithConfiguration:"), register = NSSelectorFromString("registerSceneAccessory:")
         guard kind.responds(to: make), root.responds(to: register) else { return }
         let how = UISceneConfiguration(name: nil, sessionRole: .windowExternalDisplayNonInteractive)
@@ -96,23 +117,21 @@ final class TvSceneDelegate: UIResponder, UIWindowSceneDelegate {
     #if DEBUG
     /// For pictures and tests where there is no television: a window on the phone itself is taken for one, in front of everything or
     /// behind it.
-    private var pretended: (front: Bool, frame: CGRect)?
+    private var pretended: Bool?
     func pretend(_ on: Bool, front: Bool = false) {
         if let scene { went(scene) }
         pretended = nil
-        let all = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         // Where the simulator has a real one, that's switched on and off.
-        if on, let real = all.first(where: { $0.session.role == .windowExternalDisplayNonInteractive }) { return came(real) }
-        guard on, let s = all.first(where: { $0.session.role == .windowApplication }) else { return }
-        let b = s.screen.bounds, w = min(b.width, b.height * 16 / 9)
-        pretended = (front, CGRect(x: (b.width - w) / 2, y: (b.height - w * 9 / 16) / 2, width: w, height: w * 9 / 16))
+        if on, let real = Self.scenes.first(where: { $0.session.role == .windowExternalDisplayNonInteractive }) { return came(real) }
+        guard on, let s = Self.scenes.first(where: { $0.session.role == .windowApplication }) else { return }
+        pretended = front
         came(s)
     }
     /// Which screens there are, and what has a window on them.
     static func report() -> String {
-        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.map { (s: UIWindowScene) -> String in
+        scenes.map { (s: UIWindowScene) -> String in
             let w = s.windows.map { "\(type(of: $0))\($0.isHidden ? " (hidden)" : "") \(Int($0.bounds.width))x\(Int($0.bounds.height)) with \($0.rootViewController.map { String(describing: type(of: $0)).prefix(60).description } ?? "nothing")" }
-            return "\(s.session.role.rawValue) on \(Int(s.screen.bounds.width))x\(Int(s.screen.bounds.height)) at \(s.screen.scale), \(s.activationState == .foregroundActive ? "active" : "state \(s.activationState.rawValue)"), delegate \(s.delegate.map { String(describing: type(of: $0)) } ?? "none"): " + (w.isEmpty ? "no window" : w.joined(separator: "; "))
+            return "\(s.session.role.rawValue) on \(Int(s.screen.bounds.width))x\(Int(s.screen.bounds.height)) at \(s.screen.scale), \(s.activationState == .foregroundActive ? "active" : "state \(s.activationState.rawValue)"), delegate \(s.delegate.map { String(describing: type(of: $0)) } ?? "none"): " + (w.isEmpty ? "no window" : w.joined(separator: "; ")) + (s.session.role == .windowApplication ? "" : "; modes \(s.screen.availableModes.map { "\(Int($0.size.width))x\(Int($0.size.height))" }), best \(s.screen.preferredMode.map { "\($0.size)" } ?? "-"), now \(s.screen.currentMode.map { "\($0.size)" } ?? "-")")
         }.joined(separator: "\n") + "\nfilled: \(shared.player != nil), there: \(shared.there), the engine's picture is \(shared.showsPicture ? "" : "not ")on it"
     }
     var showsPicture: Bool { window != nil && window?.isHidden == false && player?.riggy.view.window === window }
@@ -372,12 +391,12 @@ struct Rests: ViewModifier {
         content
             .background { if on { TouchWatch { awake() } } }
             .overlay {
-                if dark { Color.black.opacity(0.86).ignoresSafeArea().transition(.opacity).onTapGesture { awake() }.accessibilityLabel("Show the buttons").accessibilityAddTraits(.isButton) }
+                if dark && on { Color.black.opacity(0.86).ignoresSafeArea().transition(.opacity).onTapGesture { awake() }.accessibilityLabel("Show the buttons").accessibilityAddTraits(.isButton) }
             }
-            .onAppear { awake() }
-            .onChange(of: on) { _ in awake() }
+            .onAppear { awake(on) }
+            .onChange(of: on) { awake($0) }
     }
-    private func awake() {
+    private func awake(_ on: Bool = true) {
         turns += 1
         let now = turns
         if dark { withAnimation(.easeOut(duration: 0.25)) { dark = false } }
@@ -447,7 +466,7 @@ struct TvHelp: View {
             .padding(.horizontal, 18).padding(.top, 30).padding(.bottom, 24)
             .frame(maxWidth: 620).frame(maxWidth: .infinity)
         }
-        .sheetLook([.large])
+        .sheetLook([.fraction(0.74), .large])
         .onChange(of: tv.there) { if $0 { dismiss() } }
     }
 

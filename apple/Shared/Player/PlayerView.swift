@@ -191,6 +191,12 @@ struct PlayerView: View {
         .accessibilityAddTraits(mini ? [] : .isModal)
         .modifier(TellsNowPlaying(c: c))
         .modifier(GoesToTv(c: c))
+        .background {
+            if !mini, !showKeypad, !tvHelp, c.error == nil {
+                PlayerKeys(c: c, channels: { withAnimation(.spring(response: 0.36, dampingFraction: 0.9)) { showChannels.toggle() }; if showChannels { hideControls() } },
+                           shrink: { if showChannels { withAnimation(.easeOut(duration: 0.2)) { showChannels = false } } else { setMini(true) } }, shown: showControls)
+            }
+        }
         .modifier(Rests(on: away && !mini && c.error == nil))
         .onChange(of: away) { _ in showControls() }
         .onChange(of: scrub) { if away { tv.scrub = $0 } }
@@ -417,6 +423,8 @@ struct PlayerView: View {
             if let n = c.notice, !mini {
                 VStack {
                     #if os(iOS)
+                    // (On the remote the channel's sign is there.)
+                    if away { Spacer(minLength: 0); Spacer(minLength: 0) }
                     Text(n).font(.system(size: 15, weight: .semibold)).foregroundColor(.white).multilineTextAlignment(.center)
                         .padding(.horizontal, 20).padding(.vertical, 11).glass(RoundedRectangle(cornerRadius: 21, style: .continuous))
                         .padding(.horizontal, 24).padding(.top, 72)
@@ -970,6 +978,10 @@ struct PlayerView: View {
                 }
                 .buttonStyle(.plain)
             }
+            Button { close(); model.checking = true } label: {
+                Label("Find out why", systemImage: "speedometer").font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.accentBright).frame(minHeight: 40).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).accessibilityHint("Checks your internet, your provider and your subscription")
             if model.playlists.count > 1 {
                 Menu {
                     ForEach(model.playlists.filter { $0.id != model.activePlaylist?.id }) { p in

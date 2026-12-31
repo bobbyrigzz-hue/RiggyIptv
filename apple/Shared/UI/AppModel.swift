@@ -5,6 +5,7 @@ enum Load<T> {
     case idle, loading, ready(T), failed(String)
     var value: T? { if case .ready(let v) = self { return v }; return nil }
     var isLoading: Bool { if case .loading = self { return true }; return false }
+    var hasFailed: Bool { if case .failed = self { return true }; return false }
 }
 
 enum VodSort: String, CaseIterable, Identifiable {
@@ -146,6 +147,7 @@ final class AppModel: ObservableObject {
     /// Item key -> its categories, for checking history and favourites against locked ones.
     var groupIndex: [String: [String]] = [:]
     var pendingChannelKey: String?
+    var pendingChannelName = ""
     @Published var epg: Load<EpgData> = .idle
     /// Which channel of the guide each channel is, by its key.
     @Published var epgMatch: [String: Int] = [:]
@@ -191,6 +193,14 @@ final class AppModel: ObservableObject {
     var seeking: Bool { section == .search || !(within == nil ? looking : lookingWithin).isBlank }
     /// What's being looked for on the Movies or Series page. Another page starts with everything again.
     @Published var looking = ""
+    /// Something didn't play, and the connection is being checked.
+    @Published var checking = false
+    /// What's to be looked for on the Search page, asked for from outside.
+    @Published var lookUp: String?
+    #if os(iOS)
+    /// A film's or a series' page that was asked for from outside.
+    @Published var visiting: Visit?
+    #endif
     /// Everything is being fetched because it was asked for.
     @Published private(set) var updating = false
     /// How many items each category has, for the category lists.
@@ -1024,6 +1034,7 @@ final class AppModel: ObservableObject {
     func setTidyNames(_ v: Bool) { settings.tidyNames = v; repo.saveSettings(settings) }
     func setRoomLight(_ v: Bool) { settings.roomLight = v; repo.saveSettings(settings) }
     func setFillsTv(_ v: Bool) { settings.fillsTv = v; repo.saveSettings(settings) }
+    func setInPhoneSearch(_ v: Bool) { settings.inPhoneSearch = v; repo.saveSettings(settings) }
     func setAutoplayNext(_ v: Bool) { settings.autoplayNext = v; repo.saveSettings(settings) }
     func setEvenSound(_ v: Bool) { settings.evenSound = v; repo.saveSettings(settings) }
     /// Films and channels in several languages begin in this one; as they're sent when it's empty.
@@ -1054,6 +1065,9 @@ final class AppModel: ObservableObject {
     func eraseEverything() {
         player = nil
         repo.eraseEverything()
+        #if os(iOS)
+        Speech.shared.forget(); PhoneSearch.forget()
+        #endif
         playlists = []; history = []; nexts = [:]; favourites = []; comingFavourites = [:]; settings = AppSettings()
         clearCatalogues()
         pairing = Pairing.generate()

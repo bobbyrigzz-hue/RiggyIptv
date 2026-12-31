@@ -132,8 +132,10 @@ struct SearchScreen: View {
                     .padding(.horizontal, Theme.pad).padding(.bottom, 10).zIndex(1)
                 if text.isBlank { start } else { results }
             }
+            .onChange(of: model.lookUp) { if let t = $0 { text = t; typing = false; model.lookUp = nil } }
             .onAppear {
                 model.ensureMovies(); model.ensureSeries()
+                if let t = model.lookUp { text = t; model.lookUp = nil; return }
                 #if DEBUG
                 if DemoMode.active { return }
                 #endif

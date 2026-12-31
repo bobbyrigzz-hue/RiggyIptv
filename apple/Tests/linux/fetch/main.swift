@@ -113,6 +113,27 @@ test("no internet") {
     f.start(); turn(70) { e != nil }; t.end = e; t.took = Date().timeIntervalSince(from)
     return (e == .lost(offline: false), t, "")
 }
+// How fast it comes in, for the check of the connection.
+func probe(_ q: String, path: String = "/movie/u/p/101.mkv", seconds: Double = 4, most: Int = 60_000_000) -> (Prober.Told, Double, [Double]) {
+    _ = get("/_set?" + plain); _ = get("/_set?" + q); turn(1.2); _ = get("/_reset")
+    var r = URLRequest(url: URL(string: base + path)!); r.setValue("bytes=0-", forHTTPHeaderField: "Range")
+    let from = Date(), lock = NSLock()
+    nonisolated(unsafe) var told: Prober.Told?, speeds: [Double] = []
+    Task { let t = await Prober.run(r, seconds: seconds, most: most) { s in lock.lock(); speeds.append(s); lock.unlock() }; lock.lock(); told = t; lock.unlock() }
+    turn(40) { lock.lock(); defer { lock.unlock() }; return told != nil }
+    lock.lock(); defer { lock.unlock() }
+    return (told ?? .init(), Date().timeIntervalSince(from), speeds)
+}
+if only.isEmpty || "speed".contains(only) {
+    for (rate, wanted) in [("5e6", 40e6), ("1e6", 8e6)] {
+        let (t, took, all) = probe("limit=1&rate=\(rate)"), bits = t.bits ?? 0
+        check(abs(bits - wanted) < wanted * 0.15 && took < 7 && all.count > 5, "a provider of \(Int(wanted / 1e6)) Mbit/s: \(Int(bits / 1e6)) after \(String(format: "%.1f", took)) s, told \(all.count) times, first answer after \(String(format: "%.2f", t.first ?? -1)) s")
+    }
+    let (t, took, _) = probe("limit=1", most: 40_000_000); check((t.bits ?? 0) > 200e6 && t.bytes < 45_000_000 && took < 4, "a fast one gives no more than it has to: \(t.bytes / 1_000_000) MB, \(Int((t.bits ?? 0) / 1e6)) Mbit/s")
+    let (n, _, _) = probe("limit=1", path: "/nothing/101.mkv"); check(n.code == 404 && n.bits == nil, "not there: \(n.code)")
+    let (b, _, _) = probe("limit=1&busy=1"); check((b.code == 401 || b.code == 403) && b.bits == nil, "somebody else has the connection: \(b.code)")
+    let s = get("/_stats"); check((s["active"] as? Int ?? 0) == 0, "and it lets go of every one")
+}
 _ = get("/_set?" + plain)
 try? FileManager.default.removeItem(at: dir)
 print("failed: \(fails)"); exit(fails == 0 ? 0 : 1)

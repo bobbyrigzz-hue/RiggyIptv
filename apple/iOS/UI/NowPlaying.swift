@@ -134,6 +134,8 @@ struct Shortcuts: ViewModifier {
             }
             .onReceive(NotificationCenter.default.publisher(for: SceneDelegate.went)) { _ in go() }
             .onChange(of: model.live.value?.channels.count) { _ in go() }
+            .onChange(of: model.movies.value?.movies.count) { _ in go() }
+            .onChange(of: model.series.value?.series.count) { _ in go() }
             .onChange(of: model.opening == nil) { _ in go() }
     }
     private static var begun = false
@@ -152,6 +154,9 @@ struct Shortcuts: ViewModifier {
             }
         case "live": model.section = .live
         case "search": model.section = .search
+        case _ where t.contains("\n"):
+            // From Siri, a shortcut or the iPhone's search (see Asked.swift). Not behind the opening, and when the lists are there.
+            guard model.opening == nil, asked(t.split(separator: "\n", maxSplits: 2).map(String.init)) else { return }
         default:
             guard let e = model.visibleHistory.max(by: { $0.updatedAt < $1.updatedAt }) else { break }
             // A channel needs the list of channels first.
@@ -159,5 +164,38 @@ struct Shortcuts: ViewModifier {
             model.playEntry(model.onwards(e).entry)
         }
         SceneDelegate.waiting = nil
+    }
+
+    /// False when what's needed for it hasn't come in yet.
+    private func asked(_ p: [String]) -> Bool {
+        func rest(_ from: Int) -> String { p.count > from ? p[from] : "" }
+        switch p[0] {
+        case "watch":
+            guard model.live.value != nil else { return false }
+            model.visiting = nil
+            model.openChannel(key: rest(1), name: rest(2))
+        case "look":
+            model.visiting = nil
+            model.lookUp = rest(1); model.section = .search
+        default:
+            // "item", and then what kind it is.
+            let q = rest(2).split(separator: "\n", maxSplits: 1).map(String.init), key = q.first ?? ""
+            switch rest(1) {
+            case "live":
+                guard model.live.value != nil else { return false }
+                model.openChannel(key: key, name: q.count > 1 ? q[1] : "")
+            case "saved": if let r = DownloadManager.shared.records.first(where: { $0.ref.key == key && $0.isDone }) { model.playDownload(r) }
+            case "movie":
+                model.ensureMovies()
+                guard let all = model.movies.value?.movies else { return model.movies.hasFailed }
+                if let m = all.first(where: { $0.ref.key == key }) { model.playerMini = model.player != nil; model.visiting = .film(m) }
+            case "series":
+                model.ensureSeries()
+                guard let all = model.series.value?.series else { return model.series.hasFailed }
+                if let s = all.first(where: { $0.ref.key == key }) { model.playerMini = model.player != nil; model.visiting = .series(s) }
+            default: break
+            }
+        }
+        return true
     }
 }

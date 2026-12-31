@@ -42,6 +42,11 @@ targets:
       path: iOS/Info.plist
       properties:
         CFBundleDisplayName: RiggyIPTV
+        # What Siri says for it, and what else it may be called.
+        CFBundleSpokenName: Riggy I P T V
+        INAlternativeAppNames:
+          - INAlternativeAppName: Riggy
+            INAlternativeAppNamePronunciationHint: riggy
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSRequiresIPhoneOS: true

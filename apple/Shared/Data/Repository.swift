@@ -2,7 +2,7 @@ import Foundation
 
 /// Playlists, catalogues, guide and stream addresses. Network work runs off the main thread.
 final class Repository {
-    let store = SecureStore()
+    let store = SecureStore.shared
     private let lock = NSLock()
     private var m3uCache: [String: M3uLibrary] = [:]
     private var authCache: [String: XtreamAuth] = [:]
