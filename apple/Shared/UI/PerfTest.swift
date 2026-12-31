@@ -101,6 +101,19 @@ enum PerfTest {
             model.history = c.suffix(6).enumerated().map { WatchEntry(ref: $1.ref, title: $1.name, subtitle: $1.group, image: $1.logo, updatedAt: nowMs() - $0 * 1000) }
         }
         await rows(model)
+        note("--- What a step costs that brings no new row")
+        for layout in AppLayout.allCases {
+            model.settings.layout = layout; model.section = .live; model.lastGroup[.live] = AppModel.all; await sleep(2)
+            await steps(layout.label)
+            guard layout == .list else { continue }
+            await steps("  without the bar", with: .hidden)
+            await steps("  the bar doesn't look at it", with: .elsewhere)
+            await steps("  and as it was")
+            model.within = .live; await sleep(2)
+            await steps("  its channels")
+            await steps("  without the bar", with: .hidden)
+            await steps("  the bar doesn't look at it", with: .elsewhere)
+        }
         if DemoMode.value("-perfOnly") == "rows" { _ = try? await Http.data(server + "/_set?big=0"); note("done"); return }
         for layout in AppLayout.allCases {
             note("--- \(layout.label)")
@@ -164,7 +177,7 @@ enum PerfTest {
         defer { page.removeFromSuperview() }
         note("--- What a row costs")
         var from = 0
-        func cost<V: View>(_ what: String, _ h: CGFloat = 61, @ViewBuilder _ make: @escaping (Channel, Int) -> V) async {
+        func cost<V: View>(_ what: String, _ h: CGFloat = 61, known: Bool = true, @ViewBuilder _ make: @escaping (Channel, Int) -> V) async {
             let cells = (0..<10).map { i -> UITableViewCell in
                 let c = UITableViewCell(style: .default, reuseIdentifier: nil)
                 c.frame = CGRect(x: 0, y: CGFloat(i) * 69, width: page.bounds.width, height: h); c.backgroundColor = .clear; c.selectionStyle = .none
@@ -175,7 +188,7 @@ enum PerfTest {
                 let before = worked()
                 for i in 0..<120 {
                     let c = cells[i % 10], n = from + i
-                    c.contentConfiguration = UIHostingConfiguration { make(all[n % all.count], n) }.margins(.all, 0).minSize(width: 0, height: 0)
+                    c.contentConfiguration = UIHostingConfiguration { make(all[n % all.count], n).environment(\.rowWidth, known ? page.bounds.width : 0) }.margins(.all, 0).minSize(width: 0, height: 0)
                     c.setNeedsLayout(); c.layoutIfNeeded()
                     if i % 2 == 1 { CATransaction.flush(); await sleep(0.012) }
                 }
@@ -189,6 +202,7 @@ enum PerfTest {
         await cost("simple list, no dots") { c, _ in ChannelLine(model: model, channel: c, context: all, beside: true, dots: false, boxed: true) }
         await cost("iPad") { c, _ in ChannelLine(model: model, channel: c, context: all, beside: true) }
         await cost("modern") { c, _ in ChannelLine(model: model, channel: c, context: all, beside: true, dots: false) }
+        await cost("modern, sizes tried out", known: false) { c, _ in ChannelLine(model: model, channel: c, context: all, beside: true, dots: false) }
         await cost("classic box") { c, n in ClassicRow(model: model, channel: c, number: n, context: all) }
         await cost("simple list, a category") { _, n in GroupLine(title: groups[n % groups.count], pin: "UK", count: n) {} }
         await cost("  a text") { c, _ in Text(c.name).font(.system(size: 15.5)).foregroundColor(.white).lineLimit(1) }
@@ -206,6 +220,24 @@ enum PerfTest {
         await cost("  only the picture of them") { _, _ in Image(systemName: "ellipsis").font(.system(size: 14, weight: .bold)).foregroundColor(Theme.dim).frame(width: 38, height: 52) }
         await cost("  a box") { _, _ in ListBox() }
         await cost("  a flag") { _, n in PlacePin(place: n % 2 == 0 ? "UK" : "FR", size: 21) }
+    }
+
+    private enum Bar { case hidden, elsewhere }
+    /// What it costs to move the list on the page by a third of a point, a hundred and twenty times.
+    private static func steps(_ what: String, with bar: Bar? = nil) async {
+        guard let s = tallest() else { note("  \(what): nothing to scroll"); return }
+        var pages: [UIViewController] = [], r: UIResponder? = s
+        while let n = r { if let c = n as? UIViewController { pages.append(c) }; r = n.next }
+        let way = pages.lazy.compactMap { $0 as? UINavigationController }.first, other = UIScrollView()
+        if bar == .hidden { way?.setNavigationBarHidden(true, animated: false) }
+        if bar == .elsewhere { pages.forEach { $0.setContentScrollView(other, for: .all) } }
+        s.contentOffset.y = 400; await sleep(0.8)
+        let y = s.contentOffset.y, before = worked(), all = used().work
+        for i in 0..<120 { s.contentOffset.y = y + CGFloat(i % 60) / 3; await sleep(1.0 / 60) }
+        note(String(format: "  %@ %5.2f ms (the whole app %5.2f), %@", what.padding(toLength: 34, withPad: " ", startingAt: 0), (worked() - before) / 120 * 1000, (used().work - all) / 120 * 1000,
+                    way == nil ? "no way back" : way!.isNavigationBarHidden ? "no bar" : "with a bar"))
+        if bar == .hidden { way?.setNavigationBarHidden(false, animated: false); await sleep(0.5) }
+        if bar == .elsewhere { pages.forEach { $0.setContentScrollView(nil, for: .all) } }
     }
 
     private static func typed(_ q: String, _ model: AppModel) { NotificationCenter.default.post(name: .demoTyping, object: q) }

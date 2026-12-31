@@ -36,6 +36,7 @@ struct BigList<Row: View>: UIViewRepresentable {
         context.coordinator.table = t
         t.resized = { [weak k = context.coordinator] old in k?.keepInSight(old) }
         t.shown = { [weak k = context.coordinator] in if k?.stale == true { k?.redraw() } }
+        t.widened = { [weak k = context.coordinator] in k?.redraw() }
         return t
     }
 
@@ -98,7 +99,8 @@ struct BigList<Row: View>: UIViewRepresentable {
             reveal(animated: true)
         }
         private func fill(_ c: UITableViewCell, _ i: Int) {
-            c.contentConfiguration = UIHostingConfiguration { list.row(i) }.margins(.all, 0).minSize(width: 0, height: 0)
+            let w = table?.bounds.width ?? 0
+            c.contentConfiguration = UIHostingConfiguration { list.row(i).environment(\.rowWidth, w) }.margins(.all, 0).minSize(width: 0, height: 0)
         }
         func tableView(_ t: UITableView, numberOfRowsInSection section: Int) -> Int { list.count }
         func tableView(_ t: UITableView, heightForRowAt p: IndexPath) -> CGFloat {
@@ -114,6 +116,12 @@ struct BigList<Row: View>: UIViewRepresentable {
     }
 }
 
+private struct RowWidthKey: EnvironmentKey { static let defaultValue: CGFloat = 0 }
+extension EnvironmentValues {
+    /// How wide the rows of the list are; 0 outside of one. A row that knows it has nothing to try out.
+    var rowWidth: CGFloat { get { self[RowWidthKey.self] } set { self[RowWidthKey.self] = newValue } }
+}
+
 /// Knows when it's in the middle of placing its rows: drawing one of them can bring news for the whole list,
 /// and changing the list at that moment would stop the app.
 final class RowTable: UITableView {
@@ -123,10 +131,14 @@ final class RowTable: UITableView {
     /// It's on the screen (again).
     var shown: (() -> Void)?
     override func didMoveToWindow() { super.didMoveToWindow(); if window != nil { shown?() } }
+    /// It has another width: the rows are set for it.
+    var widened: (() -> Void)?
+    private var width: CGFloat = 0
     /// What was to be seen the last time its height was at rest. (On its way to another one it changes a little with every picture drawn.)
     private var settled = CGRect.zero, height: CGFloat = 0, due: DispatchWorkItem?
     override func layoutSubviews() {
         busy = true; super.layoutSubviews(); busy = false
+        if bounds.width != width { let first = width == 0; width = bounds.width; if !first { widened?() } }
         guard bounds.height != height else { if due == nil { settled = bounds }; return }
         height = bounds.height
         due?.cancel()

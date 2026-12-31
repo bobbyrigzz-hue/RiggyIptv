@@ -556,7 +556,7 @@ struct ClassicRow: View {
                     Text(verbatim: "\(number)").font(.wide(14.5, .semibold)).monospacedDigit().foregroundStyle(playing ? AnyShapeStyle(Color.white) : AnyShapeStyle(Theme.metalText))
                         .lineLimit(1).minimumScaleFactor(0.5).frame(width: 50, alignment: .trailing)
                     VStack(alignment: .leading, spacing: 3) {
-                        ChannelName(name: channel.name, size: 16, lines: 2)
+                        ChannelName(name: channel.name, size: 16, lines: 2, taken: 104 + (model.isFavourite(channel.ref) ? 26 : 0) + (channel.hasCatchup ? 28 : 0) + (playing ? 28 : 0))
                         let under = now?.title ?? Tidy.channel(channel.name).note
                         if !under.isEmpty { Text(under).font(.system(size: 13)).foregroundColor(playing ? Theme.muted : Theme.dim).lineLimit(1) }
                     }

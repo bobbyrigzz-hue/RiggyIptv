@@ -91,6 +91,8 @@ struct Meter: View {
 struct Tag: View {
     let text: String
     var strong = false
+    /// How much of a line it takes, with the gap in front of it.
+    @MainActor static func room(_ t: String?) -> CGFloat { t.map { Tidy.width($0, 9.5, .bold) + 14 } ?? 0 }
     var body: some View {
         Text(text).font(.system(size: 9.5, weight: .bold)).foregroundColor(strong ? Theme.ivory : Theme.dim).lineLimit(1).fixedSize()
             .padding(.horizontal, 4).padding(.vertical, 1.5)
@@ -208,6 +210,15 @@ struct SoftScroll<V: View>: View {
         return p
     }
     static func channel(_ n: String) -> NameParts { get(&channels, n, Names.channel) }
+    /// How wide it is when it's set in one line, measured once.
+    static func width(_ s: String, _ size: CGFloat, _ weight: Font.Weight) -> CGFloat {
+        if let w = widths[size]?[s] { return w }
+        if (widths[size]?.count ?? 0) > 6000 { widths[size] = [:] }
+        let w = ceil((s as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: size, weight: weight == .semibold ? .semibold : weight == .bold ? .bold : .medium)]).width)
+        widths[size, default: [:]][s] = w
+        return w
+    }
+    private static var widths: [CGFloat: [String: CGFloat]] = [:]
     static func group(_ n: String) -> NameParts { get(&groups, n, Names.category) }
     static func film(_ n: String) -> NameParts { get(&films, n, Names.film) }
 
@@ -244,18 +255,25 @@ struct ChannelName: View {
     var tags = 1
     /// Narrow lists give a long name ("SPORTS PREMIER LEAGUE") a second line, a little smaller, instead of cutting it.
     var lines = 1
+    /// In a list: how much of the row's width everything else on it takes. Then it's known which size fits; otherwise each has to be tried out,
+    /// which takes several times as long as the rest of the row.
+    var taken: CGFloat = 0
+    @Environment(\.rowWidth) private var row
     var body: some View {
-        let p = Tidy.channel(name)
+        let p = Tidy.channel(name), room = row > 0 && taken > 0 ? row - taken - (tags == 1 ? Tag.room(p.mark) : 0) : 0
         HStack(spacing: 6) {
             Group {
-                if lines > 1 {
+                if lines == 1 { words(p, size).lineLimit(1).minimumScaleFactor(0.84) }
+                else if room > 0 {
+                    if Tidy.width(p.title, size, weight) <= room { words(p, size).lineLimit(1).minimumScaleFactor(0.9) }
+                    else if Tidy.width(p.title, size * 0.92, weight) <= room { words(p, size * 0.92).lineLimit(1).minimumScaleFactor(0.9) }
+                    else { two(p) }
+                } else {
                     ViewThatFits(in: .horizontal) {
                         words(p, size).lineLimit(1)
                         words(p, size * 0.92).lineLimit(1)
-                        words(p, size * 0.875).lineLimit(lines).minimumScaleFactor(0.84).fixedSize(horizontal: false, vertical: true)
+                        two(p)
                     }
-                } else {
-                    words(p, size).lineLimit(1).minimumScaleFactor(0.84)
                 }
             }
             .truncationMode(Tidy.on ? .middle : .tail).allowsTightening(true).layoutPriority(1)
@@ -265,9 +283,11 @@ struct ChannelName: View {
         .accessibilityElement(children: .ignore).accessibilityLabel(name)
     }
 
+    private func two(_ p: NameParts) -> some View { words(p, size * 0.875).lineLimit(lines).minimumScaleFactor(0.84).fixedSize(horizontal: false, vertical: true) }
+
     private func words(_ p: NameParts, _ s: CGFloat) -> Text {
-        Text(place && !p.place.isEmpty ? p.place + "  " : "").foregroundColor(Theme.dim).font(.system(size: s - 2, weight: .medium))
-            + Text(p.title).foregroundColor(.white).font(.system(size: s, weight: weight))
+        let title = Text(p.title).foregroundColor(.white).font(.system(size: s, weight: weight))
+        return place && !p.place.isEmpty ? Text(p.place + "  ").foregroundColor(Theme.dim).font(.system(size: s - 2, weight: .medium)) + title : title
     }
 }
 

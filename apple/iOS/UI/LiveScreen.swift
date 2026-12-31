@@ -166,7 +166,7 @@ struct ChannelLine: View {
                             }
                             Text(under).font(.system(size: 12.5)).foregroundColor(shade).lineLimit(1)
                         } else {
-                            ChannelName(name: channel.name, size: 15.5, tags: 0, lines: 2)
+                            ChannelName(name: channel.name, size: 15.5, tags: 0, lines: 2, taken: (boxed ? 97 : 83) + (playing ? 26 : 0))
                             UnderName(name: channel.name, text: under, color: shade)
                         }
                         if let now { Meter(value: now.progress(at: nowMs()), lit: playing, height: 2.5) }

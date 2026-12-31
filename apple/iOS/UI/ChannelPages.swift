@@ -325,7 +325,7 @@ struct RecordingLine: View {
             HStack(spacing: 11) {
                 LogoPlate(url: channel.logo, name: channel.name, size: 44)
                 VStack(alignment: .leading, spacing: 3) {
-                    ChannelName(name: channel.name, size: 15.5, tags: 0, lines: 2)
+                    ChannelName(name: channel.name, size: 15.5, tags: 0, lines: 2, taken: boxed ? 123 : 99)
                     UnderName(name: channel.name, text: "Last \(channel.catchupDays) day\(channel.catchupDays == 1 ? "" : "s")")
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

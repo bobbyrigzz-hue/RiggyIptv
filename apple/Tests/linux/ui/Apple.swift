@@ -913,3 +913,5 @@ public final class BGContinuedProcessingTask: BGTask { public var title: String 
 open class BGTaskRequest: NSObject { public var identifier: String { "" } }
 public final class BGContinuedProcessingTaskRequest: BGTaskRequest { public enum SubmissionStrategy { case fail, queue }; public init(identifier: String, title: String, subtitle: String) {}; public var strategy = SubmissionStrategy.queue }
 public final class BGTaskScheduler: @unchecked Sendable { public static var shared: BGTaskScheduler { nothing() }; public func register(forTaskWithIdentifier i: String, using q: DispatchQueue?, launchHandler: @escaping (BGTask) -> Void) -> Bool { true }; public func submit(_ r: BGTaskRequest) throws {} }
+public struct TextKey: Hashable { public static let font = TextKey(), foregroundColor = TextKey(), kern = TextKey() }
+extension NSString { public func size(withAttributes a: [TextKey: Any]?) -> CGSize { .zero } }
