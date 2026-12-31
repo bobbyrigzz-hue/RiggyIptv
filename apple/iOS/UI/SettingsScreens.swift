@@ -85,7 +85,6 @@ struct SettingsScreen: View {
     @State private var erasing = false
     @State private var newLink = false
     @State private var clearing: String?
-    @State private var onTv = false
 
     var body: some View {
         SoftScroll {
@@ -218,8 +217,7 @@ struct SettingsScreen: View {
                 Toggle("", isOn: Binding(get: { model.settings.openLast }, set: { model.setOpenLast($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Open with the last channel")
             }
             RowLine()
-            Button { Knock.light(); onTv = true } label: { SettingRow(icon: "airplayvideo", title: "Watch on your TV", detail: "What you play fills the TV, and your \(UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone") is the remote") { Chevron() } }.buttonStyle(RowPress())
-                .sheet(isPresented: $onTv) { TvHelp().environmentObject(model) }
+            Button { Knock.light(); model.tvHelp = true } label: { SettingRow(icon: "airplayvideo", title: "Watch on your TV", detail: "What you play fills the TV, and your \(UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone") is the remote") { Chevron() } }.buttonStyle(RowPress())
             RowLine()
             guideTimes
             VStack(alignment: .leading, spacing: 0) {

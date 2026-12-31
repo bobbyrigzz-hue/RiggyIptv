@@ -235,6 +235,7 @@ struct DemoScreenRunner: ViewModifier {
             await Self.rest(12); if screen == "tvfilm" { SelfTest.player?.togglePause() }
         // (With a real one.)
         case "tvpaused": if let m = model.movies.value?.movies.first { model.playMovie(m) }; await Self.rest(12); SelfTest.player?.togglePause()
+        case "news": await Self.rest(1); NotificationCenter.default.post(name: .demoTap, object: "news")
         case "checkup", "checkupslow", "checkupfine": model.checking = true; await Self.rest(2); NotificationCenter.default.post(name: .demoTap, object: screen)
         case "tvhelp": watch(scenic); await Self.rest(3); NotificationCenter.default.post(name: .demoTap, object: "tvhelp")
         #endif
@@ -283,6 +284,7 @@ struct DemoScreenRunner: ViewModifier {
                     if names.count > 1 {
                         // Away from the last one.
                         if model.player != nil { model.closePlayer() }
+                        NotificationCenter.default.post(name: .demoTap, object: "nonews"); model.tvHelp = false
                         model.choosingLands = false; model.checking = false; if model.lands != nil { model.setLands(nil) }
                         model.sending = nil; model.sorting = false; model.channelPage = nil; movie = nil; show = nil; form = false; cats = false; model.toast = nil; model.section = .home
                         #if os(iOS)

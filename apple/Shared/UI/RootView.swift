@@ -137,6 +137,7 @@ struct RootView: View {
         .onAppear { openReminderChannel() }
         .modifier(Shortcuts())
         .modifier(Asked())
+        .modifier(News())
         .background { AppKeys() }
         .onAppear { DispatchQueue.main.async { Television.shared.meet(model) } }
         .onOpenURL { model.opened($0) }
@@ -144,6 +145,7 @@ struct RootView: View {
         .sheet(isPresented: $model.sorting) { SortSheet().environmentObject(model) }
         .sheet(isPresented: $model.choosingLands) { LandsSheet().environmentObject(model) }
         .sheet(isPresented: $model.checking) { CheckupSheet().environmentObject(model) }
+        .sheet(isPresented: $model.tvHelp) { TvHelp().environmentObject(model) }
         .onChange(of: model.player != nil && !model.playerMini) { LivingPictureView.covered = $0 }
         #endif
     }

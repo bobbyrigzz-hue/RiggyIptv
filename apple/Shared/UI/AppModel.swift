@@ -195,6 +195,8 @@ final class AppModel: ObservableObject {
     @Published var looking = ""
     /// Something didn't play, and the connection is being checked.
     @Published var checking = false
+    /// It's being explained how the picture gets to a television.
+    @Published var tvHelp = false
     /// What's to be looked for on the Search page, asked for from outside.
     @Published var lookUp: String?
     #if os(iOS)
