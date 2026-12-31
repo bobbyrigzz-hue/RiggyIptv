@@ -79,3 +79,31 @@ ok    a channel that plays in a loop (2.6 s, clock +2001 ms)
 ok    a channel that plays in a loop: 16.0 s went by in 16.0 s, 19.7 s of sound, 1 holes, 0.00 s too late
 ok    a damaged channel in HEVC (2.2 s, clock +1500 ms)
 STUCK at 2.96
+ok    a damaged channel in HEVC: 33.1 s of pictures went by in 33, never the same for longer than 5.0 s, made by the app, 27 damaged, 340 left out, 0 shown in grey, 2 new decoders, 0 stops, 8 pieces of sound damaged, at most 0.134 loud
+      0.25 closed
+      1.55 open: MPEG-TS; 1280 × 720, 25 pictures a second, HEVC; AAC mono, 44.1 kHz
+      1.55 begin at 0.00, -1.00 behind, a key
+      1.55 make at 0.16, -1.00 behind
+      1.62 begins after 0.1 s, with 2.8 s of picture and 2.7 s of sound
+      6.62 the phone's decoder doesn't answer any more: it has [75, 76, 77, 78], damaged [75], 0 wait, its thread is with Apple, 0 were left behind
+      6.62 skip at 3.28, 1.66 behind
+      8.75 renew(byPhone: true) at 10.00, -2.93 behind, a key
+      8.75 a new decoder, the phone's
+      8.75 skip at 9.96, -2.89 behind
+      8.75 make at 10.16, -3.09 behind
+      8.95 a damaged picture is left out
+      8.95 skip at 10.08, -2.81 behind
+      10.34 in 10 s: 1.9 Mbit/s, 3.0 s in store, damaged: 2 pieces of sound, 15 pictures, 183 left out, 1 new decoders, 5.1 ms each
+      14.53 begin at 16.00, -3.15 behind, a key
+      14.70 skip at 15.96, -2.95 behind
+      14.70 make at 16.16, -3.15 behind
+      14.70 a damaged picture is left out
+      14.70 skip at 16.08, -3.06 behind
+      16.77 renew(byPhone: false) at 18.00, -2.92 behind, a key
+      16.77 a new decoder, the app's own
+      16.77 skip at 17.96, -2.87 behind
+      16.77 make at 18.16, -3.07 behind
+      20.42 in 10 s: 1.6 Mbit/s, 2.9 s in store, damaged: 2 pieces of sound, 12 pictures, 157 left out, 1 new decoders, 13.1 ms each
+      30.59 in 10 s: 1.7 Mbit/s, 2.9 s in store, damaged: 2 pieces of sound
+ok    a damaged channel in HEVC with ten bits (3.3 s, clock +1914 ms)
+STUCK at 6.08
