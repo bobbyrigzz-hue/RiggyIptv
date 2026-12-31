@@ -75,6 +75,85 @@ final class Touch: XCTestCase {
         check(button("Coastline Sports").waitForExistence(timeout: 10) && button("Sports").exists, "simple list: what's typed finds categories and channels")
     }
 
+    // MARK: a film
+
+    /// Where the film is, in seconds. (The buttons over the picture come with a touch and go by themselves.)
+    private func position() -> (now: Int, of: Int)? {
+        let p = app.descendants(matching: .any)["Position"].firstMatch
+        for _ in 0..<3 where !p.exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.22)).tap(); _ = p.waitForExistence(timeout: 4) }
+        guard p.exists, let v = p.value as? String else { return nil }
+        let t = v.components(separatedBy: " of ").map { $0.components(separatedBy: ":").compactMap { Int($0) }.reduce(0) { $0 * 60 + $1 } }
+        return t.count == 2 ? (t[0], t[1]) : nil
+    }
+    private func lit(_ b: XCUIElement) -> Bool {
+        for _ in 0..<3 where !b.exists || !b.isHittable { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.22)).tap(); _ = b.waitForExistence(timeout: 4) }
+        return b.exists
+    }
+
+    func testFilm() {
+        start("modern", "movie2")
+        let play = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play' OR label BEGINSWITH 'Resume'")).firstMatch
+        guard check(play.waitForExistence(timeout: 90), "film: its page") else { return }
+        play.tap(); sleep(8)
+        guard let a = position() else { check(false, "film: it opens"); return }
+        sleep(4); let b = position()
+        check(b.map { $0.now > a.now && $0.of > 60 } == true, "film: it plays (\(a.now) s, \(b?.now ?? -1) s of \(b?.of ?? -1))")
+        picture("film")
+        // Skipping, three quick touches in a row
+        let on = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Forward '")).firstMatch
+        if check(lit(on), "film: there's a button to skip") {
+            let by = Int(on.label.components(separatedBy: " ")[1]) ?? 0, from = position()?.now ?? 0
+            on.tap(); on.tap(); on.tap(); sleep(3)
+            let to = position()?.now ?? 0
+            check(to >= from + 3 * by - 2 && to <= from + 3 * by + 60, "film: three touches skip three times \(by) s (\(from) to \(to))")
+        }
+        let back = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Back ' AND label ENDSWITH 'seconds'")).firstMatch
+        if lit(back) {
+            let by = Int(back.label.components(separatedBy: " ")[1]) ?? 0, from = position()?.now ?? 0
+            back.tap(); sleep(3); let to = position()?.now ?? 0
+            check(to >= from - by - 2 && to < from + 12, "film: and back \(by) s (\(from) to \(to))")
+        } else { check(false, "film: there's a button back") }
+        // Dragged along the line
+        if let p = position() {
+            let bar = app.descendants(matching: .any)["Position"].firstMatch
+            bar.coordinate(withNormalizedOffset: CGVector(dx: Double(p.now) / Double(max(1, p.of)), dy: 0.3)).press(forDuration: 0.15, thenDragTo: bar.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.3)))
+            sleep(4); let to = position()
+            check(to.map { abs(Double($0.now) / Double(max(1, $0.of)) - 0.6) < 0.09 } == true, "film: dragged to six tenths of it (\(to?.now ?? -1) of \(to?.of ?? -1))")
+        }
+        let pause = app.buttons["Pause"]
+        if check(lit(pause), "film: there's a button to pause") {
+            pause.tap(); sleep(2); let x = position()?.now; sleep(4); let y = position()?.now
+            check(x != nil && x == y && app.buttons["Play"].exists, "film: it stands still (\(x ?? -1), \(y ?? -1))")
+        }
+        picture("film-paused")
+        if check(lit(app.buttons["Close"]), "film: there's a button to close it") { app.buttons["Close"].tap() }
+        check(play.waitForExistence(timeout: 20) && play.isHittable, "film: closed, its page is there again")
+    }
+
+    /// Every part of the app from the menu at the side, and the row of pictures of the Classic box.
+    func testMenu() {
+        start("modern", "home")
+        guard check(app.buttons["Live"].waitForExistence(timeout: 90) || app.buttons["Live TV"].exists, "modern: the menu is there") else { return }
+        for (b, title) in [("Movies", "Movies"), ("Series", "Series"), ("Guide", "TV Guide"), ("Catch-up", "Catch-up"), ("Favourites", "Favourites"), ("Downloads", "Downloads"), ("Search", "Search"), ("Settings", "Settings"), ("Live", "Live TV")] {
+            let e = app.buttons[b].exists ? app.buttons[b] : app.buttons[title]
+            guard check(e.exists, "modern: “\(b)” is in the menu") else { continue }
+            e.firstMatch.tap()
+            check(app.staticTexts[title].waitForExistence(timeout: 15), "modern: it opens \(title)")
+        }
+        // A look is chosen in Settings
+        (app.buttons["Settings"].firstMatch).tap(); sleep(1)
+        let list = app.buttons["Simple list"].firstMatch
+        if check(list.waitForExistence(timeout: 10), "settings: the looks are there") {
+            list.tap(); sleep(3); picture("chosen")
+            // (The menu at the side has a button that's called just that.)
+            let big = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Live TV,'")).firstMatch
+            check(big.waitForExistence(timeout: 10) && !app.buttons["Live TV"].exists, "settings: a touch on the Simple list, and its menu is there")
+            big.tap()
+            check(button("Documentaries").waitForExistence(timeout: 15) && app.textFields.firstMatch.exists, "simple list: from its menu to the categories")
+            picture("chosen-live")
+        }
+    }
+
     /// After a long way through a list, a row still does what it says.
     private func far(_ layout: String, _ name: String, _ screen: String) {
         start(layout, screen)
