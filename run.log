@@ -339,3 +339,16 @@ ok    it's the right one
       slow: provider said busy 103 times so far, 62 connections
 ok    catch-up starts (4.4 s, clock +1500 ms)
 ok    catch-up length known
+ok    catch-up forward (1.9 s, clock +1504 ms)
+ok    catch-up forward landed (61749)
+ok    catch-up drag to the middle (3.8 s, clock +1499 ms)
+ok    catch-up drag landed (1802123 of 3600000)
+ok    catch-up back (2.9 s, clock +1498 ms)
+      slow: provider said busy 108 times so far, 66 connections
+ok    live after catch-up (4.1 s, clock +1472 ms)
+ok    start over (2.2 s, clock +1501 ms)
+ok    shows it's behind live
+ok    go live (3.6 s, clock +1500 ms)
+ok    download waits while watching
+ok    watching isn't disturbed by the download (0.8 s, clock +1498 ms)
+ok    download finishes ( {})
