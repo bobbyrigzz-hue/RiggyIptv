@@ -310,7 +310,8 @@ enum SelfTest {
             model.playMovie(mkv); await moving("the next film is ours again"); await set("limit=1&linger=1")
         }
         model.setPlayerEngine(.standard)
-        // And what neither it nor ours is asked for: VLC.
+        // And what neither it nor ours is asked for: VLC. (It gives up at once where another connection isn't over yet.)
+        await set("limit=4&linger=0.3"); model.closePlayer(); await sleep(1)
         model.playChannel(chans[1], context: chans)
         func byVlc() -> Bool { player?.usingAlt == false && player?.usingAV == false && player?.playing == true && player?.buffering == false && player?.error == nil }
         let live = await until(25, byVlc); await sleep(3)
@@ -321,7 +322,7 @@ enum SelfTest {
             player?.seek(toFraction: 0.5); await sleep(5); let b = player?.positionMs ?? 0; await sleep(3); let went = (player?.positionMs ?? 0) - b, half = (player?.durationMs ?? 0) / 2
             check(film != nil && byVlc() && went > 1500 && went < 4500 && abs(b - half) < 30_000, "the standard player: a film (\(String(format: "%.1f", film ?? -1)) s), at \(b / 1000) s of \(half / 500), clock +\(went) ms"); await look()
         }
-        model.setPlayerEngine(.riggy); model.closePlayer()
+        model.setPlayerEngine(.riggy); model.closePlayer(); await set("limit=1&linger=1")
     }
 
     /// The version that's in the App Store was used for a while, and this one was installed over it (see `update` in Tests/engine/run_ios.py).

@@ -1521,6 +1521,14 @@ do {
     check(Playbook().text(clock: clock).isEmpty, "nothing was played")
 }
 
+// What was chosen in the version before this one
+do {
+    let d = JSONDecoder(), old = try! d.decode(AppSettings.self, from: Data(#"{"activePlaylistId":"p1","liveFormat":"hls","playerEngine":"standard","use24h":false,"autoplayNext":true,"hiddenGroups":["p1|live|X"],"lockedGroups":[],"lockAdult":true,"pinHash":"h"}"#.utf8))
+    check(old.playerEngine == .riggy && old.liveFormat == .hls && !old.use24h && old.hiddenGroups == ["p1|live|X"] && old.pinHash == "h" && old.layout == .modern, "settings of 1.0.3: everything stays, except the player")
+    var now = old; now.playerEngine = .standard
+    check((try? d.decode(AppSettings.self, from: JSONEncoder().encode(now)))?.playerEngine == .standard, "and the player that's chosen now stays too")
+}
+
 // HLS in several qualities
 do {
     let pieces = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXTINF:6.0,\n1.ts\n"

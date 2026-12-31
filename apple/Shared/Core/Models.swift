@@ -406,6 +406,8 @@ extension AppSettings {
         activePlaylistId = try c.decodeIfPresent(String.self, forKey: .activePlaylistId) ?? activePlaylistId
         liveFormat = (try? c.decodeIfPresent(LiveFormat.self, forKey: .liveFormat)) ?? liveFormat
         playerEngine = (try? c.decodeIfPresent(PlayerEngine.self, forKey: .playerEngine)) ?? playerEngine
+        // Before 2.0 there was reason to choose another player than ours. Now it plays everything, and most of what's new needs it.
+        if !c.contains(.tidyNames) { playerEngine = .riggy }
         layout = (try? c.decodeIfPresent(AppLayout.self, forKey: .layout)) ?? layout
         groupOrder = (try? c.decodeIfPresent(GroupOrder.self, forKey: .groupOrder)) ?? groupOrder
         channelsByName = try c.decodeIfPresent(Bool.self, forKey: .channelsByName) ?? channelsByName

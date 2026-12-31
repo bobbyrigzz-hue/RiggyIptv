@@ -326,34 +326,22 @@ struct PlayerView: View {
             #endif
 
             if c.buffering && c.error == nil {
+                #if os(iOS)
+                // It turns in the very middle, between the buttons, and what's said about it stands below them.
+                Spinner(size: mini ? 30 : 54).frame(width: mini ? 30 : 54, height: mini ? 30 : 54)
+                    .overlay(alignment: .top) { if !mini { waitingFor.fixedSize().offset(y: 74) } }
+                    .allowsHitTesting(false)
+                #else
                 VStack(spacing: 14) {
-                    #if os(iOS)
-                    Spinner(size: mini ? 30 : 54).frame(width: mini ? 30 : 54, height: mini ? 30 : 54)
-                    #else
                     ProgressView().progressViewStyle(.circular).tint(.white).scaleEffect(2)
-                    #endif
                     if !mini, c.reconnecting || c.providerBusy {
-                        #if os(iOS)
-                        Text(c.providerBusy ? "Waiting for your provider…" : "Reconnecting…").font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
-                            .padding(.horizontal, 17).frame(height: 38).glass(Capsule())
-                        #else
                         Text(c.providerBusy ? "Waiting for your provider…" : "Reconnecting…").font(Theme.small.weight(.semibold)).foregroundColor(.white)
                             .padding(.horizontal, 12).padding(.vertical, 6)
                             .background(Capsule().fill(Color.black.opacity(0.6)))
-                        #endif
                     }
-                    #if os(iOS)
-                    if !mini, !c.reconnecting, !c.providerBusy, let slow = c.tooSlow, c.lighter == nil {
-                        VStack(spacing: 3) {
-                            Text("Coming in too slowly").font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
-                            Text(slow).font(.system(size: 13)).monospacedDigit().foregroundColor(Theme.muted)
-                        }
-                        .padding(.horizontal, 20).padding(.vertical, 11).glass(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                        .accessibilityElement(children: .combine)
-                    }
-                    #endif
                 }
                 .allowsHitTesting(false)
+                #endif
             }
 
             if let err = c.error {
@@ -505,6 +493,21 @@ struct PlayerView: View {
                 // On a phone held sideways the information bar is tall: the buttons stand in the room above it.
                 .offset(y: box && wide && g.size.height < 560 ? -72 : 0)
             }
+        }
+    }
+
+    /// Why it isn't playing at the moment, when it takes a while.
+    @ViewBuilder private var waitingFor: some View {
+        if c.reconnecting || c.providerBusy {
+            Text(c.providerBusy ? "Waiting for your provider…" : "Reconnecting…").font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
+                .padding(.horizontal, 17).frame(height: 38).glass(Capsule())
+        } else if let slow = c.tooSlow, c.lighter == nil {
+            VStack(spacing: 3) {
+                Text("Coming in too slowly").font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
+                Text(slow).font(.system(size: 13)).monospacedDigit().foregroundColor(Theme.muted)
+            }
+            .padding(.horizontal, 20).padding(.vertical, 11).glass(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .accessibilityElement(children: .combine)
         }
     }
 

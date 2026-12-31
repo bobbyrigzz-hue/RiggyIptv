@@ -71,7 +71,7 @@ extension AppModel {
         note(history.count == 4 && favourites.count == 8, "\(history.count) watched, \(favourites.count) favourites")
 
         // Settings, and a parent's.
-        setLiveFormat(.ts); setUse24h(false); setAutoplayNext(false); setLockAdult(false)
+        setLiveFormat(.ts); setUse24h(false); setAutoplayNext(false); setLockAdult(false); setPlayerEngine(.standard)
         _ = await until(20) { live.value != nil && movies.value != nil }
         setPin(Belongings.code)
         if let g = allGroups(.live).last { setHidden(.live, g, true) }
