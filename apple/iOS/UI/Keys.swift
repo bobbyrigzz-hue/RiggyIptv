@@ -65,3 +65,41 @@ struct PlayerKeys: View {
         }
     }
 }
+
+#if DEBUG
+/// Which ways of waiting for a key work: every letter has one, and it's counted how often it came (`keys` in Tests/engine/run_ios.py).
+/// `held`: something on the page has the keys, as a field for typing has.
+struct KeysProbe: View {
+    let held: Bool
+    @State private var came: [String: Int] = [:]
+    private func hit(_ k: String) { came[k, default: 0] += 1 }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(held ? "held" : "nobody has the keys").font(.system(size: 22, weight: .bold))
+            ForEach(["a, seen", "b, clear", "d, without a size", "e, not to be touched", "g, not said", "h, UIKit's", "any, UIKit's"], id: \.self) { w in
+                Text("\(w): \(came[w.components(separatedBy: ",")[0]] ?? 0)").font(.system(size: 20)).monospacedDigit()
+            }
+            Button("a") { hit("a") }.keyboardShortcut("a", modifiers: [])
+            Button("b") { hit("b") }.keyboardShortcut("b", modifiers: []).opacity(0)
+            ZStack { Button("d") { hit("d") }.keyboardShortcut("d", modifiers: []) }.frame(width: 0, height: 0).opacity(0)
+            Button("e") { hit("e") }.keyboardShortcut("e", modifiers: []).allowsHitTesting(false)
+            Button("g") { hit("g") }.keyboardShortcut("g", modifiers: []).accessibilityHidden(true)
+            KeyCatcher(holds: held) { hit($0) }.frame(width: 30, height: 30)
+        }
+        .foregroundColor(.white).padding(40).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(Color.black.ignoresSafeArea())
+    }
+}
+private struct KeyCatcher: UIViewRepresentable {
+    let holds: Bool, hit: (String) -> Void
+    final class V: UIView {
+        var hit: (String) -> Void = { _ in }, holds = false
+        override var canBecomeFirstResponder: Bool { holds }
+        override func didMoveToWindow() { super.didMoveToWindow(); if holds, window != nil { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.becomeFirstResponder() } } }
+        override var keyCommands: [UIKeyCommand]? { [UIKeyCommand(input: "h", modifierFlags: [], action: #selector(key))] }
+        @objc func key() { hit("h") }
+        override func pressesBegan(_ p: Set<UIPress>, with e: UIPressesEvent?) { hit("any"); super.pressesBegan(p, with: e) }
+    }
+    func makeUIView(context: Context) -> V { let v = V(); v.backgroundColor = .red; return v }
+    func updateUIView(_ v: V, context: Context) { v.holds = holds; v.hit = hit }
+}
+#endif

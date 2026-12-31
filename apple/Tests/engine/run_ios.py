@@ -183,25 +183,28 @@ def onTv(u):
     bad = written(u, "-selfTest", "selftest.txt", "-testOnly", "television", "-realTv", "1", go=lambda n=[]: (n.append(1), shot(u, f"tv-8-{len(n)}"), outside(u, f"tv-8-{len(n)}-tv")))
     television(u, False)
     return bad
-def keys(u):
-    """Keys, as with a keyboard on an iPad: what's said about the Simulator's own keyboard, and a picture after each."""
+def keys(u, who="phone"):
+    """Keys, as with a keyboard on an iPad: what's said about the Simulator's own keyboard, which ways of waiting for a key work, and a picture after each."""
     subprocess.run(["open", "-a", "Simulator"]); time.sleep(8)
-    def tell(what, *before):
-        r = subprocess.run(["osascript", "-e", 'tell application "Simulator" to activate', "-e", "delay 1", *[x for b in before for x in ("-e", b)], "-e", 'tell application "System Events" to ' + what], capture_output=True, text=True, timeout=90)
+    def tell(what):
+        r = subprocess.run(["osascript", "-e", 'tell application "Simulator" to activate', "-e", "delay 1", "-e", 'tell application "System Events" to ' + what], capture_output=True, text=True, timeout=90)
         return (r.stdout.strip() or r.stderr.strip())[-300:]
     io = 'menu 1 of menu bar item "I/O" of menu bar 1'
     print("windows:", tell('tell process "Simulator" to get name of every window'), flush=True)
     for m in ("Keyboard", "Input"):
         its = f'menu 1 of menu item "{m}" of {io}'; names = [n.strip() for n in tell(f'tell process "Simulator" to get name of every menu item of {its}').split(",")]; print(m + ":", names, flush=True)
         for n in names:
-            if n in ("Connect Hardware Keyboard", "Send Keyboard Shortcuts to Device"):
+            if n in ("Connect Hardware Keyboard", "Send Keyboard Input to Device"):
                 on = tell(f'tell process "Simulator" to get value of attribute "AXMenuItemMarkChar" of menu item "{n}" of {its}')
-                if "missing" in on or not on: tell(f'tell process "Simulator" to click menu item "{n}" of {its}')
+                if "missing" in on or not on: print("chosen", n, tell(f'tell process "Simulator" to click menu item "{n}" of {its}'), flush=True)
                 print(n, repr(on), flush=True)
-    launch(u, "-demoServer", base, "-demoScreen", "playerup"); time.sleep(40)
-    print("raised:", tell('tell process "Simulator" to perform action "AXRaise" of window 1'), flush=True); shot(u, "keys-0")
-    for name, what in (("1-down", "key code 125"), ("2-space", "key code 49"), ("3-again", "key code 49"), ("4-channels", 'keystroke "c"'), ("5-escape", "key code 53"), ("6-small", "key code 53"), ("7-series", 'keystroke "5" using command down')):
-        print("pressed", what, tell(what), flush=True); time.sleep(5); shot(u, "keys-" + name)
+    def press(name, *what):
+        for w in what: print("pressed", w, tell(w), flush=True)
+        time.sleep(4); shot(u, f"keys-{who}-{name}")
+    for page in ("keysfree", "keysheld"):
+        launch(u, "-demoServer", base, "-demoScreen", page); time.sleep(30); press(page, *[f'keystroke "{k}"' for k in "abdegh"])
+    launch(u, "-demoServer", base, "-demoScreen", "playerup"); time.sleep(40); shot(u, f"keys-{who}-0")
+    press("1-down", "key code 125"); press("2-space", "key code 49"); press("3-again", "key code 49"); press("4-channels", 'keystroke "c"'); press("5-escape", "key code 53"); press("6-series", 'keystroke "5" using command down')
     return 0
 def film(u, name, secs, wait, *a):
     sh("xcrun", "simctl", "terminate", u, ID, check=False)
@@ -410,6 +413,7 @@ if set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "hls", "
         if part in SETS: failed += written(u, "-selfTest", "selftest.txt", "-testOnly", part, go=pictures(u, part))
     if "tv" in SETS: failed += onTv(u)
     if "keys" in SETS: failed += keys(u)
+    if "keys" in SETS: p = boot(pick("iPad Pro", "13-inch")); warm(p); fresh(p); failed += keys(p, "pad")
     if "away" in SETS: failed += away(u)
     if "closed" in SETS: failed += closed(u)
     if "update" in SETS: failed += update(u)

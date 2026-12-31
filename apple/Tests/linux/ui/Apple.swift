@@ -583,7 +583,7 @@ open class UIImage: NSObject, @unchecked Sendable {
     open var size: CGSize { nothing() }; open var scale: CGFloat { 1 }; open var cgImage: CGImage? { nil }; open func draw(in r: CGRect) {}; open func preparingForDisplay() -> UIImage? { nil }; open func byPreparingForDisplay() async -> UIImage? { nil }; open func preparingThumbnail(of s: CGSize) -> UIImage? { nil }; open func jpegData(compressionQuality: CGFloat) -> Data? { nil }; open func pngData() -> Data? { nil }; open func withRenderingMode(_ m: RenderingMode) -> UIImage { self }; open func withTintColor(_ c: UIColor) -> UIImage { self }
     public struct SymbolConfiguration { public init(pointSize: CGFloat, weight: SymbolWeight = .regular) {} }; public enum SymbolWeight { case light, regular, medium, semibold, bold }; public convenience init?(systemName: String, withConfiguration c: SymbolConfiguration?) { self.init() }
 }
-@preconcurrency @MainActor open class UIResponder: NSObject { public class var keyboardWillShowNotification: NSNotification.Name { nothing() }; public class var keyboardWillHideNotification: NSNotification.Name { nothing() }; public override init() { super.init() }; open func resignFirstResponder() -> Bool { true }; open func becomeFirstResponder() -> Bool { true }; open var next: UIResponder? { nil } }
+@preconcurrency @MainActor open class UIResponder: NSObject { open var canBecomeFirstResponder: Bool { false }; open var keyCommands: [UIKeyCommand]? { nil }; open func pressesBegan(_ p: Set<UIPress>, with e: UIPressesEvent?) {}; public class var keyboardWillShowNotification: NSNotification.Name { nothing() }; public class var keyboardWillHideNotification: NSNotification.Name { nothing() }; public override init() { super.init() }; open func resignFirstResponder() -> Bool { true }; open func becomeFirstResponder() -> Bool { true }; open var next: UIResponder? { nil } }
 @MainActor public protocol UIContentView: NSObjectProtocol { var configuration: any UIContentConfiguration { get set } }
 @MainActor public protocol UIContentConfiguration {}
 extension UIContentConfiguration { @MainActor public func makeContentView() -> any UIView & UIContentView { nothing() } }
@@ -993,3 +993,8 @@ public class MXHangDiagnostic: MXDiagnostic { public var callStackTree: MXCallSt
 public class MXDiagnosticPayload: NSObject { public var crashDiagnostics: [MXCrashDiagnostic]? { nil }; public var hangDiagnostics: [MXHangDiagnostic]? { nil }; public var timeStampBegin: Date { Date() }; public var timeStampEnd: Date { Date() } }
 public protocol MXMetricManagerSubscriber: NSObjectProtocol { func didReceive(_ payloads: [MXMetricPayload]); func didReceive(_ payloads: [MXDiagnosticPayload]) }
 public class MXMetricManager: NSObject { public static var shared: MXMetricManager { nothing() }; public func add(_ s: any MXMetricManagerSubscriber) {} }
+
+@preconcurrency @MainActor open class UIPress: NSObject {}
+@preconcurrency @MainActor open class UIPressesEvent: NSObject {}
+@preconcurrency @MainActor open class UIKeyCommand: NSObject { public init(input: String, modifierFlags: UIKeyModifierFlags, action: Selector) { super.init() } }
+public struct UIKeyModifierFlags: OptionSet, Sendable { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }; public static let command = UIKeyModifierFlags(rawValue: 1), shift = UIKeyModifierFlags(rawValue: 2) }
