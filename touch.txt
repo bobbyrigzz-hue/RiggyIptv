@@ -1,0 +1,6 @@
+ok    film: the posters are there
+ok    film: a touch opens its page
+ok    film: it plays (2 s, 8 s of 900)
+ok    film: there's a button to pause
+ok    film: it stands still (28, 28)
+ok    film: there's a button to skip
