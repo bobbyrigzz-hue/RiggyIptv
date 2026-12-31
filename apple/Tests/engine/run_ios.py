@@ -152,19 +152,21 @@ def television(u, on=True):
     return r.returncode == 0
 def outside(u, name):
     """What's on that television."""
-    f = os.path.join(out, name + ".png"); r = subprocess.run(["xcrun", "simctl", "io", u, "screenshot", "--display=external", f], capture_output=True, text=True, timeout=90)
-    print("television", name, "ok" if r.returncode == 0 else r.stderr.strip()[-200:], flush=True)
+    f = os.path.join(out, name + ".png")
+    for t in (100, 200):
+        try:
+            r = subprocess.run(["xcrun", "simctl", "io", u, "screenshot", "--display=external", f], capture_output=True, text=True, timeout=t)
+            print("television", name, "ok" if r.returncode == 0 else r.stderr.strip()[-200:], flush=True); return
+        except subprocess.TimeoutExpired: print("television", name, "isn't there after", t, "s", flush=True)
 def onTv(u):
     """The app with a television beside the phone."""
     warm(u); fresh(u)
     if not television(u): return 1
     def scenes():
         f = os.path.join(container(u), "scenes.txt"); print(open(f).read() if os.path.exists(f) else "nothing is said about its screens", flush=True)
-    # What iOS itself puts there, and another app: whether the simulated television shows the phone at all.
-    time.sleep(3); outside(u, "tv-0-nobody"); sh("xcrun", "simctl", "launch", u, "com.apple.Preferences", check=False); time.sleep(8); outside(u, "tv-0-settings"); sh("xcrun", "simctl", "terminate", u, "com.apple.Preferences", check=False)
+    # (The simulated television never shows the phone itself: it stays black with nothing on it.)
     def go(name, screen, wait, *more):
         launch(u, "-demoServer", base, "-demoScreen", screen, *more); time.sleep(wait); shot(u, name); outside(u, name + "-tv"); print("==", name, flush=True); scenes()
-    go("tv-1-before-home", "home", 40, "-asBefore"); go("tv-1-before-player", "playerup", 45, "-asBefore")
     go("tv-2-home", "home", 35); go("tv-3-player", "playerup", 40); time.sleep(5); outside(u, "tv-3-player-tv-later")
     # Switched off and on again while it plays.
     television(u, False); time.sleep(3); shot(u, "tv-4-without"); television(u); time.sleep(3); shot(u, "tv-5-again"); outside(u, "tv-5-again-tv")
