@@ -1,0 +1,868 @@
+
+=== STUCK, HEVC
+-- 0 main, 5 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   libobjc.A.dylib                     0x00007ff842f21b00 _ZN12_GLOBAL__N_113SideTablesMapE + 0
+3   libsystem_kernel.dylib              0x0000000111da0bc3 mach_msg_overwrite + 574
+4   libsystem_kernel.dylib              0x0000000111d99e3b mach_msg + 19
+5   CoreFoundation                      0x00007ff801d888a8 __CFRunLoopServiceMachPort + 145
+6   CoreFoundation                      0x00007ff801d83163 __CFRunLoopRun + 1430
+7   CoreFoundation                      0x00007ff801d827c5 CFRunLoopRunSpecific + 536
+8   GraphicsServices                    0x00007ff814265c09 GSEventRunModal + 137
+9   UIKitCore                           0x00007ff807f9e248 -[UIApplication _run] + 875
+10  UIKitCore                           0x00007ff807fa33cf UIApplicationMain + 123
+11  SwiftUI                             0x00007ffa1e06b297 $s7SwiftUI17KitRendererCommon33_ACC2C5639A7D76F611E170E831FCA491LLys5NeverOyXlXpFAESpySpys4Int8VGSgGXEfU_ + 183
+12  SwiftUI                             0x00007ffa1e06afc6 $s7SwiftUI6runAppys5NeverOxAA0D0RzlF + 166
+13  SwiftUI                             0x00007ffa1ddf15f9 $s7SwiftUI3AppPAAE4mainyyFZ + 137
+14  RiggyIPTV                           0x000000010de74166 main + 54
+15  dyld                                0x0000000111e5e3de start_sim + 10
+16  ???                                 0x000000011a8e0530 0x0 + 4740482352
+-- 1 caulk.messenger.shared:17, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   caulk                               0x00007ff91d4d1c64 _ZN5caulk10concurrent7details13worker_thread3runEv + 30
+4   caulk                               0x00007ff91d4d1cb8 _ZN5caulk12thread_proxyINSt3__15tupleIJNS_6thread10attributesEMNS_10concurrent7details13worker_threadEFvvENS2_IJPS7_EEEEEEEEPvSD_ + 41
+5   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+6   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 2 caulk.messenger.shared:high, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   caulk                               0x00007ff91d4d1c64 _ZN5caulk10concurrent7details13worker_thread3runEv + 30
+4   caulk                               0x00007ff91d4d1cb8 _ZN5caulk12thread_proxyINSt3__15tupleIJNS_6thread10attributesEMNS_10concurrent7details13worker_threadEFvvENS2_IJPS7_EEEEEEEEPvSD_ + 41
+5   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+6   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 3 com.apple.uikit.eventfetch-thread, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   libsystem_kernel.dylib              0x0000000111da0bc3 mach_msg_overwrite + 574
+4   libsystem_kernel.dylib              0x0000000111d99e3b mach_msg + 19
+5   CoreFoundation                      0x00007ff801d888a8 __CFRunLoopServiceMachPort + 145
+6   CoreFoundation                      0x00007ff801d83163 __CFRunLoopRun + 1430
+7   CoreFoundation                      0x00007ff801d827c5 CFRunLoopRunSpecific + 536
+8   Foundation                          0x00007ff8028db75f -[NSRunLoop(NSRunLoop) runMode:beforeDate:] + 213
+9   Foundation                          0x00007ff8028db9d2 -[NSRunLoop(NSRunLoop) runUntilDate:] + 72
+10  UIKitCore                           0x00007ff808085489 -[UIEventFetcher threadMain] + 518
+11  Foundation                          0x00007ff8029065d9 __NSThread__start__ + 1014
+12  libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+13  libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 4 com.apple.CoreMotion.MotionThread, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   libsystem_kernel.dylib              0x0000000111da0bc3 mach_msg_overwrite + 574
+4   libsystem_kernel.dylib              0x0000000111d99e3b mach_msg + 19
+5   CoreFoundation                      0x00007ff801d888a8 __CFRunLoopServiceMachPort + 145
+6   CoreFoundation                      0x00007ff801d83163 __CFRunLoopRun + 1430
+7   CoreFoundation                      0x00007ff801d827c5 CFRunLoopRunSpecific + 536
+8   CoreFoundation                      0x00007ff801d837e6 CFRunLoopRun + 40
+9   CoreMotion                          0x00007ff818d0502a CLClientCreateIso6709Notation + 287909
+10  libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+11  libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 5 whereabouts, 1 %
+-- 6 , 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   MobileVLCKit                        0x0000000114d509c3 worker_thread + 83
+4   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 7 caulk::deferred_logger, 0 %
+   no answer
+-- 8 com.apple.audio.IOThread.client, 1 %
+   no answer
+-- 9 com.apple.coremedia.imagequeue.coreanimation.common, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000002 0x0 + 2
+3   CoreMedia                           0x00007ff80dd435e3 WaitOnConditionTimed + 78
+4   CoreMedia                           0x00007ff80ddc537b FigSemaphoreWaitRelative + 136
+5   MediaToolbox                        0x00007ff813d79e3d piqca_SharedPollingThread + 191
+6   CoreMedia                           0x00007ff80dd43ed6 figThreadMain + 237
+7   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+8   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 10 com.apple.coremedia.videomediaconverter, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000600002c77ab8 0x0 + 105553162894008
+3   CoreMedia                           0x00007ff80dd4348d WaitOnCondition + 11
+4   CoreMedia                           0x00007ff80ddc5382 FigSemaphoreWaitRelative + 143
+5   MediaToolbox                        0x00007ff813d6a9d7 activitySchedulerOnThread + 86
+6   CoreMedia                           0x00007ff80dd43ed6 figThreadMain + 237
+7   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+8   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 11 , 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   MobileVLCKit                        0x0000000114d509c3 worker_thread + 83
+4   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 12 com.apple.coremedia.videomediaconverter, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000600002c80738 0x0 + 105553162929976
+3   CoreMedia                           0x00007ff80dd4348d WaitOnCondition + 11
+4   CoreMedia                           0x00007ff80ddc5382 FigSemaphoreWaitRelative + 143
+5   MediaToolbox                        0x00007ff813d6a9d7 activitySchedulerOnThread + 86
+6   CoreMedia                           0x00007ff80dd43ed6 figThreadMain + 237
+7   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+8   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 13 , 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   MobileVLCKit                        0x0000000114d509c3 worker_thread + 83
+4   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 14 com.apple.coremedia.videomediaconverter, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000600002c7a8b8 0x0 + 105553162905784
+3   CoreMedia                           0x00007ff80dd4348d WaitOnCondition + 11
+4   CoreMedia                           0x00007ff80ddc5382 FigSemaphoreWaitRelative + 143
+5   MediaToolbox                        0x00007ff813d6a9d7 activitySchedulerOnThread + 86
+6   CoreMedia                           0x00007ff80dd43ed6 figThreadMain + 237
+7   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+8   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 15 , 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   MobileVLCKit                        0x0000000114d509c3 worker_thread + 83
+4   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 16 com.apple.coremedia.videomediaconverter, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000600002c7b238 0x0 + 105553162908216
+3   CoreMedia                           0x00007ff80dd4348d WaitOnCondition + 11
+4   CoreMedia                           0x00007ff80ddc5382 FigSemaphoreWaitRelative + 143
+5   MediaToolbox                        0x00007ff813d6a9d7 activitySchedulerOnThread + 86
+6   CoreMedia                           0x00007ff80dd43ed6 figThreadMain + 237
+7   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+8   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 17 , 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   MobileVLCKit                        0x0000000114d509c3 worker_thread + 83
+4   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 18 com.apple.coremedia.videomediaconverter, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000600002c897b8 0x0 + 105553162966968
+3   CoreMedia                           0x00007ff80dd4348d WaitOnCondition + 11
+4   CoreMedia                           0x00007ff80ddc5382 FigSemaphoreWaitRelative + 143
+5   MediaToolbox                        0x00007ff813d6a9d7 activitySchedulerOnThread + 86
+6   CoreMedia                           0x00007ff80dd43ed6 figThreadMain + 237
+7   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+8   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 19 , 0 %
+-- 20 , 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   MobileVLCKit                        0x0000000114d509c3 worker_thread + 83
+4   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 21 com.apple.coremedia.videomediaconverter, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000600002c93438 0x0 + 105553163007032
+3   CoreMedia                           0x00007ff80dd4348d WaitOnCondition + 11
+4   CoreMedia                           0x00007ff80ddc5382 FigSemaphoreWaitRelative + 143
+5   MediaToolbox                        0x00007ff813d6a9d7 activitySchedulerOnThread + 86
+6   CoreMedia                           0x00007ff80dd43ed6 figThreadMain + 237
+7   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+8   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 22 , 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   MobileVLCKit                        0x0000000114d509c3 worker_thread + 83
+4   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 23 com.apple.coremedia.videomediaconverter, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000600002c2b038 0x0 + 105553162580024
+3   CoreMedia                           0x00007ff80dd4348d WaitOnCondition + 11
+4   CoreMedia                           0x00007ff80ddc5382 FigSemaphoreWaitRelative + 143
+5   MediaToolbox                        0x00007ff813d6a9d7 activitySchedulerOnThread + 86
+6   CoreMedia                           0x00007ff80dd43ed6 figThreadMain + 237
+7   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+8   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 24 , 0 %
+-- 25 , 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   MobileVLCKit                        0x0000000114d509c3 worker_thread + 83
+4   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 26 com.apple.coremedia.videomediaconverter, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000600002c46eb8 0x0 + 105553162694328
+3   CoreMedia                           0x00007ff80dd4348d WaitOnCondition + 11
+4   CoreMedia                           0x00007ff80ddc5382 FigSemaphoreWaitRelative + 143
+5   MediaToolbox                        0x00007ff813d6a9d7 activitySchedulerOnThread + 86
+6   CoreMedia                           0x00007ff80dd43ed6 figThreadMain + 237
+7   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+8   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 27 , 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   MobileVLCKit                        0x0000000114d509c3 worker_thread + 83
+4   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 28 com.apple.coremedia.videomediaconverter, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000600002c282b8 0x0 + 105553162568376
+3   CoreMedia                           0x00007ff80dd4348d WaitOnCondition + 11
+4   CoreMedia                           0x00007ff80ddc5382 FigSemaphoreWaitRelative + 143
+5   MediaToolbox                        0x00007ff813d6a9d7 activitySchedulerOnThread + 86
+6   CoreMedia                           0x00007ff80dd43ed6 figThreadMain + 237
+7   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+8   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 29 , 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   MobileVLCKit                        0x0000000114d509c3 worker_thread + 83
+4   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 30 com.apple.coremedia.videomediaconverter, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000600002c6a038 0x0 + 105553162838072
+3   CoreMedia                           0x00007ff80dd4348d WaitOnCondition + 11
+4   CoreMedia                           0x00007ff80ddc5382 FigSemaphoreWaitRelative + 143
+5   MediaToolbox                        0x00007ff813d6a9d7 activitySchedulerOnThread + 86
+6   CoreMedia                           0x00007ff80dd43ed6 figThreadMain + 237
+7   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+8   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 31 , 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   MobileVLCKit                        0x0000000114d509c3 worker_thread + 83
+4   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 32 com.apple.coremedia.videomediaconverter, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000600002c8f538 0x0 + 105553162990904
+3   CoreMedia                           0x00007ff80dd4348d WaitOnCondition + 11
+4   CoreMedia                           0x00007ff80ddc5382 FigSemaphoreWaitRelative + 143
+5   MediaToolbox                        0x00007ff813d6a9d7 activitySchedulerOnThread + 86
+6   CoreMedia                           0x00007ff80dd43ed6 figThreadMain + 237
+7   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+8   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 33 , 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   MobileVLCKit                        0x0000000114d509c3 worker_thread + 83
+4   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 34 com.apple.coremedia.videomediaconverter, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x00000000ef96df6f 0x0 + 4019642223
+3   CoreMedia                           0x00007ff80dd4348d WaitOnCondition + 11
+4   CoreMedia                           0x00007ff80ddc5382 FigSemaphoreWaitRelative + 143
+5   MediaToolbox                        0x00007ff813d6a9d7 activitySchedulerOnThread + 86
+6   CoreMedia                           0x00007ff80dd43ed6 figThreadMain + 237
+7   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+8   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 35 , 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   MobileVLCKit                        0x0000000114d509c3 worker_thread + 83
+4   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 36 com.apple.coremedia.videomediaconverter, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000600002ca08b8 0x0 + 105553163061432
+3   CoreMedia                           0x00007ff80dd4348d WaitOnCondition + 11
+4   CoreMedia                           0x00007ff80ddc5382 FigSemaphoreWaitRelative + 143
+5   MediaToolbox                        0x00007ff813d6a9d7 activitySchedulerOnThread + 86
+6   CoreMedia                           0x00007ff80dd43ed6 figThreadMain + 237
+7   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+8   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 37 , 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   MobileVLCKit                        0x0000000114d509c3 worker_thread + 83
+4   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 38 com.apple.coremedia.videomediaconverter, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000600002c78338 0x0 + 105553162896184
+3   CoreMedia                           0x00007ff80dd4348d WaitOnCondition + 11
+4   CoreMedia                           0x00007ff80ddc5382 FigSemaphoreWaitRelative + 143
+5   MediaToolbox                        0x00007ff813d6a9d7 activitySchedulerOnThread + 86
+6   CoreMedia                           0x00007ff80dd43ed6 figThreadMain + 237
+7   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+8   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 39 , 54 %
+-- 40 com.apple.coremedia.rootQueue.fP-48.mP-47, 0 %
+   no answer
+-- 41 , 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   MobileVLCKit                        0x0000000114d509c3 worker_thread + 83
+4   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 42 com.apple.coremedia.videomediaconverter, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000600002ca3d38 0x0 + 105553163074872
+3   CoreMedia                           0x00007ff80dd4348d WaitOnCondition + 11
+4   CoreMedia                           0x00007ff80ddc5382 FigSemaphoreWaitRelative + 143
+5   MediaToolbox                        0x00007ff813d6a9d7 activitySchedulerOnThread + 86
+6   CoreMedia                           0x00007ff80dd43ed6 figThreadMain + 237
+7   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+8   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 43 , 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   MobileVLCKit                        0x0000000114d509c3 worker_thread + 83
+4   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 44 com.apple.coremedia.videomediaconverter, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000600002c7e138 0x0 + 105553162920248
+3   CoreMedia                           0x00007ff80dd4348d WaitOnCondition + 11
+4   CoreMedia                           0x00007ff80ddc5382 FigSemaphoreWaitRelative + 143
+5   MediaToolbox                        0x00007ff813d6a9d7 activitySchedulerOnThread + 86
+6   CoreMedia                           0x00007ff80dd43ed6 figThreadMain + 237
+7   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+8   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 45 , 0 %
+-- 46 , 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   MobileVLCKit                        0x0000000114d509c3 worker_thread + 83
+4   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 47 RiggyEngine.reader, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x00000000ffff0208 0x0 + 4294902280
+-- 48 RiggyEngine.video, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x000000013b9aca00 0x0 + 5294967296
+3   Foundation                          0x00007ff80287c428 -[NSCondition waitUntilDate:] + 148
+4   RiggyIPTV                           0x000000010de3c3f6 $s9RiggyIPTV11PacketQueue33_DDCF528163A3364D8CAFCDE3863DFE1DLLC3popSpySo8AVPacketVG_SitSgyF + 198
+5   RiggyIPTV                           0x000000010de4861c $s9RiggyIPTV7Session33_DDCF528163A3364D8CAFCDE3863DFE1DLLC9videoLoopyyF + 6044
+6   RiggyIPTV                           0x000000010de4c1a2 $s9RiggyIPTV7Session33_DDCF528163A3364D8CAFCDE3863DFE1DLLC19startDecoderThreadsyyFyyYbcfU_Tm + 18
+7   RiggyIPTV                           0x000000010de675ea $s9RiggyIPTV7Session33_DDCF528163A3364D8CAFCDE3863DFE1DLLC19startDecoderThreadsyyFyyYbcfU_TA + 26
+8   RiggyIPTV                           0x000000010da2d049 $sIegh_IeyBh_TR + 25
+9   Foundation                          0x00007ff8029065d9 __NSThread__start__ + 1014
+10  libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+11  libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 49 RiggyEngine.audio, 2 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   Foundation                          0x00007ff802904e3f +[NSThread sleepForTimeInterval:] + 163
+4   RiggyIPTV                           0x000000010de581a4 $s9RiggyIPTV7Session33_DDCF528163A3364D8CAFCDE3863DFE1DLLC12enqueueAudio_6serialyAA9SoundLineV7StretchV_SitF + 1444
+5   RiggyIPTV                           0x000000010de4e107 $s9RiggyIPTV7Session33_DDCF528163A3364D8CAFCDE3863DFE1DLLC9audioLoopyyF + 7959
+6   RiggyIPTV                           0x000000010de4c1a2 $s9RiggyIPTV7Session33_DDCF528163A3364D8CAFCDE3863DFE1DLLC19startDecoderThreadsyyFyyYbcfU_Tm + 18
+7   RiggyIPTV                           0x000000010de6760a $s9RiggyIPTV7Session33_DDCF528163A3364D8CAFCDE3863DFE1DLLC19startDecoderThreadsyyFyyYbcfU0_TA + 26
+8   RiggyIPTV                           0x000000010da2d049 $sIegh_IeyBh_TR + 25
+9   Foundation                          0x00007ff8029065d9 __NSThread__start__ + 1014
+10  libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+11  libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 50 RiggyEngine.decoder, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000002000017 0x0 + 33554455
+3   libdispatch.dylib                   0x00007ff801acdff0 _dispatch_semaphore_wait_slow + 98
+4   VCPHEVC.videocodec                  0x00007ff914a3a90b VCPHEVCRegisterEncoder + 938087
+5   VCPHEVC.videocodec                  0x00007ff914945fb4 HEVCVideoDecoder_CreateInstance + 5580
+6   VCPHEVC.videocodec                  0x00007ff914945773 HEVCVideoDecoder_CreateInstance + 3467
+7   VideoToolbox                        0x00007ff903c1dbf1 vtDecompressionDuctDecodeSingleFrame + 1459
+8   VideoToolbox                        0x00007ff903c1b2ac vtDecompressionSessionDecodeFrameCommon + 357
+9   VideoToolbox                        0x00007ff903c1b3c2 VTDecompressionSessionDecodeFrameWithOptionsAndOutputHandler + 51
+10  RiggyIPTV                           0x000000010dd8a677 $s9RiggyIPTV12PhoneDecoderC4work33_1B98447E5B4E61B0FE51C5355F624F8BLLyyF + 1319
+11  RiggyIPTV                           0x000000010da2d049 $sIegh_IeyBh_TR + 25
+12  Foundation                          0x00007ff8029065d9 __NSThread__start__ + 1014
+13  libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+14  libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 51 com.apple.coremedia.audioqueue.source, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   libobjc.A.dylib                     0x00007ff842f21b00 _ZN12_GLOBAL__N_113SideTablesMapE + 0
+3   CoreMedia                           0x00007ff80dd4348d WaitOnCondition + 11
+4   CoreMedia                           0x00007ff80ddc5382 FigSemaphoreWaitRelative + 143
+5   MediaToolbox                        0x00007ff813c16106 faq_enqueueSourceDataThread + 28
+6   CoreMedia                           0x00007ff80dd43ed6 figThreadMain + 237
+7   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+8   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 52 com.apple.coremedia.videomediaconverter, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   libobjc.A.dylib                     0x00007ff8019dcfec _ZN11objc_object27sidetable_clearDeallocatingEv + 96
+3   CoreMedia                           0x00007ff80dd4348d WaitOnCondition + 11
+4   CoreMedia                           0x00007ff80ddc5382 FigSemaphoreWaitRelative + 143
+5   MediaToolbox                        0x00007ff813d6a9d7 activitySchedulerOnThread + 86
+6   CoreMedia                           0x00007ff80dd43ed6 figThreadMain + 237
+7   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+8   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 53 , 0 %
+-- 54 , 0 %
+-- 55 AQConverterThread, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   libAudioToolboxUtility.dylib        0x00007ff816601bbe _ZN12CADeprecated7CAGuard4WaitEv + 68
+4   AudioToolbox                        0x00007ff81651a4de _ZN18AQConverterManager17AQConverterThread20ConverterThreadEntryEPv + 664
+5   libAudioToolboxUtility.dylib        0x00007ff8165e0a23 _ZN12CADeprecated9CAPThread5EntryEPv + 77
+6   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+7   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 56 , 0 %
+-- 57 RiggyEngine.decoder, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   CoreFoundation                      0x00007ff801e4587e -[__NSCFType _isDeallocating] + 9
+3   RiggyIPTV                           0x000000010dd8a2a4 $s9RiggyIPTV12PhoneDecoderC4work33_1B98447E5B4E61B0FE51C5355F624F8BLLyyF + 340
+4   RiggyIPTV                           0x000000010da2d049 $sIegh_IeyBh_TR + 25
+5   Foundation                          0x00007ff8029065d9 __NSThread__start__ + 1014
+6   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+7   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 58 , 0 %
+
+=== STUCK, HEVC with ten bits
+-- 0 main, 5 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   libobjc.A.dylib                     0x00007ff842f21b00 _ZN12_GLOBAL__N_113SideTablesMapE + 0
+3   libsystem_kernel.dylib              0x0000000111da0bc3 mach_msg_overwrite + 574
+4   libsystem_kernel.dylib              0x0000000111d99e3b mach_msg + 19
+5   CoreFoundation                      0x00007ff801d888a8 __CFRunLoopServiceMachPort + 145
+6   CoreFoundation                      0x00007ff801d83163 __CFRunLoopRun + 1430
+7   CoreFoundation                      0x00007ff801d827c5 CFRunLoopRunSpecific + 536
+8   GraphicsServices                    0x00007ff814265c09 GSEventRunModal + 137
+9   UIKitCore                           0x00007ff807f9e248 -[UIApplication _run] + 875
+10  UIKitCore                           0x00007ff807fa33cf UIApplicationMain + 123
+11  SwiftUI                             0x00007ffa1e06b297 $s7SwiftUI17KitRendererCommon33_ACC2C5639A7D76F611E170E831FCA491LLys5NeverOyXlXpFAESpySpys4Int8VGSgGXEfU_ + 183
+12  SwiftUI                             0x00007ffa1e06afc6 $s7SwiftUI6runAppys5NeverOxAA0D0RzlF + 166
+13  SwiftUI                             0x00007ffa1ddf15f9 $s7SwiftUI3AppPAAE4mainyyFZ + 137
+14  RiggyIPTV                           0x000000010de74166 main + 54
+15  dyld                                0x0000000111e5e3de start_sim + 10
+16  ???                                 0x000000011a8e0530 0x0 + 4740482352
+-- 1 caulk.messenger.shared:17, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   caulk                               0x00007ff91d4d1c64 _ZN5caulk10concurrent7details13worker_thread3runEv + 30
+4   caulk                               0x00007ff91d4d1cb8 _ZN5caulk12thread_proxyINSt3__15tupleIJNS_6thread10attributesEMNS_10concurrent7details13worker_threadEFvvENS2_IJPS7_EEEEEEEEPvSD_ + 41
+5   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+6   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 2 caulk.messenger.shared:high, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   caulk                               0x00007ff91d4d1c64 _ZN5caulk10concurrent7details13worker_thread3runEv + 30
+4   caulk                               0x00007ff91d4d1cb8 _ZN5caulk12thread_proxyINSt3__15tupleIJNS_6thread10attributesEMNS_10concurrent7details13worker_threadEFvvENS2_IJPS7_EEEEEEEEPvSD_ + 41
+5   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+6   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 3 com.apple.uikit.eventfetch-thread, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   libsystem_kernel.dylib              0x0000000111da0bc3 mach_msg_overwrite + 574
+4   libsystem_kernel.dylib              0x0000000111d99e3b mach_msg + 19
+5   CoreFoundation                      0x00007ff801d888a8 __CFRunLoopServiceMachPort + 145
+6   CoreFoundation                      0x00007ff801d83163 __CFRunLoopRun + 1430
+7   CoreFoundation                      0x00007ff801d827c5 CFRunLoopRunSpecific + 536
+8   Foundation                          0x00007ff8028db75f -[NSRunLoop(NSRunLoop) runMode:beforeDate:] + 213
+9   Foundation                          0x00007ff8028db9d2 -[NSRunLoop(NSRunLoop) runUntilDate:] + 72
+10  UIKitCore                           0x00007ff808085489 -[UIEventFetcher threadMain] + 518
+11  Foundation                          0x00007ff8029065d9 __NSThread__start__ + 1014
+12  libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+13  libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 4 com.apple.CoreMotion.MotionThread, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   libsystem_kernel.dylib              0x0000000111da0bc3 mach_msg_overwrite + 574
+4   libsystem_kernel.dylib              0x0000000111d99e3b mach_msg + 19
+5   CoreFoundation                      0x00007ff801d888a8 __CFRunLoopServiceMachPort + 145
+6   CoreFoundation                      0x00007ff801d83163 __CFRunLoopRun + 1430
+7   CoreFoundation                      0x00007ff801d827c5 CFRunLoopRunSpecific + 536
+8   CoreFoundation                      0x00007ff801d837e6 CFRunLoopRun + 40
+9   CoreMotion                          0x00007ff818d0502a CLClientCreateIso6709Notation + 287909
+10  libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+11  libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 5 whereabouts, 0 %
+-- 6 , 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   MobileVLCKit                        0x0000000114d509c3 worker_thread + 83
+4   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 7 caulk::deferred_logger, 0 %
+   no answer
+-- 8 com.apple.audio.IOThread.client, 1 %
+   no answer
+-- 9 com.apple.coremedia.imagequeue.coreanimation.common, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000002 0x0 + 2
+3   CoreMedia                           0x00007ff80dd435e3 WaitOnConditionTimed + 78
+4   CoreMedia                           0x00007ff80ddc537b FigSemaphoreWaitRelative + 136
+5   MediaToolbox                        0x00007ff813d79e3d piqca_SharedPollingThread + 191
+6   CoreMedia                           0x00007ff80dd43ed6 figThreadMain + 237
+7   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+8   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 10 com.apple.coremedia.videomediaconverter, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000600002c77ab8 0x0 + 105553162894008
+3   CoreMedia                           0x00007ff80dd4348d WaitOnCondition + 11
+4   CoreMedia                           0x00007ff80ddc5382 FigSemaphoreWaitRelative + 143
+5   MediaToolbox                        0x00007ff813d6a9d7 activitySchedulerOnThread + 86
+6   CoreMedia                           0x00007ff80dd43ed6 figThreadMain + 237
+7   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+8   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 11 , 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   MobileVLCKit                        0x0000000114d509c3 worker_thread + 83
+4   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 12 com.apple.coremedia.videomediaconverter, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000600002c80738 0x0 + 105553162929976
+3   CoreMedia                           0x00007ff80dd4348d WaitOnCondition + 11
+4   CoreMedia                           0x00007ff80ddc5382 FigSemaphoreWaitRelative + 143
+5   MediaToolbox                        0x00007ff813d6a9d7 activitySchedulerOnThread + 86
+6   CoreMedia                           0x00007ff80dd43ed6 figThreadMain + 237
+7   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+8   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 13 , 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   MobileVLCKit                        0x0000000114d509c3 worker_thread + 83
+4   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 14 com.apple.coremedia.videomediaconverter, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000600002c7a8b8 0x0 + 105553162905784
+3   CoreMedia                           0x00007ff80dd4348d WaitOnCondition + 11
+4   CoreMedia                           0x00007ff80ddc5382 FigSemaphoreWaitRelative + 143
+5   MediaToolbox                        0x00007ff813d6a9d7 activitySchedulerOnThread + 86
+6   CoreMedia                           0x00007ff80dd43ed6 figThreadMain + 237
+7   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+8   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 15 , 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   MobileVLCKit                        0x0000000114d509c3 worker_thread + 83
+4   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 16 com.apple.coremedia.videomediaconverter, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000600002c7b238 0x0 + 105553162908216
+3   CoreMedia                           0x00007ff80dd4348d WaitOnCondition + 11
+4   CoreMedia                           0x00007ff80ddc5382 FigSemaphoreWaitRelative + 143
+5   MediaToolbox                        0x00007ff813d6a9d7 activitySchedulerOnThread + 86
+6   CoreMedia                           0x00007ff80dd43ed6 figThreadMain + 237
+7   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+8   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 17 , 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   MobileVLCKit                        0x0000000114d509c3 worker_thread + 83
+4   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 18 com.apple.coremedia.videomediaconverter, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000600002c897b8 0x0 + 105553162966968
+3   CoreMedia                           0x00007ff80dd4348d WaitOnCondition + 11
+4   CoreMedia                           0x00007ff80ddc5382 FigSemaphoreWaitRelative + 143
+5   MediaToolbox                        0x00007ff813d6a9d7 activitySchedulerOnThread + 86
+6   CoreMedia                           0x00007ff80dd43ed6 figThreadMain + 237
+7   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+8   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 19 , 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   MobileVLCKit                        0x0000000114d509c3 worker_thread + 83
+4   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 20 com.apple.coremedia.videomediaconverter, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000600002c93438 0x0 + 105553163007032
+3   CoreMedia                           0x00007ff80dd4348d WaitOnCondition + 11
+4   CoreMedia                           0x00007ff80ddc5382 FigSemaphoreWaitRelative + 143
+5   MediaToolbox                        0x00007ff813d6a9d7 activitySchedulerOnThread + 86
+6   CoreMedia                           0x00007ff80dd43ed6 figThreadMain + 237
+7   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+8   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 21 , 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   MobileVLCKit                        0x0000000114d509c3 worker_thread + 83
+4   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 22 com.apple.coremedia.videomediaconverter, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000600002c2b038 0x0 + 105553162580024
+3   CoreMedia                           0x00007ff80dd4348d WaitOnCondition + 11
+4   CoreMedia                           0x00007ff80ddc5382 FigSemaphoreWaitRelative + 143
+5   MediaToolbox                        0x00007ff813d6a9d7 activitySchedulerOnThread + 86
+6   CoreMedia                           0x00007ff80dd43ed6 figThreadMain + 237
+7   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+8   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 23 , 0 %
+-- 24 , 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   MobileVLCKit                        0x0000000114d509c3 worker_thread + 83
+4   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 25 com.apple.coremedia.videomediaconverter, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000600002c46eb8 0x0 + 105553162694328
+3   CoreMedia                           0x00007ff80dd4348d WaitOnCondition + 11
+4   CoreMedia                           0x00007ff80ddc5382 FigSemaphoreWaitRelative + 143
+5   MediaToolbox                        0x00007ff813d6a9d7 activitySchedulerOnThread + 86
+6   CoreMedia                           0x00007ff80dd43ed6 figThreadMain + 237
+7   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+8   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 26 , 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   MobileVLCKit                        0x0000000114d509c3 worker_thread + 83
+4   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 27 com.apple.coremedia.videomediaconverter, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000600002c282b8 0x0 + 105553162568376
+3   CoreMedia                           0x00007ff80dd4348d WaitOnCondition + 11
+4   CoreMedia                           0x00007ff80ddc5382 FigSemaphoreWaitRelative + 143
+5   MediaToolbox                        0x00007ff813d6a9d7 activitySchedulerOnThread + 86
+6   CoreMedia                           0x00007ff80dd43ed6 figThreadMain + 237
+7   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+8   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 28 , 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   MobileVLCKit                        0x0000000114d509c3 worker_thread + 83
+4   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 29 com.apple.coremedia.videomediaconverter, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000600002c6a038 0x0 + 105553162838072
+3   CoreMedia                           0x00007ff80dd4348d WaitOnCondition + 11
+4   CoreMedia                           0x00007ff80ddc5382 FigSemaphoreWaitRelative + 143
+5   MediaToolbox                        0x00007ff813d6a9d7 activitySchedulerOnThread + 86
+6   CoreMedia                           0x00007ff80dd43ed6 figThreadMain + 237
+7   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+8   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 30 , 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   MobileVLCKit                        0x0000000114d509c3 worker_thread + 83
+4   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 31 com.apple.coremedia.videomediaconverter, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000600002c8f538 0x0 + 105553162990904
+3   CoreMedia                           0x00007ff80dd4348d WaitOnCondition + 11
+4   CoreMedia                           0x00007ff80ddc5382 FigSemaphoreWaitRelative + 143
+5   MediaToolbox                        0x00007ff813d6a9d7 activitySchedulerOnThread + 86
+6   CoreMedia                           0x00007ff80dd43ed6 figThreadMain + 237
+7   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+8   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 32 , 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   MobileVLCKit                        0x0000000114d509c3 worker_thread + 83
+4   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 33 com.apple.coremedia.videomediaconverter, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x00000000ef96df6f 0x0 + 4019642223
+3   CoreMedia                           0x00007ff80dd4348d WaitOnCondition + 11
+4   CoreMedia                           0x00007ff80ddc5382 FigSemaphoreWaitRelative + 143
+5   MediaToolbox                        0x00007ff813d6a9d7 activitySchedulerOnThread + 86
+6   CoreMedia                           0x00007ff80dd43ed6 figThreadMain + 237
+7   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+8   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 34 , 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   MobileVLCKit                        0x0000000114d509c3 worker_thread + 83
+4   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 35 com.apple.coremedia.videomediaconverter, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000600002ca08b8 0x0 + 105553163061432
+3   CoreMedia                           0x00007ff80dd4348d WaitOnCondition + 11
+4   CoreMedia                           0x00007ff80ddc5382 FigSemaphoreWaitRelative + 143
+5   MediaToolbox                        0x00007ff813d6a9d7 activitySchedulerOnThread + 86
+6   CoreMedia                           0x00007ff80dd43ed6 figThreadMain + 237
+7   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+8   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 36 , 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   MobileVLCKit                        0x0000000114d509c3 worker_thread + 83
+4   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 37 com.apple.coremedia.videomediaconverter, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000600002c78338 0x0 + 105553162896184
+3   CoreMedia                           0x00007ff80dd4348d WaitOnCondition + 11
+4   CoreMedia                           0x00007ff80ddc5382 FigSemaphoreWaitRelative + 143
+5   MediaToolbox                        0x00007ff813d6a9d7 activitySchedulerOnThread + 86
+6   CoreMedia                           0x00007ff80dd43ed6 figThreadMain + 237
+7   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+8   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 38 , 28 %
+-- 39 com.apple.coremedia.rootQueue.fP-48.mP-47, 0 %
+   no answer
+-- 40 , 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   MobileVLCKit                        0x0000000114d509c3 worker_thread + 83
+4   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 41 com.apple.coremedia.videomediaconverter, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000600002ca3d38 0x0 + 105553163074872
+3   CoreMedia                           0x00007ff80dd4348d WaitOnCondition + 11
+4   CoreMedia                           0x00007ff80ddc5382 FigSemaphoreWaitRelative + 143
+5   MediaToolbox                        0x00007ff813d6a9d7 activitySchedulerOnThread + 86
+6   CoreMedia                           0x00007ff80dd43ed6 figThreadMain + 237
+7   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+8   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 42 , 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   MobileVLCKit                        0x0000000114d509c3 worker_thread + 83
+4   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 43 com.apple.coremedia.videomediaconverter, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000600002c7e138 0x0 + 105553162920248
+3   CoreMedia                           0x00007ff80dd4348d WaitOnCondition + 11
+4   CoreMedia                           0x00007ff80ddc5382 FigSemaphoreWaitRelative + 143
+5   MediaToolbox                        0x00007ff813d6a9d7 activitySchedulerOnThread + 86
+6   CoreMedia                           0x00007ff80dd43ed6 figThreadMain + 237
+7   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+8   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 44 , 0 %
+-- 45 , 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   MobileVLCKit                        0x0000000114d509c3 worker_thread + 83
+4   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 46 RiggyEngine.decoder, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000002000017 0x0 + 33554455
+3   libdispatch.dylib                   0x00007ff801acdff0 _dispatch_semaphore_wait_slow + 98
+4   VCPHEVC.videocodec                  0x00007ff914a3a90b VCPHEVCRegisterEncoder + 938087
+5   VCPHEVC.videocodec                  0x00007ff914945fb4 HEVCVideoDecoder_CreateInstance + 5580
+6   VCPHEVC.videocodec                  0x00007ff914945773 HEVCVideoDecoder_CreateInstance + 3467
+7   VideoToolbox                        0x00007ff903c1dbf1 vtDecompressionDuctDecodeSingleFrame + 1459
+8   VideoToolbox                        0x00007ff903c1b2ac vtDecompressionSessionDecodeFrameCommon + 357
+9   VideoToolbox                        0x00007ff903c1b3c2 VTDecompressionSessionDecodeFrameWithOptionsAndOutputHandler + 51
+10  RiggyIPTV                           0x000000010dd8a677 $s9RiggyIPTV12PhoneDecoderC4work33_1B98447E5B4E61B0FE51C5355F624F8BLLyyF + 1319
+11  RiggyIPTV                           0x000000010da2d049 $sIegh_IeyBh_TR + 25
+12  Foundation                          0x00007ff8029065d9 __NSThread__start__ + 1014
+13  libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+14  libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 47 com.apple.coremedia.videomediaconverter, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000600002c949b8 0x0 + 105553163012536
+3   CoreMedia                           0x00007ff80dd4348d WaitOnCondition + 11
+4   CoreMedia                           0x00007ff80ddc5382 FigSemaphoreWaitRelative + 143
+5   MediaToolbox                        0x00007ff813d6a9d7 activitySchedulerOnThread + 86
+6   CoreMedia                           0x00007ff80dd43ed6 figThreadMain + 237
+7   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+8   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 48 , 0 %
+-- 49 , 0 %
+-- 50 , 0 %
+-- 51 , 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   MobileVLCKit                        0x0000000114d509c3 worker_thread + 83
+4   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 52 RiggyEngine.reader, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x00000000ffff0208 0x0 + 4294902280
+-- 53 RiggyEngine.video, 11 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+-- 54 RiggyEngine.audio, 6 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   Foundation                          0x00007ff802904e3f +[NSThread sleepForTimeInterval:] + 163
+4   RiggyIPTV                           0x000000010de581a4 $s9RiggyIPTV7Session33_DDCF528163A3364D8CAFCDE3863DFE1DLLC12enqueueAudio_6serialyAA9SoundLineV7StretchV_SitF + 1444
+5   RiggyIPTV                           0x000000010de4e107 $s9RiggyIPTV7Session33_DDCF528163A3364D8CAFCDE3863DFE1DLLC9audioLoopyyF + 7959
+6   RiggyIPTV                           0x000000010de4c1a2 $s9RiggyIPTV7Session33_DDCF528163A3364D8CAFCDE3863DFE1DLLC19startDecoderThreadsyyFyyYbcfU_Tm + 18
+7   RiggyIPTV                           0x000000010de6760a $s9RiggyIPTV7Session33_DDCF528163A3364D8CAFCDE3863DFE1DLLC19startDecoderThreadsyyFyyYbcfU0_TA + 26
+8   RiggyIPTV                           0x000000010da2d049 $sIegh_IeyBh_TR + 25
+9   Foundation                          0x00007ff8029065d9 __NSThread__start__ + 1014
+10  libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+11  libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 55 , -1 %
+-- 56 com.apple.coremedia.audioqueue.source, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   libobjc.A.dylib                     0x00007ff842f21b00 _ZN12_GLOBAL__N_113SideTablesMapE + 0
+3   CoreMedia                           0x00007ff80dd4348d WaitOnCondition + 11
+4   CoreMedia                           0x00007ff80ddc5382 FigSemaphoreWaitRelative + 143
+5   MediaToolbox                        0x00007ff813c16106 faq_enqueueSourceDataThread + 28
+6   CoreMedia                           0x00007ff80dd43ed6 figThreadMain + 237
+7   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+8   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 57 , 0 %
+-- 58 com.apple.coremedia.videomediaconverter, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   libobjc.A.dylib                     0x00007ff8019dcfec _ZN11objc_object27sidetable_clearDeallocatingEv + 96
+3   CoreMedia                           0x00007ff80dd4348d WaitOnCondition + 11
+4   CoreMedia                           0x00007ff80ddc5382 FigSemaphoreWaitRelative + 143
+5   MediaToolbox                        0x00007ff813d6a9d7 activitySchedulerOnThread + 86
+6   CoreMedia                           0x00007ff80dd43ed6 figThreadMain + 237
+7   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+8   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15
+-- 59 , 0 %
+-- 60 AQConverterThread, 0 %
+0   RiggyIPTV                           0x000000010d957cbe on_ask + 46
+1   libsystem_platform.dylib            0x0000000111d8331d _sigtramp + 29
+2   ???                                 0x0000000000000000 0x0 + 0
+3   libAudioToolboxUtility.dylib        0x00007ff816601bbe _ZN12CADeprecated7CAGuard4WaitEv + 68
+4   AudioToolbox                        0x00007ff81651a4de _ZN18AQConverterManager17AQConverterThread20ConverterThreadEntryEPv + 664
+5   libAudioToolboxUtility.dylib        0x00007ff8165e0a23 _ZN12CADeprecated9CAPThread5EntryEPv + 77
+6   libsystem_pthread.dylib             0x0000000111d27e05 _pthread_start + 115
+7   libsystem_pthread.dylib             0x0000000111d23857 thread_start + 15

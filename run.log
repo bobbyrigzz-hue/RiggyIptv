@@ -410,3 +410,15 @@ ok    recordings are asked for an hour later too: 2026-12-26:23-00
 ok    and back
 ok    a channel, the last one watched (1.5 s, clock +1508 ms)
 ok    it opens with the last channel
+ok    and that plays (1.6 s, clock +1500 ms)
+ok    the TV's code is shown
+ok    a playlist arrives at the TV as it was
+ok    and its favourites ([RiggyIPTV.ContentKind.live: ["3"], RiggyIPTV.ContentKind.movie: ["101"]])
+ok    favourites come along: Test TV came from your phone again, with its 2 favourites.
+ok    a link to a TV opens the page for sending
+ok    a film is found by its name
+ok    nothing is found where nothing is
+ok    an empty search shows everything
+ok    another page starts with everything
+done
+/dev/disk1s1   325Gi   211Gi    99Gi    69%    2.3M  1.0G    0%   /System/Volumes/Data
