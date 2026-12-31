@@ -2,3 +2,4 @@ ok    simple list: a list of some hundred channels
       a touch at 517 on 4K: METRO CINEMA 23 ᵁᴴᴰ ³⁸⁴⁰ᴾ, Wild Coasts
 ok    simple list: far down in it, a touch on “4K: METRO CINEMA 23 ᵁᴴᴰ ³⁸⁴⁰ᴾ” plays that one
 ok    modern: a list of some hundred channels
+      a touch at 517 on US| DELTA TWO 32 HEVC, HEVC, Ancient Skies
