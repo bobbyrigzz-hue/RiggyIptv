@@ -9,3 +9,18 @@ ok    lists are saved
 ok    saved lists open the same as the provider's
 ok    saved categories match
 ok    a capital H in the address is put right
+      slow: provider said busy 0 times so far, 1 connections
+ok    an address with a capital H plays in our engine (5.9 s, clock +1559 ms)
+      slow: provider said busy 0 times so far, 2 connections
+ok    an https channel plays in our engine (4.0 s, clock +1498 ms)
+ok    the next https channel (2.0 s, clock +1498 ms)
+ok    an https film plays in our engine (2.5 s, clock +2000 ms)
+ok    skipping in an https film (3.0 s, clock +1486 ms)
+ok    a channel starts (2.4 s, clock +1501 ms)
+ok    a call pauses
+ok    and after it it goes on (0.8 s, clock +1502 ms)
+ok    the clock was stopped by something else (0.8 s, clock +1501 ms)
+ok    it was set going again once (1)
+ok    iOS threw the sound away (0.9 s, clock +1998 ms)
+ok    it waits while the app isn't on the screen
+ok    back after a moment (0.8 s, clock +1465 ms)
