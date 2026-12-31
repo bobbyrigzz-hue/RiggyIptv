@@ -6,3 +6,6 @@ load 57 199 151 | 94.1 diagnosticd, 59.1 apsd, 56.6 amsengagementd, 54.0 diagnos
 calm after 235 s, load 28
 phone-home 14.1 s 
 phone-dock 36.0 s 
+phone-card 15.0 s 
+phone-movies 7.5 s 
+phone-movie 28.3 s 
