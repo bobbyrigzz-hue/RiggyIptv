@@ -1,0 +1,1 @@
+ok    simple list: the categories are there
