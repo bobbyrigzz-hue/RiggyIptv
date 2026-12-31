@@ -250,7 +250,7 @@ struct SettingsScreen: View {
                 Toggle("", isOn: Binding(get: { model.settings.savesOnMobile }, set: { model.setSavesOnMobile($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Download on mobile data")
             }
             RowLine()
-            SettingRow(icon: "trash", title: "Delete watched ones", detail: "A day after you've watched a download to the end") {
+            SettingRow(icon: "trash", title: "Delete watched", detail: "A day after you've watched a download to the end") {
                 Toggle("", isOn: Binding(get: { model.settings.clearsWatched }, set: { model.setClearsWatched($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Delete watched downloads")
             }
             RowLine()
