@@ -354,7 +354,7 @@ struct SettingsScreen: View {
 
     private var yours: some View {
         SettingGroup(title: "On this device") {
-            SettingRow(icon: "ipad", title: "Offer playlists on my other devices", detail: "A playlist you add here is offered on your other iPhones and iPads, and theirs here. It goes through your iCloud Keychain, which only you can read.") {
+            SettingRow(icon: "ipad", title: "Together with my other devices", detail: "Your playlists are offered on your other iPhones and iPads, and what you've begun here goes on there. It takes the way through your iCloud Keychain, which only you can read.") {
                 Toggle("", isOn: Binding(get: { model.settings.withOthers }, set: { model.setWithOthers($0) })).labelsHidden().tint(Theme.accent)
             }
             RowLine()
@@ -374,7 +374,7 @@ struct SettingsScreen: View {
     private var privacy: some View {
         VStack(alignment: .leading, spacing: 9) {
             Text("Privacy").font(.wide(15, .bold)).foregroundColor(.white).accessibilityAddTraits(.isHeader)
-            Text("There's no account, no analytics, no ads and no tracking. Playlists, logins, favourites and history are stored on this device, encrypted. When you change to a new one they come along with your own backup, and the key to them with your iCloud Keychain. That's also how your playlists are offered on your other iPhones and iPads, unless you turn it off. Only you can read what's in there.")
+            Text("There's no account, no analytics, no ads and no tracking. Playlists, logins, favourites and history are stored on this device, encrypted. When you change to a new one they come along with your own backup, and the key to them with your iCloud Keychain. That's also how your playlists, and what you've begun to watch, get to your other iPhones and iPads, unless you turn it off. Only you can read what's in there.")
             Text("RiggyIPTV connects only to your provider, the TV guide address you use and, for “Add from another phone” and “Send to your TV”, the ntfy.sh relay, which only ever sees encrypted messages. “Check the connection” fetches a test file from Apple.")
             Text("RiggyIPTV doesn't provide any channels or content.")
         }

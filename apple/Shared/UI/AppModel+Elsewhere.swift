@@ -9,22 +9,38 @@ extension AppModel {
     static var device: String { UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone" }
 
     /// Looks what's there, and says what's here. The keychain is asked away from the screen.
-    func meetOthers() {
+    func meetOthers(after wait: Double = 0.6) {
         othersTask?.cancel()
         guard settings.withOthers, !comesLater else { if !offers.isEmpty { offers = [] }; return }
-        let here = playlists, not = Set(settings.offersNot), mine = here.compactMap { Offer($0, favourites: favourites(in: $0), by: Self.me, on: Self.device) }
         othersTask = Task { [weak self] in
             // Several things often change at once.
-            try? await Task.sleep(nanoseconds: 600_000_000)
-            guard !Task.isCancelled else { return }
-            let found = await Task.detached(priority: .utility) { () -> [Offer]? in
+            try? await Task.sleep(nanoseconds: UInt64(wait * 1e9))
+            guard let self, !Task.isCancelled else { return }
+            let here = self.playlists, not = Set(self.settings.offersNot), mine = here.compactMap { Offer($0, favourites: self.favourites(in: $0), by: Self.me, on: Self.device) }
+            let history = self.history, since = self.settings.historyCleared
+            let found = await Task.detached(priority: .utility) { () -> (offers: [Offer], further: [WatchEntry])? in
                 guard let there = PlaylistCloud.all() else { return nil }
                 Elsewhere.news(mine, there: there, me: Self.me).forEach(PlaylistCloud.put)
-                return Elsewhere.offers(there, here: here, me: Self.me, not: not)
+                let all = PlaylistCloud.midway(), now = Elsewhere.midway(history, here, by: Self.me, now: nowMs())
+                if now != all.first(where: { $0.by == Self.me }) ?? Midway(by: Self.me, all: []) { PlaylistCloud.put(now) }
+                return (Elsewhere.offers(there, here: here, me: Self.me, not: not), Elsewhere.further(all, me: Self.me, history: history, playlists: here, since: since))
             }.value
-            guard let self, let found, !Task.isCancelled, found != self.offers else { return }
-            withAnimation(.easeOut(duration: 0.3)) { self.offers = found }
+            guard let found, !Task.isCancelled else { return }
+            if found.offers != self.offers { withAnimation(.easeOut(duration: 0.3)) { self.offers = found.offers } }
+            self.goOn(found.further)
         }
+    }
+
+    /// What was gone on with somewhere else goes on from there here too.
+    private func goOn(_ further: [WatchEntry]) {
+        let new = further.filter { $0.ref.key != nowPlayingKey || player == nil }
+        guard !new.isEmpty else { return }
+        var h = history
+        for e in new { h.removeAll { $0.id == e.id }; h.append(e) }
+        h.sort { $0.updatedAt > $1.updatedAt }
+        withAnimation(.easeOut(duration: 0.25)) { history = Following.trimmed(h) }
+        repo.saveHistory(history)
+        for e in new where e.progress >= Following.end { follows(e) }
     }
 
     /// One touch, and it's here too.
@@ -58,15 +74,18 @@ extension AppModel {
     /// What this device has said is taken back.
     func unsayAll() {
         othersTask?.cancel()
-        Task.detached(priority: .utility) { (PlaylistCloud.all() ?? []).filter { $0.by == Self.me }.forEach(PlaylistCloud.drop) }
+        Task.detached(priority: .utility) { (PlaylistCloud.all() ?? []).filter { $0.by == Self.me }.forEach(PlaylistCloud.drop); PlaylistCloud.put(Midway(by: Self.me, all: [])) }
     }
 
     #if DEBUG
     /// As if somebody had an iPad with a playlist on it.
     func pretendOther(_ p: Playlist?, favourites f: [Favourite] = []) {
         for o in PlaylistCloud.all() ?? [] where o.by == "test" { PlaylistCloud.drop(o) }
+        PlaylistCloud.put(Midway(by: "test", all: []))
         if let p, let o = Offer(p, favourites: f, by: "test", on: "iPad") { PlaylistCloud.put(o) }
     }
+    /// … on which something was watched just now.
+    func pretendOther(watched e: WatchEntry, of p: Playlist) { var x = e; x.updatedAt = nowMs(); PlaylistCloud.put(Elsewhere.midway([x], [p], by: "test", now: nowMs())) }
     static var myName: String { me }
     #endif
 }
@@ -105,7 +124,7 @@ struct OffersNote: View {
 }
 #else
 extension AppModel {
-    func meetOthers() {}
+    func meetOthers(after wait: Double = 0) {}
     func unsay(_ p: Playlist) {}
     func unsayAll() {}
 }

@@ -1073,7 +1073,7 @@ final class AppModel: ObservableObject {
     #endif
     /// The sound of one channel or film, or of everything, so many milliseconds later (or sooner).
     func moveLips(_ item: PlayItem?, by ms: Int) { settings.moveLips(item?.soundKey, by: ms); repo.saveSettings(settings) }
-    func clearHistory() { history = []; nexts = [:]; repo.saveHistory(history); repo.saveNexts(nexts); show("Watch history cleared") }
+    func clearHistory() { history = []; nexts = [:]; settings.historyCleared = nowMs(); repo.saveSettings(settings); repo.saveHistory(history); repo.saveNexts(nexts); meetOthers(); show("Watch history cleared") }
     func clearFavourites() { favourites = []; repo.saveFavourites(favourites); show("Favourites cleared") }
 
     func eraseEverything() {
@@ -1177,7 +1177,7 @@ final class AppModel: ObservableObject {
     }
     func panelItems(_ channels: [Channel]) -> [PlayItem] { channels.map(item) }
 
-    func closePlayer() { player = nil; repo.saveHistory(history) }
+    func closePlayer() { player = nil; repo.saveHistory(history); meetOthers(after: 2) }
 
     private func item(_ c: Channel) -> PlayItem { PlayItem(ref: c.ref, title: c.name, subtitle: c.group, image: c.logo) }
 

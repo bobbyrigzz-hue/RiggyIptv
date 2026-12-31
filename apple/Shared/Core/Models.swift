@@ -426,6 +426,8 @@ struct AppSettings: Codable, Equatable {
     /// Playlists are offered on the person's other devices, and theirs here (see Elsewhere). And those that aren't wanted on this one.
     var withOthers = true
     var offersNot: [String] = []
+    /// When what was watched was cleared away (ms): what other devices had before that doesn't come back.
+    var historyCleared = 0
     /// Salted hash of the parental PIN; empty when no PIN is set.
     var pinHash: String = ""
 }
@@ -469,6 +471,7 @@ extension AppSettings {
         landsAsked = (try? c.decodeIfPresent([String].self, forKey: .landsAsked)) ?? []
         withOthers = (try? c.decodeIfPresent(Bool.self, forKey: .withOthers)) ?? withOthers
         offersNot = (try? c.decodeIfPresent([String].self, forKey: .offersNot)) ?? []
+        historyCleared = (try? c.decodeIfPresent(Int.self, forKey: .historyCleared)) ?? 0
         pinHash = try c.decodeIfPresent(String.self, forKey: .pinHash) ?? ""
     }
 }

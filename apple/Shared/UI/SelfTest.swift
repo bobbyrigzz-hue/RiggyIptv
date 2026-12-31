@@ -463,8 +463,17 @@ enum SelfTest {
         check(model.offers.isEmpty && !said().contains { $0.playlist?.name == "Cabin TV" }, "deleted, it isn't offered here or there any more")
         model.setWithOthers(false); await sleep(1.5); check(!said().contains { $0.by == AppModel.myName }, "turned off, nothing of this device is there")
         model.setWithOthers(true); check(await until(8) { said().contains { $0.by == AppModel.myName } } != nil, "and on again it is")
-        model.pretendOther(nil); model.section = .home; model.ensureMovies(); model.ensureSeries()
+        model.section = .home; model.ensureMovies(); model.ensureSeries()
         _ = await until(20) { model.movies.value != nil && model.series.value != nil && model.epg.value != nil }
+        // Something that was begun on the iPad.
+        if let f = model.movies.value?.movies.last {
+            var e = PlayItem(ref: f.ref, title: f.name, subtitle: f.year, image: f.poster).entry; e.positionMs = 240_000; e.durationMs = 900_000
+            model.pretendOther(watched: e, of: here); model.meetOthers()
+            check(await until(8) { model.goingOn.first?.entry.ref.key == f.ref.key } != nil, "a film that was begun on the iPad stands first under Continue watching: \(model.goingOn.first?.entry.title ?? "-")")
+            if let g = model.goingOn.first { model.playEntry(g.entry); await moving("it goes on here"); check((player?.positionMs ?? 0) > 235_000 && (player?.positionMs ?? 0) < 300_000, "from where it was there: \((player?.positionMs ?? 0) / 1000) s"); await sleep(3); model.closePlayer() }
+            check(await until(12) { PlaylistCloud.midway().contains { $0.by == AppModel.myName && $0.all.first?.entry.ref.id == f.ref.id && ($0.all.first?.entry.positionMs ?? 0) > 240_000 } } != nil, "and how far it is now is told to the iPad")
+        }
+        model.pretendOther(nil)
     }
 
     /// The phone's screen is on a television: the picture goes there and comes back, and nothing stops because of it.

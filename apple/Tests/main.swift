@@ -1636,6 +1636,25 @@ do {
     var s = AppSettings(); check(s.withOthers, "it's on from the start"); s.withOthers = false; s.offersNot = ["x"]; eq(try! JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s)), s, "and kept")
 }
 
+// MARK: what's being watched on somebody's other devices
+
+do {
+    let now = 1_798_740_000_000, day = 86_400_000
+    func p(_ id: String, _ server: String) -> Playlist { Playlist(id: id, name: "TV", type: .xtream, source: server, username: "u", password: "pw") }
+    func e(_ list: String, _ id: String, _ kind: ContentKind, _ at: Int, _ pos: Int = 600_000, parent: String = "", image: String = "http://x/p.jpg") -> WatchEntry { WatchEntry(ref: MediaRef(playlistId: list, kind: kind, id: id, ext: "mkv"), title: "Film \(id)", image: image, positionMs: pos, durationMs: 1_200_000, updatedAt: at, parentId: parent) }
+    let phone = p("a", "http://one.tv:80"), pad = p("zz", "http://one.tv:80"), other = p("b", "http://two.tv")
+    let watched = [e("a", "1", .movie, now - 5_000), e("a", "31", .episode, now - 9_000, parent: "a|series|3"), e("a", "30", .episode, now - 90_000, parent: "a|series|3"), e("a", "7", .live, now), e("a", "2", .movie, now - 60 * day), e("a", "4", .movie, now - day, 0), e("b", "9", .movie, now - day, image: String(repeating: "x", count: 400))]
+    let m = Elsewhere.midway(watched, [phone, other], by: "phone", now: now)
+    eq(m.all.map(\.entry.ref.id), ["1", "31", "9"], "films and the last episode of a series; no channels, nothing old, nothing that has hardly begun"); check(m.all[2].entry.image.isEmpty && m.all.allSatisfy { $0.entry.ref.playlistId.isEmpty }, "small enough, and without this phone's own numbers")
+    eq(try! JSONDecoder().decode(Midway.self, from: JSONEncoder().encode(m)), m, "as it's kept")
+    func there(_ h: [WatchEntry], since: Int = 0, me: String = "pad") -> [WatchEntry] { Elsewhere.further([m], me: me, history: h, playlists: [pad], since: since) }
+    let got = there([]); eq(got.map(\.id), ["zz|movie|1", "zz|episode|31"], "on the iPad, with its own numbers; and nothing of a playlist it hasn't got"); eq(got[1].parentId, "zz|series|3", "the series too"); eq(got[0].positionMs, 600_000, "from where it was")
+    eq(there([e("zz", "1", .movie, now)]).map(\.ref.id), ["31"], "what was watched here since stays"); eq(there([e("zz", "1", .movie, now - day)]).count, 2, "what was watched there since comes"); eq(there(got).count, 0, "once")
+    eq(there([], since: now - 7_000).map(\.ref.id), ["1"], "what was cleared away doesn't come back"); eq(there([], me: "phone").count, 0, "nobody is told what they know")
+    let long = (0..<40).map { e("a", "\(1000 + $0)", .movie, now - $0 * 1000, image: "http://pictures.example/" + String(repeating: "p", count: 180)) }, few = Elsewhere.midway(long, [phone], by: "phone", now: now)
+    check(few.all.count >= 6 && few.all.count <= 12 && (try! JSONEncoder().encode(few)).count <= 3_800, "as many as fit: \(few.all.count)")
+}
+
 // MARK: what's on tonight
 
 do {

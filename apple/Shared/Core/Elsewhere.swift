@@ -72,6 +72,13 @@ struct Offer: Codable, Identifiable, Equatable, Sendable {
     var playlist: RemotePlaylist? { try? Parcel.opened(what) }
 }
 
+/// What somebody was in the middle of on one of their devices: films and episodes, and how far they had come.
+struct Midway: Codable, Equatable, Sendable {
+    /// `of`: whose playlist it's from. (That has another id on every device, so there's none in the entry.)
+    struct One: Codable, Equatable, Sendable { var of: String, entry: WatchEntry }
+    var by: String, all: [One]
+}
+
 enum Elsewhere {
     /// Whose login it is, and where: the same on every device.
     static func key(_ r: RemotePlaylist) -> String { r.type == "xtream" ? "xtream|\(r.server)|\(r.username)" : "m3u|\(r.url)" }
@@ -87,6 +94,40 @@ enum Elsewhere {
     static func news(_ mine: [Offer], there: [Offer], me: String) -> [Offer] {
         let said = Set(there.filter { $0.by != me }.compactMap { $0.playlist.map(key) })
         return mine.filter { o in o.playlist.map { !said.contains(key($0)) } == true && !there.contains(o) }
+    }
+
+    /// The last few of this device's, one of every series, as many as fit in.
+    static func midway(_ history: [WatchEntry], _ playlists: [Playlist], by: String, now: Int, most: Int = 12, fits: (Midway) -> Bool = { ((try? JSONEncoder().encode($0))?.count ?? .max) <= 3_800 }) -> Midway {
+        let whose = Dictionary(playlists.filter { $0.type == .xtream }.map { ($0.id, key($0)) }) { a, _ in a }
+        var series = Set<String>(), out: [Midway.One] = []
+        for e in history.sorted(by: { $0.updatedAt > $1.updatedAt }) where out.count < most {
+            guard e.ref.kind == .movie || e.ref.kind == .episode, let of = whose[e.ref.playlistId], e.positionMs > 0, now - e.updatedAt < 45 * 86_400_000, e.ref.kind == .movie || series.insert(e.parentId).inserted else { continue }
+            var x = e
+            x.ref.playlistId = ""
+            if x.parentId.hasPrefix(e.ref.playlistId + "|") { x.parentId.removeFirst(e.ref.playlistId.count) }
+            if x.image.utf8.count > 240 { x.image = "" }
+            out.append(.init(of: of, entry: x))
+        }
+        while !fits(Midway(by: by, all: out)), !out.isEmpty { out.removeLast() }
+        return Midway(by: by, all: out)
+    }
+
+    /// What was gone on with on another device since, as it is here. `since`: before that everything was cleared away.
+    static func further(_ all: [Midway], me: String, history: [WatchEntry], playlists: [Playlist], since: Int) -> [WatchEntry] {
+        let here = Dictionary(playlists.map { (key($0), $0.id) }) { a, _ in a }
+        var at = Dictionary(history.map { ($0.id, $0.updatedAt) }) { max($0, $1) }, out: [String: WatchEntry] = [:]
+        for o in all where o.by != me {
+            for one in o.all {
+                guard let id = here[one.of], one.entry.updatedAt > since else { continue }
+                var e = one.entry
+                e.ref.playlistId = id
+                if e.parentId.hasPrefix("|") { e.parentId = id + e.parentId }
+                // (Their clocks are never quite the same.)
+                if let t = at[e.id], e.updatedAt <= t + 3_000 { continue }
+                at[e.id] = e.updatedAt; out[e.id] = e
+            }
+        }
+        return out.values.sorted { $0.updatedAt > $1.updatedAt }
     }
 
     /// Everything that's said about one of them, by whichever device: it was deleted.
