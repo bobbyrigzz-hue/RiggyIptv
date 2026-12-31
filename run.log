@@ -18,3 +18,11 @@ ok    skipping in an https film (4.1 s, clock +1501 ms)
 ok    a channel starts (2.7 s, clock +1501 ms)
 ok    a call pauses
 ok    and after it it goes on (0.8 s, clock +1502 ms)
+ok    the clock was stopped by something else (0.8 s, clock +2001 ms)
+ok    it was set going again once (1)
+ok    iOS threw the sound away (0.9 s, clock +1497 ms)
+ok    it waits while the app isn't on the screen
+ok    back after a moment (0.8 s, clock +1470 ms)
+ok    back after a while (1.4 s, clock +1459 ms)
+ok    from the lock screen it goes on, without pictures
+ok    and in the app with them (0.8 s, clock +1498 ms)
