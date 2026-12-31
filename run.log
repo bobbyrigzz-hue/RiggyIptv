@@ -3,3 +3,12 @@ iPhone 17 Pro Max
 of 362 programs 59 were sent away in 104 s
 load 92 274 194 | 39.9 diagnosticd, 24.0 apsd, 19.7 diagnosticd, 1.7 Python, 1.4 trustd, 1.2 logd, 1.1 securityd, 1.0 dataaccessd, 0.9 fileproviderd, 0.8 SpringBoard, 0.8 identityservicesd, 0.6 cfprefsd, 0.5 fitcored, 0.4 configd_sim
 calm after 179 s, load 29
+engine: riggy
+ok    the provider says how big one film is (3.5 GB), and of another it doesn't
+ok    with a single connection the server isn't asked
+ok    with one to spare it is: 177152817 bytes
+ok    and that's how big it is: 177152817
+ok    how big another is is said after 0.5 s: Downloading “Orbit Run”, 180 MB. That's fastest while the app is open, and it goes on when you leave.
+ok    one that there's no room for isn't begun: There isn't enough room: “The Last Signal” is 900000 GB, and there's 140 GB free.
+ok    a film whose size isn't known (3.2 s, clock +2060 ms)
+ok    it's known from playing it: 177152817 bytes, and the details say 180 MB
