@@ -291,3 +291,25 @@ ok    it's remembered how loud that one is: 1.23
 ok    and without it (0.8 s, clock +1499 ms)
 ok    as it's sent again: -21.8
 ok    details of a channel: 1280 × 720, 25 pictures a second, H.264; AAC mono, 44.1 kHz; MPEG-TS; 3333 KB; 3 s; false
+load 243 161 143 | 95.1 RiggyIPTV, 62.2 MediaRemoteUI, 56.1 backboardd, 37.4 SimMetalHost, 30.9 SimRenderServer, 22.1 diagnosticd, 12.3 diagnosticd, 7.8 coreaudiod, 5.5 notifyd, 5.0 cfprefsd, 4.3 SpringBoard, 4.2 mediaremoted, 2.8 ReportCrash, 2.5 Runner.Listener
+      slow: provider said busy 64 times so far, 36 connections
+ok    an ordinary channel after that (6.4 s, clock +1481 ms)
+      slow: provider said busy 64 times so far, 37 connections
+ok    a channel with drops starts (4.2 s, clock +1401 ms)
+ok    dropping channel never shows an error
+ok    dropping channel still plays (0.8 s, clock +1499 ms)
+      slow: provider said busy 72 times so far, 42 connections
+ok    MP4 film starts (5.8 s, clock +0 ms, LATE, then +2998 ms)
+FAIL  the sound of MP4 film: 9.4 s, 0 holes, at most 0.130, 13.96 % that isn't the tone, 1.05 s too late   [thrown 1 woken 1 pos 7576 len 900000 playing true buffering false alt true engine playing error - ]
+ok    MKV film starts (2.4 s, clock +1491 ms)
+ok    the sound of MKV film: 6.0 s, 0 holes, at most 0.144, 2.24 % that isn't the tone, 0.00 s too late
+      slow: provider said busy 78 times so far, 46 connections
+ok    next film straight away starts (4.3 s, clock +2000 ms)
+ok    MKV film again (2.5 s, clock +1511 ms)
+ok    film length known (900023)
+ok    forward 30 (3.2 s, clock +1498 ms)
+ok    forward 30 landed (1573 → 33199)
+ok    back 10 (1.4 s, clock +1501 ms)
+ok    back 10 landed (33199 → 24945)
+ok    four quick skips (3.0 s, clock +1499 ms)
+ok    four quick skips landed (24945 → 146441)
