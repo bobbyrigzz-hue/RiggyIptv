@@ -136,6 +136,32 @@ def rotate():
     subprocess.run(["open", "-a", "Simulator"]); time.sleep(12)
     r = subprocess.run(["osascript", "-e", 'tell application "Simulator" to activate', "-e", "delay 2", "-e", 'tell application "System Events" to key code 123 using command down'], capture_output=True, text=True, timeout=60)
     print("turned", r.returncode, r.stderr.strip(), flush=True); time.sleep(5)
+def television(u, on=True):
+    """A television on the simulated phone's line: Simulator's menu "I/O", "External Displays". Whether that worked."""
+    subprocess.run(["open", "-a", "Simulator"]); time.sleep(8)
+    menu = 'menu 1 of menu item "External Displays" of menu 1 of menu bar item "I/O" of menu bar 1'
+    def ask(what): return subprocess.run(["osascript", "-e", 'tell application "Simulator" to activate', "-e", "delay 1", "-e", f'tell application "System Events" to tell process "Simulator" to {what}'], capture_output=True, text=True, timeout=90)
+    r = ask(f"get name of every menu item of {menu}"); names = [n.strip() for n in r.stdout.split(",")]
+    print("external displays:", r.stdout.strip() or r.stderr.strip(), flush=True)
+    if len(names) < 2:
+        r = ask('get name of every menu item of menu 1 of menu bar item "I/O" of menu bar 1'); print("I/O:", r.stdout.strip() or r.stderr.strip(), flush=True)
+        return False
+    want = next((n for n in names if "1080p" in n), names[-1]) if on else names[0]
+    r = ask(f'click menu item "{want}" of {menu}'); print("chosen", want, r.returncode, r.stderr.strip(), flush=True); time.sleep(6)
+    return r.returncode == 0
+def outside(u, name):
+    """What's on that television."""
+    f = os.path.join(out, name + ".png"); r = subprocess.run(["xcrun", "simctl", "io", u, "screenshot", "--display=external", f], capture_output=True, text=True, timeout=90)
+    print("television", name, "ok" if r.returncode == 0 else r.stderr.strip()[-200:], flush=True)
+def onTv(u):
+    """The app with a television beside the phone."""
+    warm(u); fresh(u)
+    if not television(u): return 1
+    launch(u, "-demoServer", base, "-demoScreen", "home"); time.sleep(45); shot(u, "tv-home"); outside(u, "tv-home-outside")
+    launch(u, "-demoServer", base, "-demoScreen", "playerup"); time.sleep(55); shot(u, "tv-player"); outside(u, "tv-player-outside")
+    time.sleep(4); outside(u, "tv-player-outside2"); print("it's", "there" if running() else "NOT there", flush=True); crashes()
+    television(u, False); time.sleep(4); shot(u, "tv-without")
+    return 0
 def film(u, name, secs, wait, *a):
     sh("xcrun", "simctl", "terminate", u, ID, check=False)
     if wait: launch(u, *a); time.sleep(wait)
@@ -312,12 +338,13 @@ UPRIGHT = ["home", "home2", "live", "dock", "guide", "card", "catchup", "movies"
 SIDEWAYS = ["home-wide", "dock-wide", "live-wide", "slow-wide", "guide-wide", "movies-wide", "movie-wide", "show-wide", "search-wide", "settings-wide", "filmplayer-wide", "details-wide", "lips-wide", "sending-wide"]
 LIST = ["home", "live", "dock", "insidedock", "stage", "inside", "movies", "films", "filmpage", "filmbelow", "look", "looknone", "lookchannels", "typing", "guide", "catchup", "favourites", "downloads", "search", "settings", "settings2", "playlists", "recordings", "mini", "stageerror", "player", "home-wide", "live-wide", "insidedock-wide", "films-wide", "player-wide"]
 failed = 0
-if set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "hls", "simple", "more", "away", "closed", "update", "perf", "rows", "touch", "touchfar", "touchmore", "phone", "one", "two", "three", "wide", "box", "list", "films", "opening", "big", "small"}:
+if set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "hls", "simple", "more", "tv", "away", "closed", "update", "perf", "rows", "touch", "touchfar", "touchmore", "phone", "one", "two", "three", "wide", "box", "list", "films", "opening", "big", "small"}:
     # The tall screens on an ordinary phone, the rest on the largest.
     u = boot(newest("iPhone SE (3rd generation)", "iPhone 16e", "iPhone 17e") if "small" in SETS else newest("iPhone 17 Pro", "iPhone 16 Pro", "iPhone 17") if set(SETS) & {"phone", "one", "two", "three", "big", "list", "touch", "touchfar", "touchmore"} else newest("iPhone 17 Pro Max", "iPhone 16 Pro Max"))
     if "test" in SETS: failed += written(u, "-selfTest", "selftest.txt")
     for part in ("damaged", "downloads", "lighter", "following", "hls", "simple", "more"):
         if part in SETS: failed += written(u, "-selfTest", "selftest.txt", "-testOnly", part, go=pictures(u, part))
+    if "tv" in SETS: failed += onTv(u)
     if "away" in SETS: failed += away(u)
     if "closed" in SETS: failed += closed(u)
     if "update" in SETS: failed += update(u)
