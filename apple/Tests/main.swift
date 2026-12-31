@@ -1594,6 +1594,16 @@ do {
                              ("http://a/b/c.m3u8?t=1", "?t=2", "http://a/b/c.m3u8?t=2"), ("http://a", "x", "http://a/x"), ("http://a/b/", "./x", "http://a/b/x"), ("http://a/b/c", "x?u=http://z/y", "http://a/b/x?u=http://z/y")] { eq(HlsList.join(base, to), want, "\(to) from \(base)") }
 }
 
+// MARK: the shape of the picture
+
+do {
+    func at(_ s: PictureShape, _ w: Double, _ h: Double, _ f: Bool = false) -> [Int] { let p = s.place(width: w, height: h, fills: f); return [p.x, p.y, p.width, p.height].map { Int($0.rounded()) } }
+    eq(at(.sent, 390, 844), [0, 0, 390, 844], "as it's sent it has the whole place, and keeps its shape in it"); eq(at(.screen, 390, 844), [0, 0, 390, 844], "stretched it fills it")
+    eq(at(.wide, 390, 844), [0, 312, 390, 219], "16:9 on an upright phone"); eq(at(.old, 844, 390), [162, 0, 520, 390], "4:3 on one held sideways"); eq(at(.old, 844, 390, true), [0, -122, 844, 633], "4:3 that fills it")
+    eq(at(.wide, 160, 90), [0, 0, 160, 90], "the small window"); eq(at(.wide, 0, 0), [0, 0, 0, 0], "no place at all")
+    var s = AppSettings(); s.shapeOf["a"] = .old; let back = try! JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s)); check(back == s && (try? JSONDecoder().decode(AppSettings.self, from: Data("{\"shapeOf\":{\"a\":\"round\"}}".utf8)))?.shapeOf.isEmpty == true, "it's kept, and what isn't known is left out")
+}
+
 // MARK: how long a recording is
 
 do {

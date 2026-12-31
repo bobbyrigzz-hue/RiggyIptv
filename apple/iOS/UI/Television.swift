@@ -172,7 +172,7 @@ private struct TvPage: View {
             ZStack {
                 Color.black
                 if c.usingAV { AVSurface(player: c.av, pip: c.pip, fill: c.fill, away: !mine) }
-                else { RiggySurface(engine: c.riggy, pip: c.pip, fill: c.fill, away: !mine) }
+                else { RiggySurface(engine: c.riggy, pip: c.pip, fill: c.fill, away: !mine, shape: c.shape) }
                 if fresh, !c.isLive, c.error == nil, let art = c.current?.image, !art.isBlank {
                     SoftPicture(url: art).opacity(0.5).overlay(RadialGradient(colors: [.clear, .black.opacity(0.8)], center: .center, startRadius: 100 * u, endRadius: 1000 * u)).transition(.opacity)
                 }

@@ -357,6 +357,20 @@ extension Array where Element == Favourite {
     }
 }
 
+/// The shape of the picture, for channels that are sent in the wrong one: everybody is too fat, or too thin.
+enum PictureShape: String, Codable, CaseIterable, Sendable {
+    case sent, wide, old, screen
+    var label: String { switch self { case .sent: return "As it's sent"; case .wide: return "16:9"; case .old: return "4:3"; case .screen: return "Stretched to the screen" } }
+    /// Width by height, nil if it stays as it is, 0 for the screen's own.
+    var ratio: Double? { switch self { case .sent: return nil; case .wide: return 16.0 / 9; case .old: return 4.0 / 3; case .screen: return 0 } }
+    /// Where the picture goes in a place of this size. `fills`: over its edges rather than leaving room.
+    func place(width w: Double, height h: Double, fills: Bool) -> (x: Double, y: Double, width: Double, height: Double) {
+        guard let r = ratio, r > 0, w > 0, h > 0 else { return (0, 0, w, h) }
+        let wide = w / h > r, full = wide != fills ? (h * r, h) : (w, w / r)
+        return ((w - full.0) / 2, (h - full.1) / 2, full.0, full.1)
+    }
+}
+
 struct AppSettings: Codable, Equatable {
     var activePlaylistId: String = ""
     var liveFormat: LiveFormat = .auto
@@ -394,6 +408,8 @@ struct AppSettings: Codable, Equatable {
     /// The language the sound was put to last ("en"), and which subtitles are on for which films and series ("en|Forced").
     var soundIn: String = ""
     var subtitlesOf: [String: String] = [:]
+    /// Channels and films whose picture isn't to be shown in the shape it's sent in.
+    var shapeOf: [String: PictureShape] = [:]
     var words: WordSize = .normal
     /// Subtitles have a dark box behind them, not only a black line around them.
     var wordsBoxed: Bool = false
@@ -440,6 +456,7 @@ extension AppSettings {
         lipsOf = try c.decodeIfPresent([String: Int].self, forKey: .lipsOf) ?? [:]
         soundIn = try c.decodeIfPresent(String.self, forKey: .soundIn) ?? ""
         subtitlesOf = try c.decodeIfPresent([String: String].self, forKey: .subtitlesOf) ?? [:]
+        shapeOf = (try? c.decodeIfPresent([String: PictureShape].self, forKey: .shapeOf)) ?? [:]
         words = (try? c.decodeIfPresent(WordSize.self, forKey: .words)) ?? words
         wordsBoxed = try c.decodeIfPresent(Bool.self, forKey: .wordsBoxed) ?? wordsBoxed
         hiddenGroups = try c.decodeIfPresent([String].self, forKey: .hiddenGroups) ?? []

@@ -1046,6 +1046,7 @@ final class AppModel: ObservableObject {
     func setSoundIn(_ language: String) { settings.soundIn = language; repo.saveSettings(settings) }
     func setSubtitles(_ key: String, _ to: SubtitleChoice?) { settings.setSubtitles(key, to); repo.saveSettings(settings) }
     func setWords(_ v: WordSize) { settings.words = v; repo.saveSettings(settings) }
+    func setShape(_ v: PictureShape, of key: String) { settings.shapeOf[key] = v == .sent ? nil : v; repo.saveSettings(settings) }
     func setWordsBoxed(_ v: Bool) { settings.wordsBoxed = v; repo.saveSettings(settings) }
     func setOpenLast(_ v: Bool) { settings.openLast = v; repo.saveSettings(settings) }
     #if os(iOS)

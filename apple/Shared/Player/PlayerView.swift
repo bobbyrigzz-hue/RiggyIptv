@@ -26,13 +26,17 @@ struct VideoSurface: UIViewRepresentable {
 final class PictureSeat: UIView {
     func take(_ v: UIView) {
         guard v.superview !== self else { return }
-        v.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        v.frame = bounds
+        v.frame = place
         addSubview(v)
     }
+    /// How it's shown: in its own shape or another.
+    func shows(_ s: PictureShape, fills f: Bool) { if s != shape || f != fills { shape = s; fills = f; setNeedsLayout() } }
+    private var shape = PictureShape.sent, fills = false
+    private var place: CGRect { let p = shape.place(width: Double(bounds.width), height: Double(bounds.height), fills: fills); return CGRect(x: p.x, y: p.y, width: p.width, height: p.height) }
     override func layoutSubviews() {
         super.layoutSubviews()
-        for v in subviews where v.frame != bounds { v.frame = bounds }
+        let p = place
+        for v in subviews where v.frame != p { v.frame = p }
     }
 }
 
@@ -45,6 +49,7 @@ struct RiggySurface: UIViewRepresentable {
     var clear = false
     /// The picture is somewhere else.
     var away = false
+    var shape = PictureShape.sent
     func makeUIView(context: Context) -> PictureSeat {
         pip.attachSample(engine.view.displayLayer, playback: engine.pipPlayback)
         let s = PictureSeat()
@@ -53,8 +58,9 @@ struct RiggySurface: UIViewRepresentable {
     }
     func updateUIView(_ s: PictureSeat, context: Context) {
         guard !away else { return }
+        s.shows(shape, fills: fill)
         s.take(engine.view)
-        let gravity: AVLayerVideoGravity = fill ? .resizeAspectFill : .resizeAspect
+        let gravity: AVLayerVideoGravity = shape != .sent ? .resize : fill ? .resizeAspectFill : .resizeAspect
         if engine.view.displayLayer.videoGravity != gravity { engine.view.displayLayer.videoGravity = gravity }
         engine.view.backgroundColor = clear ? .clear : .black
     }
@@ -144,8 +150,6 @@ struct PlayerView: View {
     @ObservedObject private var tv = Television.shared
     /// The picture is on a television, and this is the remote.
     private var away: Bool { tv.player === c }
-    /// How it gets there is being explained.
-    @State private var tvHelp = false
     @State private var corner = UnitPoint.bottomTrailing
     @State private var drag = CGSize.zero
     /// Just changed channel with the controls away: its name shows for a moment.
@@ -192,7 +196,7 @@ struct PlayerView: View {
         .modifier(TellsNowPlaying(c: c))
         .modifier(GoesToTv(c: c))
         .background {
-            if !mini, !showKeypad, !tvHelp, c.error == nil {
+            if !mini, !showKeypad, !model.tvHelp, c.error == nil {
                 PlayerKeys(c: c, channels: { withAnimation(.spring(response: 0.36, dampingFraction: 0.9)) { showChannels.toggle() }; if showChannels { hideControls() } },
                            shrink: { if showChannels { withAnimation(.easeOut(duration: 0.2)) { showChannels = false } } else { setMini(true) } }, shown: showControls)
             }
@@ -202,7 +206,6 @@ struct PlayerView: View {
         .onChange(of: scrub) { if away { tv.scrub = $0 } }
         // The buttons are all there is on the remote: they're back when what was over them is gone.
         .onChange(of: showChannels || lips) { if !$0, away { showControls() } }
-        .sheet(isPresented: $tvHelp) { TvHelp().environmentObject(model) }
         .task(id: c.current?.id) { await c.findEpisodes() }
         .sheet(isPresented: $showKeypad) {
             let near = model.liveChannelsForPanel(channel?.group)
@@ -217,7 +220,6 @@ struct PlayerView: View {
         .onReceive(NotificationCenter.default.publisher(for: .demoTap)) { n in
             if ["stage", "film"].contains(n.object as? String) { return }
             if n.object as? String == "details" { details = true } else if n.object as? String == "lips" { c.moveSound(by: 150, everything: false); lips = true; controlsVisible = false }
-            else if n.object as? String == "tvhelp" { tvHelp = true }
             else if n.object as? String == "slow" { c.pretendStruggle(); controlsVisible = false } else { showChannels = true; controlsVisible = false }
         }
         #endif
@@ -328,7 +330,7 @@ struct PlayerView: View {
             AVSurface(player: c.av, pip: c.pip, fill: c.fill, away: away).ignoresSafeArea(edges: out).opacity(c.usingAV && !away ? 1 : 0).allowsHitTesting(false)
             if c.usingAlt {
                 if c.altKind == .riggy {
-                    if !mini && !c.fill && !away && model.settings.roomLight {
+                    if !mini && !c.fill && !away && c.shape != .screen && model.settings.roomLight {
                         GeometryReader { g in
                             // An upright phone leaves room above and below the picture: that's lit by it.
                             let v = c.videoSize, w = g.size.width, h = v.width > 0 ? w * v.height / v.width : w * 9 / 16
@@ -336,7 +338,7 @@ struct PlayerView: View {
                         }
                         .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
                     }
-                    RiggySurface(engine: c.riggy, pip: c.pip, fill: c.fill && !mini, clear: !mini, away: away).ignoresSafeArea(edges: out).allowsHitTesting(false)
+                    RiggySurface(engine: c.riggy, pip: c.pip, fill: c.fill && !mini, clear: !mini, away: away, shape: c.shape).ignoresSafeArea(edges: out).allowsHitTesting(false)
                 } else {
                     MpvSurface(player: c.mpv).ignoresSafeArea(edges: out).allowsHitTesting(false)
                 }
@@ -571,7 +573,7 @@ struct PlayerView: View {
             HStack(spacing: 0) {
                 // What Apple's player can't play gets there with the whole screen.
                 if away {} else if c.usingAV { AirPlayButton().frame(width: 44, height: 44).accessibilityLabel("AirPlay") } else {
-                    Button { Knock.light(); if c.fitsAirPlay { c.forAirPlay() } else { hideTask?.cancel(); tvHelp = true } } label: { topIcon("airplayvideo") }.buttonStyle(.plain).accessibilityLabel(c.fitsAirPlay ? "AirPlay" : "Watch on your TV")
+                    Button { Knock.light(); if c.fitsAirPlay { c.forAirPlay() } else { hideTask?.cancel(); model.tvHelp = true } } label: { topIcon("airplayvideo") }.buttonStyle(.plain).accessibilityLabel(c.fitsAirPlay ? "AirPlay" : "Watch on your TV")
                 }
                 if (c.usingAV || (c.usingAlt && c.altKind == .riggy)) && c.pip.possible {
                     Button { Knock.light(); c.pip.start() } label: { topIcon("pip.enter") }.buttonStyle(.plain).accessibilityLabel("Picture in picture")
@@ -841,6 +843,12 @@ struct PlayerView: View {
             Button { c.fill.toggle() } label: {
                 Label(c.fill ? "Show whole picture" : "Fill the screen",
                       systemImage: c.fill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+            }
+            if c.usingAlt && c.altKind == .riggy {
+                // For channels that come in the wrong shape. It's kept for this one.
+                Menu {
+                    ForEach(PictureShape.allCases, id: \.self) { s in Button { c.setShape(s) } label: { checkLabel(s.label, s == c.shape) } }
+                } label: { Label(c.shape == .sent ? "Picture shape" : "Picture shape: \(c.shape.label)", systemImage: "aspectratio") }
             }
             if c.canSeek {
                 Menu {

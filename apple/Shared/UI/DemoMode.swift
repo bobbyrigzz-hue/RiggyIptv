@@ -237,7 +237,7 @@ struct DemoScreenRunner: ViewModifier {
         case "tvpaused": if let m = model.movies.value?.movies.first { model.playMovie(m) }; await Self.rest(12); SelfTest.player?.togglePause()
         case "news": await Self.rest(1); NotificationCenter.default.post(name: .demoTap, object: "news")
         case "checkup", "checkupslow", "checkupfine": model.checking = true; await Self.rest(2); NotificationCenter.default.post(name: .demoTap, object: screen)
-        case "tvhelp": watch(scenic); await Self.rest(3); NotificationCenter.default.post(name: .demoTap, object: "tvhelp")
+        case "tvhelp": watch(scenic); await Self.rest(3); model.tvHelp = true
         #endif
         default: model.section = .home
         }

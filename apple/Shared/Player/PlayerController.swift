@@ -69,6 +69,9 @@ final class PlayerController: ObservableObject {
     @Published private(set) var rate: Float = 1
     /// Zoom the picture to fill the screen (cropping the edges) instead of fitting it.
     @Published var fill = false
+    /// The shape this channel's or film's picture is shown in.
+    @Published private(set) var shape = PictureShape.sent
+    func setShape(_ s: PictureShape) { shape = s; if let i = current { model?.setShape(s, of: i.soundKey) } }
     @Published private(set) var videoSize: CGSize = .zero
     @Published private(set) var sleepAt: Date?
     /// Seconds until the next episode starts, shown near the end of an episode.
@@ -814,6 +817,8 @@ final class PlayerController: ObservableObject {
         avTextGroup = nil
         videoSize = .zero
         fromFile = !item.isLive && DownloadManager.shared.localURL(item.ref) != nil
+        let s = model.settings.shapeOf[item.soundKey] ?? .sent
+        if s != shape { shape = s }
         if item.isLive || isCatchup { rate = 1 }
         do {
             // Recordings resume by asking for them from the minute they were left at.
