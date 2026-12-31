@@ -421,3 +421,10 @@ ok    a film in MP4 (5.3 s, clock +1268 ms)
 ok    skip in it (5.7 s, clock +1414 ms)
 ok    that can go to a TV
 ok    a provider that allows one connection: ours goes on after 17 s, from 365 to 365 s
+ok    the film again (3.8 s, clock +1495 ms)
+ok    skip in it (3.6 s, clock +1501 ms)
+FAIL  for AirPlay it goes on in Apple's player: from 361 to 362 s, clock +425 ms   [thrown 1 woken 1 pos 362425 len 900000 playing false buffering true alt false engine idle error - ]
+GO
+ok    the next film is ours again (1.7 s, clock +1722 ms)
+ok    the standard player: a channel (3.9 s, )
+GO
