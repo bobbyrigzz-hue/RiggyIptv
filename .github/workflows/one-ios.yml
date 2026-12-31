@@ -119,7 +119,7 @@ jobs:
           cd /tmp/dd/Build/Products/Debug-iphonesimulator && tar -czf /tmp/app.tgz RiggyIPTV.app && ls -la /tmp/app.tgz
       # "[sets: update]": the new version is installed over the one that's in the App Store (see Tests/update). "[old: COMMIT]": another one than 1.0.3.
       - name: Build the version that's in the App Store
-        if: steps.first.outcome == 'success' && contains(github.event.head_commit.message, '[sets: update')
+        if: "steps.first.outcome == 'success' && contains(github.event.head_commit.message, '[sets: update')"
         timeout-minutes: 75
         env: { MESSAGE: "${{ github.event.head_commit.message }}" }
         run: |
