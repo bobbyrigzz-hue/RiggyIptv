@@ -424,3 +424,5 @@ ok    an empty search shows everything
 ok    another page starts with everything
 done
 /dev/disk1s1   325Gi   184Gi   125Gi    60%    1.9M  1.3G    0%   /System/Volumes/Data
+calm after 81 s, load 28
+failed: 5
