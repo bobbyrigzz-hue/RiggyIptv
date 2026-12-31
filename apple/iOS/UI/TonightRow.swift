@@ -34,8 +34,14 @@ struct TonightRow: View {
     }
 
     private func look() {
-        let chans = refs.compactMap { model.channel(for: $0) }
-        let found = Tonight.pick(chans.map { model.programmes(for: $0) }, now: clock).map { GuidePick(channel: chans[$0.channel], programme: $0.programme) }
+        var found: [GuidePick] = []
+        if let t = Tonight.span(now: clock), let guide = model.epg.value {
+            let chans = refs.compactMap { model.channel(for: $0) }
+            // Only the evening is read out of the guide, not all of its days.
+            var known: [Int32: Bool] = [:]
+            let lists = chans.map { c in model.epgMatch[c.id].map { guide.find($0, from: t.lowerBound, to: t.upperBound, known: &known) { _ in true } } ?? [] }
+            found = Tonight.pick(lists, now: clock).map { GuidePick(channel: chans[$0.channel], programme: $0.programme) }
+        }
         if found != picks { withAnimation(.easeOut(duration: picks.isEmpty ? 0 : 0.25)) { picks = found } }
     }
 }
