@@ -428,3 +428,14 @@ GO
 ok    the next film is ours again (1.7 s, clock +1722 ms)
 ok    the standard player: a channel (3.9 s, )
 GO
+FAIL  the standard player: a film (3.9 s), at 450 s of 900, clock +0 ms   [thrown 1 woken 1 pos 450011 len 900023 playing true buffering false alt false engine idle error - ]
+GO
+ok    the films are in the app
+ok    classic box: the page has a place for the picture
+ok    classic box: a channel plays beside the list (2.1 s, clock +1650 ms)
+ok    classic box: and fills the screen (3.2 s, clock +1500 ms)
+ok    classic box: a channel is found by its number
+ok    classic box: a wrong number finds nothing
+ok    classic box: the choice is kept
+ok    simple list: the choice is kept
+ok    simple list: while nothing plays the lists have the whole page
