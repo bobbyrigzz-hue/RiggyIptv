@@ -2,7 +2,7 @@
 name: Wait for a free Mac
 on:
   push:
-    branches: [riggy-2-check, riggy-2-check-arm, riggy-2-try, riggy-2-testflight, riggy-2-race, riggy-2-one, riggy-2-one27, riggy-2-one18, riggy-2-oneupdate]
+    branches: [riggy-2-check, riggy-2-check-arm, riggy-2-try, riggy-2-testflight, riggy-2-race, riggy-2-one, riggy-2-one27, riggy-2-one18]
 permissions:
   contents: read
   actions: write
