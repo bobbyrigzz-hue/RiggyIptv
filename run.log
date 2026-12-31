@@ -3,3 +3,18 @@ iPhone 16 Pro Max
 of 362 programs 52 were sent away in 17 s
 load 87 124 66 | 111.2 diagnosticd, 64.7 diagnosticd, 48.6 apsd, 5.7 provjobd1744659403, 3.2 trustd, 2.8 StatusKitAgent, 2.2 securityd, 2.2 logd, 2.1 identityservicesd, 1.8 mapssyncd, 1.3 dataaccessd, 1.3 videosubscriptionsd, 1.1 symptomsd, 1.1 mDNSResponder
 calm after 173 s, load 30
+engine: riggy
+ok    lists are saved
+ok    saved lists open the same as the provider's
+ok    saved categories match
+ok    a capital H in the address is put right
+      slow: provider said busy 0 times so far, 1 connections
+ok    an address with a capital H plays in our engine (5.0 s, clock +2501 ms)
+ok    an https channel plays in our engine (2.8 s, clock +1501 ms)
+ok    the next https channel (3.7 s, clock +1998 ms)
+ok    an https film plays in our engine (3.2 s, clock +2000 ms)
+      slow: provider said busy 6 times so far, 6 connections
+ok    skipping in an https film (4.1 s, clock +1501 ms)
+ok    a channel starts (2.7 s, clock +1501 ms)
+ok    a call pauses
+ok    and after it it goes on (0.8 s, clock +1502 ms)
