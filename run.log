@@ -512,3 +512,4 @@ ok    another page starts with everything
       late 6 times: the Mac had too much to do
 done
 /dev/disk1s1   325Gi   179Gi   129Gi    59%    2.0M  1.4G    0%   /System/Volumes/Data
+load 280 462 443 | 189.6 mediaanalysisd, 45.5 diagnosticd, 41.1 apsd, 24.9 diagnosticd, 23.3 ReportCrash, 7.1 diskimagesiod, 2.6 trustd, 2.4 coresymbolicationd, 1.8 coreaudiod, 1.5 securityd, 1.4 RiggyIPTV, 1.4 provjobd21400552, 1.2 logd, 1.1 adprivacyd
