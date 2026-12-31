@@ -91,7 +91,8 @@ fun LandsScreen(vm: AppViewModel) {
                 else {
                     val s = Lands.sum(list, Lands.Choice(vm.lands.orEmpty()))
                     val much = listOf(s.channels to ("channel" to "channels"), s.films to ("film" to "films"), s.series to ("series" to "series")).filter { it.first > 0 }.joinToString(", ") { (n, w) -> counted(n, w.first, w.second) }
-                    "${Lands.words(chosen)}: ${much.ifEmpty { "nothing" }}. Your favourites always stay."
+                    val first = "${Lands.words(chosen)}: ${much.ifEmpty { "nothing" }}."
+                    first + (if (first.length < 76) "\n" else " ") + "Your favourites always stay."
                 }
                 Text(text, color = Riggy.Muted, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
             }
