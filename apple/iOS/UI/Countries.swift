@@ -26,10 +26,11 @@ struct LandsNote: View {
                     HStack(spacing: 12) {
                         if flags.isEmpty { Image(systemName: "globe").font(.system(size: 20, weight: .medium)).foregroundStyle(Theme.metalText).frame(width: 40, height: 40) } else { FlagRow(codes: flags, size: 27) }
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Choose your countries").font(.system(size: 15.5, weight: .semibold)).foregroundColor(.white)
-                            Text("Your lists get much shorter").font(.system(size: 13.5)).foregroundColor(Theme.muted)
+                            // (A small phone has room for fewer words.)
+                            ViewThatFits(in: .horizontal) { Text("Choose your countries"); Text("Your countries?") }.font(.system(size: 15.5, weight: .semibold)).foregroundColor(.white)
+                            ViewThatFits(in: .horizontal) { Text("Your lists get much shorter"); Text("For shorter lists") }.font(.system(size: 13.5)).foregroundColor(Theme.muted)
                         }
-                        .lineLimit(1).minimumScaleFactor(0.8)
+                        .lineLimit(1)
                         Spacer(minLength: 0)
                     }
                     .padding(.leading, 14).frame(minHeight: 62).contentShape(Rectangle())
