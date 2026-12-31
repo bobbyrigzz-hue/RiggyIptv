@@ -21,3 +21,6 @@ box-home-wide 5.8 s
 box-dock-wide 49.1 s 
 box-movies-wide 6.5 s 
 list-home 14.9 s 
+list-dock 70.6 s 
+list-movies 8.8 s 
+list-recordings 7.5 s 
