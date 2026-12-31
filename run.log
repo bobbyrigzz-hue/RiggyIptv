@@ -422,3 +422,6 @@ ok    an empty search shows everything
 ok    another page starts with everything
 done
 /dev/disk1s1   325Gi   211Gi    99Gi    69%    2.3M  1.0G    0%   /System/Volumes/Data
+load 42 148 144 | 40.2 diagnosticd, 21.6 diagnosticd, 15.5 apsd, 11.2 diskarbitrationd, 5.3 launchd, 3.0 authd, 1.5 storagekitd, 1.3 Python, 1.3 coreaudiod, 1.2 trustd, 1.1 cfprefsd, 1.0 trustd, 1.0 notifyd, 1.0 RiggyIPTV
+calm after 117 s, load 30
+failed: 2
