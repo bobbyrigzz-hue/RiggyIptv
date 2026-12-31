@@ -38,3 +38,22 @@ ok    it's the one from before
 ok    and back (1.8 s, clock +1498 ms)
 ok    back at the other one
 ok    mini player keeps playing (0.9 s, clock +1504 ms)
+ok    another channel opened from the mini player (2.3 s, clock +1501 ms)
+ok    a new channel opens full screen
+ok    a channel in HEVC (2.4 s, clock +1500 ms)
+      made by the phone, 18 ms each
+ok    the sound of a channel in HEVC: 6.1 s, 0 holes, at most 0.134, 1.99 % that isn't the tone, 0.00 s too late
+ok    a channel in HEVC with ten bits (2.3 s, clock +1500 ms)
+      made by the phone, 16 ms each
+ok    the sound of a channel in HEVC with ten bits: 6.1 s, 0 holes, at most 0.134, 1.99 % that isn't the tone, 0.00 s too late
+ok    a channel in MPEG-2 with MP2 sound (2.7 s, clock +1504 ms)
+      made by the app, 5 ms each
+ok    the sound of a channel in MPEG-2 with MP2 sound: 6.1 s, 0 holes, at most 0.089, 0.10 % that isn't the tone, 0.00 s too late
+ok    a channel in AC-3 sound (2.4 s, clock +1499 ms)
+      made by the app, 7 ms each
+ok    the sound of a channel in AC-3 sound: 6.1 s, 0 holes, at most 0.088, 0.01 % that isn't the tone, 0.00 s too late
+ok    a channel in E-AC-3 sound (2.5 s, clock +1505 ms)
+      made by the app, 7 ms each
+ok    the sound of a channel in E-AC-3 sound: 6.1 s, 0 holes, at most 0.088, 0.01 % that isn't the tone, 0.00 s too late
+ok    a channel in surround sound as loud as it can be (1.8 s, clock +1503 ms)
+      made by the app, 9 ms each
