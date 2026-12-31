@@ -1594,6 +1594,33 @@ do {
                              ("http://a/b/c.m3u8?t=1", "?t=2", "http://a/b/c.m3u8?t=2"), ("http://a", "x", "http://a/x"), ("http://a/b/", "./x", "http://a/b/x"), ("http://a/b/c", "x?u=http://z/y", "http://a/b/x?u=http://z/y")] { eq(HlsList.join(base, to), want, "\(to) from \(base)") }
 }
 
+// MARK: how long a recording is
+
+do {
+    /// Packets of television: every tenth has a clock in it, and there's another programme with another clock.
+    func stretch(_ secs: ClosedRange<Double>, pid: Int = 0x100, junk: Int = 0) -> Data {
+        var d = Data(repeating: 0x55, count: junk); let n = Int((secs.upperBound - secs.lowerBound) * 100)
+        for i in 0...n {
+            var p = [UInt8](repeating: 0xFF, count: 188); let mine = i % 10 == 0, other = i % 10 == 5, id = other ? 0x200 : pid
+            p[0] = 0x47; p[1] = UInt8(id >> 8); p[2] = UInt8(id & 0xFF); p[3] = mine || other ? 0x30 : 0x10
+            if mine || other {
+                let t = Int((secs.lowerBound + Double(i) / 100 + (other ? 5_000 : 0)) * 90_000) % (1 << 33)
+                p[4] = 7; p[5] = 0x10; p[6] = UInt8(t >> 25 & 0xFF); p[7] = UInt8(t >> 17 & 0xFF); p[8] = UInt8(t >> 9 & 0xFF); p[9] = UInt8(t >> 1 & 0xFF); p[10] = UInt8((t & 1) << 7) | 0x7E
+            }
+            d.append(contentsOf: p)
+        }
+        return d
+    }
+    let a = stretch(1_000...1_060); check(TsClock.first(a)?.at == 1_000 && TsClock.first(a)?.pid == 0x100 && abs((TsClock.last(a, pid: 0x100) ?? 0) - 1_060) < 0.11, "the first clock and the last of the same programme")
+    check(TsClock.first(stretch(7...9, junk: 77))?.at == 7 && TsClock.first(Data(repeating: 0x47, count: 90)) == nil && TsClock.first(Data(repeating: 1, count: 9_000)) == nil, "it finds where it begins, or nothing")
+    let f = FileManager.default.temporaryDirectory.appendingPathComponent("clock-\(getpid()).ts"); defer { try? FileManager.default.removeItem(at: f) }
+    let long = stretch(100...400); try! long.write(to: f)
+    check(abs((TsClock.seconds(f, bytes: Int64(long.count)) ?? 0) - 300) < 0.3, "five minutes in a file: \(TsClock.seconds(f, bytes: Int64(long.count)) ?? -1)")
+    let half = Int64(long.count / 2); check(abs((TsClock.seconds(f, bytes: half) ?? 0) - 150) < 0.3, "half of it so far"); check(TsClock.seconds(f, bytes: 1_000) == nil, "too little to tell")
+    try! (stretch((TsClock.round - 30)...(TsClock.round + 40))).write(to: f); check(abs((TsClock.seconds(f, bytes: Int64((try? Data(contentsOf: f).count) ?? 0)) ?? 0) - 70) < 0.3, "over the end of the clock")
+    check(TsClock.whole(bytes: 100, seconds: 10, length: 60) == 600 && TsClock.whole(bytes: 100, seconds: 70, length: 60) == 100 && TsClock.whole(bytes: 100, seconds: 1, length: 60) == nil, "how large it will be")
+}
+
 // MARK: a check of the connection
 
 do {

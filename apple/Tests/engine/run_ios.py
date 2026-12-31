@@ -372,11 +372,11 @@ UPRIGHT = ["home", "home2", "live", "dock", "guide", "card", "catchup", "movies"
 SIDEWAYS = ["home-wide", "dock-wide", "live-wide", "slow-wide", "guide-wide", "movies-wide", "movie-wide", "show-wide", "search-wide", "settings-wide", "filmplayer-wide", "details-wide", "lips-wide", "sending-wide", "checkup-wide", "checkupslow-wide"]
 LIST = ["home", "live", "dock", "insidedock", "stage", "inside", "movies", "films", "filmpage", "filmbelow", "look", "looknone", "lookchannels", "typing", "guide", "catchup", "favourites", "downloads", "search", "settings", "settings2", "playlists", "recordings", "mini", "stageerror", "player", "home-wide", "live-wide", "insidedock-wide", "films-wide", "player-wide"]
 failed = 0
-if set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "hls", "simple", "more", "asked", "television", "remote", "tv", "away", "closed", "update", "moved", "perf", "rows", "touch", "touchfar", "touchmore", "phone", "one", "two", "three", "wide", "box", "list", "films", "opening", "big", "small"}:
+if set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "hls", "simple", "more", "asked", "tape", "television", "remote", "tv", "away", "closed", "update", "moved", "perf", "rows", "touch", "touchfar", "touchmore", "phone", "one", "two", "three", "wide", "box", "list", "films", "opening", "big", "small"}:
     # The tall screens on an ordinary phone, the rest on the largest.
     u = boot(newest("iPhone SE (3rd generation)", "iPhone 16e", "iPhone 17e") if "small" in SETS else newest("iPhone 17 Pro", "iPhone 16 Pro", "iPhone 17") if set(SETS) & {"phone", "one", "two", "three", "big", "list", "remote", "touch", "touchfar", "touchmore"} else newest("iPhone 17 Pro Max", "iPhone 16 Pro Max"))
     if "test" in SETS: failed += written(u, "-selfTest", "selftest.txt")
-    for part in ("damaged", "downloads", "lighter", "following", "hls", "simple", "more", "asked", "television"):
+    for part in ("damaged", "downloads", "lighter", "following", "hls", "simple", "more", "asked", "tape", "television"):
         if part in SETS: failed += written(u, "-selfTest", "selftest.txt", "-testOnly", part, go=pictures(u, part))
     if "tv" in SETS: failed += onTv(u)
     if "away" in SETS: failed += away(u)

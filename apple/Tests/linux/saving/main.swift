@@ -70,6 +70,41 @@ test("one film") {
     let a = App(); a.start([101]); turn(30) { a.there == 1 }
     let g = a.good(1); a.close(); return (g == nil && fetched() <= MB + 5, said(g))
 }
+// Recordings from catch-up: they come as one piece, and nobody says how large it is.
+let tape = (try? Data(contentsOf: URL(fileURLWithPath: media + "/catchup.ts"))) ?? Data()
+func recording(_ a: App, _ minutes: Int, _ starts: [String] = ["2026-12-30:20-00"]) -> MediaRef {
+    let r = MediaRef(playlistId: "p", kind: .catchup, id: "1|\(starts[0])|\(minutes)" + (starts.count > 1 ? "|\(starts[1])" : ""), ext: "ts")
+    let urls = starts.map { "\(base)/timeshift/u/p/\(minutes)/\($0)/1.ts" }
+    a.m.addressFor = { _ in URL(string: urls[0]) }
+    try! a.m.start(PlayItem(ref: r, title: "The News", subtitle: "One, yesterday"), urls: ["\(base)/timeshift/u/p/\(minutes)/\(starts[0])/1.m3u8"] + urls)
+    return r
+}
+func same(_ a: App, _ r: MediaRef) -> Bool { a.m.localURL(r).flatMap { try? Data(contentsOf: $0, options: .mappedIfSafe) } == tape }
+test("a recording of ten minutes", "rate=1.2e7") {
+    let a = App(), r = recording(a, 10); var all: [Double] = [], left: [Int64] = [], text = ""
+    turn(30) { if let p = a.m.progress[r.key], p >= 0, p != all.last { all.append(p) }; if let h = a.m.haste[r.key], h.left > 0 { left.append(h.left) }; if all.count == 3, text.isEmpty { text = a.m.saying(r.key) }; return a.there == 1 }
+    let ok = same(a, r) && a.m.records[0].minutes == nil && a.m.records[0].fileName.hasSuffix(".ts"); a.close()
+    return (ok && all.count > 4 && (all.first ?? 1) < 0.5 && all.allSatisfy { $0 <= 0.99 } && zip(all, all.dropFirst()).allSatisfy { $1 > $0 - 0.08 }, "\(ok ? "all there" : "not the same"), it said \(all.prefix(3).map { Int($0 * 100) })… \(all.suffix(2).map { Int($0 * 100) }) %, “\(text)”")
+}
+test("a recording that's called by another time") {
+    let a = App(), r = recording(a, 10, ["2001-01-01:20-00", "2026-12-30:20-00"]); turn(30) { a.there == 1 }
+    let ok = same(a, r); a.close(); return (ok, ok ? "all there" : a.m == nil ? "not the same" : "")
+}
+test("a recording that isn't there") {
+    let a = App(); _ = recording(a, 10, ["2001-01-01:20-00", "2001-01-01:19-00"]); turn(30) { a.m.records[0].failure.isEmpty == false }
+    let f = a.m.records[0].failure; a.close(); return (f.contains("doesn't have this recording"), f)
+}
+test("a recording of which only a part comes") {
+    // (Twenty minutes were asked for, and ten are there; and then an hour.)
+    let a = App(), r = recording(a, 20); turn(30) { a.there == 1 }; let n = a.m.records[0].minutes, ok = same(a, r)
+    a.m.deleteAll(); _ = recording(a, 60); turn(30) { a.m.records[0].failure.isEmpty == false }
+    let f = a.m.records.first?.failure ?? "-", left = ((try? FileManager.default.contentsOfDirectory(atPath: DownloadManager.folder.path)) ?? []).filter { $0 != "downloads.json" }; a.close()
+    return (ok && (n == 9 || n == 10) && f.contains("only the first") && left.isEmpty, "\(n ?? -1) minutes are kept, and of an hour: \(f) \(left)")
+}
+test("a recording, and the app is left", "rate=1.2e7") {
+    let a = App(), r = recording(a, 10); turn(2); a.leave(); turn(40) { a.there == 1 }
+    let ok = same(a, r); a.back(); turn(0.5); a.close(); return (ok, ok ? "all there" : "not the same")
+}
 test("three films, four connections", "limit=4&rate=8e6") {
     let a = App(allowed: 4); a.start([101, 103, 105]); turn(40) { a.there == 3 }
     let g = a.good(3), n = most(); a.close(); return (g == nil && n >= 3 && fetched() <= 3 * MB + 9, said(g))

@@ -254,13 +254,15 @@ final class DownloadManager: NSObject, ObservableObject {
 
     /// Starts downloading `item` from the first address that is a plain file (live streams and HLS can't be saved).
     func start(_ item: PlayItem, urls: [String]) throws {
-        guard item.ref.kind == .movie || item.ref.kind == .episode else {
-            throw UserFacingError("Only movies and episodes can be downloaded.")
+        guard [.movie, .episode, .catchup].contains(item.ref.kind) else {
+            throw UserFacingError("Only movies, episodes and recordings can be downloaded.")
         }
-        guard let address = urls.first(where: { !Self.isStreamingOnly($0) }), let url = URL(string: address),
-              url.scheme?.lowercased().hasPrefix("http") == true else {
-            throw UserFacingError("This video is only available as a stream, so it can't be downloaded.")
+        let tape = item.ref.kind == .catchup
+        var plain = (tape ? Catchup.whole(urls) : urls.filter { !Self.isStreamingOnly($0) }).compactMap { URL(string: $0) }.filter { $0.scheme?.lowercased().hasPrefix("http") == true }
+        guard !plain.isEmpty else {
+            throw UserFacingError(tape ? "This channel's recordings can be watched, but not downloaded." : "This video is only available as a stream, so it can't be downloaded.")
         }
+        let url = plain.removeFirst()
         if isRunning(item.ref.key) { return }
         var rec = record(item.ref) ?? DownloadRecord(ref: item.ref, title: item.title, subtitle: item.subtitle,
                                                      image: item.image, parentId: item.parentId, addedAt: nowMs())
@@ -268,8 +270,8 @@ final class DownloadManager: NSObject, ObservableObject {
         rec.failure = ""
         rec.fileName = ""
         rec.waitingForNetwork = nil
-        rec.queued = true
-        addresses[rec.id] = url
+        rec.queued = true; rec.minutes = nil
+        addresses[rec.id] = url; others[rec.id] = plain.isEmpty || !tape ? nil : plain; guesses[rec.id] = nil
         pendingExt[rec.id] = Self.fileExtension(url, fallback: item.ref.ext)
         retries[rec.id] = 0; refusals[rec.id] = nil
         // New ones go to the end of the queue; the list shows the newest first.
@@ -280,6 +282,8 @@ final class DownloadManager: NSObject, ObservableObject {
 
     /// Where each waiting file is. Kept in memory only, because addresses contain the provider login.
     private var addresses: [String: URL] = [:]
+    /// A recording may be at another address instead, where it's called by another time.
+    private var others: [String: [URL]] = [:]
     /// Asks the app for a waiting file's address again after a restart.
     var addressFor: ((MediaRef) -> URL?)? { didSet { Self.trace("addresses can be asked for") } }
     /// A server has said how big a film is.
@@ -352,13 +356,15 @@ final class DownloadManager: NSObject, ObservableObject {
         guard own?.key == key else { return }
         if n.speed > 0 { refusals[key] = nil }
         ownSpeed = ownSpeed == 0 ? n.speed : ownSpeed + (n.speed - ownSpeed) * 0.05
-        haste[key] = Haste(speed: n.speed, left: max(0, n.size - n.bytes), lanes: n.lanes, waits: n.waits)
-        updateProgress(key: key, written: n.bytes, expected: n.size)
+        let size = n.size > 0 ? n.size : guess(key, n.bytes)
+        haste[key] = Haste(speed: n.speed, left: max(0, size - n.bytes), lanes: n.lanes, waits: n.waits)
+        updateProgress(key: key, written: n.bytes, expected: size, sure: n.size > 0)
     }
 
     private func ended(_ key: String, _ end: Fetcher.End) {
         guard own?.key == key else { return }
         own = nil; asker?.cancel()
+        if end != .whole, isElsewhere(end), looksElsewhere(key) { return }
         switch end {
         case .whole: complete(key)
         case .refused(let code):
@@ -373,9 +379,42 @@ final class DownloadManager: NSObject, ObservableObject {
             if offline || !online || tryAgain(key) { interrupted(key: key, resume: nil) } else { failed(key: key, message: "The download stopped: the connection was lost. Tap to try again.") }
         case .noRoom(let more):
             failed(key: key, message: more > 0 ? "There isn't enough room on this phone. \(ByteCountFormatter.string(fromByteCount: more, countStyle: .file)) more would be needed." : "The video couldn't be saved. Check there's enough free space.")
-        case .noVideo: failed(key: key, message: "The download didn't contain a video. Try again later.")
-        case .gone: failed(key: key, message: "Your provider doesn't have this film any more (404).")
+        case .noVideo: failed(key: key, message: isTape(key) ? Self.noTape : "The download didn't contain a video. Try again later.")
+        case .gone: failed(key: key, message: isTape(key) ? Self.noTape : "Your provider doesn't have this film any more (404).")
         }
+    }
+
+    // MARK: recordings from catch-up
+
+    private static let noTape = "Your provider doesn't have this recording, or not any more."
+    private func isTape(_ key: String) -> Bool { record(key: key)?.ref.kind == .catchup }
+    private func isElsewhere(_ e: Fetcher.End) -> Bool { if case .refused(let c) = e { return c >= 500 || c == 400 }; return e == .gone || e == .noVideo }
+    /// It isn't there: then at the next address that it could be at.
+    private func looksElsewhere(_ key: String) -> Bool {
+        guard var more = others[key], !more.isEmpty, let i = records.firstIndex(where: { $0.id == key }) else { return false }
+        addresses[key] = more.removeFirst(); others[key] = more
+        try? FileManager.default.removeItem(at: Self.partial(key)); try? FileManager.default.removeItem(at: Self.notes(key))
+        progress[key] = nil; haste[key] = nil; records[i].queued = true
+        save()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.startNext() }
+        return true
+    }
+    /// Nobody says how large a recording is. How much time is in what has come of it tells.
+    private var guesses: [String: (size: Int64, at: Int64)] = [:]
+    private func guess(_ key: String, _ written: Int64) -> Int64 {
+        guard let r = record(key: key), r.ref.kind == .catchup else { return 0 }
+        if let g = guesses[key], written < g.at + max(12_000_000, g.at / 6) { return max(g.size, written) }
+        guard let s = TsClock.seconds(Self.partial(key), bytes: written), let all = TsClock.whole(bytes: written, seconds: s, length: Double(Catchup.lengthMs(id: r.ref.id, m3u: false)) / 1000) else { return guesses[key]?.size ?? 0 }
+        guesses[key] = (all, written)
+        return all
+    }
+    /// Whether enough of a recording came to be worth keeping. How many minutes it is, if not all of them.
+    private func measure(_ key: String, _ file: URL, _ bytes: Int64) -> (keeps: Bool, minutes: Int?) {
+        guard let r = record(key: key), r.ref.kind == .catchup, let s = TsClock.seconds(file, bytes: bytes) else { return (true, nil) }
+        let length = Double(Catchup.lengthMs(id: r.ref.id, m3u: false)) / 1000
+        // (Providers cut a minute here and there.)
+        if length <= 0 || s > length * 0.93 - 60 { return (true, nil) }
+        return (s > length * 0.4, Int((s / 60).rounded()))
     }
 
     /// All of it is there.
@@ -738,17 +777,23 @@ final class DownloadManager: NSObject, ObservableObject {
     }
 
     fileprivate func finished(key: String, fileName: String, bytes: Int64) {
+        let m = measure(key, Self.folder.appendingPathComponent(fileName), bytes)
+        if !m.keeps {
+            try? FileManager.default.removeItem(at: Self.folder.appendingPathComponent(fileName))
+            return failed(key: key, message: "Your provider sent only the first \(m.minutes ?? 0) minutes of it. Try again later.")
+        }
         tasks[key] = nil
         progress[key] = nil; haste[key] = nil
         pendingExt[key] = nil
         if let i = records.firstIndex(where: { $0.id == key }) {
             records[i].fileName = fileName
             records[i].bytes = bytes
+            records[i].minutes = m.minutes
             records[i].failure = ""
             records[i].queued = nil
         }
         retries[key] = nil
-        addresses[key] = nil
+        addresses[key] = nil; others[key] = nil; guesses[key] = nil
         save()
         if away, let r = record(key: key) { finishedAway.append(r) }
         if let c = came[key] { came[key] = (c.first, max(c.last, bytes), bytes) }
@@ -785,12 +830,13 @@ final class DownloadManager: NSObject, ObservableObject {
         settles()
     }
 
-    fileprivate func updateProgress(key: String, written: Int64, expected: Int64) {
+    /// `sure`: that's how large it is. Otherwise it's a guess.
+    fileprivate func updateProgress(key: String, written: Int64, expected: Int64, sure: Bool = true) {
         if written > 5_000_000 { retries[key] = 0 }
-        progress[key] = expected > 0 ? min(1, Double(written) / Double(expected)) : -1
+        progress[key] = expected > 0 ? min(sure ? 1 : 0.99, Double(written) / Double(expected)) : -1
         let c = came[key]
         came[key] = (min(c?.first ?? written, written), max(c?.last ?? 0, written), max(0, expected))
-        if expected > 0, c?.size != expected { onSize?(key, expected) }
+        if expected > 0, sure, c?.size != expected { onSize?(key, expected) }
         #if os(iOS)
         // Where the app may go on after it's left, iOS shows this. The others are taken to be about as large.
         guard let r = record(key: key), expected > 0 else { return }
@@ -803,7 +849,12 @@ final class DownloadManager: NSObject, ObservableObject {
     /// "43%, 12 MB/s, 3 min left"
     func saying(_ key: String) -> String {
         let waits = haste[key]?.waits == true
-        guard let p = progress[key], p >= 0 else { return waits ? "Waiting for a free connection" : "Starting…" }
+        guard let p = progress[key], p >= 0 else {
+            if waits { return "Waiting for a free connection" }
+            // (How large it is isn't known yet.)
+            guard let h = haste[key], h.speed > 1000, let c = came[key], c.last > 1_000_000 else { return "Starting…" }
+            return "\(ByteCountFormatter.string(fromByteCount: c.last, countStyle: .file)), \(Lanes.speed(h.speed))"
+        }
         if waits { return "\(Int(p * 100))%, waiting for a free connection" }
         var all = ["\(Int(p * 100))%"]
         if let h = haste[key] { if h.speed > 1000 { all.append(Lanes.speed(h.speed)) }; if let l = Lanes.left(h.left, at: h.speed) { all.append(l) } }
@@ -859,7 +910,7 @@ extension DownloadManager: URLSessionDownloadDelegate {
             over(downloadTask, key)
             return refused(key, status, span)
         }
-        if status >= 400 { return failed(key: key, message: "Your provider's server answered \(status). Try again later.") }
+        if status >= 400 { over(downloadTask, key); return looksElsewhere(key) ? () : failed(key: key, message: isTape(key) ? Self.noTape : "Your provider's server answered \(status). Try again later.") }
         // The temporary file is deleted when this method returns, so move it now.
         if let span, status == 206 {
             over(downloadTask, key)
@@ -890,9 +941,9 @@ extension DownloadManager: URLSessionDownloadDelegate {
         guard now.timeIntervalSince(pace.last) > 0.5 else { return }
         pace.of.came(got - pace.bytes, clock: now.timeIntervalSinceReferenceDate); pace.bytes = got; pace.last = now
         let p = Self.part(downloadTask).span == nil ? nil : Fetcher.pieces(Self.notes(key), of: Self.partial(key))
-        let written = p.map { $0.bytes + got } ?? totalBytesWritten, expected = p?.size ?? totalBytesExpectedToWrite
+        let written = p.map { $0.bytes + got } ?? totalBytesWritten, said = p?.size ?? totalBytesExpectedToWrite, expected = said > 0 ? said : max(guesses[key]?.size ?? 0, 0)
         haste[key] = Haste(speed: pace.of.speed(over: 8, clock: now.timeIntervalSinceReferenceDate), left: max(0, expected - written), lanes: tasks[key]?.count ?? 1)
-        updateProgress(key: key, written: written, expected: expected)
+        updateProgress(key: key, written: written, expected: expected, sure: said > 0)
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {

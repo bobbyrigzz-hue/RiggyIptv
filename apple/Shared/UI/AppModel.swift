@@ -271,8 +271,8 @@ final class AppModel: ObservableObject {
         }
         DownloadManager.shared.addressFor = { [weak self] ref in
             MainActor.assumeIsolated {
-                guard let self, let p = self.playlists.first(where: { $0.id == ref.playlistId }) else { return nil }
-                return (try? self.repo.streamUrls(p, ref, format: self.settings.liveFormat))?.first.flatMap(URL.init(string:))
+                guard let self, let p = self.playlists.first(where: { $0.id == ref.playlistId }), let all = try? self.repo.streamUrls(p, ref, format: self.settings.liveFormat) else { return nil }
+                return (ref.kind == .catchup ? Catchup.whole(all) : all).first.flatMap { URL(string: $0) }
             }
         }
         DownloadManager.shared.wished = settings.lanes
@@ -885,6 +885,9 @@ final class AppModel: ObservableObject {
         return [Catchup.m3uUrl(channelUrl: ch.ref.directUrl, type: ch.catchupType, source: ch.catchupSource,
                                start: start + minutes * 60_000, stop: stop, now: nowMs())]
     }
+
+    /// This channel's recordings come as one piece that can be kept.
+    func keepsTapes(_ c: Channel) -> Bool { c.ref.directUrl.isEmpty || c.catchupType.trimmed.lowercased() == "xc" }
 
     /// True when the provider only allows one connection (or doesn't say), so a download must wait while something plays.
     func oneConnection(_ ref: MediaRef) -> Bool {

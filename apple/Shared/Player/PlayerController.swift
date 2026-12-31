@@ -149,7 +149,10 @@ final class PlayerController: ObservableObject {
 
     var current: PlayItem? { items.indices.contains(index) ? items[index] : nil }
     var isLive: Bool { current?.isLive ?? false }
-    var isCatchup: Bool { current?.ref.kind == .catchup }
+    /// (One that has been downloaded is a film like any other.)
+    var isCatchup: Bool { current?.ref.kind == .catchup && !fromFile }
+    /// It's on the phone.
+    private var fromFile = false
     var canSeek: Bool { !isLive && durationMs > 0 }
     /// Skipping inside catch-up goes by whole minutes, because that's how providers keep recordings.
     var skipBack: Int { isCatchup ? 60 : 10 }
@@ -810,12 +813,15 @@ final class PlayerController: ObservableObject {
         avAudioGroup = nil
         avTextGroup = nil
         videoSize = .zero
-        if item.isLive || item.ref.kind == .catchup { rate = 1 }
+        fromFile = !item.isLive && DownloadManager.shared.localURL(item.ref) != nil
+        if item.isLive || isCatchup { rate = 1 }
         do {
             // Recordings resume by asking for them from the minute they were left at.
-            let minute = item.ref.kind == .catchup ? pendingSeekMs / 60_000 : 0
-            candidates = try item.ref.kind == .catchup ? model.catchupUrls(item, fromMinute: minute) : model.resolveUrls(item)
-            if item.ref.kind == .catchup { baseMs = minute * 60_000; positionMs = baseMs; pendingSeekMs = 0 }
+            let minute = isCatchup ? pendingSeekMs / 60_000 : 0
+            candidates = try isCatchup ? model.catchupUrls(item, fromMinute: minute) : model.resolveUrls(item)
+            if isCatchup { baseMs = minute * 60_000; positionMs = baseMs; pendingSeekMs = 0 }
+            // (A recording from the phone and one from the provider are played in different ways.)
+            if fromFile, item.ref.kind == .catchup { candidates = Array(candidates.prefix(1)) }
         } catch {
             fail((error as? UserFacingError)?.message ?? "This item can't be played.")
             return

@@ -6,6 +6,7 @@ struct EpisodeDownloadIcon: View {
     @ObservedObject private var dl = DownloadManager.shared
     @State private var confirmDelete = false
     let item: PlayItem
+    var what = "episode"
 
     var body: some View {
         #if os(iOS)
@@ -34,7 +35,7 @@ struct EpisodeDownloadIcon: View {
             .frame(width: 44, height: 44)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(rec?.isDone == true ? "Delete download" : dl.progress[item.ref.key] != nil ? "Cancel download" : "Download episode")
+        .accessibilityLabel(rec?.isDone == true ? "Delete download" : dl.progress[item.ref.key] != nil ? "Cancel download" : "Download \(what)")
         .confirmationDialog("Delete this download?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete download", role: .destructive) { dl.delete(item.ref) }
         }

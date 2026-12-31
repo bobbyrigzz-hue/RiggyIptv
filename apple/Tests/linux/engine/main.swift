@@ -203,6 +203,18 @@ func look(from: Double, to: Double) -> Seen {
             let from = hostNow(); await sleep(3); let seen = look(from: from, to: hostNow()); check(seen.silent < 0.05 && seen.frozen < 0.1 && seen.stops == 0, "and on it goes: \(seen.text)")
         }
     }
+    if wanted("a recording from the phone") {
+        // As it comes from catch-up: television in a file, and it's to go to any place of it like a film.
+        e.stop(); await sleep(0.5)
+        AVSampleBufferRenderSynchronizer.last?.fresh(); AVSampleBufferAudioRenderer.last?.fresh(); e.view.displayLayer.fresh(); RiggyVideoViewShown.last = e.view.displayLayer
+        e.open(URL(fileURLWithPath: (ProcessInfo.processInfo.environment["MEDIA"] ?? "") + "/catchup.ts"), userAgent: "", referrer: "", live: false)
+        let t = await until(20) { e.isPlaying }; await sleep(2); let long = e.durationMs
+        check(t != nil && abs(long - 600_000) < 3_000, "a recording from the phone: begins after \(String(format: "%.1f", t ?? -1)) s, \(long / 1000) s long")
+        for to in [300_000, 580_000, 12_000] {
+            e.seek(toMs: to); let at = await until(15) { e.isPlaying && abs(e.timeMs - to) < 4_000 }; let from = hostNow(); await sleep(3); let seen = look(from: from, to: hostNow())
+            check(at != nil && !e.takeSeekFailure() && seen.stops == 0 && seen.silent < 0.1 && seen.frozen < 0.3 && abs(e.timeMs - to - 3_000) < 2_500, "a recording from the phone, at \(to / 1000) s: there after \(String(format: "%.1f", at ?? -1)) s, now at \(e.timeMs / 1000), \(seen.text)")
+        }
+    }
     if wanted("the report") {
         // A line that's too thin, a channel that comes damaged, and one that's cut off again and again.
         e.stop(); await sleep(1.2)

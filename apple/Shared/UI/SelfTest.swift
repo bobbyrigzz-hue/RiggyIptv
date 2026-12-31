@@ -391,6 +391,32 @@ enum SelfTest {
         model.setPlayerEngine(.riggy); model.closePlayer(); await set("limit=1&linger=1")
     }
 
+    /// A programme from catch-up is kept on the phone, and is a film like any other from then on.
+    private static func tape(_ model: AppModel, _ chans: [Channel]) async {
+        await set("limit=1&linger=0.5&rate=2e7")
+        guard let c = chans.first(where: \.hasCatchup) else { return check(false, "a channel with catch-up") }
+        model.ensureCatchup(c); _ = await until(20) { model.catchup(for: c).value != nil }
+        // (The pretend provider's recordings are ten minutes long, from every full ten minutes.)
+        let all = (model.catchup(for: c).value ?? []).filter { $0.stop < nowMs() }.sorted { $0.start > $1.start }
+        guard let p = all.first(where: { $0.start % 600_000 == 0 && Catchup.durationMinutes($0) <= 30 }) ?? all.first, var item = model.catchupItem(c, p) else { return check(false, "one of its recordings") }
+        var parts = item.ref.id.components(separatedBy: "|"); if parts.count > 2 { parts[2] = "10" }; item.ref.id = parts.joined(separator: "|")
+        let dl = DownloadManager.shared; dl.deleteAll()
+        check(model.keepsTapes(c), "\(model.shownName(c))'s recordings can be kept: \(item.title), \(item.ref.id)")
+        model.download(item)
+        var said: [String] = []
+        let t = await until(60) { if dl.progress[item.ref.key] ?? -1 > 0, said.last != dl.saying(item.ref.key) { said.append(dl.saying(item.ref.key)) }; return dl.record(item.ref)?.isDone == true || dl.record(item.ref)?.failure.isEmpty == false }
+        guard let r = dl.record(item.ref), r.isDone else { return check(false, "it's kept: \(dl.record(item.ref)?.failure ?? "-")") }
+        check(t != nil && r.bytes > 10_000_000, "it's kept after \(Int(t ?? -1)) s, \(r.bytes / 1_000_000) MB\(r.minutes.map { ", \($0) min" } ?? ""): \(said.prefix(2)) … \(said.last ?? "-")")
+        _ = try? await Http.data(server! + "/_reset")
+        model.playDownload(r); await moving("it plays from the phone"); check(player?.isCatchup == false && player?.canSeek == true && abs((player?.durationMs ?? 0) - 600_000) < 60_000, "like a film: \((player?.durationMs ?? 0) / 1000) s long")
+        player?.seek(toFraction: 0.5); await moving("a skip in it"); check(abs((player?.positionMs ?? 0) - (player?.durationMs ?? 0) / 2) < 12_000, "to its middle: \((player?.positionMs ?? 0) / 1000) s")
+        player?.seek(bySeconds: 30); await moving("half a minute on")
+        struct Told: Decodable { var connections: Int }
+        let n = (try? await Http.data(server! + "/_stats")).flatMap { try? JSONDecoder().decode(Told.self, from: $0) }?.connections ?? -1; check(n == 0, "and the provider isn't asked for anything (\(n))")
+        model.closePlayer(); model.section = .downloads; await sleep(2); note("GO"); await sleep(4)
+        dl.deleteAll(); model.section = .home; await set("limit=1&linger=1&rate=0")
+    }
+
     /// What Siri, a shortcut or the iPhone's search asks for.
     private static func asked(_ model: AppModel, _ chans: [Channel], _ films: [Movie]) async {
         note("      its shortcuts: \(RiggyShortcuts.appShortcuts.count), what's said about them: \(FileManager.default.fileExists(atPath: Bundle.main.bundlePath + "/Metadata.appintents/extract.actionsdata") ? "there" : "MISSING")")
@@ -579,7 +605,8 @@ enum SelfTest {
         if DemoMode.value("-testOnly") == "following" { await following(model); over(); return }
         if DemoMode.value("-testOnly") == "hls" { await inPieces(model, chans); over(); return }
         if DemoMode.value("-testOnly") == "simple" { await simple(model, chans, films); over(); return }
-        if DemoMode.value("-testOnly") == "more" { await sizes(model, films); await lands(model); await asked(model, chans, films); await television(model, chans, films); over(); return }
+        if DemoMode.value("-testOnly") == "more" { await sizes(model, films); await lands(model); await asked(model, chans, films); await tape(model, chans); await television(model, chans, films); over(); return }
+        if DemoMode.value("-testOnly") == "tape" { await tape(model, chans); over(); return }
         if DemoMode.value("-testOnly") == "asked" { await asked(model, chans, films); over(); return }
         if DemoMode.value("-testOnly") == "television" { await television(model, chans, films); over(); return }
         if DemoMode.value("-testOnly") == "leaving" { await leaving(model, films); over(); return }

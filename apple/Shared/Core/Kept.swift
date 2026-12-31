@@ -19,6 +19,8 @@ struct DownloadRecord: Codable, Identifiable, Equatable {
     var queued: Bool? = nil
     /// True when the connection dropped part-way and the download will carry on from where it stopped.
     var waitingForNetwork: Bool? = nil
+    /// Of a recording only the first so many minutes came.
+    var minutes: Int? = nil
 
     var id: String { ref.key }
     var isDone: Bool { !fileName.isEmpty }

@@ -563,7 +563,7 @@ struct ComingNote: View {
                 IconPlate(icon: "key.fill", size: 40)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Your playlists are on their way").font(.system(size: 16, weight: .semibold)).foregroundColor(.white)
-                    Text("They came with your backup. The key to them comes with iCloud: in Settings, tap your name, then iCloud, and turn on Passwords and Keychain on both. They appear here by themselves.")
+                    Text("They came with your backup, and open as soon as iCloud Keychain brings the key. If nothing happens: in Settings, tap your name, iCloud, Passwords, and turn it on.")
                         .font(.system(size: 14)).foregroundColor(Theme.muted).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)

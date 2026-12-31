@@ -18,4 +18,4 @@ swiftc -O $S -DDEBUG -swift-version 5 ${FFMPEG:+-module-cache-path $D/modules -X
 [ -n "$1" ] || exit 0
 # ENGINE_PORT: for two at the same time.
 W=${ENGINE_PORT:-8799}; python3 "$A/Tests/engine/mock_provider.py" $W "$1" > "$D/provider.log" 2>&1 & P=$!; trap "kill $P" EXIT; sleep 1.5
-"$D/engine" http://127.0.0.1:${ENGINE_PORT:-8799} "${@:2}"
+MEDIA="$1" "$D/engine" http://127.0.0.1:${ENGINE_PORT:-8799} "${@:2}"

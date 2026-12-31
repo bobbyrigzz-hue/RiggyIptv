@@ -226,12 +226,16 @@ class H(BaseHTTPRequestHandler):
                 self.wfile.write(out); sent += n; line -= n; off = (off + n) % len(data)
         if "/timeshift/" in p:
             m = re.search(r"/timeshift/[^/]+/[^/]+/(\d+)/(\d{4}-\d\d-\d\d):(\d\d)-(\d\d)/(\d+)\.(\w+)$", p)
-            if not m or m.group(6) != "ts": self.send_response(404); self.end_headers(); return
+            # (Nothing is kept from so long ago.)
+            if not m or m.group(6) != "ts" or m.group(2) < "2010": self.send_response(404); self.end_headers(); return
             data = open(os.path.join(media, "catchup.ts"), "rb").read()
             minute = int(m.group(3)) * 60 + int(m.group(4))
             off = int(len(data) * ((minute % 10) * 60 / CATCHUP_SECS)) // TS * TS
             self.send_response(200); self.send_header("Content-Type", "video/mp2t"); self.send_header("Connection", "close"); self.end_headers()
-            for i in range(off, len(data), 65536 // TS * TS): self.wfile.write(data[i:i + 65536 // TS * TS])
+            due = time.time()
+            for i in range(off, len(data), 65536 // TS * TS):
+                b = data[i:i + 65536 // TS * TS]; self.wfile.write(b); stats["films"] += len(b)
+                if cfg["rate"]: due = max(due, time.time() - 0.1) + len(b) / cfg["rate"]; time.sleep(max(0, due - time.time()))
             return
         ext = p.rsplit(".", 1)[-1]
         f = os.path.join(media, "movie." + ext)

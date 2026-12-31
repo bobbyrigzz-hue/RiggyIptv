@@ -254,8 +254,12 @@ struct RecordingsScreen: View {
         let item = model.catchupItem(channel, p)
         let seen = item.flatMap { i in model.history.first { $0.ref.key == i.ref.key }?.progress } ?? 0
         return ProgrammeLine(programme: p, airing: p.isOn(at: now), seen: seen, length: "\(Catchup.durationMinutes(p)) min", tap: { model.playCatchup(channel, p) }) {
-            Image(systemName: "play.fill").font(.system(size: 12, weight: .bold)).foregroundColor(.white).offset(x: 1)
-                .frame(width: 34, height: 34).background(Circle().fill(Theme.panel2)).overlay(Circle().strokeBorder(Theme.metal, lineWidth: 0.8)).padding(6).accessibilityHidden(true)
+            HStack(spacing: 0) {
+                // To keep it, for when the provider has let go of it, or without internet. (Not before it's over.)
+                if let item, p.stop < now, model.keepsTapes(channel) { EpisodeDownloadIcon(item: item, what: "recording") }
+                Image(systemName: "play.fill").font(.system(size: 12, weight: .bold)).foregroundColor(.white).offset(x: 1)
+                    .frame(width: 34, height: 34).background(Circle().fill(Theme.panel2)).overlay(Circle().strokeBorder(Theme.metal, lineWidth: 0.8)).padding(6).accessibilityHidden(true)
+            }
         }
     }
 }

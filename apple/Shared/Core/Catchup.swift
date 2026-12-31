@@ -70,6 +70,13 @@ enum Catchup {
         return parts.count >= 3 ? max(0, min(parts[2].whole ?? 0, 100_000)) * 60_000 : 0
     }
 
+    /// Those of a recording's addresses that it can be downloaded from: they send it as one piece, and it ends when it's over. (A list of
+    /// little parts can't be saved like that, and some servers go on with what's on now.)
+    static func whole(_ urls: [String]) -> [String] {
+        let all = urls.filter { XtreamUrls.hasScheme($0) && !$0.lowercased().contains(".m3u8") }
+        return all.filter { $0.contains("/timeshift/") } + all.filter { $0.lowercased().contains("/timeshift.php") }
+    }
+
     /// "2024-01-01:20-00" moved on by some minutes (the provider's own clock, so no time zones).
     static func moveStart(_ s: String, minutes: Int) -> String {
         let f = DateFormatter()

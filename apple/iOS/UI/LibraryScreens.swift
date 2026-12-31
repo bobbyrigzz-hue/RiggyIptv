@@ -208,7 +208,7 @@ struct DownloadsScreen: View {
 
     var body: some View {
         if dl.records.isEmpty {
-            EmptyScene(art: "download", title: "No downloads yet", text: "Open a movie or a series and tap Download to watch it without Wi-Fi or mobile data.",
+            EmptyScene(art: "download", title: "No downloads yet", text: "Open a movie or a series and tap Download to watch it without Wi-Fi or mobile data. Programmes from catch-up can be kept too.",
                        actionTitle: model.activePlaylist == nil ? nil : "Choose a movie") { model.section = .movies }
         } else {
             let far = Dictionary(model.history.map { ($0.ref.key, $0.progress) }, uniquingKeysWith: max), over = Kept.watched(dl.records, model.history)
@@ -310,7 +310,7 @@ struct DownloadsScreen: View {
         .padding(17).lacquer(20)
     }
 
-    private func called(_ r: DownloadRecord) -> String { r.ref.kind == .episode && !r.subtitle.isEmpty ? r.subtitle.plainFacts : Tidy.film(r.title).title }
+    private func called(_ r: DownloadRecord) -> String { r.ref.kind == .episode && !r.subtitle.isEmpty ? r.subtitle.plainFacts : r.ref.kind == .catchup ? r.title : Tidy.film(r.title).title }
 
     // MARK: lines
 
@@ -333,7 +333,7 @@ struct DownloadsScreen: View {
         } else if r.isQueued {
             Text(dl.isHeld ? "Waits while you watch" : "In the queue").font(.system(size: 13)).foregroundColor(Theme.muted)
         } else if r.isDone {
-            Text(size(r.bytes) + (seen > 0.95 ? ", watched" : "")).font(.system(size: 13)).foregroundColor(Theme.dim)
+            Text(size(r.bytes) + (r.minutes.map { ", only the first \($0) min came" } ?? "") + (seen > 0.95 ? ", watched" : "")).font(.system(size: 13)).foregroundColor(Theme.dim)
             if seen > 0.01 && seen <= 0.95 { Meter(value: seen, height: 2.5).frame(maxWidth: 220) }
         } else if !r.failure.isEmpty {
             Text(r.failure).font(.system(size: 13)).foregroundColor(r.waitingForNetwork == true ? Theme.muted : Theme.amber).lineLimit(3)
@@ -355,10 +355,11 @@ struct DownloadsScreen: View {
     private func film(_ r: DownloadRecord, _ seen: Double) -> some View {
         HStack(spacing: 4) {
             Button { touched(r) } label: {
+                let tape = r.ref.kind == .catchup
                 HStack(spacing: 14) {
-                    picture(r.poster ?? r.image)
+                    if tape { LogoPlate(url: r.image, name: r.subtitle.before(","), size: 58) } else { picture(r.poster ?? r.image) }
                     VStack(alignment: .leading, spacing: 5) {
-                        Text(Tidy.film(r.title).title).font(.system(size: 16, weight: .semibold)).foregroundColor(.white).lineLimit(2)
+                        Text(tape ? r.title : Tidy.film(r.title).title).font(.system(size: 16, weight: .semibold)).foregroundColor(.white).lineLimit(2)
                         if !r.subtitle.isEmpty { Text(r.subtitle.plainFacts).font(.system(size: 13)).foregroundColor(Theme.dim).lineLimit(1) }
                         state(r, seen)
                     }
