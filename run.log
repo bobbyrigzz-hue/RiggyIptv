@@ -73,3 +73,93 @@ ok    a channel that plays in a loop (2.2 s, clock +1498 ms)
 ok    a channel that plays in a loop: 16.2 s went by in 16.2 s, 19.6 s of sound, 1 holes, 0.00 s too late
 ok    a damaged channel in HEVC (2.3 s, clock +1501 ms)
 STUCK at 2.96
+ok    a damaged channel in HEVC: 32.9 s of pictures went by in 33, never the same for longer than 5.0 s, made by the app, 27 damaged, 340 left out, 0 shown in grey, 2 new decoders, 0 stops, 8 pieces of sound damaged, at most 0.134 loud
+      0.34 closed
+      1.64 open: MPEG-TS; 1280 × 720, 25 pictures a second, HEVC; AAC mono, 44.1 kHz
+      1.64 begin at 0.00, -1.00 behind, a key
+      1.64 make at 0.16, -1.00 behind
+      1.78 begins after 0.1 s, with 2.8 s of picture and 2.7 s of sound
+      6.78 the phone's decoder doesn't answer any more: it has [75, 76, 77, 78], damaged [75], 0 wait, its thread is free, 0 were left behind
+      6.79 skip at 3.28, 1.66 behind
+      8.86 renew(byPhone: true) at 10.00, -3.00 behind, a key
+      8.86 a new decoder, the phone's
+      8.86 skip at 9.96, -2.95 behind
+      8.86 make at 10.16, -3.15 behind
+      8.86 a damaged picture is left out
+      8.86 skip at 10.08, -3.07 behind
+      10.56 in 10 s: 2.0 Mbit/s, 3.1 s in store, damaged: 2 pieces of sound, 15 pictures, 191 left out, 1 new decoders, 15.4 ms each
+      14.69 begin at 16.00, -3.17 behind, a key
+      14.69 skip at 15.96, -3.11 behind
+      14.69 make at 16.16, -3.31 behind
+      14.86 a damaged picture is left out
+      14.86 skip at 16.08, -3.08 behind
+      16.72 renew(byPhone: false) at 18.00, -3.13 behind, a key
+      16.73 a new decoder, the app's own
+      16.74 skip at 17.96, -3.08 behind
+      16.86 make at 18.16, -3.16 behind
+      20.76 in 10 s: 1.6 Mbit/s, 2.9 s in store, damaged: 2 pieces of sound, 12 pictures, 149 left out, 1 new decoders, 8.3 ms each
+      30.79 in 10 s: 1.7 Mbit/s, 2.9 s in store, damaged: 2 pieces of sound, 4.4 ms each
+ok    a damaged channel in HEVC with ten bits (2.3 s, clock +1498 ms)
+STUCK at 6.08
+ok    a damaged channel in HEVC with ten bits: 32.3 s of pictures went by in 33, never the same for longer than 5.2 s, made by the app, 10 damaged, 273 left out, 0 shown in grey, 2 new decoders, 0 stops, 21 pieces of sound damaged, at most 0.134 loud
+      0.36 closed
+      1.61 open: MPEG-TS; 1280 × 720, 25 pictures a second, HEVC; AAC mono, 44.1 kHz
+      1.61 begin at 0.00, -1.00 behind, a key
+      1.61 make at 0.16, -1.00 behind
+      1.82 begins after 0.2 s, with 3.1 s of picture and 2.9 s of sound
+      4.92 a damaged picture is left out
+      4.92 skip at 3.68, -0.65 behind
+      4.96 begin at 6.00, -2.94 behind, a key
+      5.16 skip at 5.96, -2.67 behind
+      5.16 make at 6.16, -2.87 behind
+      5.21 a damaged picture is left out
+      5.21 skip at 6.32, -2.96 behind
+      10.54 in 10 s: 1.9 Mbit/s, 3.0 s in store, damaged: 4 pieces of sound, 9 pictures, 191 left out, 20.1 ms each
+      11.26 renew(byPhone: false) at 12.44, -3.08 behind
+      11.30 a new decoder, the app's own
+      11.30 make at 12.64, -3.23 behind
+      19.68 sparing at 17.80, -0.01 behind
+      19.74 renew(byPhone: false) at 18.00, -0.15 behind, a key
+      19.95 a new decoder, the app's own
+      19.95 skip at 17.96, 0.10 behind
+      19.95 sparing at 18.16, -0.10 behind
+      20.20 make at 18.48, -0.17 behind
+      20.21 sparing at 18.36, -0.05 behind
+      20.29 make at 18.64, -0.25 behind
+      20.67 in 10 s: 1.6 Mbit/s, 3.0 s in store, damaged: 7 pieces of sound, 1 picture, 20 left out, 2 new decoders, 7.5 ms each
+      20.81 sparing at 18.84, 0.07 behind
+      20.81 make at 19.12, -0.20 behind
+      21.01 sparing at 19.16, -0.05 behind
+      21.09 make at 19.44, -0.24 behind
+      21.37 sparing at 19.48, 0.00 behind
+      21.62 make at 19.92, -0.19 behind
+      21.94 sparing at 20.08, -0.04 behind
+      22.00 make at 20.32, -0.21 behind
+      22.25 sparing at 20.36, -0.00 behind
+      22.48 make at 20.80, -0.21 behind
+      22.86 sparing at 21.00, -0.03 behind
+      22.93 make at 21.28, -0.24 behind
+      23.17 sparing at 21.32, -0.04 behind
+      23.33 make at 21.60, -0.17 behind
+      23.33 sparing at 21.48, -0.04 behind
+      23.40 make at 21.76, -0.25 behind
+      23.63 sparing at 21.80, -0.06 behind
+      23.82 make at 22.16, -0.23 behind
+      24.26 sparing at 22.36, 0.01 behind
+      24.33 make at 22.64, -0.20 behind
+      24.39 sparing at 22.52, -0.04 behind
+      24.45 make at 22.80, -0.24 behind
+      24.70 sparing at 22.84, -0.03 behind
+      24.77 make at 23.12, -0.24 behind
+      25.03 sparing at 23.16, -0.02 behind
+      25.29 make at 23.60, -0.20 behind
+      25.48 sparing at 23.64, -0.05 behind
+      25.55 make at 23.92, -0.26 behind
+      25.97 sparing at 24.04, 0.04 behind
+      26.32 make at 24.64, -0.21 behind
+      26.53 sparing at 24.68, -0.06 behind
+      26.66 make at 24.96, -0.19 behind
+      26.82 sparing at 24.92, 0.01 behind
+      26.82 make at 25.12, -0.19 behind
+      26.87 sparing at 25.00, -0.02 behind
+ok    a damaged channel in HEVC, fifty in a second (3.4 s, clock +1501 ms)
