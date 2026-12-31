@@ -299,10 +299,10 @@ enum SelfTest {
         if let f = model.movies.value?.movies.first(where: { $0.ref.ext == "mp4" }), let mkv = model.movies.value?.movies.first(where: { $0.ref.ext == "mkv" }) {
             model.playMovie(mkv); await moving("a film in MKV"); check(player?.fitsAirPlay == false, "that's nothing for AirPlay")
             model.playMovie(f); await moving("a film in MP4"); player?.seek(toFraction: 0.4); await moving("skip in it")
-            // (Apple's player wants several connections. Where there's only one it can't, and ours goes on.)
+            // (Apple's player would like several connections. Where there's only one it's tried again, and if it still can't, ours goes on.)
             var was = player?.positionMs ?? 0; check(player?.fitsAirPlay == true, "that can go to a TV"); player?.forAirPlay()
-            await sleep(3); let back = await until(60) { player?.usingAlt == true && player?.playing == true && player?.buffering == false }, there = player?.positionMs ?? 0
-            check(back != nil && abs(there - was) < 12_000 && player?.fitsAirPlay == false, "a provider that allows one connection: ours goes on after \(String(format: "%.0f", back ?? -1)) s, from \(was / 1000) to \(there / 1000) s")
+            await sleep(3); let back = await until(60) { player?.playing == true && player?.buffering == false }, there = player?.positionMs ?? 0
+            check(back != nil && abs(there - was) < 12_000, "a provider that allows one connection: \(player?.usingAV == true ? "Apple's" : "ours") goes on after \(String(format: "%.0f", back ?? -1)) s, from \(was / 1000) to \(there / 1000) s")
             await set("limit=4&linger=0.3"); model.closePlayer(); await sleep(1); model.playMovie(f); await moving("the film again"); player?.seek(toFraction: 0.4); await moving("skip in it")
             was = player?.positionMs ?? 0; player?.forAirPlay()
             let on = await until(25) { player?.usingAV == true && player?.playing == true && player?.buffering == false }; await sleep(2); let a = player?.positionMs ?? 0; await sleep(3); let went = (player?.positionMs ?? 0) - a
