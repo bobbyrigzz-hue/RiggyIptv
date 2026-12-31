@@ -8,3 +8,4 @@ get_series 5242 KB 1.6 s
 p 18509 KB 6.1 s
 0 0 KB 0.0 s
 load 234 361 215 | 130.3 STExtractionService, 47.7 diagnosticd, 34.8 diskimagesiod, 31.3 BackgroundShortcutRunner, 22.6 apsd, 21.8 mobileassetd, 18.3 assetsubscriptiond, 17.5 diagnosticd, 12.7 sirittsd, 6.4 provjobd3314211045, 5.7 amsengagementd, 4.7 nsurlsessiond, 3.7 trustd, 1.9 RiggyIPTV
+load 116 297 205 | 89.7 healthappd, 68.7 BackgroundShortcutRunner, 28.1 diagnosticd, 25.8 nsurlsessiond, 12.3 diagnosticd, 10.6 geoanalyticsd, 8.9 searchd, 3.5 notifyd, 3.0 RiggyIPTV, 2.8 spotlightknowledged.updater, 2.5 provjobd3314211045, 2.4 healthd, 2.0 hosted-compute-agent, 1.6 Python
