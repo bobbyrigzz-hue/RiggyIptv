@@ -260,3 +260,22 @@ ok    forward 30 (7.2 s, clock +1498 ms)
 ok    forward 30 landed (1614 → 34005)
 ok    back 10 (2.3 s, clock +1500 ms)
 ok    back 10 landed (34005 → 25818)
+ok    four quick skips (3.1 s, clock +1501 ms)
+ok    four quick skips landed (25818 → 147583)
+ok    drag to 80% (2.0 s, clock +1499 ms)
+ok    drag landed (721734)
+ok    drag near the end (1.8 s, clock +1500 ms)
+ok    drag back to the start (0.8 s, clock +2000 ms)
+ok    subtitles listed
+ok    subtitles show
+ok    the sound later than the picture (0.8 s, clock +1498 ms)
+ok    the sound is 400 ms later (0.40000000000000036)
+ok    only for this film
+ok    and sooner (0.9 s, clock +1501 ms)
+ok    250 ms sooner (-0.25)
+ok    for everything
+ok    the sound doesn't break
+ok    as it comes again (0.8 s, clock +1500 ms)
+ok    film on a connection that keeps dropping (1.8 s, clock +1499 ms)
+ok    still no error
+ok    the last seconds of a film (0.8 s, clock +1500 ms)
