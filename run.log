@@ -223,3 +223,16 @@ ok    a damaged channel in HEVC, with something else in it: 20.6 s of pictures w
       19.41 make at 17.28, -0.27 behind
       20.94 in 10 s: 1.7 Mbit/s, 3.1 s in store, damaged: 2 pieces of sound, 2 pictures, 119 left out, 2 new decoders, 13.9 ms each
 ok    a damaged channel in E-AC-3 sound (2.6 s, clock +1500 ms)
+ok    a damaged channel in E-AC-3 sound: 20.9 s of pictures went by in 21, never the same for longer than 0.0 s, made by the app, 0 damaged, 0 left out, 0 shown in grey, 0 new decoders, 0 stops, 15 pieces of sound damaged, at most 0.107 loud
+      0.62 closed
+      2.15 open: MPEG-TS; 1280 × 720, 25 pictures a second, H.264; Dolby Digital Plus mono, 44.1 kHz
+      2.15 begin at 0.00, -1.00 behind, a key
+      2.17 make at 0.04, -1.00 behind
+      2.26 begins after 0.1 s, with 2.7 s of picture and 2.6 s of sound
+      11.02 in 10 s: 2.0 Mbit/s, 2.8 s in store, damaged: 7 pieces of sound, 3.8 ms each
+      21.09 in 10 s: 1.7 Mbit/s, 2.8 s in store, damaged: 6 pieces of sound, 3.3 ms each
+      slow: provider said busy 63 times so far, 35 connections
+ok    a channel as loud as it's sent (7.2 s, clock +1477 ms)
+ok    it goes on with even volume (0.8 s, clock +1500 ms)
+ok    even volume: -21.8 LUFS becomes -20.0
+ok    even volume is kept
