@@ -327,3 +327,14 @@ ok    HLS: the next one (1.2 s, clock +1482 ms)
       slow: provider said busy 0 times so far, 0 connections
 ok    HLS: over https (4.5 s, clock +1500 ms)
 ok    HLS: one quality is fetched, ["0": 1644812], 0 without a name
+ok    HLS: over https in three qualities (1.1 s, clock +1500 ms)
+ok    HLS: one quality is fetched, ["3": 1644812], 0 without a name
+ok    HLS: Apple's player plays it as well (2.6 s, clock +3000 ms, )
+GO
+GO
+ok    a film in MKV (1.0 s, clock +1987 ms)
+ok    that's nothing for AirPlay
+      slow: provider said busy 5 times so far, 4 connections
+ok    a film in MP4 (4.9 s, clock +1487 ms)
+ok    skip in it (1.7 s, clock +1501 ms)
+ok    that can go to a TV
