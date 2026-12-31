@@ -24,3 +24,7 @@ list-home 14.9 s
 list-dock 70.6 s 
 list-movies 8.8 s 
 list-recordings 7.5 s 
+list-player 37.9 s 
+list-home-wide 6.4 s 
+list-player-wide 37.5 s 
+failed: 0
