@@ -48,17 +48,18 @@ private struct SettingRow<Side: View>: View {
     var detail = ""
     @ViewBuilder var side: Side
     var body: some View {
-        HStack(spacing: 14) {
+        // (Beside the menu there's little room: the words have all of it that's left.)
+        HStack(spacing: 12) {
             IconPlate(icon: icon)
             VStack(alignment: .leading, spacing: 2.5) {
                 Text(title).font(.system(size: 16.5, weight: .medium)).foregroundColor(.white)
                 if !detail.isEmpty { Text(detail).font(.system(size: 13)).foregroundColor(Theme.dim).fixedSize(horizontal: false, vertical: true) }
             }
             .multilineTextAlignment(.leading)
-            Spacer(minLength: 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
             side
         }
-        .padding(.horizontal, 15).padding(.vertical, 12)
+        .padding(.horizontal, 14).padding(.vertical, 12)
         .frame(minHeight: 62)
         .contentShape(Rectangle())
     }
@@ -76,7 +77,7 @@ private struct SettingGroup<C: View>: View {
     }
 }
 
-private struct RowLine: View { var body: some View { Rectangle().fill(.white.opacity(0.07)).frame(height: 0.6).padding(.leading, 65) } }
+private struct RowLine: View { var body: some View { Rectangle().fill(.white.opacity(0.07)).frame(height: 0.6).padding(.leading, 62) } }
 
 private struct Chevron: View { var body: some View { Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundColor(Theme.dim) } }
 
@@ -210,16 +211,16 @@ struct SettingsScreen: View {
 
     private var watching: some View {
         SettingGroup(title: "Watching") {
-            SettingRow(icon: "forward.end", title: "Play the next episode") {
-                Toggle("", isOn: Binding(get: { model.settings.autoplayNext }, set: { model.setAutoplayNext($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Play the next episode")
+            SettingRow(icon: "forward.end", title: "Play next episode") {
+                Toggle("", isOn: Binding(get: { model.settings.autoplayNext }, set: { model.setAutoplayNext($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Play next episode")
             }
             RowLine()
             SettingRow(icon: "speaker.wave.2", title: "Even volume", detail: "Loud and quiet channels, films and adverts play equally loud") {
                 Toggle("", isOn: Binding(get: { model.settings.evenSound }, set: { model.setEvenSound($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Even volume")
             }
             RowLine()
-            SettingRow(icon: "tv", title: "Open with the last channel", detail: "Like a television: what was on last is on again") {
-                Toggle("", isOn: Binding(get: { model.settings.openLast }, set: { model.setOpenLast($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Open with the last channel")
+            SettingRow(icon: "tv", title: "Open the last channel", detail: "Like a television: what was on last is on again") {
+                Toggle("", isOn: Binding(get: { model.settings.openLast }, set: { model.setOpenLast($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Open the last channel")
             }
             RowLine()
             Button { Knock.light(); model.tvHelp = true } label: { SettingRow(icon: "airplayvideo", title: "Watch on your TV", detail: "What you play fills the TV, and your \(UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone") is the remote") { Chevron() } }.buttonStyle(RowPress())
