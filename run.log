@@ -49,3 +49,6 @@ bigbox-home-wide 5.3 s
 bigbox-dock-wide 32.8 s 
 biglist-home 18.1 s 
 biglist-live 5.9 s 
+biglist-dock 58.7 s 
+biglist-insidedock 30.8 s 
+biglist-inside 8.0 s 
