@@ -341,3 +341,12 @@ ok    HLS: one quality is fetched, ["3": 1646880], 0 without a name
 ok    HLS: Apple's player plays it as well (2.6 s, clock +3002 ms, )
 GO
 GO
+ok    a film in MKV (1.1 s, clock +1500 ms)
+ok    that's nothing for AirPlay
+      slow: provider said busy 4 times so far, 4 connections
+ok    a film in MP4 (5.2 s, clock +1165 ms)
+ok    skip in it (2.8 s, clock +1501 ms)
+ok    that can go to a TV
+FAIL  for AirPlay it goes on in Apple's player: from 361 to 361 s, clock +0 ms   [thrown 1 woken 1 pos 361827 len 900000 playing false buffering false alt false engine idle error This video couldn't be played. It may have been removed by your provider, or the connection dropped. MP4 in VLC: no response · build 1]
+GO
+ok    the next film is ours again (0.8 s, clock +1498 ms)
