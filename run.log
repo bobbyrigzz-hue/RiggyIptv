@@ -3,3 +3,10 @@ iPhone 17 Pro Max
 of 362 programs 59 were sent away in 32 s
 load 265 361 254 | 73.3 STExtractionService, 48.8 amsengagementd, 34.7 provjobd2322668638, 32.4  32.4 (diskutil), 8.3 diagnosticd, 6.6 diskarbitrationd, 5.6 apsd, 5.1 launchd, 4.3 diagnosticd, 3.5 authd, 3.5 nsurlsessiond, 1.7 trustd, 1.6   1.6 (grep), 1.3   1.3 (sed)
 load 104 295 237 | 39.6 dasd, 37.0 diagnosticd, 36.4 mds, 24.0 apsd, 20.2 diagnosticd, 16.7 storagekitd, 8.5 diskarbitrationd, 7.6   7.6 (diskutil), 7.5 sirittsd, 4.7 launchd, 2.9 authd, 2.7 trustd, 2.6 suggestd, 2.4 UserEventAgent
+calm after 274 s, load 29
+engine: riggy
+ok    HLS: a channel of the provider's (2.2 s, clock +1348 ms)
+ok    HLS: hls
+ok    HLS: the next one (1.0 s, clock +1502 ms)
+ok    HLS: over https (2.8 s, clock +1500 ms)
+ok    HLS: one quality is fetched, ["0": 1653460], 0 without a name
