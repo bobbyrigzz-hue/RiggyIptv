@@ -5,3 +5,4 @@ load 233 341 228 | 47.7 diagnosticd, 46.0 CalendarIntentsExtension, 37.7 iconser
 load 73 261 208 | 54.2 trustd, 41.3 provjobd3086210758, 37.9 diagnosticd, 20.1 apsd, 18.1 diagnosticd, 6.7 mds, 3.2 dataaccessd, 2.1 RiggyIPTV, 1.2 logd, 1.1 Python, 1.0 fileproviderd, 0.9 wcd, 0.8 securityd, 0.6 mDNSResponder
 calm after 240 s, load 34
 phone-remote 137.3 s 
+phone-remotefilm 114.9 s 
