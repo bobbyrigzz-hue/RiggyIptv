@@ -18,3 +18,20 @@ ok    counted in 0.33 s: ["Everything else 254", "United Kingdom 2032", "United 
 ok    the United Kingdom's: 29275 channels in 12 of 228 categories, after 0.96 s, and the screen stood still for 12 ms
 ok    and films in English: 43500 in 21 categories
 ok    it's kept, and not asked again
+ok    the same after the lists were fetched anew: 29275
+ok    all of them again
+      its shortcuts: 3, what's said about them: there
+ok    12 of 14 channels are known to Siri after 5.1 s
+ok    none of the 2 that are locked
+ok    the favourites come first: ["Metro Comedy", "Arena Sports 2"]
+ok    “coastline sports” is Coastline Sports (Sports)
+ok    a shortcut that was made with it still knows it
+      slow: provider said busy 0 times so far, 6 connections
+ok    asked for a channel (4.5 s, clock +1809 ms)
+ok    it's that one: Coastline Sports
+ok    the provider gave it another number (1.9 s, clock +0 ms, LATE, then +2999 ms)
+ok    it's found by its name
+ok    carry on (3.1 s, clock +1499 ms)
+ok    with what was on last
+ok    the Search page is open
+GO
