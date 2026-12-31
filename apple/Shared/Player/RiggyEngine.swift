@@ -152,11 +152,11 @@ final class RiggyEngine {
 
     /// A channel in several qualities that comes in too slowly goes on in one that needs less.
     func pump() {
-        guard let o = opened, let most = session?.wantsLighter else { return }
-        let at = timeMs
+        guard !paused, let o = opened, let most = session?.wantsLighter else { return }
+        let at = timeMs, words = chosenSubtitle
         Self.carries[o.url.host ?? ""] = (most, ticking())
         open(o.url, userAgent: o.userAgent, referrer: o.referrer, live: o.live)
-        if !o.live, at > 0 { seek(toMs: at) }
+        if !o.live, at > 0 { seek(toMs: at); chosenSubtitle = words }
     }
 
     func open(_ url: URL, userAgent: String, referrer: String, live: Bool) {
