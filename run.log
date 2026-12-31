@@ -24,3 +24,9 @@ ok    that can go to a TV
 FAIL  for AirPlay it goes on in Apple's player: from 361 to 361 s, clock +0 ms   [thrown 0 woken 0 pos 361539 len 900000 playing false buffering false alt false engine idle error This video couldn't be played. It may have been removed by your provider, or the connection dropped. MP4 in VLC: no response · build 1]
 GO
 ok    the next film is ours again (1.1 s, clock +2000 ms)
+FAIL  the standard player: a channel (-1.0 s, TS in VLC: no response · build 1)   [thrown 0 woken 0 pos 0 len 0 playing false buffering false alt false engine idle error This channel couldn't be played. It may be offline, or your provider may limit how many devices can watch at once. TS in VLC: no response · build 1]
+GO
+FAIL  the standard player: a film (1.6 s), at 450 s of 900, clock +0 ms   [thrown 0 woken 0 pos 450011 len 900023 playing true buffering true alt false engine idle error - ]
+GO
+done
+/dev/disk1s1   325Gi   179Gi   130Gi    58%    1.9M  1.4G    0%   /System/Volumes/Data

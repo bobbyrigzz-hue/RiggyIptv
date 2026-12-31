@@ -1,0 +1,222 @@
+1214.05 [tcp @ 0x600002ca2700] Starting connection attempt to 127.0.0.1 port 8799
+1214.05 [tcp @ 0x600002ca2700] Successfully connected to 127.0.0.1 port 8799
+1214.07 [tcp @ 0x600002ca2700] Starting connection attempt to 127.0.0.1 port 8799
+1214.07 [tcp @ 0x600002ca2700] Successfully connected to 127.0.0.1 port 8799
+1214.27 [AVIOContext @ 0x1148451d0] Statistics: 309 bytes read, 0 seeks
+1214.27 [tcp @ 0x600002c61380] Starting connection attempt to 127.0.0.1 port 8799
+1214.27 [tcp @ 0x600002c61380] Successfully connected to 127.0.0.1 port 8799
+1214.27 [hls @ 0x114872fd0] Skip ('#EXT-X-VERSION:3')
+1214.27 [hls @ 0x114872fd0] Skip ('#EXT-X-DISCONTINUITY-SEQUENCE:16')
+1214.27 [hls @ 0x114872fd0] Skip ('#EXT-X-DISCONTINUITY')
+1214.27 [hls @ 0x114872fd0] HLS request for url 'http://127.0.0.1:8799/hls/live/0/6-159.ts', offset 0, playlist 0
+1214.27 [hls @ 0x114872fd0] Opening 'http://127.0.0.1:8799/hls/live/0/6-159.ts' for reading
+1214.27 [tcp @ 0x600002c93c80] Starting connection attempt to 127.0.0.1 port 8799
+1214.27 [tcp @ 0x600002c93c80] Successfully connected to 127.0.0.1 port 8799
+1214.30 [h264 @ 0x112fc64e0] Reinit context to 1280x720, pix_fmt: yuv420p
+1214.34 [AVIOContext @ 0x114ab82d0] Statistics: 1274076 bytes read, 0 seeks
+1214.34 [hls @ 0x114872fd0] HLS request for url 'http://127.0.0.1:8799/hls/live/0/6-160.ts', offset 0, playlist 0
+1214.34 [hls @ 0x114872fd0] Opening 'http://127.0.0.1:8799/hls/live/0/6-160.ts' for reading
+1214.34 [tcp @ 0x600002c8b800] Starting connection attempt to 127.0.0.1 port 8799
+1214.34 [tcp @ 0x600002c8b800] Successfully connected to 127.0.0.1 port 8799
+1214.35 [mpegts @ 0x114ab3680] Packet corrupt (stream = 0, dts = 5524490).
+1214.35 [hls @ 0x114872fd0] Packet corrupt (stream = 0, dts = 5520890).
+1214.36 [mpegts @ 0x114ab3680] DTS 128090 < 5524490 out of order
+1214.36 [hls @ 0x114872fd0] DTS 128090 < 5524490 out of order
+1214.37 [AVIOContext @ 0x1149a0a90] Statistics: 1340440 bytes read, 0 seeks
+1214.37 [hls @ 0x114872fd0] HLS request for url 'http://127.0.0.1:8799/hls/live/0/6-161.ts', offset 0, playlist 0
+1214.37 [hls @ 0x114872fd0] Opening 'http://127.0.0.1:8799/hls/live/0/6-161.ts' for reading
+1214.37 [tcp @ 0x600002c5fe00] Starting connection attempt to 127.0.0.1 port 8799
+1214.37 [tcp @ 0x600002c5fe00] Successfully connected to 127.0.0.1 port 8799
+1214.40 [AVIOContext @ 0x114ab82d0] Statistics: 1269940 bytes read, 0 seeks
+1214.52 [h264 @ 0x114aa8d90] VideoToolbox decoder for this format not found.
+1214.52 [h264 @ 0x114aa8d90] Failed setup for format videotoolbox_vld: hwaccel initialisation returned error.
+1214.52 [h264 @ 0x114aa8d90] Reinit context to 1280x720, pix_fmt: yuv420p
+1217.46 [AVIOContext @ 0x114a7d440] Statistics: 309 bytes read, 0 seeks
+1217.50 [tcp @ 0x600002cae880] Starting connection attempt to 127.0.0.1 port 8799
+1217.50 [tcp @ 0x600002cae880] Successfully connected to 127.0.0.1 port 8799
+1217.53 [tcp @ 0x600002c6aa80] Starting connection attempt to 127.0.0.1 port 8799
+1217.53 [tcp @ 0x600002c6aa80] Successfully connected to 127.0.0.1 port 8799
+1217.54 [AVIOContext @ 0x1149a6e20] Statistics: 309 bytes read, 0 seeks
+1217.54 [tcp @ 0x600002c6b980] Starting connection attempt to 127.0.0.1 port 8799
+1217.54 [tcp @ 0x600002c6b980] Successfully connected to 127.0.0.1 port 8799
+1217.54 [hls @ 0x11486ddd0] Skip ('#EXT-X-VERSION:3')
+1217.54 [hls @ 0x11486ddd0] Skip ('#EXT-X-DISCONTINUITY-SEQUENCE:16')
+1217.54 [hls @ 0x11486ddd0] Skip ('#EXT-X-DISCONTINUITY')
+1217.54 [hls @ 0x11486ddd0] HLS request for url 'http://127.0.0.1:8799/hls/live/0/6-160.ts', offset 0, playlist 0
+1217.54 [hls @ 0x11486ddd0] Opening 'http://127.0.0.1:8799/hls/live/0/6-160.ts' for reading
+1217.54 [tcp @ 0x600002c6aa80] Starting connection attempt to 127.0.0.1 port 8799
+1217.54 [tcp @ 0x600002c6aa80] Successfully connected to 127.0.0.1 port 8799
+1217.55 [h264 @ 0x11488c650] Reinit context to 1280x720, pix_fmt: yuv420p
+1217.56 [h264 @ 0x112fd0430] VideoToolbox decoder for this format not found.
+1217.56 [h264 @ 0x112fd0430] Failed setup for format videotoolbox_vld: hwaccel initialisation returned error.
+1217.56 [h264 @ 0x112fd0430] Reinit context to 1280x720, pix_fmt: yuv420p
+1217.59 [AVIOContext @ 0x1148451d0] Statistics: 1340440 bytes read, 0 seeks
+1217.59 [hls @ 0x11486ddd0] HLS request for url 'http://127.0.0.1:8799/hls/live/0/6-161.ts', offset 0, playlist 0
+1217.59 [hls @ 0x11486ddd0] Opening 'http://127.0.0.1:8799/hls/live/0/6-161.ts' for reading
+1217.59 [tcp @ 0x600002c8c100] Starting connection attempt to 127.0.0.1 port 8799
+1217.59 [tcp @ 0x600002c8c100] Successfully connected to 127.0.0.1 port 8799
+1217.60 [AVIOContext @ 0x114ab0050] Statistics: 1269940 bytes read, 0 seeks
+1217.60 [hls @ 0x11486ddd0] HLS request for url 'http://127.0.0.1:8799/hls/live/0/6-162.ts', offset 0, playlist 0
+1217.60 [hls @ 0x11486ddd0] Opening 'http://127.0.0.1:8799/hls/live/0/6-162.ts' for reading
+1217.60 [tcp @ 0x600002c41f80] Starting connection attempt to 127.0.0.1 port 8799
+1217.60 [tcp @ 0x600002c41f80] Successfully connected to 127.0.0.1 port 8799
+1217.61 [AVIOContext @ 0x114ab0050] Statistics: 1266180 bytes read, 0 seeks
+1220.52 [AVIOContext @ 0x114aabe60] Statistics: 309 bytes read, 0 seeks
+1220.52 [tcp @ 0x600002cb4200] Starting connection attempt to 127.0.0.1 port 8800
+1220.52 [tcp @ 0x600002cb4200] Successfully connected to 127.0.0.1 port 8800
+1222.20 [AVIOContext @ 0x11481ab00] Statistics: 302 bytes read, 0 seeks
+1222.20 [tcp @ 0x600002ca7280] Starting connection attempt to 127.0.0.1 port 8800
+1222.20 [tcp @ 0x600002ca7280] Successfully connected to 127.0.0.1 port 8800
+1222.27 [hls @ 0x114ae3d60] Skip ('#EXT-X-VERSION:3')
+1222.27 [hls @ 0x114ae3d60] Skip ('#EXT-X-DISCONTINUITY-SEQUENCE:2')
+1222.27 [hls @ 0x114ae3d60] HLS request for url 'https://127.0.0.1:8800/hls/catchup/0/6-160.ts', offset 0, playlist 0
+1222.27 [hls @ 0x114ae3d60] Opening 'https://127.0.0.1:8800/hls/catchup/0/6-160.ts' for reading
+1222.27 [tcp @ 0x600002c97780] Starting connection attempt to 127.0.0.1 port 8800
+1222.27 [tcp @ 0x600002c97780] Successfully connected to 127.0.0.1 port 8800
+1222.29 [h264 @ 0x114add220] Reinit context to 864x480, pix_fmt: yuv420p
+1222.32 [h264 @ 0x112f68e10] VideoToolbox decoder for this format not found.
+1222.32 [h264 @ 0x112f68e10] Failed setup for format videotoolbox_vld: hwaccel initialisation returned error.
+1222.32 [h264 @ 0x112f68e10] Reinit context to 864x480, pix_fmt: yuv420p
+1222.35 [AVIOContext @ 0x114ab82d0] Statistics: 553472 bytes read, 0 seeks
+1222.36 [hls @ 0x114ae3d60] HLS request for url 'https://127.0.0.1:8800/hls/catchup/0/6-161.ts', offset 0, playlist 0
+1222.36 [hls @ 0x114ae3d60] Opening 'https://127.0.0.1:8800/hls/catchup/0/6-161.ts' for reading
+1222.36 [tcp @ 0x600002ca9200] Starting connection attempt to 127.0.0.1 port 8800
+1222.36 [tcp @ 0x600002ca9200] Successfully connected to 127.0.0.1 port 8800
+1222.49 [AVIOContext @ 0x112f53890] Statistics: 542944 bytes read, 0 seeks
+1222.49 [hls @ 0x114ae3d60] HLS request for url 'https://127.0.0.1:8800/hls/catchup/0/6-162.ts', offset 0, playlist 0
+1222.49 [hls @ 0x114ae3d60] Opening 'https://127.0.0.1:8800/hls/catchup/0/6-162.ts' for reading
+1222.49 [tcp @ 0x600002c76b80] Starting connection attempt to 127.0.0.1 port 8800
+1222.49 [tcp @ 0x600002c76b80] Successfully connected to 127.0.0.1 port 8800
+1222.52 [AVIOContext @ 0x114ac4220] Statistics: 557044 bytes read, 0 seeks
+1224.91 [AVIOContext @ 0x114ac8340] Statistics: 302 bytes read, 0 seeks
+1224.98 [tcp @ 0x600002ca7880] Starting connection attempt to 127.0.0.1 port 8800
+1224.99 [tcp @ 0x600002ca7880] Successfully connected to 127.0.0.1 port 8800
+1225.00 [AVIOContext @ 0x11498c1c0] Statistics: 387 bytes read, 0 seeks
+1225.00 [data @ 0x11482ae00] Content-type: application/vnd.apple.mpegurl
+1225.01 [hls @ 0x114862c00] Skip ('#EXT-X-VERSION:3')
+1225.01 [hls @ 0x114862c00] Opening 'https://127.0.0.1:8800/hls/catchup/3/live.m3u8?secs=6.0' for reading
+1225.01 [tcp @ 0x600002c76300] Starting connection attempt to 127.0.0.1 port 8800
+1225.01 [tcp @ 0x600002c76300] Successfully connected to 127.0.0.1 port 8800
+1225.03 [hls @ 0x114862c00] Skip ('#EXT-X-VERSION:3')
+1225.03 [hls @ 0x114862c00] Skip ('#EXT-X-DISCONTINUITY-SEQUENCE:2')
+1225.03 [AVIOContext @ 0x114abfdd0] Statistics: 302 bytes read, 0 seeks
+1225.03 [hls @ 0x114862c00] HLS request for url 'https://127.0.0.1:8800/hls/catchup/3/6-161.ts', offset 0, playlist 0
+1225.03 [hls @ 0x114862c00] Opening 'https://127.0.0.1:8800/hls/catchup/3/6-161.ts' for reading
+1225.03 [tcp @ 0x600002c80280] Starting connection attempt to 127.0.0.1 port 8800
+1225.03 [tcp @ 0x600002c80280] Successfully connected to 127.0.0.1 port 8800
+1225.07 [h264 @ 0x114985690] Reinit context to 864x480, pix_fmt: yuv420p
+1225.10 [h264 @ 0x112f6b780] VideoToolbox decoder for this format not found.
+1225.10 [h264 @ 0x112f6b780] Failed setup for format videotoolbox_vld: hwaccel initialisation returned error.
+1225.10 [h264 @ 0x112f6b780] Reinit context to 864x480, pix_fmt: yuv420p
+1225.28 [AVIOContext @ 0x114883450] Statistics: 542944 bytes read, 0 seeks
+1225.28 [hls @ 0x114862c00] HLS request for url 'https://127.0.0.1:8800/hls/catchup/3/6-162.ts', offset 0, playlist 0
+1225.28 [hls @ 0x114862c00] Opening 'https://127.0.0.1:8800/hls/catchup/3/6-162.ts' for reading
+1225.28 [tcp @ 0x600002c75a00] Starting connection attempt to 127.0.0.1 port 8800
+1225.28 [tcp @ 0x600002c75a00] Successfully connected to 127.0.0.1 port 8800
+1225.34 [AVIOContext @ 0x114aad670] Statistics: 557044 bytes read, 0 seeks
+1225.34 [hls @ 0x114862c00] HLS request for url 'https://127.0.0.1:8800/hls/catchup/3/6-163.ts', offset 0, playlist 0
+1225.34 [hls @ 0x114862c00] Opening 'https://127.0.0.1:8800/hls/catchup/3/6-163.ts' for reading
+1225.34 [tcp @ 0x600002c80280] Starting connection attempt to 127.0.0.1 port 8800
+1225.34 [tcp @ 0x600002c80280] Successfully connected to 127.0.0.1 port 8800
+1225.40 [AVIOContext @ 0x1149ac7d0] Statistics: 543884 bytes read, 0 seeks
+1227.58 [AVIOContext @ 0x11498c1c0] Statistics: 182 bytes read, 0 seeks
+1244.40 [tcp @ 0x600002c96f80] Starting connection attempt to 127.0.0.1 port 8799
+1244.41 [tcp @ 0x600002c96f80] Successfully connected to 127.0.0.1 port 8799
+1244.58 [tcp @ 0x600002c92480] Starting connection attempt to 127.0.0.1 port 8799
+1244.58 [tcp @ 0x600002c92480] Successfully connected to 127.0.0.1 port 8799
+1244.63 riggy_io 0x600003544dc0: from 0: open
+1244.64 [h264 @ 0x114ae22f0] Reinit context to 1280x720, pix_fmt: yuv420p
+1244.67 [h264 @ 0x1149d3030] VideoToolbox decoder for this format not found.
+1244.67 [h264 @ 0x1149d3030] Failed setup for format videotoolbox_vld: hwaccel initialisation returned error.
+1244.67 [h264 @ 0x1149d3030] Reinit context to 1280x720, pix_fmt: yuv420p
+1247.58 [AVIOContext @ 0x112fcb3a0] Statistics: 720896 bytes read, 0 seeks
+1247.59 riggy_io 0x600003544dc0: cut in 0.4 ms
+1248.07 [tcp @ 0x600002c84400] Starting connection attempt to 127.0.0.1 port 8799
+1248.07 [tcp @ 0x600002c84400] Successfully connected to 127.0.0.1 port 8799
+1248.13 [tcp @ 0x600002c73580] Starting connection attempt to 127.0.0.1 port 8799
+1248.13 [tcp @ 0x600002c73580] Successfully connected to 127.0.0.1 port 8799
+1248.24 riggy_io 0x6000035453f0: from 0: Server returned 401 Unauthorized (authorization failed)
+1248.64 [tcp @ 0x600002c6eb80] Starting connection attempt to 127.0.0.1 port 8799
+1248.64 [tcp @ 0x600002c6eb80] Successfully connected to 127.0.0.1 port 8799
+1248.65 [tcp @ 0x600002c6eb80] Starting connection attempt to 127.0.0.1 port 8799
+1248.65 [tcp @ 0x600002c6eb80] Successfully connected to 127.0.0.1 port 8799
+1248.65 riggy_io 0x6000035453f0: from 0: Server returned 401 Unauthorized (authorization failed)
+1249.25 [tcp @ 0x600002c29980] Starting connection attempt to 127.0.0.1 port 8799
+1249.26 [tcp @ 0x600002c29980] Successfully connected to 127.0.0.1 port 8799
+1249.26 [tcp @ 0x600002c6d780] Starting connection attempt to 127.0.0.1 port 8799
+1249.26 [tcp @ 0x600002c6d780] Successfully connected to 127.0.0.1 port 8799
+1249.26 riggy_io 0x6000035453f0: from 0: open
+1249.27 [AVIOContext @ 0x114a54c70] Statistics: 32768 bytes read, 0 seeks
+1249.27 riggy_io 0x6000035453f0: cut in 0.7 ms
+1249.27 [tcp @ 0x600002c29980] Starting connection attempt to 127.0.0.1 port 8799
+1249.27 [tcp @ 0x600002c29980] Successfully connected to 127.0.0.1 port 8799
+1249.27 [tcp @ 0x600002c80000] Starting connection attempt to 127.0.0.1 port 8799
+1249.27 [tcp @ 0x600002c80000] Successfully connected to 127.0.0.1 port 8799
+1249.27 [http @ 0x600003062130] Unexpected offset: expected 176685056, got 0
+1249.27 riggy_io 0x6000035453f0: from 176685056: Input/output error
+1249.68 [tcp @ 0x600002cb0300] Starting connection attempt to 127.0.0.1 port 8799
+1249.68 [tcp @ 0x600002cb0300] Successfully connected to 127.0.0.1 port 8799
+1249.69 [tcp @ 0x600002c78a80] Starting connection attempt to 127.0.0.1 port 8799
+1249.69 [tcp @ 0x600002c78a80] Successfully connected to 127.0.0.1 port 8799
+1249.69 [http @ 0x60000305e0a0] Unexpected offset: expected 176685056, got 0
+1249.69 riggy_io 0x6000035453f0: from 176685056: Input/output error
+1250.29 [tcp @ 0x600002c55080] Starting connection attempt to 127.0.0.1 port 8799
+1250.29 [tcp @ 0x600002c55080] Successfully connected to 127.0.0.1 port 8799
+1250.30 [tcp @ 0x600002cadc00] Starting connection attempt to 127.0.0.1 port 8799
+1250.30 [tcp @ 0x600002cadc00] Successfully connected to 127.0.0.1 port 8799
+1250.30 riggy_io 0x6000035453f0: from 176685056: open
+1250.31 [mov,mp4,m4a,3gp,3g2,mj2 @ 0x114937be0] Reconfiguring buffers to size 503728
+1250.32 [h264 @ 0x1149ea830] Reinit context to 1280x720, pix_fmt: yuv420p
+1250.32 [AVIOContext @ 0x112fb7750] Statistics: 589369 bytes read, 0 seeks
+1250.32 riggy_io 0x6000035453f0: cut in 0.3 ms
+1250.32 [tcp @ 0x600002c56700] Starting connection attempt to 127.0.0.1 port 8799
+1250.32 [h264 @ 0x112f51460] VideoToolbox decoder for this format not found.
+1250.32 [h264 @ 0x112f51460] Failed setup for format videotoolbox_vld: hwaccel initialisation returned error.
+1250.32 [h264 @ 0x112f51460] Reinit context to 1280x720, pix_fmt: yuv420p
+1250.32 [tcp @ 0x600002c56700] Successfully connected to 127.0.0.1 port 8799
+1250.32 [tcp @ 0x600002c56700] Starting connection attempt to 127.0.0.1 port 8799
+1250.32 [tcp @ 0x600002c56700] Successfully connected to 127.0.0.1 port 8799
+1250.32 riggy_io 0x6000035453f0: from 0: Server returned 401 Unauthorized (authorization failed)
+1250.73 [tcp @ 0x600002cb0600] Starting connection attempt to 127.0.0.1 port 8799
+1250.73 [tcp @ 0x600002cb0600] Successfully connected to 127.0.0.1 port 8799
+1250.79 [tcp @ 0x600002c6aa80] Starting connection attempt to 127.0.0.1 port 8799
+1250.79 [tcp @ 0x600002c6aa80] Successfully connected to 127.0.0.1 port 8799
+1250.79 riggy_io 0x6000035453f0: from 0: Server returned 401 Unauthorized (authorization failed)
+1251.39 [tcp @ 0x600002c17400] Starting connection attempt to 127.0.0.1 port 8799
+1251.39 [tcp @ 0x600002c17400] Successfully connected to 127.0.0.1 port 8799
+1251.44 [tcp @ 0x600002c17400] Starting connection attempt to 127.0.0.1 port 8799
+1251.44 [tcp @ 0x600002c17400] Successfully connected to 127.0.0.1 port 8799
+1251.46 riggy_io 0x6000035453f0: from 0: open
+1254.25 [AVIOContext @ 0x114959200] Statistics: 12288000 bytes read, 0 seeks
+1254.25 riggy_io 0x6000035453f0: cut in 1.4 ms
+1254.25 [tcp @ 0x600002c6ba00] Starting connection attempt to 127.0.0.1 port 8799
+1254.25 [tcp @ 0x600002c6ba00] Successfully connected to 127.0.0.1 port 8799
+1254.27 [tcp @ 0x600002c6ba00] Starting connection attempt to 127.0.0.1 port 8799
+1254.27 [tcp @ 0x600002c6ba00] Successfully connected to 127.0.0.1 port 8799
+1254.29 [http @ 0x600003058870] Unexpected offset: expected 70516736, got 0
+1254.29 riggy_io 0x6000035453f0: from 70516736: Input/output error
+1254.71 [tcp @ 0x600002c98f00] Starting connection attempt to 127.0.0.1 port 8799
+1254.71 [tcp @ 0x600002c98f00] Successfully connected to 127.0.0.1 port 8799
+1254.73 [tcp @ 0x600002c6e300] Starting connection attempt to 127.0.0.1 port 8799
+1254.73 [tcp @ 0x600002c6e300] Successfully connected to 127.0.0.1 port 8799
+1254.73 [http @ 0x60000305ad00] Unexpected offset: expected 70516736, got 0
+1254.73 riggy_io 0x6000035453f0: from 70516736: Input/output error
+1255.35 [tcp @ 0x600002cad900] Starting connection attempt to 127.0.0.1 port 8799
+1255.35 [tcp @ 0x600002cad900] Successfully connected to 127.0.0.1 port 8799
+1255.35 [tcp @ 0x600002c6ad00] Starting connection attempt to 127.0.0.1 port 8799
+1255.35 [tcp @ 0x600002c6ad00] Successfully connected to 127.0.0.1 port 8799
+1255.35 riggy_io 0x6000035453f0: from 70516736: open
+1255.37 [h264 @ 0x112f51460] Reinit context to 1280x720, pix_fmt: yuv420p
+1257.19 [AVIOContext @ 0x114a109e0] Statistics: 12222464 bytes read, 0 seeks
+1257.19 riggy_io 0x6000035453f0: cut in 0.8 ms
+1292.63 [tcp @ 0x600002ca8480] Starting connection attempt to 127.0.0.1 port 8799
+1292.64 [tcp @ 0x600002ca8480] Successfully connected to 127.0.0.1 port 8799
+1292.64 [tcp @ 0x600002c97f80] Starting connection attempt to 127.0.0.1 port 8799
+1292.64 [tcp @ 0x600002c97f80] Successfully connected to 127.0.0.1 port 8799
+1292.65 riggy_io 0x60000353c000: from 0: open
+1292.65 [h264 @ 0x114ac6300] Reinit context to 1280x720, pix_fmt: yuv420p
+1292.68 [h264 @ 0x114826f30] VideoToolbox decoder for this format not found.
+1292.68 [h264 @ 0x114826f30] Failed setup for format videotoolbox_vld: hwaccel initialisation returned error.
+1292.68 [h264 @ 0x114826f30] Reinit context to 1280x720, pix_fmt: yuv420p
+1295.68 [AVIOContext @ 0x11499cec0] Statistics: 12386304 bytes read, 0 seeks
+1295.68 riggy_io 0x60000353c000: cut in 0.6 ms
