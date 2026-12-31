@@ -7,3 +7,5 @@ ok    simple list: a channel that's held has the same menu
 ok    simple list: from there to what's on
 ok    simple list: and back
 ok    simple list: a second touch fills the screen
+ok    simple list: a swipe from the edge goes back
+ok    simple list: what's typed finds categories and channels
