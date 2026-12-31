@@ -122,6 +122,8 @@ final class PlayerController: ObservableObject {
     private var candidateIndex = 0
     private var retriedThisCandidate = false
     private var pendingSeekMs = 0
+    /// The same, when the player was told as it opened it.
+    private var soughtMs = 0
     private var startedReported = false
     private var timer: Timer?
     private var openedAt = Date()
@@ -953,6 +955,9 @@ final class PlayerController: ObservableObject {
             riggy.later = Double(model?.settings.lips(of: item.soundKey) ?? 0) / 1000
         }
         alt.open(url, userAgent: item.ref.userAgent.ifBlank(Http.userAgent), referrer: item.ref.referrer, live: item.isLive)
+        // A film that goes on from where it was begins there: nothing of its beginning is shown, nor fetched.
+        soughtMs = kind == .riggy && !item.isLive ? pendingSeekMs : 0
+        if soughtMs > 0 { alt.seek(toMs: soughtMs) }
         if rate != 1 { alt.rate = rate }
     }
 
@@ -1009,12 +1014,12 @@ final class PlayerController: ObservableObject {
             if riggy.takeSeekFailure() { notice = "This video can't be skipped" }
         }
 
-        if !startedReported && alt.altState == .playing && (alt.hasVideo || t > 0) {
+        if !startedReported && alt.altState == .playing && (alt.hasVideo || t > 0 && (soughtMs == 0 || !alt.isBuffering)) {
             startedReported = true
             buffering = false
             if let item = current { model?.onStarted(item) }
             if pendingSeekMs > 0 {
-                alt.seek(toMs: pendingSeekMs)
+                if soughtMs != pendingSeekMs { alt.seek(toMs: pendingSeekMs) }
                 positionMs = pendingSeekMs
                 if !quietResume { notice = "Resumed from \(Fmt.duration(pendingSeekMs))" }
                 pendingSeekMs = 0

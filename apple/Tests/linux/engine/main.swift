@@ -60,7 +60,7 @@ func look(from: Double, to: Double) -> Seen {
 
 @MainActor func open(_ e: RiggyEngine, _ path: String, live: Bool) {
     AVSampleBufferRenderSynchronizer.last?.fresh(); AVSampleBufferAudioRenderer.last?.fresh(); e.view.displayLayer.fresh(); RiggyVideoViewShown.last = e.view.displayLayer
-    e.open(URL(string: base + path)!, userAgent: "RiggyIPTV", referrer: "", live: live)
+    e.open(URL(string: path.hasPrefix("file:") ? "file://" + (ProcessInfo.processInfo.environment["MEDIA"] ?? "") + path.dropFirst(7) : base + path)!, userAgent: "RiggyIPTV", referrer: "", live: live)
 }
 /// Opens something, waits until it plays, and then looks at it for a while.
 @MainActor func watch(_ e: RiggyEngine, _ name: String, _ path: String, live: Bool = true, tone: Double = 440, secs: Double = 7, quiet: Double = 0.12, holes: Int = 0, frozen: Double = 0.35, purity: Double = 0.05) async {
@@ -161,6 +161,15 @@ func look(from: Double, to: Double) -> Seen {
         }
         e.pause(); await sleep(0.2); let held = e.timeMs; await sleep(1); check(e.timeMs == held, "pause holds"); e.play(); await sleep(1); check(e.timeMs > held + 700, "and goes on")
         e.rate = 1.5; await sleep(0.3); let a = e.timeMs, t0 = hostNow(); await sleep(4); let quick = Double(e.timeMs - a) / 1000 / (hostNow() - t0); check(abs(quick - 1.5) < 0.05, "one and a half times as fast (\(quick))"); e.rate = 1
+    }
+    // Somebody was in the middle of it: it begins there, and nothing of its beginning is seen, or heard.
+    for (path, name) in [("/movie/u/p/101.mkv", "MKV"), ("/movie/u/p/100.mp4", "MP4"), ("/movie/u/p/930.mkv", "HEVC"), ("file:///movie.mkv", "from the phone"), ("file:///catchup.ts", "a recording")] where wanted("a film goes on") {
+        for to in [300_000, 510_000] {
+            open(e, path, live: false); e.seek(toMs: to); let from = hostNow(); var said: [Int] = []
+            let t = await until(20) { said.append(e.timeMs); return e.isPlaying && e.hasVideo }; await sleep(3); let seen = look(from: from, to: hostNow())
+            let early = e.view.displayLayer.given.lazy.filter { $0.at < Double(to) / 1000 - 0.2 }.count, ran = AVSampleBufferRenderSynchronizer.last?.turns.contains { $0.rate > 0 && $0.host > from && $0.media < Double(to) / 1000 - 3 } ?? true
+            check(t != nil && t! < 5 && early == 0 && !ran && abs(e.timeMs - to - 3_000) < 3_000 && seen.stops == 0 && seen.silent < 0.15 && said.allSatisfy { abs($0 - to) < 3_000 }, String(format: "a film goes on from %d s, %@: after %.1f s, at %d ms, %d pictures from before that, said to be at %d, %@", to / 1000, name, t ?? -1, e.timeMs, early, said.first ?? -1, seen.text))
+        }
     }
     if wanted("end") {
         open(e, "/movie/u/p/100.mp4", live: false); _ = await until(20) { e.isPlaying }; e.seek(toMs: 893_000); await sleep(0.1); _ = await until(20) { e.isPlaying }
@@ -306,6 +315,12 @@ func look(from: Double, to: Double) -> Seen {
         Apple.manner.gone = true; await sleep(1.2); Apple.manner.gone = false
         let from = hostNow(); await sleep(8); let seen = look(from: from, to: hostNow())
         check(seen.stops == 0 && seen.silent < 0.1 && seen.still < 2.4 && e.facts?.byPhone == true, String(format: "the decoder is taken away for a second: %@, the same picture for at most %.2f s", seen.text, seen.still))
+    }
+    if wanted("the decoder is gone for long") {
+        open(e, "/live/u/p/35.ts", live: true); _ = await until(25) { e.isPlaying }; await sleep(3)
+        Apple.manner.gone = true; Apple.endAll(); await sleep(20); let without = e.facts?.byPhone; Apple.manner.gone = false
+        let back = hostNow(), t = await until(60) { e.facts?.byPhone == true }; await sleep(3); let seen = look(from: back, to: hostNow())
+        check(without == false && t != nil && t! < 40 && seen.stops == 0 && seen.silent < 0.1 && seen.still < 2.2, String(format: "the decoder is gone for long: %.0f s after it came back it's used again, %@, the same picture for at most %.2f s", t ?? -1, seen.text, seen.still))
     }
     // Something else has the sound for a moment, and the clock stands with nobody telling the app; and iOS throws away what was handed over.
     if wanted("the clock is stopped") {

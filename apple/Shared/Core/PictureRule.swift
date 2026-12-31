@@ -58,6 +58,9 @@ struct PictureRule {
     private var anew: Bool?
     private var tries: [Double] = []
     private var settled = false
+    /// They're too large for FFmpeg's, which makes them now all the same: when the phone's decoder is asked for once more, and how long it is
+    /// until then. Every time that comes to nothing it's longer.
+    private var again = Double.infinity, patience = 20.0
     private var saving = false
     /// Since when it's far behind, and how far it was then.
     private var behindSince: (clock: Double, by: Double)?
@@ -110,7 +113,7 @@ struct PictureRule {
                 // One after another was made, and nothing came of any of them.
                 if by { if clock - vainAt > 60 { vain = 0 }; vain += 1; vainAt = clock; if vain > 3 { by = false } }
                 if by == wanted || phone {
-                    fed = 1; failures = 0; renewed += 1; tries.append(clock); first = at; starts = false
+                    phone = by; fed = 1; failures = 0; renewed += 1; tries.append(clock); first = at; starts = false
                     return .renew(byPhone: by)
                 }
             }
@@ -164,7 +167,7 @@ struct PictureRule {
     /// It can't go on, or begin, before there's a key picture.
     var isWaiting: Bool { awaits != nil }
     /// It stays with the decoder that it has now.
-    mutating func settles() { settled = true; anew = nil }
+    mutating func settles() { settled = true; anew = nil; again = .infinity }
     /// The phone's decoder can't go on before the next key picture. FFmpeg's makes something of nearly everything, and goes on.
     private mutating func waits(_ clock: Double) {
         guard known, phone, awaits == nil else { return }
@@ -177,13 +180,18 @@ struct PictureRule {
     /// A picture came out of it.
     mutating func came(byPhone: Bool, clock: Double) {
         failures = 0; fed = 0; fromKey = false; any = true; phone = byPhone
-        if byPhone { vain = 0 }
-        guard known, !byPhone, !settled, anew == nil else { return }
+        if byPhone { vain = 0; patience = 20 }
+        guard known, !byPhone, anew == nil else { return }
+        if settled {
+            // One try, at the next key picture.
+            if large, clock > again { settled = false; anew = true; tries = [clock, clock, clock]; vain = 2; vainAt = clock; again = .infinity }
+            return
+        }
         tries.removeAll { clock - $0 > 60 }
         if large, tries.count < 3 {
             // Not twice in a moment: what's in the way may need one to go.
             if clock - (tries.last ?? -9) > 1.5 { anew = true }
-        } else if large || saving { anew = false; settled = true }
+        } else if large || saving { anew = false; settled = true; again = clock + patience; patience = min(300, patience * 2) }
     }
 }
 

@@ -1077,7 +1077,7 @@ do {
     check(taken.renewed >= 1 && taken.renewed <= 4 && taken.shown > 1_600 && taken.behind < 0.05, "the phone's decoder is free after three seconds: \(taken)")
     let none = play(Channel(never: true)), poor = play(Channel(never: true), care: false)
     print("  a kind its decoder can't make: \(none); before: \(poor)")
-    check(none.renewed == 4 && none.behind < 0.2 && none.worst < 2.2 && poor.behind > 20, "4K that the phone's decoder can't make: \(none)")
+    check(none.renewed <= 6 && none.behind < 0.2 && none.worst < 2.2 && poor.behind > 20, "4K that the phone's decoder can't make: \(none)")
     // Just too slow for all of them: it saves on those that nothing needs.
     let tight = play(Channel(cost: 0.024)), late = play(Channel(cost: 0.024), care: false)
     print("  a phone that's a little too slow: \(tight); before: \(late)")
@@ -1112,6 +1112,15 @@ do {
         r = rule(large); by = []
         for i in 1...5 { r.failed(.taken, clock: Double(i)); if case .renew(let b) = r.next(key: true, at: Double(i), behind: -1, clock: Double(i) + 0.5) { by.append(b); if !b { break } } }
         eq(by, [true, true, true, false], "after three in vain FFmpeg's makes them")
+        // Gone for long: for 4K it's asked for once more after a while, and after a longer one each time that comes to nothing. Then it's there.
+        r = rule(large); var asked: [Int] = [], soft = false
+        for i in 1...400 {
+            let c = Double(i), there = i > 250
+            if !soft, !there { r.failed(.taken, clock: c) }
+            if case .renew(let b) = r.next(key: true, at: c, behind: -1, clock: c + 0.1) { soft = !b; if b { asked.append(i) } }
+            if soft || there { r.came(byPhone: !soft, clock: c + 0.2) }
+        }
+        check(large ? asked.count == 6 && asked[3] < 30 && asked[4] - asked[3] > 38 && asked[5] - asked[4] > 78 && asked[5] < 160 || asked.count == 7 && !soft : asked == [1, 2, 3], "gone for long\(large ? " in 4K" : ""): asked for at \(asked), at the end by the \(soft ? "app" : "phone")")
         // No key picture for a long time: FFmpeg's makes what it can, and the phone's is asked again for 4K when there is one.
         r = PictureRule(known: true, large: large); r.begins(at: 0)
         check((1..<60).allSatisfy { r.next(key: false, at: Double($0) / 10, behind: -1, clock: Double($0) / 10) == .skip } && r.next(key: false, at: 6.1, behind: -1, clock: 6.1) == .begin, "without a key picture it begins after six seconds")

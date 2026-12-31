@@ -583,6 +583,8 @@ private final class Session {
     private var _paused = false
     private var _rate: Float = 1
     private var _seekToMs: Int?
+    /// The place in the film is being looked for. Until it's found nothing begins, least of all where the film does.
+    private var _seeking = false
     private var _wantedAudio: Int32?
     /// Where playback stopped because nothing more had arrived; it carries on from there.
     private var _resumeAt: Double?
@@ -840,15 +842,16 @@ private final class Session {
 
         guard let pkt = av_packet_alloc() else { return }
         defer { var p: UnsafeMutablePointer<AVPacket>? = pkt; av_packet_free(&p) }
-        var ended = false
+        var ended = false, came = 0
         while !abort.isSet {
-            if handleRequests() { ended = false }
+            // (Where a film begins has to be known before another place in it can be looked for.)
+            if live || base != nil || ended || came > 50, handleRequests() { ended = false }
             if !clockStarted { maybeStartClock(force: false) }
             if ticking() > nextTold { nextTold = ticking() + 10; tells(); Task { @MainActor [weak self] in if let self { RiggyEngine.counts(for: self) } } }
             if ended {
                 if live { setState(.failed(networkError("The stream ended"))); return }
                 if vq.isDrained && aq.isDrained {
-                    guard clockStarted, let sync = synchronizer else { maybeStartClock(force: true); if !clockStarted { setState(.ended); return }; continue }
+                    guard clockStarted, let sync = synchronizer else { maybeStartClock(force: true); if !clockStarted, locked({ _seekToMs == nil }) { setState(.ended); return }; continue }
                     let last = locked { max(_lastVideo, _lastAudio) }
                     if sync.currentTime().seconds >= last - 0.15 { setState(.ended); return }
                 }
@@ -874,6 +877,7 @@ private final class Session {
                 return
             }
             let si = pkt.pointee.stream_index, size = Int(pkt.pointee.size)
+            came += 1
             locked { _facts.bytes += size }
             if si == vIndex || si == aIndex {
                 if !live || smooth(pkt, si) {
@@ -1209,9 +1213,10 @@ private final class Session {
     private func handleRequests() -> Bool {
         let (seek, wantAudio) = locked { () -> (Int?, Int32?) in
             let s = _seekToMs, a = _wantedAudio
-            _seekToMs = nil; _wantedAudio = nil
+            _seekToMs = nil; _wantedAudio = nil; _seeking = s != nil && !live
             return (s, a)
         }
+        defer { locked { _seeking = false } }
         var moved = false
         if let a = wantAudio, a != aIndex, stream(a) != nil {
             aIndex = a
@@ -1420,6 +1425,8 @@ private final class Session {
             let k = (byPhone: byPhone, interlaced: interlaced), clock = ticking()
             if !told || k != kind { told = true; kind = k; locked { _facts.byPhone = k.byPhone; _facts.interlaced = k.interlaced } }
             if let d = locked({ _dropBefore }), t < d - 0.05 { return }
+            // It goes on from somewhere else, and nothing has been shown yet: not the beginning first.
+            if !live, locked({ (_seeking || _seekToMs != nil) && !_clockStarted }) { return }
             let moved = locked { () -> Double in _facts.meant = t; _facts.shown = t - _later; return t - _later }
             // Its time is over: now and then one all the same, so that something moves.
             if clock - lastShown < 0.2, clockStarted, let now = place(), moved < now - 0.1 { locked { _facts.skipped += 1 }; return }
@@ -2113,7 +2120,7 @@ private final class Session {
         renderLock.lock()
         defer { renderLock.unlock() }
         let go: (Double, Float, Bool)? = locked {
-            guard !_clockStarted else { return nil }
+            guard !_clockStarted, !_seeking, live || _seekToMs == nil else { return nil }
             let waited = Date().timeIntervalSince(_startWait), rate = _paused ? 0 : _rate, (v, s) = sides()
             if let at = _resumeAt {
                 // Carrying on after running dry: it gathers a bit more first, so it doesn't stop again.
