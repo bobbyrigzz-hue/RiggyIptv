@@ -23,7 +23,9 @@ connection. "refuse=page": one connection too many gets a page with
 a few words, "refuse=clip" or "refuse=clips": a film of a few seconds that says so, as a whole or in parts, "refuse=oldest": the oldest
 is cut for it.
 /live/…/1.m3u8 is the same channel as HLS: a list of its last pieces, which are fetched one by one. /hls/live/master.m3u8 is it in three
-qualities, /hls/catchup/film.m3u8 a whole film. "hlsrate=3e5": no more than so many bytes a second for each piece.
+qualities, /hls/catchup/film.m3u8 a whole film, /hls/catchup/live the channel without a telling name, and /hls/live/none.m3u8 has the wrong one.
+"hlsrate=3e5": no more than so many bytes a second for each piece, except of the smallest quality. "hlsrefuse=2": the next two lists are refused.
+"?ext=jpg": what the pieces are called. "?key=1": they're locked, and the list says where the key is. /files/… are files of MEDIA_DIR/files. "strangers": pieces and lists that weren't asked for in the app's name, or without the server's cookie.
 GET /_stats  -> {"connections":…, "refused":…, "films": bytes sent of films, …}     GET /_set?linger=1.5&drop=0
 """
 import base64, datetime, json, os, random, re, secrets, sys, threading, time
@@ -31,10 +33,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 port, media = int(sys.argv[1]), sys.argv[2]
-cfg = {"linger": 1.0, "drop": 0, "livedrop": 0, "limit": 1, "big": 0, "vip": 0, "down": 0, "hold": 0, "parts": 0, "uneven": 0, "line": 0, "lose": 0, "spoil": 0, "recount": 0, "shift": 0, "rate": 0, "first": 0, "full": 0, "whole": 0, "size": 0, "busy": 0, "more": 0, "hlsrate": 0, "refuse": ""}
+cfg = {"linger": 1.0, "drop": 0, "livedrop": 0, "limit": 1, "big": 0, "vip": 0, "down": 0, "hold": 0, "parts": 0, "uneven": 0, "line": 0, "lose": 0, "spoil": 0, "recount": 0, "shift": 0, "rate": 0, "first": 0, "full": 0, "whole": 0, "size": 0, "busy": 0, "more": 0, "hlsrate": 0, "hlsrefuse": 0, "refuse": ""}
 lock = threading.Lock()
 active, released, tokens = [], [], {}
-stats = {"connections": 0, "refused": 0, "most": 0, "films": 0, "log": [], "hls": {}}
+stats = {"connections": 0, "refused": 0, "most": 0, "films": 0, "log": [], "hls": {}, "strangers": 0}
 TS = 188
 CATCHUP_SECS = 600   # length of catchup.ts
 
@@ -106,7 +108,7 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path); q = {k: v[0] for k, v in parse_qs(u.query).items()}; p = u.path
         if p == "/_stats": return self.js(stats | {"active": len(active)})
-        if p == "/_reset": stats.update(connections=0, refused=0, most=0, films=0, log=[], hls={}); return self.js(cfg)
+        if p == "/_reset": stats.update(connections=0, refused=0, most=0, films=0, log=[], hls={}, strangers=0); return self.js(cfg)
         if p == "/_set":
             for k, v in q.items(): cfg[k] = v if k == "refuse" else float(v)
             return self.js(cfg)
@@ -117,6 +119,10 @@ class H(BaseHTTPRequestHandler):
             if not os.path.exists(f): return self.no(404)
             b = open(f, "rb").read()
             self.send_response(200); self.send_header("Content-Type", "image/png"); self.send_header("Content-Length", str(len(b))); self.end_headers(); return self.wfile.write(b)
+        if p.startswith("/files/"):
+            f = os.path.normpath(os.path.join(media, p[1:]))
+            if not f.startswith(os.path.join(media, "files")) or not os.path.isfile(f): return self.no(404)
+            stats["log"].append(p); stats["hls"][os.path.dirname(p)[7:]] = stats["hls"].get(os.path.dirname(p)[7:], 0) + os.path.getsize(f); return self.raw(open(f, "rb").read(), "application/octet-stream")
         if p.startswith("/hls/"): return self.hls(p.split("/", 3)[2], p.split("/", 3)[3], q)
         if p.startswith("/live/") and p.endswith(".m3u8"):
             # As panels do: on to where the list is.
@@ -141,31 +147,41 @@ class H(BaseHTTPRequestHandler):
 
     def hls(self, name, what, q):
         """NAME/live.m3u8: the last pieces of a channel. NAME/film.m3u8: all of a film. NAME/master.m3u8: either of them in three qualities."""
-        secs = float(q.get("secs", 6)); v, _, what = what.rpartition("/")
+        secs = float(q.get("secs", 6)); ext = q.get("ext", "ts"); v, _, what = what.rpartition("/")
+        if "RiggyIPTV" not in self.headers.get("User-Agent", "") or (what[0].isdigit() and "pass=1" not in self.headers.get("Cookie", "")): stats["strangers"] += 1
+        key = bytes(range(16)).hex()
+        if what == "key": b = bytes.fromhex(key); self.send_response(200); self.send_header("Content-Length", "16"); self.end_headers(); self.wfile.write(b); return
+        if what == "none.m3u8": self.send_response(302); self.send_header("Location", "/live/u/p/1.ts"); self.send_header("Content-Length", "0"); self.end_headers(); return
+        if cfg["hlsrefuse"] and not what[0].isdigit(): cfg["hlsrefuse"] -= 1; return self.no(401)
+        def answer(text):
+            b = text.encode(); self.send_response(200); self.send_header("Content-Type", "application/vnd.apple.mpegurl" if "." in what else "text/plain"); self.send_header("Set-Cookie", "pass=1; path=/")
+            self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
         if what == "master.m3u8":
-            return self.raw(("#EXTM3U\n#EXT-X-VERSION:3\n" + "".join(f'#EXT-X-STREAM-INF:PROGRAM-ID=1,BANDWIDTH={b},RESOLUTION={r},CODECS="avc1.42c01f,mp4a.40.2"\n{k}/{q.get("of", "live")}.m3u8?secs={secs}\n' for k, b, r in ((1, 900000, "640x360"), (3, 6000000, "1920x1080"), (2, 2500000, "1280x720")))).encode(), "application/vnd.apple.mpegurl")
+            return answer(("#EXTM3U\n#EXT-X-VERSION:3\n" + "".join(f'#EXT-X-STREAM-INF:PROGRAM-ID=1,BANDWIDTH={b},RESOLUTION={r},CODECS="avc1.42c01f,mp4a.40.2"\n{k}/{q.get("of", "live")}.m3u8?secs={secs}\n' for k, b, r in ((1, 900000, "640x360"), (3, 6000000, "1920x1080"), (2, 2500000, "1280x720")))))
         parts, tables, d = pieces(name, secs); n = len(parts); whole = sum(x[2] for x in parts)
-        if what.endswith(".m3u8"):
+        if what in ("live.m3u8", "film.m3u8", "live"):
             a = 0; b = n; out = ["#EXTM3U", "#EXT-X-VERSION:3", f"#EXT-X-TARGETDURATION:{round(max(x[2] for x in parts) + 0.49)}"]
-            if what == "live.m3u8":
+            if what.startswith("live"):
                 # A channel has been on for a while when somebody tunes in.
                 now = time.time() - BEGAN + 60; b = int(now // whole) * n; t = b // n * whole
                 while t + parts[b % n][2] <= now: t += parts[b % n][2]; b += 1
                 a = b - int(q.get("keep", 5)); out += [f"#EXT-X-MEDIA-SEQUENCE:{a}", f"#EXT-X-DISCONTINUITY-SEQUENCE:{(a + n - 1) // n}"]
             else: out += ["#EXT-X-PLAYLIST-TYPE:VOD", "#EXT-X-MEDIA-SEQUENCE:0"]
+            if "key" in q: out.append(f'#EXT-X-KEY:METHOD=AES-128,URI="/hls/{name}/key"'); ext = "locked." + ext
             for k in range(a, b):
                 if k % n == 0 and k > a: out.append("#EXT-X-DISCONTINUITY")
-                out += [f"#EXTINF:{parts[k % n][2]:.3f},", f"/hls/{name}/{v or 0}/{secs:g}-{k}.ts"]
+                out += [f"#EXTINF:{parts[k % n][2]:.3f},", f"/hls/{name}/{v or 0}/{secs:g}-{k}.{ext}"]
             stats["log"].append(f"{name} {v} list {a}-{b}")
-            return self.raw(("\n".join(out + (["#EXT-X-ENDLIST"] if what == "film.m3u8" else [])) + "\n").encode(), "application/vnd.apple.mpegurl")
-        m = re.match(r"([\d.]+)-(\d+)\.ts$", what)
+            return answer("\n".join(out + (["#EXT-X-ENDLIST"] if what == "film.m3u8" else [])) + "\n")
+        m = re.match(r"([\d.]+)-(\d+)\.[\w.]+$", what)
         if not m: return self.no(404)
         parts, tables, d = pieces(name, float(m.group(1))); a, b, _ = parts[int(m.group(2)) % len(parts)]; b = tables + d[a:b]
         stats["log"].append(f"{name} {v} piece {m.group(2)}")
-        self.send_response(200); self.send_header("Content-Type", "video/mp2t"); self.send_header("Content-Length", str(len(b))); self.end_headers(); t = time.time()
+        if "locked" in what: b = subprocess.run(["openssl", "enc", "-aes-128-cbc", "-K", key, "-iv", f"{int(m.group(2)):032x}"], input=b, capture_output=True, check=True).stdout
+        self.send_response(200); self.send_header("Content-Type", "video/mp2t" if what.endswith("ts") else "image/jpeg"); self.send_header("Content-Length", str(len(b))); self.end_headers(); t = time.time()
         for i in range(0, len(b), 32768):
             self.wfile.write(b[i:i + 32768]); stats["hls"][v] = stats["hls"].get(v, 0) + len(b[i:i + 32768])
-            if cfg["hlsrate"]: time.sleep(max(0, t + (i + 32768) / cfg["hlsrate"] - time.time()))
+            if cfg["hlsrate"] and v != "1": time.sleep(max(0, t + (i + 32768) / cfg["hlsrate"] - time.time()))
 
     def clip(self, parts):
         """A film of a few seconds that says there are too many connections, as a whole or in the parts that are asked for."""

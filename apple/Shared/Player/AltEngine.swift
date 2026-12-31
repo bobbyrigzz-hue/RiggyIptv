@@ -58,5 +58,4 @@ extension RiggyEngine: AltEngine {
     var recentLog: [String] { [] }
     var altAudio: [AltTrack] { audioTracks.map { AltTrack(id: $0.id, name: $0.name, selected: $0.selected, language: $0.language, title: $0.title) } }
     var altSubs: [AltTrack] { subtitleTracks.map { AltTrack(id: $0.id, name: $0.name, selected: $0.selected, language: $0.language, title: $0.title) } }
-    func pump() {}
 }

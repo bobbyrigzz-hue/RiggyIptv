@@ -10,6 +10,7 @@
 #include <Libavutil/time.h>
 #include <Libavutil/mem.h>
 #include <Libavutil/dict.h>
+#include <Libavutil/opt.h>
 #include <Libavutil/log.h>
 #include <Libavutil/error.h>
 #include <Libavutil/macros.h>
@@ -17,6 +18,7 @@
 #include <libavutil/time.h>
 #include <libavutil/mem.h>
 #include <libavutil/dict.h>
+#include <libavutil/opt.h>
 #include <libavutil/log.h>
 #include <libavutil/error.h>
 #include <libavutil/macros.h>
@@ -371,6 +373,78 @@ int riggy_io_connections(RiggyIO *r) { return atomic_load(&r->connections); }
 int riggy_io_reopened(RiggyIO *r) { return atomic_load(&r->reopened); }
 int riggy_io_waiting(RiggyIO *r) { return atomic_load(&r->waiting); }
 int riggy_io_last_error(RiggyIO *r) { return atomic_load(&r->last_error); }
+
+// MARK: HLS
+
+/// What every request is told. FFmpeg can't read the phone's list of trusted certificates, see `dial_once`.
+static void manners(AVDictionary **o, const char *ua, const char *ref, const char *cookies) {
+    if (ua && *ua) av_dict_set(o, "user_agent", ua, 0);
+    if (ref && *ref) av_dict_set(o, "referer", ref, 0);
+    if (cookies && *cookies) av_dict_set(o, "cookies", cookies, AV_DICT_DONT_OVERWRITE);
+    av_dict_set(o, "icy", "0", 0);
+    av_dict_set(o, "tls_verify", "0", 0);
+    av_dict_set(o, "rw_timeout", "15000000", AV_DICT_DONT_OVERWRITE);
+}
+
+char *riggy_list(const RiggyIOOptions *o, RiggyStop stop, void *opaque, char **from, char **cookies, int *error) {
+    RiggyIO r = { .stop = stop, .opaque = opaque };
+    AVIOInterruptCB cb = { interrupt_cb, &r };
+    AVDictionary *d = NULL; AVIOContext *c = NULL;
+    manners(&d, o->user_agent, o->referrer, NULL);
+    int e = avio_open2(&c, o->url, AVIO_FLAG_READ, &cb, &d);
+    av_dict_free(&d);
+    if (e < 0) { *error = e; return NULL; }
+    int n = 0, room = 64 << 10, looked = 0; char *t = av_malloc(room + 1);
+    while (t && !stopped(&r)) {
+        if (n == room) {
+            // The list of a very long film has some thousands of lines.
+            if (room >= 8 << 20) break;
+            char *more = av_realloc(t, (room *= 2) + 1); if (!more) { av_freep(&t); break; }
+            t = more;
+        }
+        int got = avio_read_partial(c, (uint8_t *)t + n, room - n);
+        if (got <= 0) break;
+        n += got;
+        if (!looked && n >= 10) {
+            const char *p = t; looked = 1;
+            if (!memcmp(p, "\xEF\xBB\xBF", 3)) p += 3;
+            if (memcmp(p, "#EXTM3U", 7)) break;
+            looked = 2;
+        }
+    }
+    if (t && looked == 2 && !stopped(&r)) {
+        t[n] = 0;
+        av_opt_get(c, "location", AV_OPT_SEARCH_CHILDREN, (uint8_t **)from);
+        av_opt_get(c, "cookies", AV_OPT_SEARCH_CHILDREN, (uint8_t **)cookies);
+    } else { av_freep(&t); *error = stopped(&r) ? AVERROR_EXIT : AVERROR_INVALIDDATA; }
+    avio_closep(&c);
+    return t;
+}
+
+struct RiggyPieces { char *ua, *ref, *cookies; int (*usual)(struct AVFormatContext *, AVIOContext **, const char *, int, AVDictionary **); };
+
+static int piece_open(struct AVFormatContext *s, AVIOContext **pb, const char *url, int flags, AVDictionary **options) {
+    RiggyPieces *p = s->opaque; AVDictionary *own = NULL, **o = options ? options : &own;
+    manners(o, p->ua, p->ref, p->cookies);
+    int e = p->usual(s, pb, url, flags, o);
+    av_dict_free(&own);
+    return e;
+}
+
+RiggyPieces *riggy_pieces_attach(AVFormatContext *s, const char *user_agent, const char *referrer, const char *cookies) {
+    RiggyPieces *p = av_mallocz(sizeof *p);
+    if (!p) return NULL;
+    p->ua = av_strdup(user_agent ? user_agent : ""); p->ref = av_strdup(referrer ? referrer : ""); p->cookies = av_strdup(cookies ? cookies : "");
+    p->usual = s->io_open; s->io_open = piece_open; s->opaque = p;
+    return p;
+}
+
+void riggy_pieces_free(RiggyPieces **pp) {
+    RiggyPieces *p = pp ? *pp : NULL;
+    if (!p) return;
+    *pp = NULL;
+    av_free(p->ua); av_free(p->ref); av_free(p->cookies); av_free(p);
+}
 
 // MARK: what FFmpeg says (for the self test)
 

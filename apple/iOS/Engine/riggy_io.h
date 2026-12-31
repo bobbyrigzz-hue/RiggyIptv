@@ -50,6 +50,14 @@ int riggy_io_reopened(RiggyIO *r);          ///< how many times a live stream wa
 int riggy_io_waiting(RiggyIO *r);           ///< 1 while waiting for a busy provider
 int riggy_io_last_error(RiggyIO *r);        ///< last FFmpeg error code from the network, 0 = none
 int riggy_io_http_status(int averror);      ///< 401, 403, 404… or 0
+/// Reads an HLS list as a whole: its text, or NULL and why in `error` (AVERROR_INVALIDDATA: what's there is no list). `from` is where it
+/// came from in the end, `cookies` what its server wants to see again; either may be NULL. All three are freed with av_free.
+char *riggy_list(const RiggyIOOptions *o, RiggyStop stop, void *opaque, char **from, char **cookies, int *error);
+/// The pieces of HLS, and its lists again and again, FFmpeg fetches by itself, and it forgets most of what it was told for the first of
+/// them. With this they're all asked for in the same way. Attached before avformat_open_input, and freed after the context.
+typedef struct RiggyPieces RiggyPieces;
+RiggyPieces *riggy_pieces_attach(AVFormatContext *s, const char *user_agent, const char *referrer, const char *cookies);
+void riggy_pieces_free(RiggyPieces **p);
 /// Writes what FFmpeg reports to a file (only the self test asks for this).
 void riggy_log_to(const char *path);
 

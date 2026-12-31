@@ -267,6 +267,34 @@ enum SelfTest {
         model.closePlayer()
     }
 
+    /// Channels as HLS: from the provider, and from a list of somebody's own, in several qualities and over https. And Apple's player, which
+    /// takes over where ours can't.
+    private static func inPieces(_ model: AppModel, _ chans: [Channel]) async {
+        struct Told: Decodable { var hls: [String: Int]; var strangers: Int }
+        func told() async -> Told { ((try? await Http.data(server! + "/_stats")).flatMap { try? JSONDecoder().decode(Told.self, from: $0) }) ?? Told(hls: [:], strangers: -1) }
+        func own(_ address: String, _ name: String) -> Channel { var c = chans[0]; c.name = name; c.ref.id = name; c.ref.directUrl = address; return c }
+        let safe = server!.replacingOccurrences(of: "http://", with: "https://").replacingOccurrences(of: ":8799", with: ":8800")
+        _ = try? await Http.data(server! + "/_reset")
+        model.setLiveFormat(.hls)
+        _ = await until(20) { model.live.value != nil }
+        model.playChannel(chans[1], context: chans); await moving("HLS: a channel of the provider's")
+        check(player?.riggy.facts?.format == "hls", "HLS: \(player?.riggy.facts?.format ?? "-")")
+        model.playChannel(chans[2], context: chans); await moving("HLS: the next one")
+        model.setLiveFormat(.auto)
+        _ = await until(20) { model.live.value != nil }
+        for (a, name) in [(safe + "/hls/catchup/live.m3u8", "over https"), (safe + "/hls/catchup/master.m3u8", "over https in three qualities")] {
+            _ = try? await Http.data(server! + "/_reset")
+            let c = own(a, name); model.playChannel(c, context: [c]); await moving("HLS: \(name)")
+            let t = await told(); check(t.hls.count == 1 && t.strangers == 0 && player?.usingAlt == true, "HLS: one quality is fetched, \(t.hls), \(t.strangers) without a name")
+        }
+        // By Apple's own.
+        model.setPlayerEngine(.standard)
+        let c = own(server! + "/hls/catchup/master.m3u8", "Apple's player"); model.playChannel(c, context: [c])
+        let on = await until(25) { player?.usingAV == true && player?.playing == true && (player?.positionMs ?? 0) > 0 }, a = player?.positionMs ?? 0; await sleep(3); let went = (player?.positionMs ?? 0) - a
+        check(on != nil && went > 1500 && went < 4500, "HLS: Apple's player plays it as well (\(String(format: "%.1f", on ?? -1)) s, clock +\(went) ms, \(player?.errorDetail ?? ""))")
+        model.setPlayerEngine(.riggy); model.closePlayer()
+    }
+
     /// The version that's in the App Store was used for a while, and this one was installed over it (see `update` in Tests/engine/run_ios.py).
     private static func updated(_ model: AppModel) async {
         Belongings(model).write("kept-new.json")
@@ -337,6 +365,7 @@ enum SelfTest {
         if DemoMode.value("-testOnly") == "damaged" { await damaged(model, chans); over(); return }
         if DemoMode.value("-testOnly") == "lighter" { await lighter(model); over(); return }
         if DemoMode.value("-testOnly") == "following" { await following(model); over(); return }
+        if DemoMode.value("-testOnly") == "hls" { await inPieces(model, chans); over(); return }
         if DemoMode.value("-testOnly") == "simple" { await simple(model, chans, films); over(); return }
         if DemoMode.value("-testOnly") == "leaving" { await leaving(model, films); over(); return }
         if DemoMode.value("-testOnly") == "away" { await away(model, films); over(); return }
@@ -555,6 +584,7 @@ enum SelfTest {
 
         await downloads(model, films)
         await following(model)
+        await inPieces(model, chans)
 
         // The Classic box layout
         model.setLayout(.classic); model.section = .home; await sleep(1)

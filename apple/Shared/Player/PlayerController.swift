@@ -865,6 +865,7 @@ final class PlayerController: ObservableObject {
             riggy.title = item.title
             riggy.speaks = model?.settings.soundIn ?? ""
             riggy.evens = model?.settings.evenSound ?? false
+            riggy.careful = DownloadManager.shared.costs
             riggy.later = Double(model?.settings.lips(of: item.soundKey) ?? 0) / 1000
         }
         alt.open(url, userAgent: item.ref.userAgent.ifBlank(Http.userAgent), referrer: item.ref.referrer, live: item.isLive)

@@ -81,6 +81,7 @@ final class RiggyEngine {
     nonisolated(unsafe) static var asPhone = false
     /// How often iOS threw the sound away, and how often the clock was set going again, since the app was started.
     nonisolated(unsafe) static var thrown = 0, wakes = 0
+    static func forget() { carries = [:] }
     #endif
     /// What the next stream is called in the report, and what the last ones went through.
     var title = ""
@@ -143,7 +144,23 @@ final class RiggyEngine {
 
     // MARK: control
 
+    /// It's paid for by the byte, or thin: of a channel in several qualities one that needs less is taken.
+    var careful = false
+    /// What's playing, and how much came in lately from servers that a quality was too much for: so many bits a second.
+    private var opened: (url: URL, userAgent: String, referrer: String, live: Bool)?
+    private static var carries: [String: (bits: Int, when: Double)] = [:]
+
+    /// A channel in several qualities that comes in too slowly goes on in one that needs less.
+    func pump() {
+        guard let o = opened, let most = session?.wantsLighter else { return }
+        let at = timeMs
+        Self.carries[o.url.host ?? ""] = (most, ticking())
+        open(o.url, userAgent: o.userAgent, referrer: o.referrer, live: o.live)
+        if !o.live, at > 0 { seek(toMs: at) }
+    }
+
     func open(_ url: URL, userAgent: String, referrer: String, live: Bool) {
+        opened = (url, userAgent, referrer, live)
         let previous = session ?? Self.last
         previous?.cancel()
         synchronizer.setRate(0, time: .zero)
@@ -157,6 +174,8 @@ final class RiggyEngine {
         s.rate = wantedRate
         s.wantsSpots = !lit.isEmpty
         s.speaks = speaks
+        s.careful = careful
+        if let c = Self.carries[url.host ?? ""], ticking() - c.when < 300 { s.most = c.bits }
         s.evens = evens
         s.later = later
         s.close = close
@@ -219,7 +238,7 @@ final class RiggyEngine {
     /// The language the next stream's sound begins in, if it has it: "en".
     var speaks = ""
     /// It has to wait again and again because the stream comes in too slowly: what it needs and what comes in, in bits a second.
-    var tooSlow: (needs: Double, comes: Double)? { session?.tooSlow }
+    var tooSlow: (needs: Double, comes: Double)? { session?.wantsLighter == nil ? session?.tooSlow : nil }
     /// What the phone itself counts, ever since the app was opened: how many pictures it was given to show, and how many of them it
     /// left out. Not every phone tells.
     func countPictures(_ told: @escaping @MainActor (_ given: Int, _ dropped: Int) -> Void) {
@@ -360,6 +379,7 @@ final class SoundTap: @unchecked Sendable {
 
 private let AVERROR_EOF_VALUE: Int32 = -Int32(bitPattern: UInt32(0x45) | UInt32(0x4F) << 8 | UInt32(0x46) << 16 | UInt32(0x20) << 24)
 private let AVERROR_EAGAIN_VALUE: Int32 = -EAGAIN
+private let AVERROR_INVALIDDATA_VALUE: Int32 = -Int32(bitPattern: UInt32(0x49) | UInt32(0x4E) << 8 | UInt32(0x44) << 16 | UInt32(0x41) << 24)
 private let AVERROR_EIO_VALUE: Int32 = -EIO
 /// The phone's decoder made nothing of a picture ("UNKN"), and there's no picture where one should be, or no decoder ("EXT ").
 private let AVERROR_UNKNOWN_VALUE: Int32 = -Int32(bitPattern: UInt32(0x55) | UInt32(0x4E) << 8 | UInt32(0x4B) << 16 | UInt32(0x4E) << 24)
@@ -557,6 +577,18 @@ private final class Session {
     private var _brim = false
     /// The phone's decoder has pictures that haven't come out yet.
     private var _underWay = false
+    /// HLS: the qualities there are, and the one that was taken. `most`: only so many bits a second came in before.
+    private var _list: HlsList?, _quality: HlsList.Quality?
+    var most: Int?, careful = false
+    /// It comes in too slowly, and one that needs less is there: so many bits a second there are for it.
+    var wantsLighter: Int? {
+        locked {
+            let now = ticking()
+            guard let l = _list, let q = _quality, _rule.stopped(since: now) >= 1, _flow.slow(clock: now), let v = _flow.speeds(clock: now) else { return nil }
+            let room = min(Int(v.comes * 0.85), q.bits - 1)
+            return l.isLighter(than: q, most: room) ? room : nil
+        }
+    }
     var tooSlow: (needs: Double, comes: Double)? {
         locked { let now = ticking(); return _rule.stopped(since: now) >= 2 && _flow.slow(clock: now) ? _flow.speeds(clock: now) : nil }
     }
@@ -903,7 +935,33 @@ private final class Session {
 
     private enum OpenResult { case ok, retry, fail }
     private var lastOpenError = "The stream couldn't be opened"
-    private var foundPlaylist = false
+    private var foundPlaylist = false, noPlaylist = false
+    /// How FFmpeg asks for the pieces of HLS (riggy_io.c).
+    private var pieces: OpaquePointer?
+
+    /// What to open for an HLS address: the list itself, or, where there are several qualities, one with only the best of them that's
+    /// likely to come in fast enough.
+    private func readList(_ fmtCtx: UnsafeMutablePointer<AVFormatContext>, _ opaque: UnsafeMutableRawPointer) -> (target: String?, error: Int32) {
+        var from: UnsafeMutablePointer<CChar>?, cookies: UnsafeMutablePointer<CChar>?, e: Int32 = 0
+        let text: UnsafeMutablePointer<CChar>? = url.withCString { u in userAgent.withCString { ua in referrer.withCString { ref in
+            var o = RiggyIOOptions(url: u, user_agent: ua, referrer: ref, live: live ? 1 : 0, busy_seconds: 0, cache_mb: 0)
+            return riggy_list(&o, { p in
+                guard let p else { return 0 }
+                return Unmanaged<AbortFlag>.fromOpaque(p).takeUnretainedValue().isSet ? 1 : 0
+            }, opaque, &from, &cookies, &e)
+        } } }
+        defer { av_free(text); av_free(from); av_free(cookies) }
+        guard let text else { return (nil, e) }
+        riggy_pieces_free(&pieces)
+        pieces = userAgent.withCString { ua in referrer.withCString { ref in riggy_pieces_attach(fmtCtx, ua, ref, cookies) } }
+        // Where it came from in the end: whoever asks at the first address again is somebody else to some providers.
+        let came = from.map { String(cString: $0) } ?? "", at = came.contains("://") ? came : url
+        guard strstr(text, "#EXT-X-STREAM-INF") != nil, let list = HlsList(String(cString: text), from: at) else { return (at, 0) }
+        let q = list.best(most: most, careful: careful)
+        locked { _list = list; _quality = q }
+        note("HLS in \(list.qualities.count) qualities: \(q.width) × \(q.height), \(Details.megabits(bytes: q.bits / 8, seconds: 1))")
+        return ("data:application/vnd.apple.mpegurl;base64," + Data(list.only(q, live: live, speaks: speaks).utf8).base64EncodedString(), 0)
+    }
 
     private func openInput() -> OpenResult {
         guard let fmtCtx = avformat_alloc_context() else { setState(.failed("Out of memory")); return .fail }
@@ -919,7 +977,7 @@ private final class Session {
         defer { av_dict_free(&opts) }
         let address = URL(string: url)
         var target = url
-        var isHls = foundPlaylist || address?.path.lowercased().hasSuffix(".m3u8") == true
+        var isHls = foundPlaylist || (!noPlaylist && address?.path.lowercased().hasSuffix(".m3u8") == true)
         if let address, address.isFileURL {
             // A download: read straight from the phone.
             target = address.path
@@ -951,19 +1009,31 @@ private final class Session {
             }
         }
         if isHls {
+            let (found, e) = readList(fmtCtx, opaque)
+            guard let found else {
+                avformat_free_context(fmtCtx)
+                if abort.isSet { return .fail }
+                // It's called a list, and it's the channel or the film itself.
+                if e == AVERROR_INVALIDDATA_VALUE && !foundPlaylist { noPlaylist = true; return openInput() }
+                lastOpenError = describe(e)
+                if [401, 403, 429].contains(riggy_io_http_status(e)) { return .retry }
+                setState(.failed(lastOpenError))
+                return .fail
+            }
+            target = found
             // HLS is many small files. One connection at a time, each closed before the next.
-            av_dict_set(&opts, "user_agent", userAgent, 0)
-            if !referrer.isEmpty { av_dict_set(&opts, "referer", referrer, 0) }
-            av_dict_set(&opts, "icy", "0", 0)
-            av_dict_set(&opts, "tls_verify", "0", 0)
-            av_dict_set(&opts, "rw_timeout", "15000000", 0)
             av_dict_set(&opts, "http_multiple", "0", 0)
             av_dict_set(&opts, "http_persistent", "0", 0)
             av_dict_set(&opts, "seg_max_retry", "4", 0)
+            // Whatever its pieces are called, but none of them is a file on this phone.
+            av_dict_set(&opts, "extension_picky", "0", 0)
+            av_dict_set(&opts, "allowed_extensions", "ALL", 0)
+            av_dict_set(&opts, "allowed_segment_extensions", "ALL", 0)
+            av_dict_set(&opts, "protocol_whitelist", "http,https,httpproxy,tcp,tls,crypto,data", 0)
         }
 
         var ctx: UnsafeMutablePointer<AVFormatContext>? = fmtCtx
-        let r = avformat_open_input(&ctx, target, nil, &opts)
+        let r = avformat_open_input(&ctx, target, isHls ? av_find_input_format("hls") : nil, &opts)
         fmt = ctx
         if r < 0 {
             if abort.isSet { return .fail }
@@ -987,6 +1057,7 @@ private final class Session {
         textDecoders = [:]
         var io: OpaquePointer? = locked { defer { _io = nil }; return _io }
         riggy_io_free(&io)
+        riggy_pieces_free(&pieces)
     }
 
     func stream(_ i: Int32) -> UnsafeMutablePointer<AVStream>? {

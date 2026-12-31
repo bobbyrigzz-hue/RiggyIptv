@@ -1521,6 +1521,36 @@ do {
     check(Playbook().text(clock: clock).isEmpty, "nothing was played")
 }
 
+// HLS in several qualities
+do {
+    let pieces = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXTINF:6.0,\n1.ts\n"
+    check(HlsList(pieces, from: "http://a/x.m3u8") == nil && HlsList("", from: "http://a") == nil && HlsList("<html>No</html>", from: "http://a") == nil, "a list of pieces has no qualities")
+    let three = "#EXTM3U\r\n#EXT-X-STREAM-INF:PROGRAM-ID=1,BANDWIDTH=900000,RESOLUTION=640x360,CODECS=\"avc1.42c01f,mp4a.40.2\"\r\nlow/live.m3u8\r\n#EXT-X-STREAM-INF:BANDWIDTH=6000000,RESOLUTION=1920x1080\r\n/top/live.m3u8?a=b,c\r\n#EXT-X-STREAM-INF:BANDWIDTH=2500000,RESOLUTION=1280x720\r\n\r\nhttps://other.example/mid.m3u8\r\n"
+    let l = HlsList(three, from: "https://tv.example:8443/ch/7/master.m3u8?token=1/2")!
+    eq(l.qualities.map(\.address), ["https://tv.example:8443/ch/7/low/live.m3u8", "https://tv.example:8443/top/live.m3u8?a=b,c", "https://other.example/mid.m3u8"], "where the qualities are")
+    eq(l.qualities.map(\.height), [360, 1080, 720], "how large they are"); eq(l.qualities[0].codecs, "avc1.42c01f,mp4a.40.2", "a comma in a value")
+    check(l.best().height == 1080 && l.best(careful: true).height == 720 && l.best(most: 3_000_000).height == 720 && l.best(most: 1_000_000).height == 360 && l.best(most: 1000).height == 360, "the best one that comes in fast enough")
+    check(l.isLighter(than: l.best(), most: 5_000_000) && !l.isLighter(than: l.qualities[0], most: 500_000), "whether there's a lighter one")
+    eq(l.only(l.best(), live: true), "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=6000000,RESOLUTION=1920x1080\nhttps://tv.example:8443/top/live.m3u8?a=b,c\n", "a list with only that one")
+    // Its sound beside it, in four languages, and in what only new phones can play; larger than a phone can show; and only sound.
+    var beside = "#EXTM3U\n#EXT-X-VERSION:6\n"
+    for (n, lang) in ["en", "de", "ell", "fr"].enumerated() { beside += "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aac\",NAME=\"Sound \(n)\",LANGUAGE=\"\(lang)\",DEFAULT=\(n == 1 ? "YES" : "NO"),AUTOSELECT=YES,URI=\"../audio/\(lang).m3u8\"\n" }
+    beside += "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"ec3\",NAME=\"Loud\",DEFAULT=YES,URI=\"../audio/loud.m3u8\"\n#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"subs\",NAME=\"English\",LANGUAGE=\"en\",URI=\"subs.m3u8\"\n#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=100,URI=\"i.m3u8\"\n"
+    for (b, r, c) in [(128_000, "", "mp4a.40.2"), (3_000_000, "1280x720", "avc1.64001f,mp4a.40.2"), (4_000_000, "1920x1080", "hvc1.2.4.L123.B0,mp4a.40.2"), (3_500_000, "1920x1080", "av01.0.08M.08,mp4a.40.2"), (8_000_000, "3840x2160", "hvc1.2.4.L153.B0,mp4a.40.2")] {
+        beside += "#EXT-X-STREAM-INF:BANDWIDTH=\(b)" + (r.isEmpty ? "" : ",RESOLUTION=\(r)") + ",CODECS=\"\(c)\",AUDIO=\"aac\",SUBTITLES=\"subs\"\nv/\(b).m3u8\n"
+    }
+    let m = HlsList(beside, from: "http://a.example/show/v1/master.m3u8")!, best = m.best()
+    check(m.qualities.count == 5 && best.bits == 4_000_000 && m.best(most: 200_000).bits == 3_000_000 && !m.qualities[0].hasPicture && m.qualities[3].strange, "what any phone can play: \(best.bits)")
+    let only = m.only(best, live: true, speaks: "el")
+    check(only.contains("URI=\"http://a.example/show/audio/ell.m3u8\"") && only.contains("/show/audio/de.m3u8") && only.contains("/show/audio/en.m3u8") && !only.contains("fr.m3u8") && !only.contains("loud") && !only.contains("subs.m3u8") && !only.contains("I-FRAME"), "its sound comes along: the wanted language, the usual one, and one more")
+    check(only.hasSuffix("http://a.example/show/v1/v/4000000.m3u8\n") && only.hasPrefix("#EXTM3U\n#EXT-X-VERSION:6\n") && m.only(best, live: false).contains("http://a.example/show/v1/subs.m3u8"), "a film's subtitles as well")
+    eq(HlsList(only, from: "data:x")?.qualities.map(\.address), ["http://a.example/show/v1/v/4000000.m3u8"], "and it's a list like any other")
+    let sound = HlsList("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=64000,CODECS=\"mp4a.40.5\"\na.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=128000,CODECS=\"mp4a.40.2\"\nb.m3u8", from: "http://radio")!
+    eq(sound.best().address, "http://radio/b.m3u8", "a radio station has no picture")
+    for (base, to, want) in [("http://a/b/c.m3u8", "x.ts", "http://a/b/x.ts"), ("http://a/b/c.m3u8?q=/z/", "../x.ts?k=../y", "http://a/x.ts?k=../y"), ("https://a:1/b", "//c/d", "https://c/d"), ("http://a/b.m3u8", "../../x", "http://a/x"),
+                             ("http://a/b/c.m3u8?t=1", "?t=2", "http://a/b/c.m3u8?t=2"), ("http://a", "x", "http://a/x"), ("http://a/b/", "./x", "http://a/b/x"), ("http://a/b/c", "x?u=http://z/y", "http://a/b/x?u=http://z/y")] { eq(HlsList.join(base, to), want, "\(to) from \(base)") }
+}
+
 #if canImport(CryptoKit)
 // From this phone to the TV
 do {

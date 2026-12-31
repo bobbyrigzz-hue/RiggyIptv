@@ -192,6 +192,8 @@ final class DownloadManager: NSObject, ObservableObject {
 
     // MARK: queries
 
+    /// What comes in is paid for by the byte: mobile data, or another phone's.
+    var costs: Bool { let p = network.currentPath; return p.isExpensive || p.isConstrained }
     /// What the phone is online with.
     var line: String {
         let p = network.currentPath
