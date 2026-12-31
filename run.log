@@ -12,3 +12,9 @@ ok    how big another is is said after 0.5 s: Downloading “Orbit Run”, 180 M
 ok    one that there's no room for isn't begun: There isn't enough room: “The Last Signal” is 900000 GB, and there's 140 GB free.
 ok    a film whose size isn't known (3.2 s, clock +2060 ms)
 ok    it's known from playing it: 177152817 bytes, and the details say 180 MB
+load 85 181 169 | 79.5 diagnosticd, 78.2 provjobd3429815213, 62.7 RiggyIPTV, 48.6 apsd, 39.9 diagnosticd, 19.6 sysmond, 7.4 dataaccessd, 7.2 amsengagementd, 4.9 trustd, 4.2 symptomsd, 2.6 securityd, 2.0 identityservicesd, 1.9 coreaudiod, 1.8 logd
+ok    57825 channels from 28 countries: it's asked which of them are wanted
+ok    counted in 0.33 s: ["Everything else 254", "United Kingdom 2032", "United States 2032", "Netherlands 2032", "Germany 2032", "France 2032", "Spain 2032", "Italy 2032"], along ["~EN"]
+ok    the United Kingdom's: 29275 channels in 12 of 228 categories, after 0.96 s, and the screen stood still for 12 ms
+ok    and films in English: 43500 in 21 categories
+ok    it's kept, and not asked again
