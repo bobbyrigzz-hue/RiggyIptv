@@ -20,3 +20,4 @@ ok    simple list: a second touch fills the screen
 ok    simple list: a swipe from the edge goes back
 ok    simple list: what's typed finds categories and channels
 load 61 165 183 | 45.1 diagnosticd, 30.0 apsd, 23.6 diagnosticd, 9.6 diskarbitrationd, 4.5 launchd, 3.7 authd, 2.7 trustd, 2.2 coreaudiod, 1.9 Python, 1.7 logd, 1.5 securityd, 1.2 storagekitd, 1.1 Runner.Worker, 1.0 trustd
+calm after 153 s, load 29
