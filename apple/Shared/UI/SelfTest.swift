@@ -124,7 +124,11 @@ enum SelfTest {
         await moving("watching isn't disturbed by the download")
         model.closePlayer()
         let dl = DownloadManager.shared
-        check(await until(90) { dl.record(film.ref)?.isDone == true } != nil, "download finishes (\(dl.record(film.ref)?.failure ?? "") {\(dl.lastFailure)})")
+        // What's said about it meanwhile, every five seconds.
+        var said: [String] = [], last = Date()
+        func says(_ r: MediaRef) { if Date().timeIntervalSince(last) > 5 { last = Date(); said.append(dl.saying(r.key)) } }
+        let alone = await until(90) { says(film.ref); return dl.record(film.ref)?.isDone == true }
+        check(alone != nil, "download finishes after \(String(format: "%.0f", alone ?? -1)) s (\(dl.record(film.ref)?.failure ?? "") {\(dl.lastFailure)}) \(said)"); said = []
         // Several connections, where the subscription has them. The app is left in the middle of it, and comes back.
         await set("limit=4&linger=0.3&rate=6e6")
         let other = films[1], whole = dl.record(film.ref)?.bytes ?? 0
@@ -136,9 +140,9 @@ enum SelfTest {
         NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: nil); await sleep(2.5)
         let there = dl.progress[other.ref.key] ?? -1, failure = dl.lastFailure
         NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
-        let done = await until(60) { look(); return dl.record(other.ref)?.isDone == true } != nil
+        let done = await until(60) { look(); says(other.ref); return dl.record(other.ref)?.isDone == true } != nil
         // (How far it is after five seconds is up to the Mac.)
-        check(done && most >= 3 && fastest > 1.1e7 && abs((dl.record(other.ref)?.bytes ?? 0) - whole) < whole / 10, "a download with several connections: \(String(format: "%d of them, %.0f MB/s, %.0f %% there after five seconds, %.0f %% while the app was away, done after %.0f s", most, fastest / 1e6, half * 100, there * 100, Date().timeIntervalSince(began))) (\(dl.record(other.ref)?.failure ?? "") {\(failure)})")
+        check(done && most >= 3 && fastest > 1.1e7 && abs((dl.record(other.ref)?.bytes ?? 0) - whole) < whole / 10, "a download with several connections: \(String(format: "%d of them, %.0f MB/s, %.0f %% there after five seconds, %.0f %% while the app was away, done after %.0f s", most, fastest / 1e6, half * 100, there * 100, Date().timeIntervalSince(began))) (\(dl.record(other.ref)?.failure ?? "") {\(failure)}) \(said)")
         await set("limit=1&linger=100000&rate=0")
         model.playMovie(other); await moving("what came in several pieces plays")
         player?.seek(toFraction: 0.7); await moving("skip in it")
