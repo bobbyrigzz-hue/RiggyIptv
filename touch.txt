@@ -32,3 +32,9 @@ ok    modern: it opens Downloads
 ok    modern: “Search” is in the menu
 ok    modern: it opens Search
 ok    modern: “Settings” is in the menu
+ok    modern: it opens Settings
+ok    modern: “Live” is in the menu
+ok    modern: it opens Live TV
+ok    settings: the looks are there
+ok    settings: a touch on the Simple list, and its menu is there
+ok    simple list: from its menu to the categories
