@@ -390,3 +390,6 @@ ok    that's nothing for AirPlay
 ok    a film in MP4 (4.3 s, clock +1502 ms)
 ok    skip in it (1.8 s, clock +1500 ms)
 ok    that can go to a TV
+FAIL  for AirPlay it goes on in Apple's player: from 361 to 361 s, clock +0 ms   [thrown 1 woken 1 pos 361796 len 900000 playing false buffering false alt false engine idle error This video couldn't be played. It may have been removed by your provider, or the connection dropped. MP4 in VLC: no response · build 1]
+GO
+ok    the next film is ours again (1.4 s, clock +1944 ms)
