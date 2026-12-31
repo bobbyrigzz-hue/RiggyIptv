@@ -7,3 +7,4 @@ get_vod_streams 18619 KB 2.7 s
 get_series 5242 KB 0.6 s
 p 18509 KB 3.0 s
 0 0 KB 0.0 s
+load 198 381 228 | 87.0 diagnosticd, 60.0 apsd, 43.8 diagnosticd, 28.2 duetexpertd, 27.5 provjobd2786265606, 18.0 mobileassetd, 17.2 trustd, 13.2 spindump, 3.6 securityd, 2.8 fseventsd, 2.4 identityservicesd, 2.2 logd, 1.8 cfprefsd, 1.6 Python
