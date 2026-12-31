@@ -6,3 +6,4 @@ load 99 288 225 | 99.4 diagnosticd, 65.2 apsd, 49.9 diagnosticd, 21.5 provjobd37
 calm after 241 s, load 49
 list-home 13.6 s 
 list-live 5.3 s 
+list-dock 103.5 s 
