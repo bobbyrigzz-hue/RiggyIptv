@@ -33,8 +33,15 @@ print(rt["name"], SETS, NAMES or "")
 def container(u): return os.path.join(sh("xcrun", "simctl", "get_app_container", u, ID, "data").strip(), "Documents")
 def boot(dt):
     print(dt["name"], flush=True)
-    u = sh("xcrun", "simctl", "create", "riggy", dt["identifier"], rt["identifier"]).strip()
-    sh("xcrun", "simctl", "boot", u); sh("xcrun", "simctl", "bootstatus", u, "-b")
+    # One that isn't ready after a while never will be: it's put away, and another one is made.
+    for n in range(4):
+        u = sh("xcrun", "simctl", "create", "riggy", dt["identifier"], rt["identifier"]).strip()
+        try:
+            subprocess.run(["xcrun", "simctl", "boot", u], timeout=300); subprocess.run(["xcrun", "simctl", "bootstatus", u, "-b"], capture_output=True, timeout=900); break
+        except subprocess.TimeoutExpired:
+            print("the phone doesn't start", flush=True); busy()
+            try: subprocess.run(["xcrun", "simctl", "shutdown", u], timeout=120)
+            except subprocess.TimeoutExpired: subprocess.run(["sudo", "-n", "killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"])
     sh("xcrun", "simctl", "status_bar", u, "override", "--time", "9:41", "--batteryState", "charged", "--batteryLevel", "100", check=False)
     sh("xcrun", "simctl", "install", u, app)
     quieten(u)
