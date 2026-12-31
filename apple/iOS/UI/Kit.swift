@@ -432,9 +432,10 @@ struct ActionButton: View {
     let label: String
     var on = false
     var progress: Double?
+    var note = ""
     let action: () -> Void
     var body: some View {
-        Button { Knock.light(); action() } label: { ActionFace(icon: icon, label: label, on: on, progress: progress) }
+        Button { Knock.light(); action() } label: { ActionFace(icon: icon, label: label, on: on, progress: progress, note: note) }
             .buttonStyle(CardButtonStyle())
     }
 }
@@ -446,6 +447,8 @@ struct ActionFace: View {
     var progress: Double?
     /// A word where the icon would be: "4K".
     var word = ""
+    /// Something about it, below its name: "3.5 GB".
+    var note = ""
     var body: some View {
         VStack(spacing: 7) {
             ZStack {
@@ -454,9 +457,12 @@ struct ActionFace: View {
                 else { Image(systemName: icon).font(.system(size: 20, weight: .medium)).foregroundColor(on ? Theme.accentBright : .white).morphs(icon) }
             }
             .frame(height: 26)
-            Text(label).font(.system(size: 12, weight: .medium)).foregroundColor(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
+            VStack(spacing: 1.5) {
+                Text(label).font(.system(size: 12, weight: .medium)).foregroundColor(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
+                if !note.isEmpty { Text(note).font(.system(size: 11.5, weight: .medium)).monospacedDigit().foregroundColor(Theme.dim).lineLimit(1).minimumScaleFactor(0.8) }
+            }
         }
-        .frame(maxWidth: .infinity, minHeight: 58).contentShape(Rectangle())
+        .frame(maxWidth: .infinity, minHeight: 58, alignment: .top).contentShape(Rectangle())
     }
 }
 

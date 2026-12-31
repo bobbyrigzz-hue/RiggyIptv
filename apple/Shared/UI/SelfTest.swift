@@ -226,6 +226,42 @@ enum SelfTest {
         check(!dl.records.contains { $0.parentId == s.id }, "both are deleted at once")
     }
 
+    /// How big films are, before any of them is fetched.
+    private static func sizes(_ model: AppModel, _ films: [Movie]) async {
+        let dl = DownloadManager.shared; dl.deleteAll(); model.closePlayer()
+        await set("limit=1&linger=0.3&rate=2e7")
+        guard let p = model.activePlaylist, let f = films.first(where: { $0.ref.id == "100" }), let quiet = films.first(where: { $0.ref.id == "101" }) else { return check(false, "films to look at") }
+        _ = try? await model.repo.auth(p, .fresh)
+        model.ensureMovieInfo(f); model.ensureMovieInfo(quiet)
+        _ = await until(10) { model.weight(f) > 0 && model.movieInfo[quiet.id]?.extras.genre.isEmpty == false }
+        check(Weight.words(model.weight(f)) == "3.5 GB" && model.weight(quiet) == 0, "the provider says how big one film is (\(Weight.words(model.weight(f)))), and of another it doesn't")
+        await model.weigh(quiet)
+        check(model.weight(quiet) == 0 && model.connections == 1, "with a single connection the server isn't asked")
+        await set("limit=4"); _ = try? await model.repo.auth(p, .fresh)
+        await model.weigh(quiet); let asked = model.weight(quiet)
+        check(asked > 5_000_000, "with one to spare it is: \(asked) bytes")
+        model.download(PlayItem(ref: quiet.ref, title: quiet.name, image: quiet.poster))
+        _ = await until(60) { dl.record(quiet.ref)?.isDone == true }
+        check(dl.record(quiet.ref)?.bytes == asked, "and that's how big it is: \(dl.record(quiet.ref)?.bytes ?? -1)")
+        // One that nothing is known of: it's said as soon as the first of it is there.
+        guard let other = films.first(where: { $0.ref.id == "102" }) else { return }
+        await set("rate=1e6"); model.toast = nil
+        model.download(PlayItem(ref: other.ref, title: other.name, image: other.poster))
+        let said = await until(6) { model.toast != nil }
+        check(said != nil && model.weight(other) > 5_000_000 && model.toast?.text.contains(Weight.words(model.weight(other))) == true, "how big another is is said after \(String(format: "%.1f", said ?? -1)) s: \(model.toast?.text ?? "")")
+        dl.cancel(other.ref); await sleep(0.5)
+        model.weighs(f.ref.key, 900_000_000_000_000); model.toast = nil
+        model.download(PlayItem(ref: f.ref, title: f.name, image: f.poster)); await sleep(0.3)
+        check(model.toast?.isError == true && dl.record(f.ref) == nil, "one that there's no room for isn't begun: \(model.toast?.text ?? "")")
+        // Watched, and then it's known too.
+        await set("rate=0"); dl.deleteAll()
+        guard let seen = films.first(where: { $0.ref.id == "103" }) else { return }
+        model.playMovie(seen); await moving("a film whose size isn't known")
+        let n = await until(20) { model.weights[seen.ref.key] != nil }
+        check(n != nil && (model.weights[seen.ref.key] ?? 0) > 5_000_000, "it's known from playing it: \(model.weights[seen.ref.key] ?? -1) bytes, and the details say \(Weight.words(player?.riggy.facts?.whole ?? 0))")
+        model.closePlayer()
+    }
+
     /// Three films are begun, and the app is left with one of them half done. Then whoever runs this ends the app (see `closed` in Tests/engine/run_ios.py).
     private static func leaving(_ model: AppModel, _ films: [Movie]) async {
         await set("limit=4&linger=0.3&rate=5e6")
@@ -408,6 +444,7 @@ enum SelfTest {
         if DemoMode.value("-testOnly") == "following" { await following(model); over(); return }
         if DemoMode.value("-testOnly") == "hls" { await inPieces(model, chans); over(); return }
         if DemoMode.value("-testOnly") == "simple" { await simple(model, chans, films); over(); return }
+        if DemoMode.value("-testOnly") == "more" { await sizes(model, films); over(); return }
         if DemoMode.value("-testOnly") == "leaving" { await leaving(model, films); over(); return }
         if DemoMode.value("-testOnly") == "away" { await away(model, films); over(); return }
         if DemoMode.value("-testOnly") == "downloads" {

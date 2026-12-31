@@ -67,7 +67,7 @@ struct DetailsCard: View {
                     if let l = f.louder { sound.append(Details.evened(l)) }
                     if c.soundLater != 0 { sound.append(AppSettings.lipsText(c.soundLater)) }
                     add("Sound", sound.filter { !$0.isEmpty }.joined(separator: ", "))
-                    add("Sent as", Details.sentAs(f.format))
+                    add("Sent as", [Details.sentAs(f.format), Weight.words(f.whole)].filter { !$0.isEmpty }.joined(separator: ", "))
                     if f.slow { add("Coming in at", Details.tooSlow(comes: f.comes, needs: f.needs)) }
                     else if came.count > 2, let a = came.first, let b = came.last { add("Coming in at", Details.megabits(bytes: b.bytes - a.bytes, seconds: b.at.timeIntervalSince(a.at))) }
                     let left = Int(f.inStore), device = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"

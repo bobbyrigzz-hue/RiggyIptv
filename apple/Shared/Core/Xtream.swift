@@ -259,7 +259,8 @@ enum XtreamParser {
                 number: num,
                 plot: info["plot"].str,
                 image: info["movie_image"].str.ifBlank(info["cover_big"].str),
-                durationSecs: secs
+                durationSecs: secs,
+                bytes: Weight.said(info)
             ))
         }
         let eps = v["episodes"]

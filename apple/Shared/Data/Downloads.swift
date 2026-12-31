@@ -234,6 +234,15 @@ final class DownloadManager: NSObject, ObservableObject {
 
     var totalBytes: Int64 { records.filter(\.isDone).reduce(0) { $0 + $1.bytes } }
 
+    /// How much room the phone has for downloads, 0 if it doesn't say.
+    static var room: Int64 {
+        #if canImport(Darwin)
+        return (try? folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage ?? 0
+        #else
+        return 0
+        #endif
+    }
+
     // MARK: actions
 
     /// Starts downloading `item` from the first address that is a plain file (live streams and HLS can't be saved).
@@ -266,6 +275,8 @@ final class DownloadManager: NSObject, ObservableObject {
     private var addresses: [String: URL] = [:]
     /// Asks the app for a waiting file's address again after a restart.
     var addressFor: ((MediaRef) -> URL?)? { didSet { Self.trace("addresses can be asked for") } }
+    /// A server has said how big a film is.
+    var onSize: ((String, Int64) -> Void)?
 
     private var oldestQueued: DownloadRecord? { records.last { $0.isQueued && !isRunning($0.id) } }
 
@@ -772,6 +783,7 @@ final class DownloadManager: NSObject, ObservableObject {
         progress[key] = expected > 0 ? min(1, Double(written) / Double(expected)) : -1
         let c = came[key]
         came[key] = (min(c?.first ?? written, written), max(c?.last ?? 0, written), max(0, expected))
+        if expected > 0, c?.size != expected { onSize?(key, expected) }
         #if os(iOS)
         // Where the app may go on after it's left, iOS shows this. The others are taken to be about as large.
         guard let r = record(key: key), expected > 0 else { return }

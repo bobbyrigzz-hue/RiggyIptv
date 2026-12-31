@@ -414,18 +414,18 @@ struct FilmScreen: View {
             Text(genres(m.extras, or: m.group)).font(.system(size: 14)).foregroundColor(Theme.dim).lineLimit(1).padding(.top, -7)
             VStack(spacing: 10) {
                 BigButton(icon: "play.fill", title: resume > 0 ? "Resume" : "Play", detail: resume > 0 ? left(entry) : "", progress: resume > 0 ? entry?.progress ?? 0 : 0) { model.playMovie(m) }
-                HStack(spacing: 4) {
+                HStack(alignment: .top, spacing: 4) {
                     let saved = model.isFavourite(m.ref)
                     ActionButton(icon: saved ? "heart.fill" : "heart", label: saved ? "Saved" : "Favourite", on: saved) { model.toggleFavourite(m) }
-                    DownloadAction(item: item, choose: versions.isEmpty ? nil : { choosing = true })
+                    DownloadAction(item: item, size: model.weight(m), choose: versions.isEmpty ? nil : { choosing = true })
                         .confirmationDialog("Which quality do you want?", isPresented: $choosing, titleVisibility: .visible) {
-                            ForEach(versions) { v in Button(v.called) { change(to: v); model.download(self.item(v.movie)) } }
+                            ForEach(versions) { v in Button(called(v)) { change(to: v); model.download(self.item(v.movie)) } }
                         } message: { Text("A lower one is here sooner and takes less room.") }
                     if !versions.isEmpty {
                         Menu {
                             Section("This film in") {
                                 ForEach(versions) { v in
-                                    Button { Knock.chosen(); change(to: v) } label: { if v.id == m.id { Label(v.called, systemImage: "checkmark") } else { Text(v.called) } }
+                                    Button { Knock.chosen(); change(to: v) } label: { if v.id == m.id { Label(called(v), systemImage: "checkmark") } else { Text(called(v)) } }
                                 }
                             }
                         } label: { ActionFace(icon: "rectangle.stack", label: "Quality", word: p.tags.first { $0 == "4K" || $0 == "8K" || $0 == "FHD" || $0 == "HD" || $0 == "SD" } ?? "") }
@@ -443,11 +443,18 @@ struct FilmScreen: View {
             MoreFilms(like: movie)
         }
         .onAppear { model.ensureMovieInfo(movie) }
+        .task(id: m.id) {
+            // Whoever stays on the page a moment may want to know.
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            if !Task.isCancelled { await model.weigh(m) }
+        }
         .task(id: movie.id) {
             guard versions.isEmpty, let all = model.moviesShown.value?.movies else { return }
             let m = movie, found = await Task.detached(priority: .userInitiated) { Versions.of(m, in: all) }.value.filter { !model.isRestricted($0.movie.ref) }
             guard !Task.isCancelled, found.count > 1 else { return }
             versions = found
+            // How big each of them is.
+            for v in found { model.ensureMovieInfo(v.movie) }
             // One that's on the phone already, or on its way.
             if DownloadManager.shared.record(m.ref) == nil, let v = found.first(where: { DownloadManager.shared.record($0.movie.ref) != nil }) { change(to: v) }
         }
@@ -455,6 +462,9 @@ struct FilmScreen: View {
         .onReceive(NotificationCenter.default.publisher(for: .demoTap)) { if $0.object as? String == "choose" { choosing = true } }
         #endif
     }
+
+    /// "4K, 14 GB"
+    private func called(_ v: FilmVersion) -> String { [v.called, Weight.words(model.weight(v.movie))].filter { !$0.isEmpty }.joined(separator: ", ") }
 
     /// The one that was chosen. What the provider doesn't say about it is taken from the one that was opened.
     private var shown: Movie {
@@ -521,22 +531,24 @@ struct DownloadAction: View {
     @ObservedObject private var dl = DownloadManager.shared
     @State private var asking = false
     let item: PlayItem
+    /// How big it is, 0 if that isn't known.
+    var size: Int64 = 0
     /// There's more than one to choose from.
     var choose: (() -> Void)?
     var body: some View {
         let rec = dl.record(item.ref)
         Group {
             if let p = dl.progress[item.ref.key] {
-                ActionButton(icon: "", label: p < 0 ? "Saving" : "\(Int(p * 100))%", progress: p) { dl.cancel(item.ref) }.accessibilityHint("Tap to stop")
+                ActionButton(icon: "", label: p < 0 ? "Saving" : "\(Int(p * 100))%", progress: p, note: Weight.words(size)) { dl.cancel(item.ref) }.accessibilityHint("Tap to stop")
             } else if rec?.isDone == true {
-                ActionButton(icon: "checkmark.circle.fill", label: "Downloaded") { asking = true }
+                ActionButton(icon: "checkmark.circle.fill", label: "Downloaded", note: Weight.words(rec?.bytes ?? 0)) { asking = true }
             } else if rec?.isQueued == true {
                 ActionButton(icon: "clock", label: dl.isHeld ? "After this" : "In the queue") { dl.cancel(item.ref) }
             } else if rec?.waitingForNetwork == true {
                 ActionButton(icon: "pause.circle", label: "Paused") { model.download(item) }
             } else {
                 let failed = rec?.failure.isEmpty == false
-                ActionButton(icon: failed ? "exclamationmark.arrow.circlepath" : "arrow.down.to.line", label: failed ? "Try again" : "Download") { if !failed, let choose { choose() } else { model.download(item) } }
+                ActionButton(icon: failed ? "exclamationmark.arrow.circlepath" : "arrow.down.to.line", label: failed ? "Try again" : "Download", note: Weight.words(size)) { if !failed, let choose { choose() } else { model.download(item) } }
             }
         }
         .confirmationDialog("Delete this download?", isPresented: $asking, titleVisibility: .visible) {
@@ -567,12 +579,20 @@ private struct SeasonDownload: View {
             }
         }
         .confirmationDialog("Download \(season.name)?", isPresented: $asking, titleVisibility: .visible) {
-            Button(left.count == all.count ? "Download \(left.count) episode\(left.count == 1 ? "" : "s")" : "Download the other \(left.count)") { model.download(series, left) }
+            Button((left.count == all.count ? "Download \(left.count) episode\(left.count == 1 ? "" : "s")" : "Download the other \(left.count)") + size(left)) { model.download(series, left) }
             if seasons.count > 1 {
                 let had = Set(dl.records.filter { $0.isDone || $0.failure.isEmpty }.map(\.id)), rest = seasons.flatMap(\.episodes).filter { !had.contains($0.ref.key) }
-                if rest.count > left.count { Button("All \(seasons.count) seasons, \(rest.count) episodes") { model.download(series, rest) } }
+                if rest.count > left.count { Button("All \(seasons.count) seasons, \(rest.count) episodes" + size(rest)) { model.download(series, rest) } }
             }
-        } message: { Text("They come one after another. Make sure there's enough room on this phone.") }
+        } message: { Text(room(left)) }
+    }
+
+    private func bytes(_ list: [Episode]) -> Int64 { Weight.together(list.map(model.weight)) }
+    private func size(_ list: [Episode]) -> String { let n = Weight.words(bytes(list)); return n.isEmpty ? "" : ", \(n)" }
+    private func room(_ list: [Episode]) -> String {
+        let free = DownloadManager.room, need = bytes(list), said = Weight.words(free)
+        if free > 0, need > free { return "There isn't enough room for all of them: \(said) free." }
+        return "They come one after another." + (said.isEmpty ? "" : " \(said) free.")
     }
 }
 
@@ -599,7 +619,7 @@ struct SeriesPage: View {
                     // Its place, so that nothing moves when the episodes are there.
                     BigButton(icon: "play.fill", title: "Play", detail: "Finding the episodes…") {}.disabled(true).opacity(0.5)
                 }
-                HStack(spacing: 4) {
+                HStack(alignment: .top, spacing: 4) {
                     let saved = model.isFavourite(series.ref)
                     ActionButton(icon: saved ? "heart.fill" : "heart", label: saved ? "Saved" : "Favourite", on: saved) { model.toggleFavourite(series) }
                     if !seasons.isEmpty { SeasonDownload(series: series, seasons: seasons, season: seasons[open(seasons)]) }
@@ -704,7 +724,8 @@ private struct EpisodeLine: View {
                         .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(.white.opacity(0.10), lineWidth: 0.8))
                     VStack(alignment: .leading, spacing: 4) {
                         Text("\(episode.number). \(name)").font(.system(size: 15.5, weight: .semibold)).foregroundColor(.white).lineLimit(2)
-                        if episode.durationSecs > 0 { Text("\(max(1, episode.durationSecs / 60)) min").font(.system(size: 12.5)).foregroundColor(Theme.dim) }
+                        let facts = [episode.durationSecs > 0 ? "\(max(1, episode.durationSecs / 60)) min" : "", Weight.words(model.weight(episode))].filter { !$0.isEmpty }
+                        if !facts.isEmpty { Text(facts.joined(separator: ", ")).font(.system(size: 12.5)).monospacedDigit().foregroundColor(Theme.dim) }
                         if !episode.plot.isBlank { Text(episode.plot).font(.system(size: 13)).foregroundColor(Theme.dim).lineSpacing(1.5).lineLimit(wide ? 3 : 2) }
                     }
                     .multilineTextAlignment(.leading)

@@ -629,6 +629,15 @@ do {
     eq([a.genre, a.cast, a.director, a.runtime, a.released, a.ageRating, a.backdrop], ["Sci-Fi, Thriller", "Ava Morgan", "Lena Hart", "2h 4m", "2025-03-14", "PG-13", "https://image.tmdb.org/t/p/original/a.jpg"], "a film")
     eq(of(#"{"genre":"N/A","cast":"null","backdrop_path":[""],"duration":"00:00:00","duration_secs":0,"mpaa_rating":"NR","age":"0","country":"Unknown"}"#), MediaExtras(), "a film nothing is known of")
     eq(of("[]"), MediaExtras(), "no film")
+    func big(_ json: String) -> Int64 { Weight.said(try! J.parse(json)) }
+    eq(big(#"{"bitrate":4022,"duration_secs":7123}"#), 3_581_088_250, "how big a film is, from what comes each second and how long it takes")
+    eq(big(#"{"bitrate":"4022000","duration":"01:58:43"}"#), 3_581_088_250, "said in bits, and in hours")
+    eq(big(#"{"bitrate":0,"duration_secs":3600,"video":{"bit_rate":"3000000"},"audio":{"bit_rate":"192000"}}"#), 1_436_400_000, "said of picture and sound only")
+    eq(big(#"{"duration_secs":3600,"video":{"tags":{"language":"eng","BPS-eng":"15000000"}},"audio":{"tags":{"BPS":"640000"}}}"#), 7_038_000_000, "noted in the file")
+    eq(big(#"{"bitrate":192,"duration_secs":3600,"video":{"bit_rate":"3000000"},"audio":{"bit_rate":"192000"}}"#), 1_436_400_000, "the sound's in place of the whole")
+    for none in [#"{"bitrate":4022}"#, #"{"duration_secs":7123}"#, #"{"bitrate":4022,"duration_secs":0,"duration":"00:00:00"}"#, #"{"bitrate":12,"duration_secs":7123}"#, #"{"bitrate":-5,"duration_secs":7123}"#, #"{"bitrate":"N/A","duration_secs":"7123"}"#, "[]", "{}", #"{"bitrate":9223372036854775807,"duration_secs":7123}"#, #"{"bitrate":4022,"duration_secs":9223372036854775807}"#] { eq(big(none), 0, "nothing is said of its size: \(none)") }
+    for (n, w) in [(0, ""), (900_000, ""), (1_500_000, "2 MB"), (9_400_000, "9 MB"), (14_000_000, "10 MB"), (846_000_000, "850 MB"), (994_000_000, "990 MB"), (996_000_000, "1 GB"), (1_449_000_000, "1.4 GB"), (3_581_088_250, "3.6 GB"), (4_000_000_000, "4 GB"), (9_940_000_000, "9.9 GB"), (9_960_000_000, "10 GB"), (14_300_000_000, "14 GB"), (123_600_000_000, "124 GB")] as [(Int64, String)] { eq(Weight.words(n), w, "\(n) bytes") }
+    eq(Weight.together([]), 0, "none"); eq(Weight.together([2, 4, 6]), 12, "a season"); eq(Weight.together([200, 0, 400, 0]), 1200, "half of it is known"); eq(Weight.together([200, 0, 0]), 0, "too little of it is known")
     for (said, shown) in [("02:04:11", "2h 4m"), ("01:00:00", "1h"), ("00:48:00", "48 min"), ("1:45", "1h 45m"), ("48:30", "48 min"), ("124", "2h 4m"), ("124 min", "2h 4m"), ("90 mins.", "1h 30m"), ("5400", "1h 30m"), ("abc", ""), ("1h 20m", "1h 20m")] {
         eq(of("{\"duration\":\"\(said)\"}").runtime, shown, "how long \(said) is")
     }
@@ -668,7 +677,7 @@ do {
     // Answers with other things in them than there should be, and with pieces missing.
     let odd = ["0", "-1", "1", "9223372036854775807", "-9223372036854775808", "99999999999999999999999", "1e300", "-1e300", "1.5", "null", "true", "\"\"", "\"x\"", "[]", "{}", "[[]]", "\"9223372036854775807\"", "\"-9223372036854775808\"", "\"99999999999999999\"", "\"1e18\"", "\"9223372036854775807:00:00\"", "\"9223372036854775807:00\"", "\"٣:٤\"", "[1,\"2\",null]", "\"\\ud800\"", "\"2024-01-01 20:00:00\""]
     let keys = ["user_info", "auth", "exp_date", "status", "max_connections", "allowed_output_formats", "server_info", "timezone", "stream_id", "series_id", "num", "name", "category_id", "category_ids", "category_name", "stream_icon", "cover", "epg_channel_id", "tv_archive", "tv_archive_duration", "rating", "added", "last_modified", "container_extension", "year",
-                "episodes", "seasons", "season", "season_number", "episode_num", "id", "info", "duration_secs", "duration", "title", "epg_listings", "start_timestamp", "stop_timestamp", "start", "has_archive", "description", "genre", "cast", "backdrop_path", "releasedate", "plot"]
+                "episodes", "seasons", "season", "season_number", "episode_num", "id", "info", "duration_secs", "duration", "title", "epg_listings", "start_timestamp", "stop_timestamp", "start", "has_archive", "description", "genre", "cast", "backdrop_path", "releasedate", "plot", "bitrate", "video", "audio", "tags", "bit_rate", "BPS-eng"]
     func value(_ deep: Int) -> String {
         if deep > 0, dice(3) == 0 { return "[" + (0..<dice(3)).map { _ in value(deep - 1) }.joined(separator: ",") + "]" }
         if deep > 0, dice(2) == 0 { return object(deep - 1) }

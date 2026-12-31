@@ -246,9 +246,12 @@ final class Fetcher: NSObject, URLSessionDataDelegate, @unchecked Sendable {
 
     /// The address leads to another one, and that has to know as well what's wanted.
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(Self.follows(request, after: task.originalRequest))
+    }
+    static func follows(_ request: URLRequest, after first: URLRequest?) -> URLRequest {
         var r = request
-        for h in ["Range", "Accept-Encoding", "User-Agent", "Referer"] { if let v = task.originalRequest?.value(forHTTPHeaderField: h) { r.setValue(v, forHTTPHeaderField: h) } }
-        completionHandler(r)
+        for h in ["Range", "Accept-Encoding", "User-Agent", "Referer"] { if let v = first?.value(forHTTPHeaderField: h) { r.setValue(v, forHTTPHeaderField: h) } }
+        return r
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {

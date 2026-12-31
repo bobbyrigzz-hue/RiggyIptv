@@ -55,6 +55,8 @@ final class RiggyEngine {
         var sound = "", channels = 0, hz = 0
         /// All that has come in so far, and how many seconds of it haven't been played yet.
         var bytes = 0, inStore = 0.0
+        /// How big the whole file is, 0 if that isn't known or there's no end to it.
+        var whole: Int64 = 0
         /// In bits a second: what the stream needs and what comes in, as far as that's known; and that it comes in too slowly.
         var needs = 0.0, comes = 0.0, slow = false
         /// How often it had to stop lately, what of its sound and how many of its pictures came damaged, how many pictures were left
@@ -599,6 +601,7 @@ private final class Session {
             var f = _facts; let clock = ticking()
             if let now { f.inStore = max(0, max(_readTo, _lastVideo, _lastAudio) - now) }
             f.skipped += _leftOut
+            if !live, let io = _io { f.whole = max(0, riggy_io_size(io)) }
             if let s = _flow.speeds(clock: clock) { f.needs = s.needs; f.comes = s.comes; f.slow = _flow.slow(clock: clock) }
             f.stops = _rule.stopped(since: clock)
             return f

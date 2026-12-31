@@ -166,6 +166,8 @@ struct MediaExtras: Hashable {
     var backdrop = ""
     /// YouTube video id or full address of a trailer.
     var trailer = ""
+    /// About how big its file is, 0 if the provider doesn't say (see Weight). Each version of a film has its own.
+    var bytes: Int64 = 0
 
     var trailerUrl: URL? {
         let t = trailer.trimmed
@@ -198,6 +200,7 @@ struct MediaExtras: Hashable {
         // Some give only what comes after the film database's address.
         e.backdrop = wide.hasPrefix("/") && !wide.dropFirst().contains("/") ? "https://image.tmdb.org/t/p/w1280\(wide)" : wide.contains("://") ? wide : ""
         e.trailer = said(info["youtube_trailer"].str).ifBlank(said(info["trailer"].str))
+        e.bytes = Weight.said(info)
         return e
     }
 
@@ -276,6 +279,8 @@ struct Episode: Identifiable, Hashable {
     var plot: String = ""
     var image: String = ""
     var durationSecs: Int = 0
+    /// About how big its file is, 0 if the provider doesn't say.
+    var bytes: Int64 = 0
     var id: String { ref.key }
 }
 

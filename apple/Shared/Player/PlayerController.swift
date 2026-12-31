@@ -1235,6 +1235,7 @@ final class PlayerController: ObservableObject {
     private func reportProgress(final: Bool) {
         guard startedReported, let item = current, !item.isLive else { return }
         lastProgressReport = Date()
+        if let n = riggy.facts?.whole, n > 0 { model?.weighs(item.ref.key, n) }
         model?.onProgress(item, positionMs: positionMs, durationMs: durationMs, final: final)
     }
 

@@ -148,6 +148,8 @@ final class AppModel: ObservableObject {
     @Published var catchupLists: [String: Load<[Programme]>] = [:]
     @Published var movieInfo: [String: Movie] = [:]
     @Published var seriesExtras: [String: MediaExtras] = [:]
+    /// How big films and episodes are, by their key, where a server has said so.
+    @Published private(set) var weights: [String: Int64] = [:]
 
     @Published var player: PlayerRequest? { didSet {
         guard player?.id != oldValue?.id else { return }
@@ -261,6 +263,7 @@ final class AppModel: ObservableObject {
             guard let self, let p = await self.playlists.first(where: { $0.id == ref.playlistId }), p.type == .xtream, let a = try? await self.repo.auth(p, .fresh) else { return nil }
             return (a.maxConnections, a.activeConnections)
         }
+        DownloadManager.shared.onSize = { [weak self] key, bytes in MainActor.assumeIsolated { self?.weighs(key, bytes) } }
         DownloadManager.shared.startNext()
         #endif
     }
@@ -645,6 +648,27 @@ final class AppModel: ObservableObject {
         movieInfo[m.id] = m
         Task { movieInfo[m.id] = await repo.movieDetails(p, m) }
     }
+
+    // MARK: how big something is
+
+    func weighs(_ key: String, _ bytes: Int64) { if bytes > 0, weights[key] != bytes { weights[key] = bytes } }
+    /// In bytes: as its server says, or else about as the provider does; 0 if neither does.
+    func weight(_ m: Movie) -> Int64 { weights[m.id] ?? (movieInfo[m.id] ?? m).extras.bytes }
+    func weight(_ e: Episode) -> Int64 { weights[e.id] ?? e.bytes }
+
+    #if os(iOS)
+    /// For a film whose provider doesn't say: its server is asked. But only while nothing else comes from there and the subscription has a
+    /// connection to spare: with a single one, whoever presses Play next would have to wait until the provider has noticed it's free again.
+    func weigh(_ m: Movie) async {
+        guard weight(m) == 0, player == nil, !DownloadManager.shared.isBusy, connections > 1, DownloadManager.shared.record(m.ref) == nil,
+              let p = playlists.first(where: { $0.id == m.ref.playlistId }), let address = (try? repo.streamUrls(p, m.ref, format: settings.liveFormat))?.first,
+              !address.lowercased().contains(".m3u8"), let url = URL(string: address), url.scheme?.lowercased().hasPrefix("http") == true else { return }
+        var r = URLRequest(url: url)
+        r.setValue(m.ref.userAgent.ifBlank(Http.userAgent), forHTTPHeaderField: "User-Agent")
+        if !m.ref.referrer.isBlank { r.setValue(m.ref.referrer, forHTTPHeaderField: "Referer") }
+        weighs(m.id, await Weigher.ask(r))
+    }
+    #endif
 
     /// The guide: the last one opens at once as long as it still says what's on, and a newer one then replaces it without
     /// anybody noticing.
@@ -1202,11 +1226,26 @@ final class AppModel: ObservableObject {
             guard let p = playlists.first(where: { $0.id == item.ref.playlistId }) else {
                 throw UserFacingError("The playlist for this item was deleted.")
             }
+            let name = "“\(shownFilm(item.title))”", size = weightOf(item), free = DownloadManager.room
+            if size > 0, free > 0, size > free { throw UserFacingError("There isn't enough room: \(name) is \(Weight.words(size)), and there's \(Weight.words(free)) free.") }
             try DownloadManager.shared.start(item, urls: try repo.streamUrls(p, item.ref, format: settings.liveFormat))
-            show(player != nil && oneConnection(item.ref) ? "“\(item.title)” will download when you stop watching." : "Downloading “\(item.title)”. That's fastest while the app is open, and it goes on when you leave.")
+            if player != nil && oneConnection(item.ref) { return show("\(name) will download when you stop watching.") }
+            Task {
+                // How big it is comes with the first of it.
+                for _ in 0..<20 where weightOf(item) == 0 && DownloadManager.shared.isRunning(item.ref) { try? await Task.sleep(nanoseconds: 100_000_000) }
+                guard let r = DownloadManager.shared.record(item.ref), r.failure.isEmpty else { return }
+                let n = Weight.words(weightOf(item))
+                show("Downloading \(name)\(n.isEmpty ? "" : ", \(n)"). That's fastest while the app is open, and it goes on when you leave.")
+            }
         } catch {
             show((error as? UserFacingError)?.message ?? "This video can't be downloaded.", error: true)
         }
+    }
+
+    private func weightOf(_ item: PlayItem) -> Int64 {
+        if let n = weights[item.ref.key] { return n }
+        if item.ref.kind == .movie { return movieInfo[item.ref.key]?.extras.bytes ?? 0 }
+        return seasons[item.parentId]?.value?.lazy.flatMap(\.episodes).first { $0.ref.key == item.ref.key }?.bytes ?? 0
     }
 
     func episodeItem(_ s: Series, _ e: Episode) -> PlayItem {
