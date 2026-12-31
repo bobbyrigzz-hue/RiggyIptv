@@ -8,3 +8,4 @@ get_series 5242 KB 0.6 s
 p 18509 KB 3.0 s
 0 0 KB 0.0 s
 load 198 381 228 | 87.0 diagnosticd, 60.0 apsd, 43.8 diagnosticd, 28.2 duetexpertd, 27.5 provjobd2786265606, 18.0 mobileassetd, 17.2 trustd, 13.2 spindump, 3.6 securityd, 2.8 fseventsd, 2.4 identityservicesd, 2.2 logd, 1.8 cfprefsd, 1.6 Python
+load 71 289 208 | 105.8 diagnosticd, 83.3 diagnosticd, 70.9 amsengagementd, 60.6 apsd, 7.4 sysmond, 6.5 trustd, 3.4 securityd, 2.7 logd, 2.3 identityservicesd, 2.1 launchd, 2.1 cfprefsd, 1.9 Python, 1.5 provjobd2786265606, 1.4 dataaccessd
