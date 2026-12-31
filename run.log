@@ -26,3 +26,5 @@ ok    unlocked, it's there again
 ok    taken out of the list, the iPad doesn't bring it back
 done
 /dev/disk1s1   325Gi   178Gi   130Gi    58%    2.0M  1.4G    0%   /System/Volumes/Data
+calm after 87 s, load 29
+failed: 0
