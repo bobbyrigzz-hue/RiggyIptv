@@ -101,3 +101,5 @@ if [ -f /tmp/release-check.apk ]; then
   key 4 20 20 23; sleep 2; shot 94-release-all-settings; key 4 22 23; sleep 2; shot 95-release-add
   crashed release
 fi
+# It's all right when nothing failed and it never stopped.
+[ $down = 0 ] && ! grep -q "^FAIL" "$OUT/selftest.txt"
