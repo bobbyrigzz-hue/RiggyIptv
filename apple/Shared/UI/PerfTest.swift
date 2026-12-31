@@ -114,6 +114,13 @@ enum PerfTest {
             await steps("  without the bar", with: .hidden)
             await steps("  the bar doesn't look at it", with: .elsewhere)
         }
+        note("--- Where the time goes while the channels fly by")
+        for layout in [AppLayout.modern, .list] {
+            model.settings.layout = layout; model.section = .live; model.lastGroup[.live] = AppModel.all; if layout == .list { await sleep(1); model.within = .live }; await sleep(2)
+            let p = Profile(); p.start()
+            await scroll("  " + layout.label)
+            for l in await Task.detached(operation: { p.stop() }).value { note("      " + l) }
+        }
         if DemoMode.value("-perfOnly") == "rows" { _ = try? await Http.data(server + "/_set?big=0"); note("done"); return }
         for layout in AppLayout.allCases {
             note("--- \(layout.label)")
@@ -244,6 +251,46 @@ enum PerfTest {
 }
 
 extension Notification.Name { static let demoTyping = Notification.Name("demoTyping") }
+
+/// Where the main thread spends its time: it's looked at every few milliseconds, and each function it's in counts once a look.
+final class Profile: @unchecked Sendable {
+    private let lock = NSLock()
+    private var on = false, seen: [[UnsafeMutableRawPointer]] = []
+    func start() {
+        on = true
+        let t = Thread { [self] in
+            while on {
+                var a = [UnsafeMutableRawPointer?](repeating: nil, count: 512)
+                let n = Int(peek(&a, 512))
+                if n > 3 { lock.lock(); seen.append(a.prefix(n).compactMap { $0 }); lock.unlock() }
+                usleep(4000)
+            }
+        }
+        t.qualityOfService = .userInteractive; t.start()
+    }
+    func stop() -> [String] {
+        on = false; usleep(20_000); lock.lock(); defer { lock.unlock() }
+        var names: [UnsafeMutableRawPointer: String] = [:], times: [String: Int] = [:], tops: [String: Int] = [:], busy = 0
+        for st in seen {
+            var of: [String] = []
+            for p in st.dropFirst(2) {
+                if names[p] == nil {
+                    var i = Dl_info(); let ok = dladdr(p, &i) != 0
+                    names[p] = ok ? ((i.dli_fname.map { (String(cString: $0) as NSString).lastPathComponent } ?? "?") + ":" + (i.dli_sname.map { String(cString: $0) } ?? "?")) : "?"
+                }
+                of.append(names[p]!)
+            }
+            // It waits for something to do.
+            if of.prefix(6).contains(where: { $0.contains("__CFRunLoopServiceMachPort") }) { continue }
+            busy += 1
+            for n in Set(of) { times[n, default: 0] += 1 }
+            if let t = of.first { tops[t, default: 0] += 1 }
+        }
+        func share(_ n: Int) -> String { String(format: "%4.1f %%", Double(n) * 100 / Double(max(1, busy))) }
+        return ["looked \(seen.count) times, busy \(busy)"] + times.sorted { $0.value > $1.value }.prefix(230).map { "\(share($0.value)) \($0.key.prefix(230))" }
+            + ["innermost:"] + tops.sorted { $0.value > $1.value }.prefix(25).map { "\(share($0.value)) \($0.key.prefix(160))" }
+    }
+}
 
 /// Measures how long the main thread is busy at a time, from another thread.
 final class MainWatch {

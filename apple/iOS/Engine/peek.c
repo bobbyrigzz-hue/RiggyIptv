@@ -8,10 +8,10 @@
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
-static void *frames[160];
+static void *frames[512];
 static volatile sig_atomic_t count = -1;
 static pthread_t main_thread;
-static void on_signal(int s) { count = backtrace(frames, 160); }
+static void on_signal(int s) { count = backtrace(frames, 512); }
 void peek_start(void) { main_thread = pthread_self(); signal(SIGUSR2, on_signal); }
 int peek(void **out, int max) {
     count = -1;
