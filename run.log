@@ -23,3 +23,29 @@ ok    it waits while the app isn't on the screen
 ok    back after a moment (0.8 s, clock +1501 ms)
 ok    back after a while (3.0 s, clock +1500 ms)
 ok    next channel 1 (2.3 s, clock +1501 ms)
+ok    next channel 2 (2.3 s, clock +1502 ms)
+ok    next channel 3 (2.3 s, clock +1500 ms)
+ok    seven quick presses end on the right channel
+ok    quick channel changes (1.2 s, clock +1501 ms)
+ok    pause holds the picture
+ok    play carries on (0.8 s, clock +2000 ms)
+ok    the channel after it (1.8 s, clock +1501 ms)
+ok    the last channel again (1.8 s, clock +1500 ms)
+ok    it's the one from before
+ok    and back (1.7 s, clock +1499 ms)
+ok    back at the other one
+ok    mini player keeps playing (0.8 s, clock +1500 ms)
+ok    another channel opened from the mini player (2.1 s, clock +1502 ms)
+ok    a new channel opens full screen
+ok    a channel in HEVC (2.2 s, clock +1499 ms)
+      made by the phone, 8 ms each
+ok    the sound of a channel in HEVC: 6.1 s, 0 holes, at most 0.134, 1.99 % that isn't the tone, 0.00 s too late
+ok    a channel in HEVC with ten bits (1.6 s, clock +1461 ms)
+      made by the phone, 8 ms each
+ok    the sound of a channel in HEVC with ten bits: 6.0 s, 0 holes, at most 0.134, 1.99 % that isn't the tone, 0.00 s too late
+ok    a channel in MPEG-2 with MP2 sound (1.6 s, clock +1452 ms)
+      made by the app, 4 ms each
+ok    the sound of a channel in MPEG-2 with MP2 sound: 6.2 s, 0 holes, at most 0.089, 0.10 % that isn't the tone, 0.00 s too late
+ok    a channel in AC-3 sound (2.3 s, clock +1500 ms)
+      made by the app, 5 ms each
+ok    the sound of a channel in AC-3 sound: 6.0 s, 0 holes, at most 0.088, 0.01 % that isn't the tone, 0.00 s too late
