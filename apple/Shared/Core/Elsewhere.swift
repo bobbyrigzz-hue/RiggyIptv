@@ -112,10 +112,10 @@ enum Elsewhere {
         return Midway(by: by, all: out)
     }
 
-    /// What was gone on with on another device since, as it is here. `since`: before that everything was cleared away.
-    static func further(_ all: [Midway], me: String, history: [WatchEntry], playlists: [Playlist], since: Int) -> [WatchEntry] {
+    /// What was gone on with on another device since, as it is here. `since`: before that everything was cleared away. `without`: when one thing was.
+    static func further(_ all: [Midway], me: String, history: [WatchEntry], playlists: [Playlist], since: Int, without: [String: Int] = [:]) -> [WatchEntry] {
         let here = Dictionary(playlists.map { (key($0), $0.id) }) { a, _ in a }
-        var at = Dictionary(history.map { ($0.id, $0.updatedAt) }) { max($0, $1) }, out: [String: WatchEntry] = [:]
+        var at = Dictionary(history.map { ($0.id, $0.updatedAt) }) { max($0, $1) }.merging(without) { max($0, $1) }, out: [String: WatchEntry] = [:]
         for o in all where o.by != me {
             for one in o.all {
                 guard let id = here[one.of], one.entry.updatedAt > since else { continue }

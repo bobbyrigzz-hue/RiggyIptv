@@ -430,6 +430,8 @@ struct AppSettings: Codable, Equatable {
     var offersNot: [String] = []
     /// When what was watched was cleared away (ms): what other devices had before that doesn't come back.
     var historyCleared = 0
+    /// What was taken out of it, one at a time, and when: another device doesn't bring that back either.
+    var historyWithout: [String: Int] = [:]
     /// Salted hash of the parental PIN; empty when no PIN is set.
     var pinHash: String = ""
 }
@@ -474,6 +476,7 @@ extension AppSettings {
         withOthers = (try? c.decodeIfPresent(Bool.self, forKey: .withOthers)) ?? withOthers
         offersNot = (try? c.decodeIfPresent([String].self, forKey: .offersNot)) ?? []
         historyCleared = (try? c.decodeIfPresent(Int.self, forKey: .historyCleared)) ?? 0
+        historyWithout = (try? c.decodeIfPresent([String: Int].self, forKey: .historyWithout)) ?? [:]
         pinHash = try c.decodeIfPresent(String.self, forKey: .pinHash) ?? ""
     }
 }

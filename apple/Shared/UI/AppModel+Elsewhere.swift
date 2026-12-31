@@ -18,13 +18,13 @@ extension AppModel {
             guard let self, !Task.isCancelled else { return }
             // What's in a locked category isn't told to anybody.
             let here = self.playlists, not = Set(self.settings.offersNot), mine = here.compactMap { Offer($0, favourites: self.favourites(in: $0).filter { !self.isUnderLock($0) }, by: Self.me, on: Self.device) }
-            let history = self.history, open = history.filter { !self.isUnderLock($0.ref, parentId: $0.parentId, known: $0.locked) }, since = self.settings.historyCleared
+            let history = self.history, open = history.filter { !self.isUnderLock($0.ref, parentId: $0.parentId, known: $0.locked) }, since = self.settings.historyCleared, without = self.settings.historyWithout
             let found = await Task.detached(priority: .utility) { () -> (offers: [Offer], further: [WatchEntry])? in
                 guard let there = PlaylistCloud.all() else { return nil }
                 Elsewhere.news(mine, there: there, me: Self.me).forEach(PlaylistCloud.put)
                 let all = PlaylistCloud.midway(), now = Elsewhere.midway(open, here, by: Self.me, now: nowMs())
                 if now != all.first(where: { $0.by == Self.me }) ?? Midway(by: Self.me, all: []) { PlaylistCloud.put(now) }
-                return (Elsewhere.offers(there, here: here, me: Self.me, not: not), Elsewhere.further(all, me: Self.me, history: history, playlists: here, since: since))
+                return (Elsewhere.offers(there, here: here, me: Self.me, not: not), Elsewhere.further(all, me: Self.me, history: history, playlists: here, since: since, without: without))
             }.value
             guard let found, !Task.isCancelled else { return }
             if found.offers != self.offers { withAnimation(.easeOut(duration: 0.3)) { self.offers = found.offers } }

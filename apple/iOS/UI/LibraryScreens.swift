@@ -179,6 +179,10 @@ struct RecentScreen: View {
             .padding(.horizontal, 8).padding(.vertical, 8).contentShape(Rectangle())
         }
         .buttonStyle(RowPress())
+        .contextMenu {
+            if live, let c = model.channel(for: e.ref) { ChannelActions(model: model, channel: c, context: [c]) }
+            Button(role: .destructive) { model.forget(e) } label: { Label("Remove from this list", systemImage: "trash") }
+        }
     }
 }
 

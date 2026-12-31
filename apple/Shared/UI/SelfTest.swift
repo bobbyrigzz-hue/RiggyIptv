@@ -480,6 +480,8 @@ enum SelfTest {
             check(!shown() && model.history.contains { $0.ref.key == f.ref.key }, "not before the list has come either"); model.movies = all; model.meetOthers()
             check(await until(10) { !PlaylistCloud.midway().contains { $0.by == AppModel.myName && $0.all.contains { $0.entry.ref.id == f.ref.id } } } != nil, "nor is it told to the iPad")
             model.setLocked(.movie, f.group, false); model.removePin(); await sleep(1); check(shown(), "unlocked, it's there again")
+            if let e = model.history.first(where: { $0.ref.key == f.ref.key }) { model.forget(e) }
+            await sleep(3); check(!shown(), "taken out of the list, the iPad doesn't bring it back")
         }
         model.pretendOther(nil)
     }

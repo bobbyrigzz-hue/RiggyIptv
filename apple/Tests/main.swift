@@ -1651,6 +1651,8 @@ do {
     let got = there([]); eq(got.map(\.id), ["zz|movie|1", "zz|episode|31"], "on the iPad, with its own numbers; and nothing of a playlist it hasn't got"); eq(got[1].parentId, "zz|series|3", "the series too"); eq(got[0].positionMs, 600_000, "from where it was")
     eq(there([e("zz", "1", .movie, now)]).map(\.ref.id), ["31"], "what was watched here since stays"); eq(there([e("zz", "1", .movie, now - day)]).count, 2, "what was watched there since comes"); eq(there(got).count, 0, "once")
     eq(there([], since: now - 7_000).map(\.ref.id), ["1"], "what was cleared away doesn't come back"); eq(there([], me: "phone").count, 0, "nobody is told what they know")
+    func after(_ t: Int) -> [String] { Elsewhere.further([m], me: "pad", history: [], playlists: [pad], since: 0, without: ["zz|movie|1": t]).map(\.ref.id) }
+    eq(after(now), ["31"], "nor does the one thing that was taken out"); eq(after(now - day), ["1", "31"], "unless it was watched again since")
     let long = (0..<40).map { e("a", "\(1000 + $0)", .movie, now - $0 * 1000, image: "http://pictures.example/" + String(repeating: "p", count: 180)) }, few = Elsewhere.midway(long, [phone], by: "phone", now: now)
     check(few.all.count >= 6 && few.all.count <= 12 && (try! JSONEncoder().encode(few)).count <= 3_800, "as many as fit: \(few.all.count)")
 }
