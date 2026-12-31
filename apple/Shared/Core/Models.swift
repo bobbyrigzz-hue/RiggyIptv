@@ -423,6 +423,9 @@ struct AppSettings: Codable, Equatable {
     var landsOf: [String: [String]] = [:]
     /// Playlists for which nobody has to be asked about that any more.
     var landsAsked: [String] = []
+    /// Playlists are offered on the person's other devices, and theirs here (see Elsewhere). And those that aren't wanted on this one.
+    var withOthers = true
+    var offersNot: [String] = []
     /// Salted hash of the parental PIN; empty when no PIN is set.
     var pinHash: String = ""
 }
@@ -464,6 +467,8 @@ extension AppSettings {
         lockAdult = try c.decodeIfPresent(Bool.self, forKey: .lockAdult) ?? lockAdult
         landsOf = (try? c.decodeIfPresent([String: [String]].self, forKey: .landsOf)) ?? [:]
         landsAsked = (try? c.decodeIfPresent([String].self, forKey: .landsAsked)) ?? []
+        withOthers = (try? c.decodeIfPresent(Bool.self, forKey: .withOthers)) ?? withOthers
+        offersNot = (try? c.decodeIfPresent([String].self, forKey: .offersNot)) ?? []
         pinHash = try c.decodeIfPresent(String.self, forKey: .pinHash) ?? ""
     }
 }

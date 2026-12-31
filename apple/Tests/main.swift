@@ -1604,6 +1604,27 @@ do {
     var s = AppSettings(); s.shapeOf["a"] = .old; let back = try! JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s)); check(back == s && (try? JSONDecoder().decode(AppSettings.self, from: Data("{\"shapeOf\":{\"a\":\"round\"}}".utf8)))?.shapeOf.isEmpty == true, "it's kept, and what isn't known is left out")
 }
 
+// MARK: playlists on somebody's other devices
+
+do {
+    func p(_ id: String, _ server: String, _ user: String = "u", _ t: PlaylistType = .xtream) -> Playlist { Playlist(id: id, name: "TV " + id, type: t, source: server, username: t == .xtream ? user : "", password: t == .xtream ? "pw" : "") }
+    func fav(_ p: Playlist, _ id: String, _ k: ContentKind = .live) -> Favourite { Favourite(ref: MediaRef(playlistId: p.id, kind: k, id: id), title: "x") }
+    let a = p("a", "http://one.tv:80"), b = p("b", "http://two.tv/list.m3u", "", .m3uUrl), file = p("c", "file", "", .m3uFile), other = p("z", "http://one.tv:80")
+    let ipad = Offer(a, favourites: [fav(a, "5"), fav(a, "7"), fav(b, "1"), fav(a, "9", .movie)], by: "ipad", on: "iPad")!, link = Offer(b, favourites: [], by: "ipad", on: "iPad")!
+    check(Offer(file, favourites: [], by: "me", on: "iPhone") == nil, "one from a file is only where it is")
+    eq(ipad.playlist?.favourites[.live], ["5", "7"], "its favourites come along, and nobody else's"); eq(ipad.playlist?.password, "pw", "and all it takes")
+    eq(try! JSONDecoder().decode(Offer.self, from: JSONEncoder().encode(ipad)), ipad, "as it's kept"); eq(Offer(a, favourites: [fav(a, "5"), fav(a, "7"), fav(b, "1"), fav(a, "9", .movie)], by: "ipad", on: "iPad"), ipad, "the same again is the same")
+    eq(Elsewhere.offers([ipad, link], here: [], me: "me", not: []).map(\.id), ["a", "b"], "a new device is offered both"); eq(Elsewhere.offers([ipad, link], here: [other], me: "me", not: []).map(\.id), ["b"], "the same login is here already")
+    eq(Elsewhere.offers([ipad, link], here: [], me: "ipad", not: []).count, 0, "nobody is offered what's theirs"); eq(Elsewhere.offers([ipad, link], here: [], me: "me", not: [Elsewhere.key(b)]).map(\.id), ["a"], "not what was waved away")
+    let phone = Offer(other, favourites: [], by: "phone", on: "iPhone")!; eq(Elsewhere.offers([ipad, phone], here: [], me: "me", not: []).count, 1, "the same one from two devices is there once")
+    let mine = Offer(b, favourites: [], by: "me", on: "iPhone")!; eq(Elsewhere.news([mine], there: [], me: "me"), [mine], "others hear of it"); eq(Elsewhere.news([mine], there: [mine], me: "me").count, 0, "once"); eq(Elsewhere.news([mine], there: [link], me: "me").count, 0, "not when another has said it")
+    let more = Offer(b, favourites: [fav(b, "3")], by: "me", on: "iPhone")!; eq(Elsewhere.news([more], there: [mine], me: "me"), [more], "and again when there's something new")
+    eq(Elsewhere.about(Elsewhere.key(a), [ipad, link, phone]).map(\.by), ["ipad", "phone"], "a deleted one is taken back everywhere")
+    let many = (0..<3_000).map { fav(a, "\(100_000 + $0)") }, big = Offer(a, favourites: many, by: "me", on: "iPhone")!
+    check(big.what.utf8.count <= 3_600 && (big.playlist?.favourites[.live]?.count ?? 0) > 300, "as many favourites as fit: \(big.playlist?.favourites[.live]?.count ?? 0) in \(big.what.utf8.count) bytes")
+    var s = AppSettings(); check(s.withOthers, "it's on from the start"); s.withOthers = false; s.offersNot = ["x"]; eq(try! JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s)), s, "and kept")
+}
+
 // MARK: what's on tonight
 
 do {

@@ -194,6 +194,9 @@ struct DemoScreenRunner: ViewModifier {
         // The sheet of the picture before has to be gone first.
         case "scanning": model.section = .playlists; await Self.rest(2); model.sending = AppModel.Sending()
         case "addplaylist": model.section = .playlists; form = true
+        #if os(iOS)
+        case "offers": model.pretendOther(Playlist(id: "pad", name: "Cabin TV", type: .xtream, source: "http://cabin.example:8080", username: "u", password: "p"), favourites: (1...12).map { Favourite(ref: MediaRef(playlistId: "pad", kind: .live, id: "\($0)"), title: "") }); model.section = .playlists; model.meetOthers()
+        #endif
         // How it looks to someone who has just installed it.
         case "welcome": model.playlists = []; model.section = .playlists
         case "vpn": model.section = .vpn
@@ -300,7 +303,7 @@ struct DemoScreenRunner: ViewModifier {
                         model.choosingLands = false; model.checking = false; if model.lands != nil { model.setLands(nil) }
                         model.sending = nil; model.sorting = false; model.channelPage = nil; movie = nil; show = nil; form = false; cats = false; borrowed = false; model.toast = nil; model.section = .home
                         #if os(iOS)
-                        Television.shared.pretend(false)
+                        Television.shared.pretend(false); model.pretendOther(nil); model.offers = []
                         NotificationCenter.default.post(name: UIResponder.keyboardWillHideNotification, object: nil)
                         #endif
                     }

@@ -81,6 +81,8 @@ struct RiggyApp: App {
         }
         .onChange(of: phase) { p in
             if p == .active { model.bringBack(); model.refreshVpn(); model.refreshReminders(); model.freshen() }
+            // Coming, what's on the other devices; going, what's been made a favourite here.
+            if p != .inactive { model.meetOthers() }
             #if os(iOS)
             if p == .active { model.clearWatched() }
             #endif

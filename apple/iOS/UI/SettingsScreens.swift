@@ -354,6 +354,10 @@ struct SettingsScreen: View {
 
     private var yours: some View {
         SettingGroup(title: "On this device") {
+            SettingRow(icon: "laptopcomputer.and.iphone", title: "Offer playlists on my other devices", detail: "A playlist you add here is offered on your other iPhones and iPads, and theirs here. It goes through your iCloud Keychain, which only you can read.") {
+                Toggle("", isOn: Binding(get: { model.settings.withOthers }, set: { model.setWithOthers($0) })).labelsHidden().tint(Theme.accent)
+            }
+            RowLine()
             Button { clearing = "history" } label: { SettingRow(icon: "clock.arrow.circlepath", title: "Clear watch history") { EmptyView() } }.buttonStyle(RowPress())
             RowLine()
             Button { clearing = "favourites" } label: { SettingRow(icon: "heart.slash", title: "Clear favourites") { EmptyView() } }.buttonStyle(RowPress())
@@ -370,7 +374,7 @@ struct SettingsScreen: View {
     private var privacy: some View {
         VStack(alignment: .leading, spacing: 9) {
             Text("Privacy").font(.wide(15, .bold)).foregroundColor(.white).accessibilityAddTraits(.isHeader)
-            Text("There's no account, no analytics, no ads and no tracking. Playlists, logins, favourites and history are stored on this device, encrypted. When you change to a new one they come along with your own backup, and the key to them with your iCloud Keychain.")
+            Text("There's no account, no analytics, no ads and no tracking. Playlists, logins, favourites and history are stored on this device, encrypted. When you change to a new one they come along with your own backup, and the key to them with your iCloud Keychain. That's also how your playlists are offered on your other iPhones and iPads, unless you turn it off. Only you can read what's in there.")
             Text("RiggyIPTV connects only to your provider, the TV guide address you use and, for “Add from another phone” and “Send to your TV”, the ntfy.sh relay, which only ever sees encrypted messages. “Check the connection” fetches a test file from Apple.")
             Text("RiggyIPTV doesn't provide any channels or content.")
         }
@@ -533,6 +537,7 @@ struct PlaylistsScreen: View {
                     }
                     .frame(maxWidth: .infinity)
                     ComingNote()
+                    OffersNote()
                 }
                 ForEach(model.playlists) { p in PlaylistCard(playlist: p) { throwing = p } }
                 NavigationLink { PlaylistForm(editing: nil).screenBackground() } label: {
@@ -542,7 +547,7 @@ struct PlaylistsScreen: View {
                         .overlay { if !model.playlists.isEmpty { RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(Theme.metal, lineWidth: 0.8) } }
                 }
                 .buttonStyle(CardButtonStyle())
-                if !model.playlists.isEmpty { SendPanel() }
+                if !model.playlists.isEmpty { OffersNote(); SendPanel() }
                 PhonePanel()
                 Text("Your logins are stored on this device, encrypted, and come along to your next one with your own backup. RiggyIPTV doesn't provide any channels or content: use playlists from a provider you have the rights to watch.")
                     .font(.system(size: 13)).foregroundColor(Theme.dim).lineSpacing(2).padding(.horizontal, 4)

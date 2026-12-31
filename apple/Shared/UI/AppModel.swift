@@ -136,6 +136,10 @@ final class AppModel: ObservableObject {
     var sifting: [CategoryKind: Task<Void, Never>] = [:]
     /// How many channels there are and from how many countries, while it's worth asking which of them are wanted.
     @Published var manyLands: (channels: Int, lands: Int)?
+    /// Playlists that are on the person's other devices and not here (see Elsewhere), and the one that's being got.
+    @Published var offers: [Offer] = []
+    @Published var taking: String?
+    var othersTask: Task<Void, Never>?
     /// The page where countries are chosen is open.
     @Published var choosingLands = false
     var landsTask: Task<Void, Never>?
@@ -399,6 +403,7 @@ final class AppModel: ObservableObject {
     }
 
     func deletePlaylist(_ p: Playlist) {
+        unsay(p)
         repo.deletePlaylistData(p)
         playlists.removeAll { $0.id == p.id }
         repo.savePlaylists(playlists)
@@ -432,6 +437,9 @@ final class AppModel: ObservableObject {
         // Its guide stays where it was moved to.
         if let i = playlists.firstIndex(where: { $0.id == p.id }) { let moved = playlists[i].guideMinutes; playlists[i] = p; playlists[i].guideMinutes = moved } else { playlists.append(p) }
         repo.savePlaylists(playlists)
+        // Somebody wants it here after all.
+        if p.type != .m3uFile { settings.offersNot.removeAll { $0 == Elsewhere.key(p) }; repo.saveSettings(settings) }
+        meetOthers()
         if activate || activePlaylist == nil {
             settings.activePlaylistId = p.id
             repo.saveSettings(settings)
@@ -925,7 +933,7 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private func importFromPhone(_ r: RemotePlaylist) async {
+    func importFromPhone(_ r: RemotePlaylist, from: String = "your phone") async {
         do {
             let link = r.type == "m3u" ? XtreamUrls.parseGetPhpLink(r.url) : nil
             var built: Playlist
@@ -956,15 +964,15 @@ final class AppModel: ObservableObject {
             upsert(built, activate: first)
             if first {
                 section = .home
-                show("Added \(built.name) from your phone\(with)")
+                show("Added \(built.name) from \(from)\(with)")
             } else if built.id == settings.activePlaylistId {
                 bring(.live); bring(.movie); bring(.series)
-                show("\(built.name) came from your phone again\(with).")
+                show("\(built.name) came from \(from) again\(with).")
             } else {
-                show("Added \(built.name) from your phone\(with). Choose it in Playlists to use it.")
+                show("Added \(built.name) from \(from)\(with). Choose it in Playlists to use it.")
             }
         } catch {
-            show("A playlist sent from a phone couldn't be added: \(message(error, secrets: [r.password, r.username]))", error: true)
+            show("The playlist from \(from) couldn't be added: \(message(error, secrets: [r.password, r.username]))", error: true)
         }
     }
 
@@ -1070,6 +1078,7 @@ final class AppModel: ObservableObject {
 
     func eraseEverything() {
         player = nil
+        unsayAll(); for p in playlists { unsay(p) }
         repo.eraseEverything()
         #if os(iOS)
         Speech.shared.forget(); PhoneSearch.forget()

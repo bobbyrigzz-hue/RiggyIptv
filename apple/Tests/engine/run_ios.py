@@ -212,6 +212,10 @@ def written(u, flag, file, *more, wait=480, keep=False, go=None):
     subprocess.run(["bash", "-c", f"cp '{os.path.dirname(f)}/ffmpeg.log' {out}/ffmpeg.txt 2>/dev/null; cp '{os.path.dirname(f)}/threads.txt' {out}/threads-{int(began)}.txt 2>/dev/null; df -h /tmp | tail -1"])
     if not keep: fresh(u)
     return failed
+def addressed():
+    """A playlist that's got from an address: five of the provider's channels."""
+    os.makedirs("/tmp/media/art", exist_ok=True)
+    open("/tmp/media/art/list.m3u", "w").write("#EXTM3U\n" + "".join(f'#EXTINF:-1 tvg-id="ch{i}" tvg-logo="{base}/art/channel-{i}.png" group-title="Mine",My channel {i}\n{base}/live/u/p/{i}.ts\n' for i in range(1, 6)))
 def pictures(u, name):
     """One whenever the test asks for it."""
     n = []
@@ -265,7 +269,7 @@ def update(u):
     urllib.request.urlopen(base + "/_reset").read()
     # (It's fetched by the app from the pretend provider.)
     os.makedirs("/tmp/media/art", exist_ok=True)
-    open("/tmp/media/art/list.m3u", "w").write("#EXTM3U\n" + "".join(f'#EXTINF:-1 tvg-id="ch{i}" tvg-logo="{base}/art/channel-{i}.png" group-title="Mine",My channel {i}\n{base}/live/u/p/{i}.ts\n' for i in range(1, 6)))
+    addressed()
     # Once with a download that goes on while nobody looks; and once with one that had made way for something else while another waits, and
     # with a provider that doesn't answer when the new one is opened for the first time.
     bad = updated(u, "running")
@@ -370,15 +374,16 @@ def opening(u, name, screen):
             if not os.path.exists(m): print("no opening for", name, run, h)
             shot(u, f"{name}{run}-{h}")
 
-UPRIGHT = ["home", "home2", "tonight", "tonightcard", "live", "dock", "guide", "card", "catchup", "movies", "movie", "movie2", "moviechoice", "show", "schedule", "recordings", "mini", "series", "search", "searching", "found", "favourites", "sorting", "recent", "homeoffline", "downloads", "downloadsopen", "settings", "settings2", "playlists", "addplaylist", "vpn", "player", "playerup", "slow", "filmplayer", "error", "channels", "details", "lips", "checkup", "checkupslow", "checkupfine", "cats", "licences", "news", "settings3", "settings4", "sending", "scanning", "playlists2", "settings5", "next", "next2"]
+UPRIGHT = ["home", "home2", "tonight", "tonightcard", "live", "dock", "guide", "card", "catchup", "movies", "movie", "movie2", "moviechoice", "show", "schedule", "recordings", "mini", "series", "search", "searching", "found", "favourites", "sorting", "recent", "homeoffline", "downloads", "downloadsopen", "settings", "settings2", "playlists", "offers", "addplaylist", "vpn", "player", "playerup", "slow", "filmplayer", "error", "channels", "details", "lips", "checkup", "checkupslow", "checkupfine", "cats", "licences", "news", "settings3", "settings4", "sending", "scanning", "playlists2", "settings5", "next", "next2"]
 SIDEWAYS = ["home-wide", "dock-wide", "live-wide", "slow-wide", "guide-wide", "movies-wide", "movie-wide", "show-wide", "search-wide", "settings-wide", "filmplayer-wide", "details-wide", "lips-wide", "sending-wide", "checkup-wide", "checkupslow-wide"]
 LIST = ["home", "live", "dock", "insidedock", "stage", "inside", "movies", "films", "filmpage", "filmbelow", "look", "looknone", "lookchannels", "typing", "guide", "catchup", "favourites", "downloads", "search", "settings", "settings2", "playlists", "recordings", "mini", "stageerror", "player", "home-wide", "live-wide", "insidedock-wide", "films-wide", "player-wide"]
 failed = 0
-if set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "hls", "simple", "more", "asked", "tape", "television", "remote", "tv", "away", "closed", "update", "moved", "perf", "rows", "touch", "touchfar", "touchmore", "phone", "one", "two", "three", "wide", "box", "list", "films", "opening", "big", "small"}:
+if set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "hls", "simple", "more", "others", "asked", "tape", "television", "remote", "tv", "away", "closed", "update", "moved", "perf", "rows", "touch", "touchfar", "touchmore", "phone", "one", "two", "three", "wide", "box", "list", "films", "opening", "big", "small"}:
     # The tall screens on an ordinary phone, the rest on the largest.
     u = boot(newest("iPhone SE (3rd generation)", "iPhone 16e", "iPhone 17e") if "small" in SETS else newest("iPhone 17 Pro", "iPhone 16 Pro", "iPhone 17") if set(SETS) & {"phone", "one", "two", "three", "big", "list", "remote", "touch", "touchfar", "touchmore"} else newest("iPhone 17 Pro Max", "iPhone 16 Pro Max"))
     if "test" in SETS: failed += written(u, "-selfTest", "selftest.txt")
-    for part in ("damaged", "downloads", "lighter", "following", "hls", "simple", "more", "asked", "tape", "television"):
+    addressed()
+    for part in ("damaged", "downloads", "lighter", "following", "hls", "simple", "more", "others", "asked", "tape", "television"):
         if part in SETS: failed += written(u, "-selfTest", "selftest.txt", "-testOnly", part, go=pictures(u, part))
     if "tv" in SETS: failed += onTv(u)
     if "away" in SETS: failed += away(u)

@@ -444,6 +444,29 @@ enum SelfTest {
         model.section = .home; model.parentalUnlocked = true; model.setLocked(.live, group, false); model.removePin(); await sleep(1)
     }
 
+    /// A playlist that's on another device of the same person is offered here, and what's here is offered there.
+    private static func others(_ model: AppModel) async {
+        guard let here = model.playlists.first else { return check(false, "a playlist") }
+        func said() -> [Offer] { PlaylistCloud.all() ?? [] }
+        model.meetOthers()
+        check(await until(8) { said().contains { $0.by == AppModel.myName && $0.id == here.id } } != nil, "what's here is told to the other devices")
+        var same = here; same.id = "pad0"; model.pretendOther(same); model.meetOthers(); await sleep(2)
+        check(model.offers.isEmpty, "the same login on the iPad isn't offered")
+        model.pretendOther(Playlist(id: "pad", name: "Cabin TV", type: .m3uUrl, source: server! + "/art/list.m3u")); model.section = .playlists; model.meetOthers()
+        check(await until(8) { model.offers.count == 1 } != nil, "another one is: \(model.offers.map { "\($0.playlist?.name ?? "?") on your \($0.on)" })"); await sleep(1); note("GO"); await sleep(3)
+        if let o = model.offers.first { await model.take(o) }
+        guard let new = model.playlists.first(where: { $0.name == "Cabin TV" }) else { return check(false, "one touch, and it's here: \(model.toast?.text ?? "-")") }
+        await sleep(1.5); check(model.offers.isEmpty && model.playlists.count == 2 && model.activePlaylist?.id == here.id, "one touch, and it's here too; what was in use still is")
+        model.selectPlaylist(new); check(await until(12) { model.live.value?.channels.count == 5 } != nil, "its channels: \(model.live.value?.channels.count ?? 0)")
+        model.selectPlaylist(here); _ = await until(20) { (model.live.value?.channels.count ?? 0) > 8 }
+        model.deletePlaylist(new); await sleep(1.5); model.meetOthers(); await sleep(2)
+        check(model.offers.isEmpty && !said().contains { $0.playlist?.name == "Cabin TV" }, "deleted, it isn't offered here or there any more")
+        model.setWithOthers(false); await sleep(1.5); check(!said().contains { $0.by == AppModel.myName }, "turned off, nothing of this device is there")
+        model.setWithOthers(true); check(await until(8) { said().contains { $0.by == AppModel.myName } } != nil, "and on again it is")
+        model.pretendOther(nil); model.section = .home; model.ensureMovies(); model.ensureSeries()
+        _ = await until(20) { model.movies.value != nil && model.series.value != nil && model.epg.value != nil }
+    }
+
     /// The phone's screen is on a television: the picture goes there and comes back, and nothing stops because of it.
     private static func television(_ model: AppModel, _ chans: [Channel], _ films: [Movie]) async {
         let tv = Television.shared
@@ -605,8 +628,9 @@ enum SelfTest {
         if DemoMode.value("-testOnly") == "following" { await following(model); over(); return }
         if DemoMode.value("-testOnly") == "hls" { await inPieces(model, chans); over(); return }
         if DemoMode.value("-testOnly") == "simple" { await simple(model, chans, films); over(); return }
-        if DemoMode.value("-testOnly") == "more" { await sizes(model, films); await lands(model); await asked(model, chans, films); await tape(model, chans); await television(model, chans, films); over(); return }
+        if DemoMode.value("-testOnly") == "more" { await sizes(model, films); await lands(model); await others(model); await asked(model, chans, films); await tape(model, chans); await television(model, chans, films); over(); return }
         if DemoMode.value("-testOnly") == "tape" { await tape(model, chans); over(); return }
+        if DemoMode.value("-testOnly") == "others" { await others(model); over(); return }
         if DemoMode.value("-testOnly") == "asked" { await asked(model, chans, films); over(); return }
         if DemoMode.value("-testOnly") == "television" { await television(model, chans, films); over(); return }
         if DemoMode.value("-testOnly") == "leaving" { await leaving(model, films); over(); return }
