@@ -162,6 +162,19 @@ func look(from: Double, to: Double) -> Seen {
         e.pause(); await sleep(0.2); let held = e.timeMs; await sleep(1); check(e.timeMs == held, "pause holds"); e.play(); await sleep(1); check(e.timeMs > held + 700, "and goes on")
         e.rate = 1.5; await sleep(0.3); let a = e.timeMs, t0 = hostNow(); await sleep(4); let quick = Double(e.timeMs - a) / 1000 / (hostNow() - t0); check(abs(quick - 1.5) < 0.05, "one and a half times as fast (\(quick))"); e.rate = 1
     }
+    // Skips at any moment, also before it has begun, and one after the other: it always arrives.
+    if wanted("skips at any moment") {
+        var x: UInt64 = 0x5DEE_CE66_D1CE_4E5B, late: [String] = [], longest = 0.0
+        func r(_ n: Int) -> Int { x ^= x << 13; x ^= x >> 7; x ^= x << 17; return Int(x % UInt64(n)) }
+        for n in 0..<40 {
+            let path = ["/movie/u/p/101.mkv", "/movie/u/p/100.mp4", "/movie/u/p/930.mkv", "file:///movie.mkv"][r(4)]; var did = [path], to = 0
+            open(e, path, live: false)
+            for _ in 0...r(3) { let wait = [0, 0.02, 0.1, 0.3, 0.8, 1.6, 2.6][r(7)]; await sleep(wait); to = (5 + r(560)) * 1000; e.seek(toMs: to); did.append("\(wait): \(to / 1000)") }
+            let from = hostNow(), t = await until(15) { e.isPlaying && !e.isBuffering && abs(e.timeMs - to) < 6_000 }; await sleep(0.7)
+            longest = max(longest, t ?? 15); if t == nil || !e.isPlaying || abs(e.timeMs - to) > 7_000 { late.append("\(n): \(did.joined(separator: ", ")) → \(e.timeMs) after \(String(format: "%.1f", hostNow() - from)), \(e.state), \(e.isBuffering)") }
+        }
+        check(late.isEmpty, String(format: "skips at any moment: forty films, the longest took %.1f s \(late)", longest))
+    }
     // Somebody was in the middle of it: it begins there, and nothing of its beginning is seen, or heard.
     for (path, name) in [("/movie/u/p/101.mkv", "MKV"), ("/movie/u/p/100.mp4", "MP4"), ("/movie/u/p/930.mkv", "HEVC"), ("file:///movie.mkv", "from the phone"), ("file:///catchup.ts", "a recording"), ("/hls/catchup/film.m3u8", "HLS")] where wanted("a film goes on") {
         for to in [300_000, 510_000] {
@@ -486,7 +499,8 @@ func look(from: Double, to: Double) -> Seen {
     opens()
     while hostNow() < end {
         steps += 1
-        switch r(20) {
+        switch r(21) {
+        case 20: let (b, s) = (r(2) == 0, r(2) == 0); did.append(b ? "locked, \(s ? "seen" : "dark")" : "opened"); e.setAway(b, seen: s); if b, r(2) == 0 { VTDecompressionSession.endAll() }
         case 19:
             let m: [VTDecompressionSession.Manner] = [.init(), .init(), .init(silent: true), .init(silent: true, blocks: true, back: false), .init(gone: true), .init(lenient: true), .init(dies: true), .init(mild: true), .init(mild: true, grey: true), .init(strange: true), .init(cost: 0.03)]
             VTDecompressionSession.manner = m[r(m.count)]; if r(2) == 0 { PhoneDecoder.fresh() }; did.append("decoder \(VTDecompressionSession.manner)")
@@ -508,7 +522,7 @@ func look(from: Double, to: Double) -> Seen {
         await sleep([0, 0.01, 0.05, 0.2, 0.7, 2.5][r(6)])
         if did.count > 40 { did.removeFirst(did.count - 40) }
     }
-    set("limit=1&lose=0&spoil=0&recount=0&line=0&parts=0&hold=0&livedrop=0"); RiggyEngine.toll = 0; VTDecompressionSession.manner = .init(); RiggyEngine.asPhone = false; e.setBackgrounded(false); e.rate = 1; e.evens = false; e.later = 0; e.close = false; e.speaks = ""
+    set("limit=1&lose=0&spoil=0&recount=0&line=0&parts=0&hold=0&livedrop=0"); RiggyEngine.toll = 0; VTDecompressionSession.manner = .init(); RiggyEngine.asPhone = false; e.setBackgrounded(false); e.setAway(false); e.rate = 1; e.evens = false; e.later = 0; e.close = false; e.speaks = ""
     e.stop(); await sleep(1.5); SoundTap.shared.listen(true); open(e, "/movie/u/p/101.mkv", live: false)
     let t = await until(25) { e.isPlaying }, a = hostNow(); await sleep(5)
     let seen = look(from: a, to: hostNow()), h = SoundTap.shared.heard(tone: 660); SoundTap.shared.listen(false)

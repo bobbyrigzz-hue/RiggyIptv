@@ -137,9 +137,17 @@ def rotate():
     subprocess.run(["open", "-a", "Simulator"]); time.sleep(12)
     r = subprocess.run(["osascript", "-e", 'tell application "Simulator" to activate', "-e", "delay 2", "-e", 'tell application "System Events" to key code 123 using command down'], capture_output=True, text=True, timeout=60)
     print("turned", r.returncode, r.stderr.strip(), flush=True); time.sleep(5)
+def windows():
+    """The program that shows the simulated devices. (With Xcode 27 there's none of that name.)"""
+    if subprocess.run(["open", "-a", "Simulator"], capture_output=True).returncode == 0: time.sleep(8); return "Simulator"
+    dev = subprocess.run(["xcode-select", "-p"], capture_output=True, text=True).stdout.strip()
+    for d in (dev + "/Applications", dev + "/../Applications", dev + "/../SharedFrameworks", "/Applications"): print(d, os.listdir(d) if os.path.isdir(d) else "isn't there", flush=True)
+    print(subprocess.run(["mdfind", "kMDItemContentType == 'com.apple.application-bundle' && (kMDItemCFBundleIdentifier == 'com.apple.iphonesimulator' || kMDItemDisplayName == '*Simulator*'c || kMDItemDisplayName == '*Device*'c)"], capture_output=True, text=True, timeout=60).stdout, flush=True)
+    print(subprocess.run(["xcrun", "simctl", "help"], capture_output=True, text=True).stderr[-6000:], subprocess.run(["xcrun", "simctl", "io"], capture_output=True, text=True).stderr[-3000:], flush=True)
+    return ""
 def television(u, on=True):
     """A television on the simulated phone's line: Simulator's menu "I/O", "External Displays". Whether that worked."""
-    subprocess.run(["open", "-a", "Simulator"]); time.sleep(8)
+    if not windows(): return False
     menu = 'menu 1 of menu item "External Displays" of menu 1 of menu bar item "I/O" of menu bar 1'
     def ask(what): return subprocess.run(["osascript", "-e", 'tell application "Simulator" to activate', "-e", "delay 1", "-e", f'tell application "System Events" to tell process "Simulator" to {what}'], capture_output=True, text=True, timeout=90)
     r = ask(f"get name of every menu item of {menu}"); names = [n.strip() for n in r.stdout.split(",")]
