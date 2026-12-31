@@ -241,3 +241,119 @@ ok    a damaged channel in HEVC, fifty in a second: 15.8 s of pictures went by i
       22.07 the phone didn't show 10 of 286 pictures
       22.47 sparing at 13.76, 0.03 behind
       22.52 make at 14.02, -0.18 behind
+load 435 358 275 | 91.6 mediaanalysisd, 64.3 RiggyIPTV, 50.6 backboardd, 35.7 diagnosticd, 30.5 SimMetalHost, 15.8 diagnosticd, 15.0 SimRenderServer, 14.7 apsd, 6.8 notifyd, 3.7 coreaudiod, 1.5 trustd, 1.2   1.2 (WeatherWidget), 0.7 cfprefsd, 0.6 MediaRemoteUI
+ok    a damaged channel in HEVC, with something else in it (3.2 s, clock +2001 ms)
+ok    a damaged channel in HEVC, with something else in it: 19.4 s of pictures went by in 21, never the same for longer than 2.3 s, made by the app, 3 damaged, 117 left out, 0 shown in grey, 3 new decoders, 2 stops, 7 pieces of sound damaged, at most 0.134 loud
+      0.50 closed
+      2.24 open: MPEG-TS; 1280 × 720, 25 pictures a second, HEVC; AAC mono, 44.1 kHz
+      2.24 begin at 0.00, -1.00 behind, a key
+      2.24 make at 0.16, -1.00 behind
+      2.32 begins after 0.1 s, with 2.8 s of picture and 2.7 s of sound
+      8.40 the phone's decoder doesn't answer any more: it has [100, 101, 102, 103], damaged [], 0 wait, its thread is free, 1 were left behind
+      8.41 skip at 4.12, 1.88 behind
+      8.41 renew(byPhone: true) at 6.00, 0.01 behind, a key
+      8.41 a new decoder, the phone's
+      8.41 skip at 5.96, 0.05 behind
+      8.41 sparing at 6.16, -0.15 behind
+      8.41 make at 6.32, -0.31 behind
+      9.94 stops: 0.2 s of picture and 0.1 s of sound left, 0.2 s read
+      10.41 goes on after 0.5 s, with 1.2 s of picture and 1.2 s of sound
+      10.90 in 10 s: 1.6 Mbit/s, 1.3 s in store, damaged: 5 pieces of sound, 1 picture, 48 left out, 1 new decoders, 20.9 ms each
+      13.03 the phone's decoder doesn't answer any more: it has [48, 49, 50, 51], damaged [], 0 wait, its thread is free, 2 were left behind
+      13.03 skip at 8.12, 2.02 behind
+      13.03 renew(byPhone: true) at 10.00, 0.14 behind, a key
+      13.03 a new decoder, the phone's
+      13.03 skip at 9.96, 0.18 behind
+      13.03 sparing at 10.16, -0.02 behind
+      13.03 make at 10.32, -0.18 behind
+      13.07 sparing at 10.24, -0.06 behind
+      13.08 make at 10.48, -0.28 behind
+      19.32 stops: -1.3 s of picture and 0.1 s of sound left, 0.2 s read, 1.6 of the 1.7 Mbit/s it needs
+      19.87 the phone's decoder doesn't answer any more: it has [124, 125, 126, 127], damaged [], 0 wait, its thread is free, 3 were left behind
+      19.87 skip at 15.24, 1.05 behind
+      19.87 renew(byPhone: false) at 16.00, 0.29 behind, a key
+      19.87 a new decoder, the app's own
+      19.87 skip at 15.96, 0.33 behind
+      19.87 sparing at 16.16, 0.13 behind
+      19.94 make at 16.48, -0.19 behind
+      20.87 goes on after 1.7 s, with 5.1 s of picture and 5.0 s of sound
+      22.73 in 12 s: 1.7 Mbit/s, 3.2 s in store, damaged: 2 pieces of sound, 2 pictures, 69 left out, 2 new decoders, 13.2 ms each
+ok    a damaged channel in E-AC-3 sound (1.7 s, clock +1483 ms)
+ok    a damaged channel in E-AC-3 sound: 17.3 s of pictures went by in 21, never the same for longer than 1.5 s, made by the app, 0 damaged, 0 left out, 0 shown in grey, 0 new decoders, 3 stops, 13 pieces of sound damaged, at most 0.107 loud
+      0.24 closed
+      1.35 open: MPEG-TS; 1280 × 720, 25 pictures a second, H.264; Dolby Digital Plus mono, 44.1 kHz
+      1.35 begin at 0.00, -1.00 behind, a key
+      1.47 make at 0.04, -1.00 behind
+      1.56 begins after 0.2 s, with 2.7 s of picture and 2.6 s of sound
+      4.24 stops: 0.1 s of picture and 0.1 s of sound left, 0.1 s read
+      5.40 goes on after 1.2 s, with 3.1 s of picture and 3.1 s of sound
+      8.48 stops: 0.1 s of picture and 0.1 s of sound left, 0.1 s read
+      10.84 in 10 s: 1.2 Mbit/s, 1.1 s in store, 1.2 of the 1.8 Mbit/s it needs, damaged: 5 pieces of sound, 13.0 ms each
+      10.84 goes on after 2.4 s, with 2.5 s of picture and 2.5 s of sound
+      21.84 in 11 s: 1.8 Mbit/s, 2.2 s in store, 1.6 of the 1.7 Mbit/s it needs, damaged: 6 pieces of sound, 7.9 ms each
+      24.35 sparing at 19.12, 0.01 behind
+      24.41 make at 19.36, -0.17 behind
+      24.54 stops: 0.1 s of picture and 0.1 s of sound left, 0.1 s read, 1.4 of the 1.7 Mbit/s it needs
+      slow: provider said busy 44 times so far, 35 connections
+ok    a channel as loud as it's sent (4.7 s, clock +2000 ms)
+ok    it goes on with even volume (3.4 s, clock +1500 ms)
+ok    even volume: -21.8 LUFS becomes -20.0
+ok    even volume is kept
+      slow: provider said busy 46 times so far, 36 connections
+ok    the next channel (6.3 s, clock +1920 ms)
+ok    and that one again (3.4 s, clock +1499 ms)
+ok    it's remembered how loud that one is: 1.23
+ok    and without it (0.9 s, clock +1384 ms)
+ok    as it's sent again: -21.8
+ok    details of a channel: 1280 × 720, 25 pictures a second, H.264; AAC mono, 44.1 kHz; MPEG-TS; 3266 KB; 5 s; false
+load 450 389 299 | 87.5 mediaanalysisd, 76.7 RiggyIPTV, 63.5 diagnosticd, 38.9 backboardd, 29.9 SimMetalHost, 18.1 apsd, 17.0 diagnosticd, 16.3 SpringBoard, 15.1 SimRenderServer, 13.3  13.3 (managedappdistri), 11.6 runningboardd, 11.1  11.1 (xpcproxy_sim), 7.4 chronod, 4.8 notifyd
+      slow: provider said busy 46 times so far, 38 connections
+ok    an ordinary channel after that (4.6 s, clock +1611 ms)
+ok    a channel with drops starts (2.6 s, clock +1501 ms)
+ok    dropping channel never shows an error
+FAIL  dropping channel still plays (2.4 s, clock +5542 ms, LATE, then +460 ms)   [thrown 1 woken 1 pos 23895 len 0 playing true buffering false alt true engine playing error - ]
+      slow: provider said busy 49 times so far, 44 connections
+ok    MP4 film starts (10.9 s, clock +478 ms, LATE, then +2629 ms)
+ok    the sound of MP4 film: 8.6 s, 0 holes, at most 0.130, 2.33 % that isn't the tone, 0.00 s too late
+      slow: provider said busy 49 times so far, 45 connections
+ok    MKV film starts (4.9 s, clock +1501 ms)
+ok    the sound of MKV film: 7.3 s, 0 holes, at most 0.144, 2.21 % that isn't the tone, 0.00 s too late
+      slow: provider said busy 52 times so far, 48 connections
+ok    next film straight away starts (7.0 s, clock +1242 ms)
+ok    MKV film again (3.5 s, clock +1496 ms)
+ok    film length known (900023)
+FAIL  forward 30   [thrown 1 woken 1 pos 31939 len 900023 playing false buffering true alt true engine playing error - ]
+ok    forward 30 landed (1939 → 31939)
+ok    back 10 (3.4 s, clock +1499 ms)
+ok    back 10 landed (31939 → 23748)
+load 467 419 325 | 92.3 mediaanalysisd, 82.2 RiggyIPTV, 50.0 diagnosticd, 30.7 backboardd, 27.3 diagnosticd, 17.6 apsd, 15.9 SimMetalHost, 11.6 SimRenderServer, 6.2 notifyd, 5.4 storagekitd, 3.5 coreaudiod, 1.4 cfprefsd, 1.0 trustd, 0.8 securityd
+      slow: provider said busy 52 times so far, 53 connections
+ok    four quick skips (4.3 s, clock +2005 ms)
+ok    four quick skips landed (23748 → 146135)
+      slow: provider said busy 53 times so far, 54 connections
+ok    drag to 80% (8.8 s, clock +0 ms, LATE, then +2999 ms)
+ok    drag landed (726180)
+      slow: provider said busy 53 times so far, 55 connections
+ok    drag near the end (6.2 s, clock +1994 ms)
+ok    drag back to the start (1.2 s, clock +1495 ms)
+ok    subtitles listed
+ok    subtitles show
+ok    the sound later than the picture (1.0 s, clock +1436 ms)
+ok    the sound is 400 ms later (0.40000000000000036)
+ok    only for this film
+ok    and sooner (0.8 s, clock +1500 ms)
+ok    250 ms sooner (-0.25)
+ok    for everything
+ok    the sound doesn't break
+ok    as it comes again (0.8 s, clock +2000 ms)
+      slow: provider said busy 53 times so far, 58 connections
+ok    film on a connection that keeps dropping (14.0 s, clock +0 ms, LATE, then +3002 ms)
+ok    still no error
+ok    the last seconds of a film (1.3 s, clock +1502 ms)
+ok    a film that's over closes the player
+      slow: provider said busy 57 times so far, 63 connections
+ok    an episode from Continue watching (7.8 s, clock +274 ms, LATE, then +3001 ms)
+ok    the other episodes are around it (7 of 7)
+      slow: provider said busy 60 times so far, 66 connections
+ok    the next episode (7.7 s, clock +1400 ms)
+ok    it's the right one
