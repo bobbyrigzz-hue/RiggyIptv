@@ -462,3 +462,10 @@ ok    a playlist arrives at the TV as it was
 ok    and its favourites ([RiggyIPTV.ContentKind.live: ["3"], RiggyIPTV.ContentKind.movie: ["101"]])
 ok    favourites come along: Test TV came from your phone again, with its 2 favourites.
 ok    a link to a TV opens the page for sending
+ok    a film is found by its name
+ok    nothing is found where nothing is
+ok    an empty search shows everything
+ok    another page starts with everything
+      late 2 times: the Mac had too much to do
+done
+/dev/disk1s1   325Gi   189Gi   117Gi    62%    2.0M  1.2G    0%   /System/Volumes/Data
