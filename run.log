@@ -6,3 +6,11 @@ load 168 379 243 | 81.9 diagnosticd, 43.4 nsurlsessiond, 41.4 diagnosticd, 40.1 
 load 59 289 222 | 44.9 diagnosticd, 25.0 apsd, 20.7 diagnosticd, 1.7 trustd, 1.2 Python, 1.1 logd, 1.0 securityd, 0.8 SpringBoard, 0.8 dataaccessd, 0.7 remindd, 0.6 cfprefsd, 0.5 MobileCal, 0.5 adprivacyd, 0.5 identityservicesd
 load 48 220 202 | 225.5 mediaanalysisd, 41.8 diagnosticd, 27.1 apsd, 20.6 diagnosticd, 4.4 pairedsyncd, 3.5 logd, 3.1 CategoriesService, 2.9 searchd, 2.7 trustd, 2.4 Runner.Worker, 2.0 STExtractionService.privileg, 1.6 securityd, 1.1 identityservicesd, 1.0 cfprefsd
 load 114 198 195 | 196.0 mediaanalysisd, 57.3 diagnosticd, 37.7 apsd, 30.4 diagnosticd, 13.8  13.8 xpcproxy_sim, 8.5 networkserviceproxy, 3.5 STExtractionService.privileg, 3.2 trustd, 2.2 knowledgeconstructiond, 1.9 Python, 1.9 securityd, 1.6 identityservicesd, 1.3 logd, 1.2 cfprefsd
+calm after 484 s, load 99
+engine: riggy
+ok    lists are saved
+ok    saved lists open the same as the provider's
+ok    saved categories match
+ok    a capital H in the address is put right
+      slow: provider said busy 0 times so far, 1 connections
+ok    an address with a capital H plays in our engine (4.8 s, clock +1498 ms)
