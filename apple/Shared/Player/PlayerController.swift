@@ -706,6 +706,23 @@ final class PlayerController: ObservableObject {
         reopen(after: 0.35, seekTo: 0)
     }
 
+    /// Only Apple's player can send a picture to a TV, and only what it plays itself: HLS, and films in MP4.
+    var fitsAirPlay: Bool {
+        #if os(iOS)
+        return usingAlt && startedReported && error == nil && candidates.indices.contains(candidateIndex) && !avRejected.contains(candidateIndex) && URL(string: candidates[candidateIndex]).map(Self.avCanPlay) == true
+        #else
+        return false
+        #endif
+    }
+    /// It goes on there from the same place, and the button for AirPlay is where this one was.
+    func forAirPlay() {
+        guard fitsAirPlay else { return }
+        altBypass = true
+        buffering = true
+        notice = "Tap AirPlay again to choose your TV"
+        reopen(after: 0.5, seekTo: isLive || isCatchup ? 0 : positionMs)
+    }
+
     /// Opens the current address again after a short pause, which also gathers quick taps into one request.
     private func reopen(after delay: Double, seekTo ms: Int) {
         loadTask?.cancel()

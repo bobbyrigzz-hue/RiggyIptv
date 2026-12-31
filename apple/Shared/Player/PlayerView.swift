@@ -521,7 +521,9 @@ struct PlayerView: View {
                     .accessibilityElement(children: .combine).accessibilityLabel("Stops at \(Fmt.clock(Int(s.timeIntervalSince1970 * 1000), use24h: model.settings.use24h))")
             }
             HStack(spacing: 0) {
-                if c.usingAV { AirPlayButton().frame(width: 44, height: 44).accessibilityLabel("AirPlay") }
+                if c.usingAV { AirPlayButton().frame(width: 44, height: 44).accessibilityLabel("AirPlay") } else if c.fitsAirPlay {
+                    Button { Knock.light(); c.forAirPlay() } label: { topIcon("airplayvideo") }.buttonStyle(.plain).accessibilityLabel("AirPlay")
+                }
                 if (c.usingAV || (c.usingAlt && c.altKind == .riggy)) && c.pip.possible {
                     Button { Knock.light(); c.pip.start() } label: { topIcon("pip.enter") }.buttonStyle(.plain).accessibilityLabel("Picture in picture")
                 }

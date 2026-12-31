@@ -294,6 +294,17 @@ enum SelfTest {
         let on = await until(25) { player?.usingAV == true && player?.playing == true && (player?.positionMs ?? 0) > 0 }, a = player?.positionMs ?? 0; await sleep(3); let went = (player?.positionMs ?? 0) - a
         check(on != nil && went > 1500 && went < 4500, "HLS: Apple's player plays it as well (\(String(format: "%.1f", on ?? -1)) s, clock +\(went) ms, \(player?.errorDetail ?? ""))")
         await look(); model.playerMini = true; await sleep(1); await look(); model.playerMini = false
+        // For AirPlay it takes over in the middle of a film, and goes on where it was.
+        model.setPlayerEngine(.riggy)
+        if let f = model.movies.value?.movies.first(where: { $0.ref.ext == "mp4" }), let mkv = model.movies.value?.movies.first(where: { $0.ref.ext == "mkv" }) {
+            model.playMovie(mkv); await moving("a film in MKV"); check(player?.fitsAirPlay == false, "that's nothing for AirPlay")
+            model.playMovie(f); await moving("a film in MP4"); player?.seek(toFraction: 0.4); await moving("skip in it")
+            let was = player?.positionMs ?? 0; check(player?.fitsAirPlay == true, "that can go to a TV"); player?.forAirPlay()
+            let on = await until(25) { player?.usingAV == true && player?.playing == true && player?.buffering == false }; await sleep(2); let a = player?.positionMs ?? 0; await sleep(3); let went = (player?.positionMs ?? 0) - a
+            check(on != nil && went > 1500 && went < 4500 && abs(a - was) < 9_000 && player?.fitsAirPlay == false, "for AirPlay it goes on in Apple's player: from \(was / 1000) to \(a / 1000) s, clock +\(went) ms"); await look()
+            model.playMovie(mkv); await moving("the next film is ours again")
+        }
+        model.setPlayerEngine(.standard)
         // And what neither it nor ours is asked for: VLC.
         model.playChannel(chans[1], context: chans)
         func byVlc() -> Bool { player?.usingAlt == false && player?.usingAV == false && player?.playing == true && player?.buffering == false && player?.error == nil }

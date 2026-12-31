@@ -32,7 +32,7 @@ RiggyIPTV has been redesigned from top to bottom.
 - Continue watching has the next episode of each series ready, and says when a new one has come out
 - Details of the picture and sound, in the player's menu
 - Channel changes and skipping are steadier: the app waits exactly as long as your provider needs, and no longer
-- Channels on https servers play
+- Channels on https servers play, and links to HLS streams start at once, in the best quality your connection can carry
 - 4K channels play on when a piece of them is lost on its way, instead of stopping
 - 4K, Full HD or HD: when your provider has a channel or a film in more than one quality, change it with a tap. If a channel comes in too slowly, a lighter one is offered
 - Any channel goes on at once after a gap

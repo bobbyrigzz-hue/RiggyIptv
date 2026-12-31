@@ -66,8 +66,17 @@ def calm(most):
         time.sleep(5)
         if time.time() - told > 90: told = time.time(); busy()
     print("calm after", round(time.time() - t), "s, load", round(os.getloadavg()[0]), flush=True)
-def shot(u, name): sh("xcrun", "simctl", "io", u, "screenshot", os.path.join(out, name + ".png"), check=False)
-def launch(u, *a): return sh("xcrun", "simctl", "launch", "--terminate-running-process", u, ID, *a)
+def shot(u, name):
+    try: subprocess.run(["xcrun", "simctl", "io", u, "screenshot", os.path.join(out, name + ".png")], capture_output=True, timeout=120)
+    except subprocess.TimeoutExpired: print("no picture of", name, flush=True)
+def launch(u, *a):
+    # Now and then a simulated phone doesn't answer any more. It's tried again then, instead of waiting for as long as the job may take.
+    for _ in range(4):
+        try: r = subprocess.run(["xcrun", "simctl", "launch", "--terminate-running-process", u, ID, *a], capture_output=True, text=True, timeout=150)
+        except subprocess.TimeoutExpired: print("the phone doesn't answer", flush=True); busy(); continue
+        if r.returncode == 0: return r.stdout
+        print("launch", r.returncode, r.stderr.strip()[-300:], flush=True); time.sleep(5)
+    print("FAIL  the app can't be started", flush=True); sys.exit(1)
 def warm(u):
     """A first start is slow."""
     launch(u, "-demoServer", base, "-demoScreen", "home"); time.sleep(25); calm(240)
