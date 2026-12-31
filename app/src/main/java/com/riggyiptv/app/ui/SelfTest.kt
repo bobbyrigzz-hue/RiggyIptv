@@ -409,6 +409,12 @@ object SelfTest {
         check(until(5_000) { vm.channelsIn(AppViewModel.ALL).size == whole - gone && vm.liveShelves?.groups?.none { it in some } == true } && gone > 0, "hidden categories are gone everywhere ($gone of $whole channels)")
         vm.hide(Section.LIVE, vm.liveShelves!!.groups, true); check(until(5_000) { vm.live is Load.Ready && vm.channelsIn(AppViewModel.ALL).isEmpty() }, "all of them can be hidden")
         vm.hide(Section.LIVE, vm.hiddenIn(Section.LIVE), false); check(until(5_000) { vm.channelsIn(AppViewModel.ALL).size == whole }, "and shown again")
+        // Only some countries: these categories don't say where they're from, so all of them are "everything else"
+        val loved = vm.channelsIn(AppViewModel.ALL).first().also { if (vm.favourites.none { f -> f.ref.key == it.ref.key }) vm.toggleFavourite(it) }
+        vm.chooseLands(listOf("GB")); check(until(5_000) { vm.live is Load.Ready && vm.channelsIn(AppViewModel.ALL).isEmpty() && vm.movies is Load.Ready && vm.moviesIn(AppViewModel.ALL).isEmpty() }, "a country this playlist has nothing from")
+        check(vm.channelsIn(AppViewModel.FAVOURITES).any { it.ref.key == loved.ref.key } && vm.channelByRef(loved.ref) != null, "favourites stay, wherever they're from")
+        vm.chooseLands(listOf("GB", "")); check(until(5_000) { vm.channelsIn(AppViewModel.ALL).size == whole && vm.moviesIn(AppViewModel.ALL).isNotEmpty() }, "with everything else beside it")
+        vm.chooseLands(null); check(until(5_000) { vm.channelsIn(AppViewModel.ALL).size == whole } && vm.lands == null, "and all of them again")
         vm.choosePin("4711"); check(!vm.unlocked && !vm.unlock("4712") && !vm.unlocked && vm.unlock("4711") && vm.unlocked, "only the PIN opens what's hidden")
         vm.lockAgain(); repeat(5) { vm.unlock("0000") }; check(!vm.unlock("4711") && vm.pinWait() > 20_000, "after five wrong ones there's a pause"); vm.removePin(); check(vm.pin == null, "the PIN is gone again")
 

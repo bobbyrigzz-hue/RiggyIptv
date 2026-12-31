@@ -209,7 +209,10 @@ data class AppSettings(
     val wordsBoxed: Boolean = false,
     val picture: PictureSize = PictureSize.WHOLE,
     /** The playlists whose favourite channels were put in an order of their own; in all others they're as the provider has them. */
-    val ownOrder: Set<String> = emptySet()
+    val ownOrder: Set<String> = emptySet(),
+    /** The countries that are shown of a playlist (see Lands.kt); all of them where nothing was chosen. And the playlists that were asked about. */
+    val landsOf: Map<String, List<String>> = emptyMap(),
+    val landsAsked: Set<String> = emptySet()
 )
 
 /** "el" is "Greek"; what isn't known stays as it is. */

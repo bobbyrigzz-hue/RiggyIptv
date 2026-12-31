@@ -47,7 +47,7 @@ adb shell settings put global animator_duration_scale 0
 # How long the app's own part of each picture takes while the home turns and slides.
 frames() { adb shell dumpsys gfxinfo $PKG framestats | python3 screenshots/frames.py $1 | tee -a "$OUT/frames.txt"; adb shell dumpsys gfxinfo $PKG reset >/dev/null; }
 n=10
-for s in home live guide catchup catchupday movies movie series show favourites search settings playlists addplaylist vpn player film mini slow going boxgoing boxhome boxlive boxmovies boxguide boxcatchup boxfavourites boxsearch boxsettings boxtown boxplayer episode; do
+for s in home live guide catchup catchupday movies movie series show favourites search settings playlists addplaylist vpn player film mini slow going boxgoing boxhome boxlands boxlive boxmovies boxguide boxcatchup boxfavourites boxsearch boxsettings boxtown boxplayer episode; do
   # The Classic box is looked at with a playlist of many countries.
   [ $s = boxhome ] && { adb shell pm clear $PKG >/dev/null; curl -s "http://127.0.0.1:8765/_set?big=0.05&vip=1"; echo; }
   open $s
@@ -61,6 +61,8 @@ for s in home live guide catchup catchupday movies movie series show favourites 
       adb shell settings put global animator_duration_scale 1; frames start; key 20 20 20 20 19 19; frames turning; key 22 22 22 21 21 21; frames sliding
       film home-moves 9 "adb shell input keyevent 20 20 20 19 22 22 21 21; sleep 1"; adb shell settings put global animator_duration_scale 0
       key 23; sleep 1.5; shot $n-g-list; key 23; sleep 8; shot $n-h-beside; key 4; sleep 1.5; shot $n-i-home-playing; key 82; sleep 1; shot $n-j-stopped; key 19 19 19 19 19 19 19; shot $n-k-last; key 4; shot $n-l-again;;
+    # Two countries, how much is left with them, and the home after that.
+    boxlands) key 23; key 22 23; sleep 2; shot $n-lands-two; key 19; shot $n-lands-rest; key 23; sleep 1.5; shot $n-lands-without; key 4; sleep 2; shot $n-lands-home; key 20 20 20 20 20 20; shot $n-lands-home-down;;
     boxlive) key 23; sleep 7; shot $n-box-picture; key 20 20; shot $n-box-list; key 21; sleep 1; shot $n-box-groups; key 22; key 22; shot $n-box-buttons; key 22 23; shot $n-box-keys; key 20; shot $n-box-keys2; key 19 21 21; shot $n-box-returned; key 23; sleep 1.5; shot $n-box-full; key 23; sleep 1; shot $n-box-panel; adb shell log -t RiggyWatch back; key 4; shot $n-box-panel-closed; key 22; shot $n-box-controls; key 4 4; sleep 2; shot $n-box-back; key 10; shot $n-box-typed; sleep 7; shot $n-box-tuned;;
     boxmovies) key 19; shot $n-box-search; key 23; sleep 2; adb shell input text mid; sleep 2; shot $n-box-search-typing; key 66; sleep 2; shot $n-box-search-found; key 4; sleep 1; shot $n-box-search-left
       key 22 20; sleep 1.5; shot $n-box-posters; key 23; sleep 2; shot $n-box-film; key 4; sleep 1; shot $n-box-film-back; key 82; shot $n-box-film-heart; key 21 21; shot $n-box-film-groups; key 20 23; sleep 1.5; shot $n-box-film-group

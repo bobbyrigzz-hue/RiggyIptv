@@ -65,6 +65,7 @@ object DemoMode {
             vm.setLayout(if (screen.startsWith("box")) com.riggyiptv.app.core.AppLayout.CLASSIC else com.riggyiptv.app.core.AppLayout.MODERN)
             when (screen.removePrefix("box")) {
                 "town" -> vm.push(Screen.TownChoice)
+                "lands" -> vm.push(Screen.LandsChoice)
                 "live" -> vm.go(Section.LIVE, focusContent = true)
                 "guide" -> vm.go(Section.GUIDE, focusContent = true)
                 "movies" -> vm.go(Section.MOVIES, focusContent = true)

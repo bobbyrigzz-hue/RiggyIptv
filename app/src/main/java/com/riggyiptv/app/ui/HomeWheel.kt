@@ -17,6 +17,7 @@ import androidx.compose.material.icons.outlined.LibraryAdd
 import androidx.compose.material.icons.outlined.List
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.Search
@@ -37,6 +38,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import com.riggyiptv.app.core.CategoryTree
 import com.riggyiptv.app.core.ContentKind
 import com.riggyiptv.app.core.GoingOn
+import com.riggyiptv.app.core.Lands
 import com.riggyiptv.app.core.Names
 import com.riggyiptv.app.core.Tidy
 import kotlinx.coroutines.currentCoroutineContext
@@ -241,6 +243,14 @@ private fun categories(shelves: Shelves?, wheel: Wheel, go: (String) -> Unit): L
     }
 }
 
+/** Whose channels and films are shown. It's asked above the categories of a huge playlist, and stands below them once it was answered. */
+fun landsRows(vm: AppViewModel, slim: Boolean = false): List<HomeRow> = when {
+    vm.asksForLands -> listOf(HomeRow(LANDS, "Choose your countries", under = "From ${vm.landsThere} countries", icon = Icons.Outlined.Public) { vm.push(Screen.LandsChoice) })
+    vm.lands != null -> listOf(HomeRow(LANDS, "Countries", if (slim) vm.lands.orEmpty().count { it != Lands.REST } else null, if (slim) "" else Lands.words(vm.lands.orEmpty()), icon = Icons.Outlined.Public) { vm.push(Screen.LandsChoice) })
+    else -> emptyList()
+}
+const val LANDS = "lands"
+
 private fun liveRows(vm: AppViewModel, wheel: Wheel): List<HomeRow> {
     val rows = ArrayList<HomeRow>()
     val on = vm.playback.current?.takeIf { vm.playback.isOpen }
@@ -260,7 +270,7 @@ private fun channelRows(vm: AppViewModel, wheel: Wheel, shelves: () -> Shelves?,
         is Load.Failed -> failed(vm, "channels") { vm.retryLive() }
         is Load.Ready -> {
             val sh = shelves()
-            first() + HomeRow(HOME_ALL, all, sh?.total, icon = icon) { go(AppViewModel.ALL) } + categories(sh, wheel, go)
+            first() + HomeRow(HOME_ALL, all, sh?.total, icon = icon) { go(AppViewModel.ALL) } + (if (vm.asksForLands) landsRows(vm) else emptyList()) + categories(sh, wheel, go) + (if (vm.asksForLands) emptyList() else landsRows(vm))
         }
         else -> listOf(HomeRow("wait", "Loading channels…", quiet = true))
     }

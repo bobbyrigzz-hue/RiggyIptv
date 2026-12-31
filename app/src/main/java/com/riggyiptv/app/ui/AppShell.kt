@@ -270,6 +270,10 @@ private fun Shell(vm: AppViewModel, compact: Boolean, behind: Boolean) {
                     DisposableEffect(Unit) { onDispose { vm.lockAgain() } }
                     PinGate(vm, "first:${s.key}", "What you see") { CategoryChoiceScreen(vm) }
                 }
+                Screen.LandsChoice -> {
+                    DisposableEffect(Unit) { onDispose { vm.lockAgain() } }
+                    PinGate(vm, "first:${s.key}", "Your countries") { LandsScreen(vm) }
+                }
                 Screen.NewPin -> NewPinScreen(vm)
             }
         } }

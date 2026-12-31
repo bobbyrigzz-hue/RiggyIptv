@@ -117,11 +117,13 @@ fun CategoryColumn(
     val sh = shelves
     val tree = sh?.tree
     val open = vm.openCountry.getOrElse(stateKey) { tree?.branchOf(selected)?.place }
-    val lines = remember(sh, open, favourites, all, own) {
+    val lands = landsRows(vm, slim = true)
+    val lines = remember(sh, open, favourites, all, own, vm.lands, vm.asksForLands) {
         val out = ArrayList<HomeRow>()
         if (favourites != null) out += HomeRow(AppViewModel.FAVOURITES, "Favourites", favourites, icon = Icons.Filled.Favorite, red = true)
         out += HomeRow(AppViewModel.ALL, all, sh?.total, icon = allIcon)
         out += own
+        if (vm.asksForLands) out += lands
         if (sh != null && tree != null) {
             fun row(g: String, title: String, inside: Boolean) { val p = Tidy.group(g); val sign = signFor(p); out += HomeRow(g, title, sh.counts[g], place = Names.pin(p).takeIf { sign == null }, icon = sign, inside = inside) }
             if (tree.flat) sh.groups.forEach { row(it, tree.title(it), false) }
@@ -132,9 +134,10 @@ fun CategoryColumn(
                 if (b.place == open) b.groups.forEach { row(it, tree.title(it, b), true) }
             }
         }
+        if (!vm.asksForLands) out += lands
         out
     }
-    fun pick(r: HomeRow) { if (r.opens != null) vm.openCountry[stateKey] = if (r.opens) null else r.place else onSelect(r.key) }
+    fun pick(r: HomeRow) { if (r.key == LANDS) r.go() else if (r.opens != null) vm.openCountry[stateKey] = if (r.opens) null else r.place else onSelect(r.key) }
     if (LocalRemote.current) { ChoiceList(vm, lines, vm.roll(stateKey), keyPrefix, selected, modifier.padding(start = 4.dp, top = 4.dp, end = 4.dp)) { pick(it) }; return }
     val list = vm.listState(stateKey)
     // On a phone the names need all the room there is.

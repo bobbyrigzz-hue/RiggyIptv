@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Icon
@@ -37,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.riggyiptv.app.core.Lands
 import com.riggyiptv.app.core.Names
 import com.riggyiptv.app.core.Tidy
 import com.riggyiptv.app.core.tally
@@ -50,10 +52,16 @@ private class HideLine(
     val branch: String? = null, val inside: Boolean = false
 )
 
-/** Instead of "there are no channels", when that's only because all of them are hidden. */
+/** Instead of "there are no channels", when that's only because all of them are hidden, or from somewhere else. */
 @Composable
-fun AllHidden(vm: AppViewModel, what: String, key: String) = MessageState("Everything is hidden", "You've hidden every category of your $what.", icon = Icons.Outlined.VisibilityOff) {
-    TvButton("Choose what you see", { vm.push(Screen.CategoryChoice) }, focusKey = key, style = ButtonStyle.Primary)
+fun AllHidden(vm: AppViewModel, what: String, key: String) {
+    val lands = vm.lands
+    if (lands != null) MessageState("Nothing from there", "This playlist has no $what from ${Lands.words(lands)}.", icon = Icons.Outlined.Public) {
+        TvButton("Choose countries", { vm.push(Screen.LandsChoice) }, focusKey = key, style = ButtonStyle.Primary)
+    }
+    else MessageState("Everything is hidden", "You've hidden every category of your $what.", icon = Icons.Outlined.VisibilityOff) {
+        TvButton("Choose what you see", { vm.push(Screen.CategoryChoice) }, focusKey = key, style = ButtonStyle.Primary)
+    }
 }
 
 /** Which countries and categories are shown. OK hides a line or shows it again; the arrow beside a country opens it. */

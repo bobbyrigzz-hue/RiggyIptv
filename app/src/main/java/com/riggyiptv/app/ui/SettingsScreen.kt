@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material.icons.outlined.PhoneIphone
 import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VolumeUp
@@ -76,6 +77,7 @@ import androidx.media3.ui.SubtitleView
 import com.riggyiptv.app.BuildConfig
 import com.riggyiptv.app.R
 import com.riggyiptv.app.core.AppLayout
+import com.riggyiptv.app.core.Lands
 import com.riggyiptv.app.core.LiveFormat
 import com.riggyiptv.app.core.Pace
 import com.riggyiptv.app.core.PlaylistType
@@ -281,6 +283,15 @@ private fun Link(vm: AppViewModel, s: Section, detail: String) {
 @Composable
 private fun Seen(vm: AppViewModel) {
     val n = listOf(Section.LIVE, Section.MOVIES, Section.SERIES).sumOf { vm.hiddenIn(it).size }
+    val lands = vm.lands
+    if (vm.landsThere > 1 || lands != null) Block {
+        Title("Countries")
+        Says(
+            (if (lands == null) "This playlist has channels from ${vm.landsThere} countries. Choose the ones you watch, and your lists, the guide and search are only about those."
+            else "You see what's from ${Lands.words(lands)}. Your favourites always stay.") + if (vm.pin != null) " Changing that takes the PIN." else ""
+        )
+        Buttons { TvButton("Choose countries", { vm.push(Screen.LandsChoice) }, icon = Icons.Outlined.Public, focusKey = "settings:lands") }
+    }
     Block {
         Title("Categories")
         Says(

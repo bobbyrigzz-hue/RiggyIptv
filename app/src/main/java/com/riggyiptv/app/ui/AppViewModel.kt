@@ -28,6 +28,7 @@ import com.riggyiptv.app.core.Finder
 import com.riggyiptv.app.core.Following
 import com.riggyiptv.app.core.Fresh
 import com.riggyiptv.app.core.GoingOn
+import com.riggyiptv.app.core.Lands
 import com.riggyiptv.app.core.Library
 import com.riggyiptv.app.core.LiveFormat
 import com.riggyiptv.app.core.LiveLibrary
@@ -104,6 +105,7 @@ sealed class Screen(val section: Section) {
     data class Catchup(val channel: Channel) : Screen(Section.CATCHUP)
     data object TownChoice : Screen(Section.SETTINGS)
     data object CategoryChoice : Screen(Section.SETTINGS)
+    data object LandsChoice : Screen(Section.SETTINGS)
     data object NewPin : Screen(Section.SETTINGS)
 
     val key: String
@@ -115,6 +117,7 @@ sealed class Screen(val section: Section) {
             is Catchup -> "catchup:${channel.ref.key}"
             TownChoice -> "town"
             CategoryChoice -> "categories"
+            LandsChoice -> "lands"
             NewPin -> "newpin"
         }
 }
@@ -462,20 +465,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
 
     fun hiddenIn(s: Section): Set<String> = activePlaylist?.let { hiddenOf(it, s) }.orEmpty()
 
+    /** What isn't shown: what was hidden, and what's from countries nobody asked for. */
+    private suspend fun leftOut(p: Playlist, s: Section, groups: List<String>): Set<String> {
+        val out = hiddenOf(p, s)
+        val only = settings.landsOf[p.id] ?: return out
+        return withContext(Dispatchers.Default) { out + Lands.elsewhere(groups, Lands.Choice(only), s == Section.LIVE) }
+    }
+
     private suspend fun showLive(p: Playlist, all: LiveLibrary) {
-        val out = hiddenOf(p, Section.LIVE)
+        val out = leftOut(p, Section.LIVE, all.groups)
         val shown = if (out.isEmpty()) all else withContext(Dispatchers.Default) { all.without(out) }
         wholeLive = all; live = Load.Ready(shown)
+        landsThere = withContext(Dispatchers.Default) { all.groups.mapTo(HashSet(), Lands::of).apply { remove(Lands.REST) }.size }
         bring(p, ContentKind.LIVE, all.channels, { it.ref.id }) { Favourite(it.ref, it.name, it.logo, it.group) }
     }
     private suspend fun showMovies(p: Playlist, all: VodLibrary) {
-        val out = hiddenOf(p, Section.MOVIES)
+        val out = leftOut(p, Section.MOVIES, all.groups)
         val shown = if (out.isEmpty()) all else withContext(Dispatchers.Default) { all.without(out) }
         wholeMovies = all; movies = Load.Ready(shown)
         bring(p, ContentKind.MOVIE, all.movies, { it.ref.id }) { Favourite(it.ref, it.name, it.poster, it.group) }
     }
     private suspend fun showSeries(p: Playlist, all: SeriesLibrary) {
-        val out = hiddenOf(p, Section.SERIES)
+        val out = leftOut(p, Section.SERIES, all.groups)
         val shown = if (out.isEmpty()) all else withContext(Dispatchers.Default) { all.without(out) }
         wholeSeries = all; series = Load.Ready(shown)
         bring(p, ContentKind.SERIES, all.series, { it.ref.id }) { Favourite(it.ref, it.name, it.poster, it.group) }
@@ -511,16 +522,50 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         val now = hiddenOf(p, s)
         hidden = hidden + (shelf(p, s) to if (on) now + groups else now - groups.toSet())
         persist { repo.saveHidden(hidden) }
+        showAgain(p, listOf(s))
+    }
+
+    /** The lists again, without what isn't wanted any more: once the remote rests. */
+    private var again: Set<Section> = emptySet()
+    private fun showAgain(p: Playlist, which: Collection<Section>) {
+        again = again + which
         hideJob?.cancel()
         hideJob = viewModelScope.launch {
             delay(500)
-            if (activePlaylist?.id != p.id) return@launch
-            when (s) {
-                Section.LIVE -> wholeLive?.let { showLive(p, it) }
-                Section.MOVIES -> wholeMovies?.let { showMovies(p, it) }
-                else -> wholeSeries?.let { showSeries(p, it) }
+            if (activePlaylist?.id != p.id) { again = emptySet(); return@launch }
+            for (s in listOf(Section.LIVE, Section.MOVIES, Section.SERIES)) if (s in again) {
+                when (s) {
+                    Section.LIVE -> wholeLive?.let { showLive(p, it) }
+                    Section.MOVIES -> wholeMovies?.let { showMovies(p, it) }
+                    else -> wholeSeries?.let { showSeries(p, it) }
+                }
+                again = again - s
             }
         }
+    }
+
+    // ---------- only some countries ----------
+
+    /** Those that were chosen for this playlist (see Lands.kt); nothing while all of them are shown. */
+    val lands: List<String>? get() = activePlaylist?.let { settings.landsOf[it.id] }
+    /** From how many countries this playlist's channels are. */
+    var landsThere by mutableStateOf(0); private set
+    /** A huge playlist from many countries, and nobody has said yet which of them are watched. */
+    val asksForLands: Boolean get() = landsThere >= 6 && (wholeLive?.channels?.size ?: 0) >= 2_500 && activePlaylist?.let { it.id !in settings.landsOf && it.id !in settings.landsAsked } == true
+
+    /** Only these are shown from now on; nothing for all of them. */
+    fun chooseLands(codes: List<String>?) {
+        val p = activePlaylist ?: return
+        settings = settings.copy(landsOf = if (codes.isNullOrEmpty()) settings.landsOf - p.id else settings.landsOf + (p.id to codes), landsAsked = settings.landsAsked + p.id)
+        persist { repo.saveSettings(settings) }
+        showAgain(p, listOf(Section.LIVE, Section.MOVIES, Section.SERIES))
+    }
+
+    /** Where the channels are from that were watched or are favourites. */
+    fun landsWatched(): List<String> {
+        val id = activePlaylist?.id ?: return emptyList()
+        val seen = history.mapNotNullTo(HashSet()) { e -> e.ref.id.takeIf { e.ref.kind == ContentKind.LIVE && e.ref.playlistId == id } }
+        return (favourites.filter { it.ref.kind == ContentKind.LIVE && it.ref.playlistId == id }.map { it.group } + wholeLive?.channels.orEmpty().filter { it.ref.id in seen }.map { it.group }).map(Lands::of).distinct()
     }
 
     // ---------- navigation ----------
@@ -616,8 +661,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
                 val id = activePlaylist?.id
                 val places = HashMap<String, Int>()
                 for (f in favourites) if (f.ref.kind == ContentKind.LIVE && f.ref.playlistId == id) places[f.ref.id] = places.size
+                // They stay, whatever countries were chosen.
                 if (places.isEmpty()) emptyList()
-                else all.filter { it.ref.id in places }.let { here -> if (id in settings.ownOrder) here.sortedBy { places[it.ref.id] } else here }
+                else (if (lands == null) all else wholeLive?.channels.orEmpty().filter { it.ref.id in places && !isHidden(it) }).filter { it.ref.id in places }.let { here -> if (id in settings.ownOrder) here.sortedBy { places[it.ref.id] } else here }
             }
             else -> liveShelves?.of((live as? Load.Ready)?.data, group) ?: all.filter { it.isIn(group) }
         }
@@ -820,7 +866,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
         hidden = hidden.filterKeys { !it.startsWith("${p.id}|") }
         comingFavourites = comingFavourites.filterKeys { !it.startsWith("${p.id}|") }
         reminders = reminders.filterNot { it.channel.playlistId == p.id }
-        settings = settings.copy(ownOrder = settings.ownOrder - p.id)
+        settings = settings.copy(ownOrder = settings.ownOrder - p.id, landsOf = settings.landsOf - p.id, landsAsked = settings.landsAsked - p.id)
         persist {
             repo.saveSettings(settings)
             repo.saveHidden(hidden)
@@ -846,7 +892,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     private fun clearCatalogues() {
         liveJob?.cancel(); moviesJob?.cancel(); seriesJob?.cancel(); epgJob?.cancel()
         live = Load.Idle; movies = Load.Idle; series = Load.Idle; epg = Load.Idle
-        hideJob?.cancel(); wholeLive = null; wholeMovies = null; wholeSeries = null
+        hideJob?.cancel(); again = emptySet(); landsThere = 0; wholeLive = null; wholeMovies = null; wholeSeries = null
         epgMap = emptyMap(); seasons.clear(); movieInfo.clear(); about.clear(); selectedSeason.clear()
         catchupLists.clear(); selectedCatchupDay.clear(); openCountry.clear()
         listStates.clear(); gridStates.clear(); rolls.clear(); fields.clear(); guidePlaces.clear()
@@ -1535,6 +1581,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     }
 
     fun channelByRef(ref: MediaRef): Channel? = (live as? Load.Ready)?.data?.channels?.firstOrNull { it.ref.same(ref) }
+        ?: (if (lands == null) null else wholeLive?.channels?.firstOrNull { it.ref.same(ref) }?.takeUnless(::isHidden))
+    /** It's in a category that was hidden by hand. */
+    private fun isHidden(c: Channel): Boolean { val out = hiddenIn(Section.LIVE); return c.group in out && c.also.all { it in out } }
 
     // ---------- settings ----------
 
