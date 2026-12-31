@@ -3,3 +3,19 @@ iPhone 17 Pro Max
 of 378 programs 59 were sent away in 20 s
 load 178 333 192 | 42.3 diagnosticd, 18.4 diagnosticd, 17.9 apsd, 1.7 trustd, 1.2 dataaccessd, 1.0 logd, 1.0 securityd, 0.9 identityservicesd, 0.6 cfprefsd, 0.6 SpringBoard, 0.6 wcd, 0.5 callservicesd, 0.5 fileproviderd, 0.5 StatusKitAgent
 load 47 249 174 | 52.5 diagnosticd, 32.3 provjobd2803792835, 32.3 apsd, 28.6 diagnosticd, 26.3 STExtractionService.privileg, 20.6  20.6 (diskutil), 7.6 diskarbitrationd, 5.6 launchd, 4.5 authd, 3.0 trustd, 2.6 trustd, 2.3 fseventsd, 1.8 routined, 1.7 securityd
+calm after 223 s, load 29
+engine: riggy
+ok    what's here is told to the other devices
+ok    the same login on the iPad isn't offered
+ok    another one is: ["Cabin TV on your iPad"]
+GO
+ok    one touch, and it's here too; what was in use still is
+ok    its channels: 5
+ok    deleted, it isn't offered here or there any more
+ok    turned off, nothing of this device is there
+ok    and on again it is
+ok    a film that was begun on the iPad stands first under Continue watching: 4K - The Last Signal (2025)
+      slow: provider said busy 4 times so far, 3 connections
+ok    it goes on here (6.8 s, clock +2420 ms)
+ok    from where it was there: 243 s
+ok    and how far it is now is told to the iPad
