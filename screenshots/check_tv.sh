@@ -7,6 +7,10 @@ PKG=com.riggyiptv.app.debug; S=http://10.0.2.2:8765
 open() { adb shell am force-stop $PKG; adb logcat -c; adb shell am start -n $PKG/com.riggyiptv.app.MainActivity --es demoServer $S --es demoScreen $1 >/dev/null; }
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; echo "shot $1"; }
 key() { for k in "$@"; do adb shell input keyevent $k; sleep 0.7; done; }
+# What stopped the app is kept, and said at once.
+down=0
+crashed() { adb logcat -d -s AndroidRuntime:E | grep -v '^-----' | head -60 | sed "s/^/$1: /" > /tmp/crash.txt; cat /tmp/crash.txt >> "$OUT/crashes.txt"
+  grep -q "FATAL EXCEPTION" /tmp/crash.txt && { down=$((down+1)); echo "FAIL  $1: the app stopped by itself"; grep -A3 "Caused by" /tmp/crash.txt | grep -v "at java.lang.reflect\|at android\|InvocationTarget" | tail -4 | cut -c1-300; }; }
 # A fresh emulator can take a while to be on the network.
 for i in $(seq 1 60); do adb shell ping -c 1 -W 1 10.0.2.2 2>/dev/null | grep -q "1 received\|1 packets received" && break; sleep 1; done; echo "on the network after $i s"
 shot 00-boot
@@ -23,7 +27,7 @@ if [ -n "${ONLY_TEST:-}" ]; then
     case $s in movie|show) key 20; sleep 1; shot 10-$s-down;; live|boxlive) key 23; sleep 7; shot 10-$s-picture;;
       # A film with a wide picture that can't be had, and one that has none.
       movies) key 22 23; sleep 2; shot 10-$s-second; key 4; sleep 1; key 22 23; sleep 2; shot 10-$s-third;; esac
-    adb logcat -d -s AndroidRuntime:E | grep -v '^-----' | head -40 | sed "s/^/$s: /" >> "$OUT/crashes.txt"
+    crashed $s
   done
   exit 0
 fi
@@ -42,7 +46,7 @@ film 05-quick 8 "adb shell am start -n $PKG/com.riggyiptv.app.MainActivity >/dev
 adb shell pm clear $PKG >/dev/null; sleep 1
 film 06-first 16 "adb shell am start -n $PKG/com.riggyiptv.app.MainActivity --es demoServer $S --es demoScreen opening >/dev/null"
 shot 06-first-end
-adb logcat -d -s AndroidRuntime:E | grep -v '^-----' | head -40 | sed "s/^/opening: /" >> "$OUT/crashes.txt"
+crashed opening
 adb shell settings put global animator_duration_scale 0
 # How long the app's own part of each picture takes while the home turns and slides.
 frames() { adb shell dumpsys gfxinfo $PKG framestats | python3 screenshots/frames.py $1 | tee -a "$OUT/frames.txt"; adb shell dumpsys gfxinfo $PKG reset >/dev/null; }
@@ -83,9 +87,11 @@ for s in home line lineslow live guide catchup catchupday movies movie series sh
     boxgoing) key 22 22; sleep 1; shot $n-box-going-series; key 21; sleep 1; shot $n-box-going-movies;;
     boxsettings) key 20; shot $n-box-update; key 23; sleep 0.7; shot $n-box-updating; sleep 14; shot $n-box-updated;;
   esac
-  adb logcat -d -s AndroidRuntime:E | grep -v '^-----' | head -40 | sed "s/^/$s: /" >> "$OUT/crashes.txt"
+  crashed $s
   adb logcat -d -v time | grep -E "RiggyWatch|Choreographer|EventLogger.*(state|playerFailed|surfaceSize|droppedFrames)|ANR in" | sed "s/^/$s: /" >> "$OUT/stops.txt"
   n=$((n+1))
+  # Then the pictures of all the others would say nothing either.
+  [ $down -ge 3 ] && { echo "FAIL  it stopped three times: no more pictures"; break; }
 done
 # The app as it is released, without any of the test's own ways in: a first start, the home, the towns and Settings.
 if [ -f /tmp/release-check.apk ]; then
@@ -93,5 +99,5 @@ if [ -f /tmp/release-check.apk ]; then
   adb shell am start -n com.riggyiptv.app/com.riggyiptv.app.MainActivity >/dev/null; sleep 14; shot 90-release-home
   key 22 22; sleep 1; shot 91-release-series; key 21 21 21; sleep 1; shot 92-release-settings; key 20 20 23; sleep 3; shot 93-release-weather
   key 4 20 20 23; sleep 2; shot 94-release-all-settings; key 4 22 23; sleep 2; shot 95-release-add
-  adb logcat -d -s AndroidRuntime:E | grep -v '^-----' | head -40 | sed "s/^/release: /" >> "$OUT/crashes.txt"
+  crashed release
 fi

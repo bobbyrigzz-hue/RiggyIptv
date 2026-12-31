@@ -335,6 +335,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     private var calledAt = 0L
     private var reminderJob: Job? = null
 
+    /** The lists that have to be shown again, once the remote rests. */
+    private var again: Set<Section> = emptySet()
+    /** From how many countries this playlist's channels are. */
+    var landsThere by mutableStateOf(0); private set
+    /** What's on this evening on the channels that were watched last and the favourites (see Tonight.kt). */
+    class Evening(val channel: Channel, val programme: Programme) { val key: String get() = "${channel.ref.key}|${programme.start}" }
+    var tonight by mutableStateOf<List<Evening>>(emptyList(), referentialEqualityPolicy()); private set
+
     // What's used from here on has to be above this.
     init {
         playlists = repo.loadPlaylists()
@@ -528,7 +536,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     }
 
     /** The lists again, without what isn't wanted any more: once the remote rests. */
-    private var again: Set<Section> = emptySet()
     private fun showAgain(p: Playlist, which: Collection<Section>) {
         again = again + which
         hideJob?.cancel()
@@ -550,8 +557,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
 
     /** Those that were chosen for this playlist (see Lands.kt); nothing while all of them are shown. */
     val lands: List<String>? get() = activePlaylist?.let { settings.landsOf[it.id] }
-    /** From how many countries this playlist's channels are. */
-    var landsThere by mutableStateOf(0); private set
     /** A huge playlist from many countries, and nobody has said yet which of them are watched. */
     val asksForLands: Boolean get() = landsThere >= 6 && (wholeLive?.channels?.size ?: 0) >= 2_500 && activePlaylist?.let { it.id !in settings.landsOf && it.id !in settings.landsAsked } == true
 
@@ -1114,9 +1119,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
 
     fun isReminded(ch: Channel, p: Programme?): Boolean = p != null && reminders.any { it.isFor(ch, p) }
 
-    /** What's on this evening on the channels that were watched last and the favourites (see Tonight.kt). */
-    class Evening(val channel: Channel, val programme: Programme) { val key: String get() = "${channel.ref.key}|${programme.start}" }
-    var tonight by mutableStateOf<List<Evening>>(emptyList(), referentialEqualityPolicy()); private set
     private data class Asked(val guide: Any?, val map: Any?, val list: Any?, val ids: List<String>)
     private fun lookTonight() {
         viewModelScope.launch {
