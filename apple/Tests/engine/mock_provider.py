@@ -11,7 +11,7 @@
 Usage: mock_provider.py PORT MEDIA_DIR      (MEDIA_DIR has live.ts, movie.mp4, movie.mkv, catchup.ts, epg table made here)
 "vip" adds packages made of channels and films that have a category of their own too, and tells it as panels do: 1 with a
 list of categories, 2 with a line for each, 3 only when asked for the package, 4 not at all (everything gets the whole list).
-"down=1": the provider answers nothing but errors.
+"down=1": the provider answers nothing but errors. "dated=1": films say when they were made, without which iOS's own downloader can't go on with one.
 "hold=5": every ten seconds a channel stands still for five, and what was missed then comes at once.
 "parts=8&uneven=2": a channel comes in parts of eight seconds, each up to two seconds later than it should, as 4K often does.
 "line=0.8": no more comes through than eight tenths of what the channel needs. "lose=0.002": so many of its packets never come.
@@ -33,7 +33,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 port, media = int(sys.argv[1]), sys.argv[2]
-cfg = {"linger": 1.0, "drop": 0, "livedrop": 0, "limit": 1, "big": 0, "vip": 0, "down": 0, "hold": 0, "parts": 0, "uneven": 0, "line": 0, "lose": 0, "spoil": 0, "recount": 0, "shift": 0, "rate": 0, "first": 0, "full": 0, "whole": 0, "size": 0, "busy": 0, "more": 0, "hlsrate": 0, "hlsrefuse": 0, "refuse": ""}
+cfg = {"linger": 1.0, "drop": 0, "livedrop": 0, "limit": 1, "big": 0, "dated": 0, "vip": 0, "down": 0, "hold": 0, "parts": 0, "uneven": 0, "line": 0, "lose": 0, "spoil": 0, "recount": 0, "shift": 0, "rate": 0, "first": 0, "full": 0, "whole": 0, "size": 0, "busy": 0, "more": 0, "hlsrate": 0, "hlsrefuse": 0, "refuse": ""}
 lock = threading.Lock()
 active, released, tokens = [], [], {}
 stats = {"connections": 0, "refused": 0, "most": 0, "films": 0, "log": [], "hls": {}, "strangers": 0}
@@ -244,6 +244,7 @@ class H(BaseHTTPRequestHandler):
         if a >= size: self.send_response(416); self.send_header("Content-Length", "0"); self.send_header("Connection", "close"); self.end_headers(); return
         self.send_response(206 if r else 200)
         self.send_header("Content-Type", "video/mp4"); self.send_header("Accept-Ranges", "bytes")
+        if cfg["dated"]: self.send_header("Last-Modified", "Thu, 24 Dec 2026 10:00:00 GMT"); self.send_header("ETag", '"film"')
         if r: self.send_header("Content-Range", f"bytes {a}-{z-1}/{size}")
         self.send_header("Content-Length", str(z - a)); self.send_header("Connection", "close"); self.end_headers()
         with open(f, "rb") as fh:

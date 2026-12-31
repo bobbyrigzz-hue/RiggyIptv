@@ -117,14 +117,14 @@ jobs:
           # (iOS's own downloader only works for an app that's signed, if only by itself.)
           codesign -dv --entitlements - /tmp/dd/Build/Products/Debug-iphonesimulator/RiggyIPTV.app 2>&1 | head -20 || true
           cd /tmp/dd/Build/Products/Debug-iphonesimulator && tar -czf /tmp/app.tgz RiggyIPTV.app && ls -la /tmp/app.tgz
-      # "[sets: update]": the new version is installed over the one that's in the App Store (see Tests/update). "[old: COMMIT]": another one than 1.0.3.
+      # "[sets: update]": the new version is installed over the one that's in the App Store (see Tests/update). "[old: COMMIT]": another one than 2.1.0, as 1.0.3: b3ee8e75e9fde35e65e2854c28b1c9069f48bcab.
       - name: Build the version that's in the App Store
         if: "steps.first.outcome == 'success' && contains(github.event.head_commit.message, '[sets: update')"
         timeout-minutes: 75
         env: { MESSAGE: "${{ github.event.head_commit.message }}" }
         run: |
           old=$(printf '%s' "$MESSAGE" | sed -n 's/.*\[old: \([a-z0-9]*\)\].*/\1/p' | head -1)
-          bash apple/Tests/update/old.sh "${old:-b3ee8e75e9fde35e65e2854c28b1c9069f48bcab}" /tmp/before/RiggyIPTV.app
+          bash apple/Tests/update/old.sh "${old:-f572bbe6d11d177cd38fb0c22b3fdf990b0aa29b}" /tmp/before/RiggyIPTV.app
       - uses: actions/download-artifact@v4
         if: steps.first.outcome == 'success'
         with: { name: media, path: /tmp/media }

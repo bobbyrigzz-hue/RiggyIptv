@@ -6,6 +6,8 @@ import Security
 /// as well, and the two are compared (the set "update" in Tests/engine/run_ios.py). This file is built into both of them.
 struct Belongings: Encodable {
     var playlists: [Playlist], history: [WatchEntry], favourites: [Favourite], settings: AppSettings, downloads: [DownloadRecord]
+    /// How many more were begun or are waiting.
+    var begun: Int
     /// The PIN is the one that was chosen, and phones that were linked still are.
     var pin: Bool, phone: String
     /// The key that everything is locked with is where it is on a real phone.
@@ -13,7 +15,7 @@ struct Belongings: Encodable {
 
     @MainActor init(_ m: AppModel) {
         playlists = m.playlists; history = m.history; favourites = m.favourites; settings = m.settings
-        downloads = DownloadManager.shared.records.filter(\.isDone)
+        downloads = DownloadManager.shared.records.filter(\.isDone); begun = DownloadManager.shared.records.count - downloads.count
         pin = m.checkPin(Self.code); phone = Pairing.identityToJson(m.pairing, since: "")
         keychain = SecItemCopyMatching([kSecClass: kSecClassGenericPassword, kSecAttrService: "com.riggyiptv.app.store", kSecAttrAccount: "data-key", kSecMatchLimit: kSecMatchLimitOne] as CFDictionary, nil) == errSecSuccess
     }

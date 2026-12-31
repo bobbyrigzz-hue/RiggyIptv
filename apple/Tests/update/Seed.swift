@@ -1,5 +1,7 @@
 // Takes the place of DemoMode.swift in the version that's in the App Store (see old.sh here). It fills the app as its users did, with
-// the app's own functions, and leaves it with one download done and one half done.
+// the app's own functions, and leaves it with one download done and one half done: that one goes on while the app is closed, or with
+// "-ends held" it had made way for something that was watched, and another one waits for its turn. (Lines with "//2 " in front are for
+// versions from 2.0 on, which can do that.)
 #if DEBUG
 import SwiftUI
 
@@ -10,6 +12,7 @@ enum DemoMode {
         return args[i + 1]
     }
     static var active: Bool { value("-seed") != nil }
+    static var opening: Bool { false }
 }
 
 struct DemoScreenRunner: ViewModifier {
@@ -34,7 +37,7 @@ extension AppModel {
         func set(_ q: String) async { _ = try? await Http.text(server + "/_set?" + q) }
         func watched(_ i: PlayItem, _ at: Int, _ of: Int) { onStarted(i); if of > 0 { onProgress(i, positionMs: at, durationMs: of, final: true) } }
         let dl = DownloadManager.shared
-        await set("limit=4&linger=0.3&rate=0")
+        await set("limit=4&linger=0.3&rate=0&dated=1&down=0")
         write("      version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") ?? "?")")
 
         // A list from a file, one from an address, and a provider, which stays in use.
@@ -68,7 +71,12 @@ extension AppModel {
         if let s = seasons[show.id]?.value?.first, let e = s.episodes.first {
             watched(PlayItem(ref: e.ref, title: e.title, subtitle: "\(show.name)  ·  S\(s.number) E\(e.number)", image: show.poster, parentId: show.id), 61_000, 600_000)
         }
-        note(history.count == 4 && favourites.count == 8, "\(history.count) watched, \(favourites.count) favourites")
+        if let c = channels.first(where: \.hasCatchup) {
+            ensureCatchup(c)
+            _ = await until(20) { catchupLists[c.id]?.value != nil }
+            if let p = catchupLists[c.id]?.value?.last(where: { $0.hasArchive && $0.stop < nowMs() && $0.stop - $0.start > 1_500_000 }), let i = catchupItem(c, p) { watched(i, 125_000, p.stop - p.start) }
+        }
+        note(history.count == 5 && favourites.count == 8, "\(history.count) watched, \(favourites.count) favourites")
 
         // Settings, and a parent's.
         setLiveFormat(.ts); setUse24h(false); setAutoplayNext(false); setLockAdult(false); setPlayerEngine(.standard)
@@ -87,6 +95,12 @@ extension AppModel {
         download(item(films[3]))
         let half = await until(60) { (dl.progress[films[3].ref.key] ?? 0) > 0.12 }
         note(half, "of another there's \(Int((dl.progress[films[3].ref.key] ?? 0) * 100)) %")
+        //2 if DemoMode.value("-ends") == "held" {
+        //2     dl.hold(true, by: self); download(item(films[5]))
+        //2     func parts() -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: DownloadManager.folder.path)) ?? []).filter { $0.hasSuffix(".resume") } }
+        //2     _ = await until(10) { !parts().isEmpty }
+        //2     note(parts().count == 1 && dl.records.filter(\.isQueued).count == 2, "it made way, with \(parts().count) to go on from; \(dl.records.filter(\.isQueued).count) wait")
+        //2 }
         repo.saveHistory(history)
         Belongings(self).write("kept-old.json")
         write("done")

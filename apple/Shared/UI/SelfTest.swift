@@ -328,7 +328,13 @@ enum SelfTest {
     /// The version that's in the App Store was used for a while, and this one was installed over it (see `update` in Tests/engine/run_ios.py).
     private static func updated(_ model: AppModel) async {
         Belongings(model).write("kept-new.json")
-        await set("limit=4&linger=0.3&rate=2e7")
+        if DemoMode.value("-provider") == "down" {
+            // What there is to see comes from what the version before had saved.
+            model.ensureMovies(); model.ensureSeries()
+            let all = await until(15) { model.live.value != nil && model.movies.value != nil && model.series.value != nil }
+            check(all != nil, "the provider doesn't answer, and its lists are there after \(String(format: "%.1f", all ?? -1)) s: \(model.live.value?.channels.count ?? 0) channels, \(model.movies.value?.movies.count ?? 0) films, \(model.series.value?.series.count ?? 0) series")
+        }
+        await set("limit=4&linger=0.3&rate=2e7&down=0")
         let dl = DownloadManager.shared
         note("      keychain \(Belongings(model).keychain), \(model.playlists.count) playlists, \(model.favourites.count) favourites, \(model.history.count) watched, layout \(model.settings.layout)")
         guard let p = model.activePlaylist, p.type == .xtream else { check(false, "the provider is still in use"); return }
@@ -350,7 +356,7 @@ enum SelfTest {
         let there = Set(live.channels.map(\.ref.key) + films.movies.map(\.ref.key) + shows.series.map(\.ref.key))
         let mine = model.favourites.filter { $0.ref.playlistId == p.id }, seen = model.history.filter { $0.ref.playlistId == p.id }
         check(mine.count == 6 && mine.allSatisfy { there.contains($0.ref.key) }, "\(mine.count) favourites are in the lists")
-        check(seen.count == 3 && seen.filter { $0.ref.kind != .episode }.allSatisfy { there.contains($0.ref.key) }, "\(seen.count) that were watched are, too")
+        check(seen.count == 4 && seen.filter { ![.episode, .catchup].contains($0.ref.kind) }.allSatisfy { there.contains($0.ref.key) }, "\(seen.count) that were watched are, too")
         if let e = seen.first(where: { $0.ref.kind == .live }) { model.playEntry(e); await moving("the channel that was on last") }
         if let e = seen.first(where: { $0.ref.kind == .movie }) {
             model.playEntry(e); await moving("the film that was begun")
@@ -360,10 +366,15 @@ enum SelfTest {
             model.playEntry(e); await moving("the episode that was begun")
             check(abs((player?.positionMs ?? 0) - 61_000) < 15_000 && shows.series.contains { $0.id == e.parentId }, "goes on where it was: at \((player?.positionMs ?? 0) / 1000) s, it was at 61")
         }
+        if let e = seen.first(where: { $0.ref.kind == .catchup }) {
+            model.playEntry(e); await moving("the recording that was begun")
+            check(abs((player?.positionMs ?? 0) - 125_000) < 15_000, "goes on where it was: at \((player?.positionMs ?? 0) / 1000) s, it was at 125")
+        }
         model.closePlayer()
 
-        // One film had been saved, and one was half there.
-        check(dl.records.count == 2, "\(dl.records.count) downloads: \(dl.records.map { "\($0.title) \($0.isDone ? "done" : $0.failure)" })")
+        // One film had been saved, one was half there, and others may have waited.
+        let begun = DemoMode.value("-begun").flatMap { Int($0) } ?? 1
+        check(dl.records.count == 1 + begun, "\(dl.records.count) downloads: \(dl.records.map { "\($0.title) \($0.isDone ? "done" : "\(Int((dl.progress[$0.ref.key] ?? 0) * 100)) % \($0.failure)")" })")
         let t = Date(), all = await until(120) { dl.records.allSatisfy(\.isDone) }
         check(all != nil, "what was half there is finished after \(Int(Date().timeIntervalSince(t))) s (\(dl.records.map { $0.failure }) {\(dl.lastFailure)})")
         for r in dl.records where r.isDone { check(dl.localURL(r.ref) != nil, "\(r.title) is there, \(r.bytes / 1_000_000) MB"); model.playDownload(r); await moving("it plays") }

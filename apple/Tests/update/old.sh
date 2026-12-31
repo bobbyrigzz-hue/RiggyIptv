@@ -1,6 +1,7 @@
 #!/bin/bash
 # Builds the version that's in the App Store for the simulator, with something in it that fills it as its users did (Seed.swift), so that
 # the new one can be installed over it. From the repository's top folder, on a Mac, after the new one: its libraries are taken again.
+# Which one that is, Apple says: curl "https://itunes.apple.com/lookup?bundleId=com.riggyiptv.app"
 # Usage: old.sh COMMIT OUT.app
 set -e
 commit=$1; out=$2; new=$(pwd); d=/tmp/old
@@ -9,10 +10,13 @@ within 300 git fetch -q --depth 1 origin "$commit"
 git worktree add -f --detach "$d" FETCH_HEAD > /dev/null
 cp "$new/apple/Tests/update/Seed.swift" "$d/apple/Shared/UI/DemoMode.swift"
 cp "$new/apple/Shared/UI/Belongings.swift" "$d/apple/Shared/UI/Belongings.swift"
+# (What only versions from 2.0 on can do, see there.)
+if grep -q "func hold(" "$d/apple/Shared/Data/Downloads.swift"; then perl -pi -e 's|^(\s*)//2 |$1|' "$d/apple/Shared/UI/DemoMode.swift"; fi
 # Where the simulator has no Keychain for it, the key is kept as the new one does then (see SecureStore.swift).
 python3 - "$d/apple/Shared/Data/SecureStore.swift" <<'P'
 import sys
 f = sys.argv[1]; s = open(f, encoding="utf-8").read()
+if "simulator-key" in s: sys.exit()
 a = "        let newKey = SymmetricKey(size: .bits256)\n        let raw = newKey.withUnsafeBytes { Data($0) }\n"
 assert s.count(a) == 1
 s = s.replace(a, '        if let d = defaults.data(forKey: "simulator-key") { return SymmetricKey(data: d) }\n' + a + '        defaults.set(raw, forKey: "simulator-key")\n')

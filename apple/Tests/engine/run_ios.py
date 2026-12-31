@@ -222,23 +222,39 @@ def update(u):
     # (It's fetched by the app from the pretend provider.)
     os.makedirs("/tmp/media/art", exist_ok=True)
     open("/tmp/media/art/list.m3u", "w").write("#EXTM3U\n" + "".join(f'#EXTINF:-1 tvg-id="ch{i}" tvg-logo="{base}/art/channel-{i}.png" group-title="Mine",My channel {i}\n{base}/live/u/p/{i}.ts\n' for i in range(1, 6)))
+    # Once with a download that goes on while nobody looks; and once with one that had made way for something else while another waits, and
+    # with a provider that doesn't answer when the new one is opened for the first time.
+    bad = updated(u, "running")
+    if not open(os.path.join(out, "version-old.txt")).read().startswith("1."): bad += updated(u, "held")
+    fresh(u)
+    return bad
+def updated(u, ends):
     sh("xcrun", "simctl", "uninstall", u, ID); sh("xcrun", "simctl", "install", u, BEFORE)
-    bad = written(u, "-seed", "seed.txt", keep=True)
-    shot(u, "update-1-before")
-    a = json.load(open(os.path.join(container(u), "kept-old.json")))
-    sh("xcrun", "simctl", "terminate", u, ID, check=False)
-    # As its users see it, without anything that belongs to a test: the version before, and then the new one's first start and its second.
-    launch(u); time.sleep(12); shot(u, "update-2-before"); sh("xcrun", "simctl", "terminate", u, ID, check=False)
-    sh("xcrun", "simctl", "install", u, app); print("the new one is installed over it", flush=True)
-    launch(u)
-    for i, s in enumerate((1.5, 1.5, 2, 3, 8)): time.sleep(s); shot(u, f"update-3-after-{i}")
-    print("it's", "there" if running() else "NOT there", flush=True); bad += not running(); crashes()
-    sh("xcrun", "simctl", "terminate", u, ID, check=False); time.sleep(2)
-    launch(u); time.sleep(10); shot(u, "update-4-again"); sh("xcrun", "simctl", "terminate", u, ID, check=False)
-    bad += written(u, "-selfTest", "selftest.txt", "-testOnly", "updated", wait=20, keep=True)
+    plist = os.path.join(BEFORE, "Info.plist"); version = sh("/usr/libexec/PlistBuddy", "-c", "Print CFBundleShortVersionString", plist).strip()
+    open(os.path.join(out, "version-old.txt"), "w").write(version)
+    print(f"=== from {version}, a download is {ends}", flush=True); tag = "" if ends == "running" else ends + "-"
+    bad = written(u, "-seed", "seed.txt", "-ends", ends, keep=True)
+    shot(u, f"update-{tag}1-before")
+    a = json.load(open(os.path.join(container(u), "kept-old.json"))); begun = a.pop("begun")
+    sh("xcrun", "simctl", "terminate", u, ID, check=False); more = []
+    if ends == "running":
+        # As its users see it, without anything that belongs to a test: the version before, and then the new one's first start and its second.
+        launch(u); time.sleep(12); shot(u, "update-2-before"); sh("xcrun", "simctl", "terminate", u, ID, check=False)
+        sh("xcrun", "simctl", "install", u, app); print("the new one is installed over it", flush=True)
+        launch(u)
+        for i, s in enumerate((1.5, 1.5, 2, 3, 8)): time.sleep(s); shot(u, f"update-3-after-{i}")
+        print("it's", "there" if running() else "NOT there", flush=True); bad += not running(); crashes()
+        sh("xcrun", "simctl", "terminate", u, ID, check=False); time.sleep(2)
+        launch(u); time.sleep(10); shot(u, "update-4-again"); sh("xcrun", "simctl", "terminate", u, ID, check=False)
+    else:
+        sh("xcrun", "simctl", "install", u, app); print("the new one is installed over it", flush=True)
+        urllib.request.urlopen(base + "/_set?down=1").read(); more = ["-provider", "down"]
+    bad += written(u, "-selfTest", "selftest.txt", "-testOnly", "updated", "-begun", str(begun), *more, wait=20, keep=True)
+    urllib.request.urlopen(base + "/_set?down=0&dated=0").read()
     f = os.path.join(container(u), "kept-new.json")
     b = json.load(open(f)) if os.path.exists(f) else {}
     # (Its parts come in any order. And the pretend provider's subscription always ends ninety days from now.)
+    b.pop("begun", 0)
     for x in (a, b):
         if x.get("phone"): x["phone"] = json.loads(x["phone"])
         for p in x.get("playlists", []): p.pop("expiresAt", None)
@@ -247,8 +263,8 @@ def update(u):
     gone = lost(a, b)
     for l in gone: print("FAIL  lost:", l, flush=True)
     print("everything that was kept is the same:" if not gone else "of what was kept:", {k: len(v) if isinstance(v, (list, dict)) else v for k, v in a.items() if k != "phone"}, flush=True)
-    for n, x in (("kept-old", a), ("kept-new", b)): json.dump(x, open(os.path.join(out, n + ".txt"), "w"), indent=1, sort_keys=True)
-    diary(u); fresh(u)
+    for n, x in (("kept-old", a), ("kept-new", b)): json.dump(x, open(os.path.join(out, f"{n}-{ends}.txt"), "w"), indent=1, sort_keys=True)
+    diary(u)
     return bad + len(gone)
 def touch(u):
     """A finger on the glass, by Apple's own means (see Tests/touch)."""
