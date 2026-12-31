@@ -11,3 +11,4 @@ load 198 381 228 | 87.0 diagnosticd, 60.0 apsd, 43.8 diagnosticd, 28.2 duetexper
 load 71 289 208 | 105.8 diagnosticd, 83.3 diagnosticd, 70.9 amsengagementd, 60.6 apsd, 7.4 sysmond, 6.5 trustd, 3.4 securityd, 2.7 logd, 2.3 identityservicesd, 2.1 launchd, 2.1 cfprefsd, 1.9 Python, 1.5 provjobd2786265606, 1.4 dataaccessd
 load 33 220 190 | 101.4 diagnosticd, 58.7 apsd, 47.9 diagnosticd, 4.8 trustd, 3.6 logd, 2.8 securityd, 2.4 identityservicesd, 2.2 dataaccessd, 1.8 StatusKitAgent, 1.5 cfprefsd, 1.4 fileproviderd, 1.4 mDNSResponder, 1.3 wcd, 1.2 symptomsd
 calm after 296 s, load 29
+load 134 205 186 | 79.7 diagnosticd, 53.5 apsd, 39.9 RiggyIPTV, 34.9 diagnosticd, 25.2 backboardd, 20.0 SimMetalHost, 16.0 Python, 9.9 sysmond, 9.3 provjobd2786265606, 8.1 trustd, 5.7 akd, 4.9 logd, 4.3 SimRenderServer, 4.1   4.1 ps
