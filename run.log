@@ -8,3 +8,6 @@ Created project at /tmp/touch/Touch.xcodeproj
 load 279 484 300 | 51.5  51.5 (xpcproxy_sim), 43.6 iconservicesagent, 35.1 amsengagementd, 33.5 diagnosticd, 18.7 SimMetalHost, 18.4 diagnosticd, 18.1 apsd, 6.6 ManagedSettingsSubscriber, 5.4 trustd, 5.0 wcd, 5.0 nanoprefsyncd, 4.7   4.7 xpcproxy_sim, 4.6   4.6 xpcproxy_sim, 4.6 IntelligencePlatformComputeS
 load 84 361 272 | 97.9 diagnosticd, 38.9 diagnosticd, 37.8 amsengagementd, 35.4 apsd, 27.0 provjobd2314971349, 26.0 nsurlsessiond, 10.8  10.8 ps, 4.3 SpringBoard, 3.0 homeenergyd, 2.2 trustd, 1.8 mDNSResponder, 1.8 securityd, 1.4 identityservicesd, 1.3 mds
 calm after 244 s, load 59
+ok    simple list: a list of some hundred channels
+      a touch at 517 on 4K: METRO CINEMA 23 ᵁᴴᴰ ³⁸⁴⁰ᴾ, Wild Coasts
+ok    simple list: far down in it, a touch on “4K: METRO CINEMA 23 ᵁᴴᴰ ³⁸⁴⁰ᴾ” plays that one
