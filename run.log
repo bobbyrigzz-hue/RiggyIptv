@@ -2,3 +2,16 @@ iOS 16.4 ['test']
 iPhone 11 Pro Max
 of 305 programs 43 were sent away in 6 s
 load 57 73 47 | 32.6 diagnosticd, 17.7 diagnosticd, 14.7 apsd, 1.7 securityd, 1.6 trustd, 0.6 symptomsd, 0.6 Python, 0.6 logd, 0.3 SpringBoard, 0.3 mDNSResponder, 0.2   0.2 launchd_sim, 0.2 provjobd1267803688, 0.1 configd_sim, 0.1 notifyd
+calm after 138 s, load 28
+engine: riggy
+ok    lists are saved
+ok    saved lists open the same as the provider's
+ok    saved categories match
+ok    a capital H in the address is put right
+ok    an address with a capital H plays in our engine (1.8 s, clock +1500 ms)
+ok    an https channel plays in our engine (3.1 s, clock +1499 ms)
+ok    the next https channel (2.3 s, clock +1501 ms)
+ok    an https film plays in our engine (2.1 s, clock +1502 ms)
+ok    skipping in an https film (3.3 s, clock +1501 ms)
+ok    a channel starts (2.3 s, clock +1502 ms)
+ok    a call pauses
