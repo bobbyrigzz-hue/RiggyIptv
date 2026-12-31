@@ -47,6 +47,7 @@ import com.riggyiptv.app.core.Series
 import com.riggyiptv.app.core.SeriesLibrary
 import com.riggyiptv.app.core.SubtitleChoice
 import com.riggyiptv.app.core.Tidy
+import com.riggyiptv.app.core.Tonight
 import com.riggyiptv.app.core.Town
 import com.riggyiptv.app.core.UserFacingException
 import com.riggyiptv.app.core.VodLibrary
@@ -393,6 +394,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
             phoneStatus = "Adding from a phone isn't available: this device's secure storage failed."
         }
         viewModelScope.launch { delay(3_000); checkPhonePlaylists(force = true); withContext(Quiet.context) { runCatching { repo.tidyUp() } } }
+        lookTonight()
         // For a TV that shows the app day and night.
         viewModelScope.launch { while (true) { delay(3600_000L); if (inFront) freshen() } }
         // Saving, one thing after the other. It finishes what was asked for even when the app has just been closed.
@@ -1111,6 +1113,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app), Playback.Host {
     // ---------- reminders ----------
 
     fun isReminded(ch: Channel, p: Programme?): Boolean = p != null && reminders.any { it.isFor(ch, p) }
+
+    /** What's on this evening on the channels that were watched last and the favourites (see Tonight.kt). */
+    class Evening(val channel: Channel, val programme: Programme) { val key: String get() = "${channel.ref.key}|${programme.start}" }
+    var tonight by mutableStateOf<List<Evening>>(emptyList(), referentialEqualityPolicy()); private set
+    private data class Asked(val guide: Any?, val map: Any?, val list: Any?, val ids: List<String>)
+    private fun lookTonight() {
+        viewModelScope.launch {
+            snapshotFlow {
+                val p = activePlaylist?.id
+                val ids = (history.asSequence().map { it.ref } + favourites.asSequence().map { it.ref }).filter { it.kind == ContentKind.LIVE && it.playlistId == p }.map { it.id }.distinct().take(30).toList()
+                Asked((epg as? Load.Ready)?.data, epgMap, (live as? Load.Ready)?.data?.let { if (lands == null) it.channels else wholeLive?.channels }, ids)
+            }.collectLatest { q ->
+                val guide = q.guide as? EpgData; @Suppress("UNCHECKED_CAST") val all = q.list as? List<Channel>; @Suppress("UNCHECKED_CAST") val map = q.map as? Map<String, String>
+                if (guide == null || all == null || map == null || q.ids.isEmpty()) { tonight = emptyList(); return@collectLatest }
+                val chans = withContext(Dispatchers.Default) { val set = q.ids.toHashSet(); val here = HashMap<String, Channel>(); for (c in all) if (c.ref.id in set) here.putIfAbsent(c.ref.id, c); q.ids.mapNotNull { here[it] } }
+                while (true) {
+                    tonight = withContext(Dispatchers.Default) { Tonight.pick(chans.map { c -> map[c.ref.key]?.let { guide.programmes[it] }.orEmpty() }, System.currentTimeMillis()).map { Evening(chans[it.channel], it.programme) } }
+                    delay(300_000)
+                }
+            }
+        }
+    }
 
     /** Will tell when a programme begins, or won't any more. */
     fun remind(ch: Channel, p: Programme) {

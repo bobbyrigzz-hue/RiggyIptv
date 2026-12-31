@@ -6,6 +6,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.outlined.Add
@@ -16,6 +17,7 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LibraryAdd
 import androidx.compose.material.icons.outlined.List
 import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Refresh
@@ -213,7 +215,7 @@ fun homeRows(vm: AppViewModel, s: Section, wheel: Wheel): List<HomeRow> = when (
     Section.LIVE -> liveRows(vm, wheel)
     Section.MOVIES -> shelfRows(vm, s, wheel, vm.movies, vm.movieShelves, "All movies", "Loading movies…", ContentKind.MOVIE) { vm.ensureMovies(force = true) }
     Section.SERIES -> shelfRows(vm, s, wheel, vm.series, vm.seriesShelves, "All series", "Loading series…", ContentKind.EPISODE) { vm.ensureSeries(force = true) }
-    Section.GUIDE -> channelRows(vm, wheel, { vm.liveShelves }, "All channels", Icons.Outlined.DateRange) { vm.openShelf(Section.GUIDE, it) }
+    Section.GUIDE -> channelRows(vm, wheel, { vm.liveShelves }, "All channels", Icons.Outlined.DateRange, then = { evening(vm) }) { vm.openShelf(Section.GUIDE, it) }
     Section.CATCHUP -> channelRows(vm, wheel, { vm.catchupShelves }, "All channels", Icons.Outlined.Replay) { vm.openShelf(Section.CATCHUP, it) }
     Section.FAVOURITES -> favouriteRows(vm)
     Section.SEARCH -> searchRows(vm)
@@ -264,13 +266,19 @@ private fun liveRows(vm: AppViewModel, wheel: Wheel): List<HomeRow> {
     return rows + list
 }
 
-private fun channelRows(vm: AppViewModel, wheel: Wheel, shelves: () -> Shelves?, all: String, icon: ImageVector, first: () -> List<HomeRow> = { emptyList() }, go: (String) -> Unit): List<HomeRow> {
+/** What's on tonight: OK sets a reminder, or takes it away again. */
+private fun evening(vm: AppViewModel): List<HomeRow> = vm.tonight.take(6).map { e ->
+    val set = vm.isReminded(e.channel, e.programme)
+    HomeRow("t:${e.key}", "${formatClock(e.programme.start, vm.settings.use24h)}  ${e.programme.title}", under = Tidy.channel(e.channel.name).title + if (set) ", reminder set" else "", icon = if (set) Icons.Filled.NotificationsActive else Icons.Outlined.NotificationsNone, red = set) { vm.remind(e.channel, e.programme) }
+}
+
+private fun channelRows(vm: AppViewModel, wheel: Wheel, shelves: () -> Shelves?, all: String, icon: ImageVector, first: () -> List<HomeRow> = { emptyList() }, then: () -> List<HomeRow> = { emptyList() }, go: (String) -> Unit): List<HomeRow> {
     if (vm.activePlaylist == null) return addPlaylist(vm)
     return when (vm.live) {
         is Load.Failed -> failed(vm, "channels") { vm.retryLive() }
         is Load.Ready -> {
             val sh = shelves()
-            first() + HomeRow(HOME_ALL, all, sh?.total, icon = icon) { go(AppViewModel.ALL) } + (if (vm.asksForLands) landsRows(vm) else emptyList()) + categories(sh, wheel, go) + (if (vm.asksForLands) emptyList() else landsRows(vm))
+            first() + HomeRow(HOME_ALL, all, sh?.total, icon = icon) { go(AppViewModel.ALL) } + then() + (if (vm.asksForLands) landsRows(vm) else emptyList()) + categories(sh, wheel, go) + (if (vm.asksForLands) emptyList() else landsRows(vm))
         }
         else -> listOf(HomeRow("wait", "Loading channels…", quiet = true))
     }

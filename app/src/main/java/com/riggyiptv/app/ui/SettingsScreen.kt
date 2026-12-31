@@ -94,6 +94,7 @@ import kotlinx.coroutines.delay
 /** What there is to tell after an update; goes with [AppViewModel.NEWS]. */
 private val NEWS = listOf(
     "Choose your countries: your lists, the guide and search are then only about those. It's on the home, and here under Categories.",
+    "What's on tonight on your own channels stands with the TV Guide on the home. OK sets a reminder.",
     "Connection check, here in Settings: does something stop, it finds out whether it's your Wi-Fi, your internet, your provider or your subscription.",
     "Continue watching has the next episode of each series ready, and says when a new one has come out. To take one away, hold OK on it.",
     "The same channel or film in 4K, Full HD or HD: change it with the Quality button. When a channel keeps stopping, a lighter one is offered.",

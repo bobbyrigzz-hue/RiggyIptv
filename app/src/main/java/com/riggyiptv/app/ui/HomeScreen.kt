@@ -30,7 +30,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -103,6 +105,12 @@ fun HomeScreen(vm: AppViewModel, compact: Boolean) {
                 HomeRow("Your channels")
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = ROW) {
                     items(mine, key = { it.ref.key }) { ChannelCard(vm, it, now) }
+                }
+            }
+            if (vm.tonight.size > 1) {
+                HomeRow("Tonight")
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = ROW) {
+                    items(vm.tonight, key = { it.key }) { TonightCard(vm, it) }
                 }
             }
             if (carryOn.isNotEmpty()) {
@@ -230,6 +238,28 @@ private fun ResumeBar(vm: AppViewModel, line: GoingOn?, now: Long) {
                 }
                 val f = if (live) on?.progressAt(now) else if (line.why == GoingOn.Why.BEGUN) entry.progress else null
                 if (f != null) { Spacer(Modifier.height(6.dp)); ProgressLine(f, Modifier.fillMaxWidth(), height = 3.dp) }
+            }
+        }
+    }
+}
+
+/** A programme of this evening: when, what, and where. OK sets a reminder, or takes it away again. */
+@Composable
+private fun TonightCard(vm: AppViewModel, e: AppViewModel.Evening) {
+    val set = vm.isReminded(e.channel, e.programme)
+    TvSurface(onClick = { vm.remind(e.channel, e.programme) }, focusKey = "home:tonight:${e.key}", modifier = Modifier.width(226.dp).height(116.dp), shape = RoundedCornerShape(16.dp), scaleOnFocus = 1.04f) { focused ->
+        Column(Modifier.fillMaxSize().padding(start = 14.dp, end = 12.dp, top = 9.dp, bottom = 11.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(formatClock(e.programme.start, vm.settings.use24h), fontSize = 19.sp, lineHeight = 25.sp, fontFamily = Faces.Wide, fontWeight = FontWeight.Bold, style = androidx.compose.ui.text.TextStyle(brush = Riggy.MetalText), modifier = Modifier.weight(1f))
+                Icon(if (set) Icons.Filled.NotificationsActive else Icons.Outlined.NotificationsNone, if (set) "Reminder set" else "Remind me", tint = if (set) Riggy.AccentBright else if (focused) Color.White else Riggy.Dim, modifier = Modifier.size(20.dp))
+            }
+            Text(e.programme.title, color = Color.White, fontSize = 14.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+            Spacer(Modifier.weight(1f))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Artwork(e.channel.logo, e.channel.name, Modifier.size(20.dp).clip(RoundedCornerShape(5.dp)), contentScale = ContentScale.Fit)
+                Spacer(Modifier.width(8.dp))
+                ChannelTitle(e.channel.name, 12.5.sp, Modifier.weight(1f), weight = FontWeight.Medium, tag = false)
+                Text("${(e.programme.stop - e.programme.start) / 60_000} min", color = Riggy.Dim, fontSize = 12.sp, maxLines = 1)
             }
         }
     }

@@ -418,6 +418,12 @@ object SelfTest {
         vm.choosePin("4711"); check(!vm.unlocked && !vm.unlock("4712") && !vm.unlocked && vm.unlock("4711") && vm.unlocked, "only the PIN opens what's hidden")
         vm.lockAgain(); repeat(5) { vm.unlock("0000") }; check(!vm.unlock("4711") && vm.pinWait() > 20_000, "after five wrong ones there's a pause"); vm.removePin(); check(vm.pin == null, "the PIN is gone again")
 
+        // What's on tonight on the channels that were watched
+        if (com.riggyiptv.app.core.Tonight.span(System.currentTimeMillis()) != null) {
+            check(until(20_000) { vm.tonight.isNotEmpty() }, "tonight: ${vm.tonight.joinToString { com.riggyiptv.app.ui.formatClock(it.programme.start, true) + " " + it.programme.title }}")
+            vm.tonight.firstOrNull()?.let { e -> vm.remind(e.channel, e.programme); check(vm.isReminded(e.channel, e.programme), "a reminder for the first of them"); vm.remind(e.channel, e.programme) }
+        } else note("      tonight is over: ${vm.tonight.size}")
+
         // Whether it's the internet, the provider or the subscription
         vm.go(Section.SETTINGS); vm.settingsPart = LINE; delay(800); vm.lineCheck.start(vm.getApplication<android.app.Application>())
         check(until(45_000) { vm.lineCheck.step == LineCheck.Step.DONE }, "the check of the connection comes to its end")
