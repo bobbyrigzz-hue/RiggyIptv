@@ -6,3 +6,4 @@ ok    modern: a list of some hundred channels
 FAIL  modern: far down in it, a touch on “US| DELTA TWO 32 HEVC” plays that one
 ok    classic box: a list of some hundred channels
       a touch at 517 on 2,381, US| METRO TWO 28 SD
+ok    classic box: far down in it, a touch on “2,381” plays that one
