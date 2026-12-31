@@ -6,3 +6,4 @@ load 73 261 208 | 54.2 trustd, 41.3 provjobd3086210758, 37.9 diagnosticd, 20.1 a
 calm after 240 s, load 34
 phone-remote 137.3 s 
 phone-remotefilm 114.9 s 
+phone-remotedock 109.0 s 
