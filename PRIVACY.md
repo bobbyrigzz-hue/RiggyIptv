@@ -56,9 +56,10 @@ nothing about you is collected by RiggyIPTV or sent to its developer.
   favourites and history are there again on a new iPhone. Both belong to you and are protected by Apple;
   neither can be seen by RiggyIPTV or its developer.
 - **Your other iPhones and iPads:** from version 2.3.0 on, a playlist you add is offered on your other
-  devices with RiggyIPTV, so that you don't have to type its login again. For that its login and the
-  numbers of its favourites are kept in your iCloud Keychain, which only your own devices can read. You
-  can turn this off in Settings; what was there is then removed.
+  devices with RiggyIPTV, so that you don't have to type its login again, and a film or an episode you
+  have begun goes on there from where you were. For that the playlist's login, the numbers of its
+  favourites and what you have begun are kept in your iCloud Keychain, which only your own devices can
+  read. You can turn this off in Settings; what was there is then removed.
 - **Siri and iPhone search:** the names of your favourite channels and of your downloads are given to
   your iPhone's own search, so that you can find them there and ask Siri for a channel. This stays on
   your iPhone, leaves out hidden and locked categories, and can be turned off in Settings.
