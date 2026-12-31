@@ -106,11 +106,7 @@ final class DownloadManager: NSObject, ObservableObject {
 
     private override init() {
         super.init()
-        if let data = try? Data(contentsOf: Self.indexFile),
-           let saved = try? JSONDecoder().decode([DownloadRecord].self, from: data) {
-            // Drop finished records whose file has gone missing.
-            records = saved.filter { !$0.isDone || FileManager.default.fileExists(atPath: Self.folder.appendingPathComponent($0.fileName).path) }
-        }
+        readRecords()
         let cfg = URLSessionConfiguration.background(withIdentifier: Self.sessionId)
         cfg.isDiscretionary = false
         // Otherwise it makes way for everything else on the line, and brings only a tenth of what it could (see `give`).
@@ -123,7 +119,40 @@ final class DownloadManager: NSObject, ObservableObject {
             DispatchQueue.main.async { self?.looks(at: path) }
         }
         network.start(queue: DispatchQueue(label: "riggy.downloads.network"))
-        // Reattach to downloads that kept running while the app was closed.
+        attach()
+        #if os(iOS)
+        away = UIApplication.shared.applicationState == .background
+        // Before it's in the background: what's asked for then iOS only does when it suits it.
+        NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in self?.leaves() }
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in self?.comesBack() }
+        NotificationCenter.default.addObserver(forName: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil, queue: .main) { [weak self] _ in self?.unlocked() }
+        // Then iOS is to go on with it, now or when it suits it.
+        Continued.shared.onEnd = { [weak self] in
+            guard let self, self.away else { return }
+            self.handsOver(); self.resumeWaiting()
+        }
+        #endif
+    }
+
+    /// The list is there and can't be read: iOS started the app after a restart, before the phone was unlocked for the first time. Nothing
+    /// is written then and nothing is cleared away until it can be.
+    private var unread = false
+    private func readRecords() {
+        let data = try? Data(contentsOf: Self.indexFile)
+        unread = data == nil && FileManager.default.fileExists(atPath: Self.indexFile.path)
+        guard let data, let saved = try? JSONDecoder().decode([DownloadRecord].self, from: data) else { return }
+        // Drop finished records whose file has gone missing.
+        records = saved.filter { !$0.isDone || FileManager.default.fileExists(atPath: Self.folder.appendingPathComponent($0.fileName).path) }
+    }
+    private func unlocked() {
+        guard unread else { return }
+        readRecords()
+        if !unread { Self.trace("the list can be read now"); attach() }
+    }
+
+    /// Reattach to downloads that kept running while the app was closed.
+    private func attach() {
+        guard !unread else { return Self.trace("the list can't be read yet") }
         session.getAllTasks { [weak self] all in
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -143,17 +172,6 @@ final class DownloadManager: NSObject, ObservableObject {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.begins() }
             }
         }
-        #if os(iOS)
-        away = UIApplication.shared.applicationState == .background
-        // Before it's in the background: what's asked for then iOS only does when it suits it.
-        NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in self?.leaves() }
-        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in self?.comesBack() }
-        // Then iOS is to go on with it, now or when it suits it.
-        Continued.shared.onEnd = { [weak self] in
-            guard let self, self.away else { return }
-            self.handsOver(); self.resumeWaiting()
-        }
-        #endif
     }
 
     /// Everything that went on while the app was closed is known by now.
@@ -436,6 +454,7 @@ final class DownloadManager: NSObject, ObservableObject {
 
     private func comesBack() {
         away = false; finishedAway = []
+        unlocked()
         #if os(iOS)
         lastingOver()
         #endif
@@ -680,6 +699,7 @@ final class DownloadManager: NSObject, ObservableObject {
     private var pendingExt: [String: String] = [:]
 
     private func save() {
+        guard !unread else { return }
         if let data = try? JSONEncoder().encode(records) { try? data.write(to: Self.indexFile, options: .atomic) }
     }
 

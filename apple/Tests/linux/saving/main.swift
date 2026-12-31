@@ -191,4 +191,16 @@ test("no internet for a while") {
     NWPathMonitor.now = NWPath(status: .unsatisfied); _ = get("/_set?drop=1000"); turn(1); _ = get("/_set?drop=0"); NWPathMonitor.now = NWPath(); turn(40) { a.there == 1 }
     let g = a.good(1); a.close(); return (g == nil, said(g))
 }
+// After a restart, before the phone is unlocked for the first time, nothing of the app's can be read. (A folder in its place can't be either.)
+for swiped in [false, true] { test("started before the phone was unlocked\(swiped ? ", swiped away before" : "")", "rate=1.5e7") {
+    let list = DownloadManager.folder.appendingPathComponent("downloads.json"), aside = FileManager.default.temporaryDirectory.appendingPathComponent("aside.json"), files = FileManager.default
+    func names() -> Set<String> { Set((try? files.contentsOfDirectory(atPath: DownloadManager.folder.path)) ?? []) }
+    var a = App(); a.start([101, 103]); turn(20) { a.there == 1 && a.share(103) > 0.3 }
+    a.close(swiped: swiped); let had = names()
+    try? files.removeItem(at: aside); try! files.moveItem(at: list, to: aside); try! files.createDirectory(at: list, withIntermediateDirectories: false)
+    a = App(inBackground: true); turn(3); let kept = names(), none = a.m.records.isEmpty
+    try! files.removeItem(at: list); try! files.moveItem(at: aside, to: list)
+    NotificationCenter.default.post(name: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil); a.back(); turn(40) { a.there == 2 }
+    let g = a.good(2); a.close(); return (g == nil && none && had.isSubset(of: kept), "\(said(g)), before that \(had.count) files, and \(kept.count) while it couldn't be read")
+} }
 print("failed: \(fails)"); exit(fails == 0 ? 0 : 1)

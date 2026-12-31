@@ -122,7 +122,7 @@ struct UIBackgroundTaskIdentifier: Hashable { var n: Int; static let invalid = U
 final class UIApplication {
     enum State { case active, inactive, background }
     static let shared = UIApplication()
-    static let willResignActiveNotification = Notification.Name("resign"), didBecomeActiveNotification = Notification.Name("active")
+    static let willResignActiveNotification = Notification.Name("resign"), didBecomeActiveNotification = Notification.Name("active"), protectedDataDidBecomeAvailableNotification = Notification.Name("unlocked")
     var applicationState = State.active, n = 0
     func beginBackgroundTask(withName: String, expirationHandler: (() -> Void)? = nil) -> UIBackgroundTaskIdentifier { n += 1; return .init(n: n) }
     func endBackgroundTask(_ i: UIBackgroundTaskIdentifier) {}
@@ -132,6 +132,7 @@ struct NWPath {
     enum Kind { case cellular, wifi }
     var status = Status.satisfied, kind = Kind.wifi
     func usesInterfaceType(_ k: Kind) -> Bool { kind == k }
+    var isExpensive: Bool { kind == .cellular }; var isConstrained: Bool { false }
 }
 final class NWPathMonitor {
     static nonisolated(unsafe) weak var last: NWPathMonitor?
