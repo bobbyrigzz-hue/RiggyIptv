@@ -1,21 +1,72 @@
 # App Store: version 2.2.0
 
+The App Store has 2.1.0 (24 December), so that's what this is new against. What's there now Apple says at
+https://itunes.apple.com/lookup?bundleId=com.riggyiptv.app
+
 ## What's new in this version
 
-RiggyIPTV has been redesigned from top to bottom.
+The biggest RiggyIPTV update so far.
 
 • A new look in black, metal and red, with three layouts: Modern, Classic box and Simple list. Choose yours in Settings, under Look
 • A better player: steadier channel changes and 4K, and clearer sound
+• Secure (https) channels and HLS links start within seconds, in the best quality your connection can carry
 • The TV guide is a timeline: swipe through the day and tap a programme for details
-• One search for channels, movies, series and what's on tonight
+• Search finds what's on tonight too, and Movies and Series have a search bar of their own
+• Every category your provider has is listed, and Update content in Settings gets the newest channels, movies and series
 • Faster downloads: a whole season with one tap, and the next episodes by themselves
 • Continue watching has the next episode ready
 • Even volume, lip sync, and subtitles in four sizes
-• Send your playlist to your TV by scanning a code
+• Send your playlist to RiggyIPTV on your TV by scanning a code
 • Very large playlists open much faster
-• Links to HLS streams start at once, in the best quality your connection can carry
 
 Your playlists, favourites, PIN and downloads stay as they are.
+
+## Description
+
+RiggyIPTV is a fast, good-looking player for the IPTV service you already subscribe to. Add your Xtream Codes login or M3U playlist link and watch live TV, movies and series on your iPhone and iPad.
+
+RiggyIPTV does not provide, sell or include any channels or content. You need a playlist from your own TV provider.
+
+THREE LAYOUTS
+• Modern: the menu and the categories stand at the side
+• Classic box: one row of big pictures, and channels with numbers you can type
+• Simple list: what you watch stays on top, with one list at a time under it
+
+LIVE TV
+• Channels by category, favourites in your own order, and recently watched
+• TV guide as a timeline: swipe through the day, tap a programme for details, and set reminders
+• Catch-up: watch earlier programmes, start the current one over, or pause live TV and carry on where you left off (when your provider offers catch-up)
+• Swipe up or down to change channel
+• 4K, Full HD or HD with a tap, when your provider has a channel in more than one quality
+
+MOVIES & SERIES
+• Rich pages with artwork, genres, cast and trailers, when your provider includes them
+• Continue watching where you left off, with the next episode ready
+• Next episode plays automatically
+• Download movies, episodes or a whole season to watch offline
+• One search for channels, movies, series and what's on tonight
+
+A GREAT PLAYER
+• Plays the formats IPTV providers use, including HLS, MPEG-TS, MP4 and MKV
+• Choose the audio language, and subtitles in four sizes
+• Even volume, so that loud and quiet channels sound alike, and lip sync
+• Picture in picture: keep watching while you use other apps
+• AirPlay to your TV, for HLS channels and MP4 movies
+• Playback speed, sleep timer, fill or fit the screen
+• Gestures for brightness, volume and skipping
+• Reconnects by itself if the stream drops
+
+FOR THE WHOLE FAMILY
+• Parental PIN: adult categories lock automatically, and you can lock any category
+• Hide categories you never use
+• Save several playlists and switch between them in one tap
+• Send a playlist to RiggyIPTV on your TV by scanning a code
+
+PRIVATE BY DESIGN
+• No account, no ads, no tracking
+• Your playlists and logins are stored only on your device, encrypted. One that you send to your TV is encrypted on its way
+
+Please use RiggyIPTV only with playlists and content you are authorised to watch.
 
 ## Everything that's new, for the website and for answers
 
