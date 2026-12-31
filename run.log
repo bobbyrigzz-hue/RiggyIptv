@@ -5,3 +5,6 @@ load 137 242 160 | 52.3 diagnosticd, 35.0 provjobd2953367243, 33.5 amsengagement
 load 40 182 145 | 48.4 diagnosticd, 36.6 trustd, 25.8 diagnosticd, 23.2 apsd, 3.8 trustd, 2.8 provjobd2953367243, 2.4 logd, 2.0 RiggyIPTV, 1.8 securityd, 1.7 dataaccessd, 1.0 symptomsd, 0.8 mDNSResponder, 0.7 cfprefsd, 0.7 fileproviderd
 calm after 230 s, load 29
 ipad-home 30.2 s 
+ipad-dock 68.5 s 
+ipad-guide 10.2 s 
+ipad-movies 9.9 s 
