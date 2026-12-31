@@ -4,6 +4,21 @@
 
 RiggyIPTV has been redesigned from top to bottom.
 
+• A new look in black, metal and red, with three layouts: Modern, Classic box and Simple list. Choose yours in Settings, under Look
+• A better player: steadier channel changes and 4K, and clearer sound
+• The TV guide is a timeline: swipe through the day and tap a programme for details
+• One search for channels, movies, series and what's on tonight
+• Faster downloads: a whole season with one tap, and the next episodes by themselves
+• Continue watching has the next episode ready
+• Even volume, lip sync, and subtitles in four sizes
+• Send your playlist to your TV by scanning a code
+• Very large playlists open much faster
+• Links to HLS streams start at once, in the best quality your connection can carry
+
+Your playlists, favourites, PIN and downloads stay as they are.
+
+## Everything that's new, for the website and for answers
+
 - A new look in black, brushed metal and red, with moving pictures for each part of the app
 - Classic box: a second layout with one row of big pictures, a numbered channel list and a keypad. Choose it in Settings, under Look
 - Simple list: a third layout. What you watch stays on top, and under it is one simple list at a time, across the whole screen
@@ -58,5 +73,6 @@ It's used for one thing: a film or an episode that somebody chose to download go
 
 ## Before you submit
 
-- Choose the 2.2.0 build in TestFlight that you've tried yourself
+- Choose the 2.2.0 build in TestFlight that you've tried yourself (101 or later: 100 starts https channels slowly)
+- Phased release over 7 days: the update can be paused if something is wrong after all
 - New screenshots are ready (iPhone 6.9 and 6.5 inch, iPad 13 inch): replace the old ones, which show the previous design
