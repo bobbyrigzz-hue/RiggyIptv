@@ -163,3 +163,100 @@ ok    a damaged channel in HEVC with ten bits: 32.3 s of pictures went by in 33,
       26.82 make at 25.12, -0.19 behind
       26.87 sparing at 25.00, -0.02 behind
 ok    a damaged channel in HEVC, fifty in a second (3.4 s, clock +1501 ms)
+ok    a damaged channel in HEVC, fifty in a second: 19.7 s of pictures went by in 21, never the same for longer than 0.4 s, made by the app, 8 damaged, 141 left out, 0 shown in grey, 1 new decoders, 0 stops, 0 pieces of sound damaged, at most 0.091 loud
+      0.16 make at 36.32, -0.21 behind
+      0.40 sparing at 36.36, -0.01 behind
+      0.47 make at 36.64, -0.22 behind
+      0.56 closed
+      2.70 open: MPEG-TS; 640 × 360, 50 pictures a second, HEVC; AAC stereo, 48 kHz
+      2.70 skip at 0.00, -1.00 behind
+      2.70 begin at 0.82, -1.00 behind, a key
+      2.70 skip at 0.78, -1.00 behind
+      2.70 make at 0.92, -1.00 behind
+      2.88 begins after 0.2 s, with 1.7 s of picture and 1.6 s of sound
+      3.67 sparing at 1.58, 0.01 behind
+      3.81 make at 1.92, -0.20 behind
+      4.15 sparing at 2.04, 0.04 behind
+      4.20 make at 2.32, -0.20 behind
+      4.36 sparing at 2.34, -0.06 behind
+      4.36 make at 2.52, -0.24 behind
+      4.56 sparing at 2.54, -0.06 behind
+      4.56 make at 2.72, -0.24 behind
+      4.68 a damaged picture is left out, a key
+      4.68 skip at 2.82, -0.22 behind
+      4.69 begin at 3.82, -1.21 behind, a key
+      4.71 skip at 3.78, -1.16 behind
+      4.71 make at 3.92, -1.30 behind
+      4.98 a damaged picture is left out
+      4.98 skip at 4.08, -1.17 behind
+      5.62 begin at 4.82, -1.32 behind, a key
+      5.75 skip at 4.78, -1.13 behind
+      5.75 make at 4.92, -1.27 behind
+      6.14 a damaged picture is left out
+      6.14 skip at 5.12, -1.10 behind
+      6.61 renew(byPhone: false) at 5.82, -1.33 behind, a key
+      6.67 a new decoder, the app's own
+      6.67 skip at 5.78, -1.23 behind
+      6.67 make at 5.92, -1.37 behind
+      9.57 sparing at 7.44, 0.01 behind
+      10.27 make at 8.32, -0.17 behind
+      10.32 sparing at 8.26, -0.06 behind
+      10.38 make at 8.42, -0.17 behind
+      10.45 sparing at 8.36, -0.03 behind
+      10.47 make at 8.52, -0.17 behind
+      10.77 in 10 s: 10 Mbit/s, 2.2 s in store, damaged: 8 pictures, 138 left out, 1 new decoders, 3.5 ms each
+      10.77 sparing at 8.68, -0.03 behind
+      10.94 make at 9.02, -0.20 behind
+      11.13 sparing at 9.06, -0.05 behind
+      11.17 make at 9.22, -0.17 behind
+      11.39 sparing at 9.26, 0.01 behind
+      11.48 make at 9.52, -0.16 behind
+      11.63 sparing at 9.56, -0.05 behind
+      11.67 make at 9.72, -0.17 behind
+      11.87 sparing at 9.74, 0.01 behind
+      11.97 make at 10.02, -0.17 behind
+      12.13 sparing at 10.04, -0.03 behind
+      12.16 make at 10.22, -0.18 behind
+      12.65 sparing at 10.54, -0.01 behind
+      12.78 make at 10.82, -0.16 behind, a key
+      12.87 sparing at 10.76, -0.01 behind
+      13.07 make at 11.12, -0.17 behind
+      13.41 sparing at 11.26, 0.03 behind
+      13.54 make at 11.62, -0.20 behind
+      13.91 sparing at 11.80, -0.01 behind
+ok    a damaged channel in HEVC, with something else in it (2.6 s, clock +1501 ms)
+ok    a damaged channel in HEVC, with something else in it: 20.8 s of pictures went by in 21, never the same for longer than 2.3 s, made by the app, 3 damaged, 211 left out, 0 shown in grey, 3 new decoders, 0 stops, 7 pieces of sound damaged, at most 0.134 loud
+      0.46 sparing at 24.80, -0.05 behind
+      0.56 make at 25.02, -0.17 behind
+      0.63 closed
+      1.93 open: MPEG-TS; 1280 × 720, 25 pictures a second, HEVC; AAC mono, 44.1 kHz
+      1.93 begin at 0.00, -1.00 behind, a key
+      1.93 make at 0.16, -1.00 behind
+      2.11 begins after 0.2 s, with 2.8 s of picture and 2.7 s of sound
+      8.45 the phone's decoder doesn't answer any more: it has [100, 101, 102, 103], damaged [], 0 wait, its thread is free, 1 were left behind
+      8.45 skip at 4.12, 2.15 behind
+      8.45 renew(byPhone: true) at 6.00, 0.27 behind, a key
+      8.45 a new decoder, the phone's
+      8.45 skip at 5.96, 0.31 behind
+      8.45 sparing at 6.16, 0.11 behind
+      8.99 make at 7.12, -0.22 behind
+      10.16 sparing at 8.04, 0.05 behind
+      10.16 make at 8.32, -0.23 behind
+      10.92 in 10 s: 2.0 Mbit/s, 3.1 s in store, damaged: 5 pieces of sound, 1 picture, 66 left out, 1 new decoders, 35.8 ms each
+      12.67 the phone's decoder doesn't answer any more: it has [38, 39, 40, 41], damaged [], 0 wait, its thread is free, 2 were left behind
+      12.67 skip at 8.24, 2.25 behind
+      12.67 renew(byPhone: true) at 10.00, 0.50 behind, a key
+      12.67 a new decoder, the phone's
+      12.68 skip at 9.96, 0.54 behind
+      12.68 sparing at 10.16, 0.34 behind
+      14.75 make at 12.96, -0.30 behind
+      15.03 sparing at 12.88, 0.08 behind
+      15.07 make at 13.28, -0.29 behind
+      19.29 the phone's decoder doesn't answer any more: it has [89, 90, 91, 92], damaged [], 0 wait, its thread is free, 3 were left behind
+      19.30 skip at 15.24, 1.88 behind
+      19.30 renew(byPhone: false) at 16.00, 1.12 behind, a key
+      19.30 a new decoder, the app's own
+      19.30 skip at 15.96, 1.16 behind
+      19.30 sparing at 16.16, 0.96 behind
+      20.08 make at 18.16, -0.26 behind
+      21.27 in 10 s: 1.5 Mbit/s, 2.2 s in store, damaged: 2 pieces of sound, 2 pictures, 145 left out, 2 new decoders, 20.7 ms each
