@@ -60,3 +60,17 @@ ok    a channel in AC-3 sound (2.2 s, clock +1500 ms)
 ok    the sound of a channel in AC-3 sound: 6.0 s, 0 holes, at most 0.088, 0.01 % that isn't the tone, 0.00 s too late
 ok    a channel in E-AC-3 sound (1.7 s, clock +1500 ms)
       made by the app, 3 ms each
+ok    the sound of a channel in E-AC-3 sound: 6.1 s, 0 holes, at most 0.088, 0.01 % that isn't the tone, 0.00 s too late
+ok    a channel in surround sound as loud as it can be (2.2 s, clock +1446 ms)
+      made by the app, 4 ms each
+ok    the sound of a channel in surround sound as loud as it can be: 6.0 s, 0 holes, at most 0.980, 0.03 % that isn't the tone, 0.00 s too late
+ok    a channel in HE-AAC sound (1.8 s, clock +1499 ms)
+      made by the app, 4 ms each
+ok    the sound of a channel in HE-AAC sound: 6.0 s, 0 holes, at most 0.088, 0.12 % that isn't the tone, 0.00 s too late
+ok    a channel in HE-AAC v2 sound (2.2 s, clock +1501 ms)
+      made by the app, 4 ms each
+ok    the sound of a channel in HE-AAC v2 sound: 6.1 s, 0 holes, at most 0.089, 0.13 % that isn't the tone, 0.00 s too late
+      slow: provider said busy 47 times so far, 27 connections
+ok    a channel whose sound comes much later than its picture (5.2 s, clock +1501 ms)
+ok    a channel whose sound comes much later than its picture: 11.1 s went by in 11.1 s, 14.3 s of sound, 0 holes, 0.00 s too late
+ok    a channel that lost four seconds on its way (2.6 s, clock +2000 ms)
