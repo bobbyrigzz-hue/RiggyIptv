@@ -359,3 +359,16 @@ ok    download plays offline (1.2 s, clock +1873 ms)
 ok    skip in a download (0.8 s, clock +2001 ms)
 ok    two episodes are downloaded, and together on the page (["", "", "", ""] {NSURLErrorDomain -1 })
 ok    a downloaded episode without internet (1.0 s, clock +1934 ms)
+ok    the next downloaded episode follows by itself, without internet (1.2 s, clock +1219 ms)
+ok    it was the third, and the first counts as watched
+ok    both are deleted at once
+ok    episode 1 (2.3 s, clock +1498 ms)
+ok    the next episode is under Continue watching (next 301)
+ok    it plays from there (2.2 s, clock +1505 ms)
+ok    and it's the right one
+ok    episode 7 (2.3 s, clock +1501 ms)
+ok    after the last one there's nothing (-)
+ok    a new one has come out (new 403, Signal Lost, S2 E4)
+ok    taken away
+ok    an episode is downloaded
+ok    it plays from the phone (1.3 s, clock +1404 ms)
