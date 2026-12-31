@@ -97,13 +97,14 @@ struct OffersNote: View {
     var body: some View {
         ForEach(model.offers) { o in
             if let r = o.playlist {
-                let n = r.favourites.values.reduce(0) { $0 + $1.count }, name = r.name.isBlank ? "A playlist" : r.name, busy = model.taking == o.id
+                let n = r.favourites.values.reduce(0) { $0 + $1.count }, name = r.name.isBlank ? "this playlist" : r.name, busy = model.taking == o.id
                 VStack(alignment: .leading, spacing: 13) {
                     HStack(alignment: .top, spacing: 14) {
                         IconPlate(icon: o.on == "iPad" ? "ipad" : "iphone", size: 40)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("\(name) is on your \(o.on)").font(.system(size: 16.5, weight: .semibold)).foregroundColor(.white)
-                            Text(n == 0 ? "Use it here too. There's nothing to type." : "Use it here too, with your \(n == 1 ? "favourite" : "\(n) favourites"). There's nothing to type.").font(.system(size: 14)).foregroundColor(Theme.muted).lineSpacing(2)
+                            Text("Use \(name) here too?").font(.system(size: 16.5, weight: .semibold)).foregroundColor(.white)
+                            // (It may have been on this very phone, before the app was deleted.)
+                            Text("It's from your \(o.on)\(n == 0 ? "" : ", with your \(n == 1 ? "favourite" : "\(n) favourites")"). There's nothing to type.").font(.system(size: 14)).foregroundColor(Theme.muted).lineSpacing(2)
                         }
                         .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
