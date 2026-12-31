@@ -6,3 +6,4 @@ of 361 programs 59 were sent away in 39 s
 ⚙️  Writing project...
 Created project at /tmp/touch/Touch.xcodeproj
 load 169 393 253 | 94.4 amsengagementd, 84.6 diagnosticd, 52.1 apsd, 45.2 diagnosticd, 12.4 trustd, 10.0 spindump, 9.6 BackgroundShortcutRunner, 9.4 duetexpertd, 9.3 ManagedSettingsSubscriber, 9.0 IntelligencePlatformComputeS, 5.5 softwareupdated, 2.8 securityd, 2.6 biomed, 2.1 identityservicesd
+load 70 300 231 | 84.0 diagnosticd, 45.2 apsd, 43.3 provjobd3894029503, 43.0 diagnosticd, 26.2 nsurlsessiond, 21.8 amsengagementd, 14.7  14.7 (diskutil), 4.7 trustd, 3.3 diskarbitrationd, 2.9 storagekitd, 2.5 launchd, 2.4 securityd, 2.3 identityservicesd, 1.9 logd
