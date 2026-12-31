@@ -14,7 +14,22 @@ private final class Said: @unchecked Sendable {
 private final class Whereabouts: @unchecked Sendable {
     static let shared = Whereabouts()
     private let lock = NSLock(), path = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("threads.txt").path
-    private var beat = Date(), why: String?
+    private var beat = Date(), why: String?, worst = 0.0, place = "", there = ""
+    @MainActor weak var model: AppModel?
+    /// The longest that it hasn't answered, and what was on the screen.
+    var longest: (Double, String) { lock.lock(); defer { lock.unlock() }; return (worst, there) }
+    @MainActor private func looks() -> String {
+        guard let m = model else { return "" }
+        var s = ["\(m.settings.layout)", "\(m.section)"]
+        if m.player != nil { s.append(m.playerMini ? "a small player" : "the player") }
+        let more: [(Bool, String)] = [(m.channelPage != nil, "a channel's page"), (m.tvHelp, "the TV's help"), (m.checking, "the check"), (m.sorting, "the order"), (m.choosingLands, "countries"), (m.sending != nil, "sending"),
+                                      (m.visiting != nil, "a visit"), (m.pinPrompt != nil, "a PIN"), (m.opening != nil, "the opening"), (m.toast != nil, "a message")]
+        s += more.filter(\.0).map(\.1)
+        var c = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).first { $0.isKeyWindow }?.rootViewController, sheets = 0
+        while let v = c?.presentedViewController { c = v; sheets += 1 }
+        if sheets > 0 { s.append("sheets: \(sheets)") }
+        return s.joined(separator: ", ")
+    }
     func start() {
         peek_start()
         let t = Thread { [self] in
@@ -24,10 +39,15 @@ private final class Whereabouts: @unchecked Sendable {
                 Thread.sleep(forTimeInterval: 1)
                 // If the whole app was asleep in the background that says nothing about the main thread.
                 if Date().timeIntervalSince(before) > 4 { lock.lock(); beat = Date(); lock.unlock() }
-                DispatchQueue.main.async { [self] in lock.lock(); beat = Date(); lock.unlock() }
-                lock.lock(); let still = Date().timeIntervalSince(beat), asked = why; why = nil; lock.unlock()
+                DispatchQueue.main.async { [self] in MainActor.assumeIsolated { let p = looks(); lock.lock(); beat = Date(); place = p; lock.unlock() } }
+                lock.lock(); let still = Date().timeIntervalSince(beat), asked = why, at = place; why = nil; if still > worst { worst = still; there = at }; lock.unlock()
                 if let asked { peek_all(path, asked) }
-                if still < 3 { told = 0 } else if still > Double(15 + 30 * told), told < 4 { told += 1; peek_all(path, String(format: "the main thread hasn't answered for %.0f s", still)) }
+                if still < 3 { told = 0 } else if still > Double(15 + 30 * told), told < 4 {
+                    told += 1; peek_all(path, String(format: "the main thread hasn't answered for %.0f s (%@)", still, at))
+                    // What it goes round in.
+                    let p = Profile(); p.start(); Thread.sleep(forTimeInterval: 4); let l = p.stop()
+                    if let f = FileHandle(forWritingAtPath: path) { f.seekToEndOfFile(); f.write(Data(("\n" + l.joined(separator: "\n") + "\n").utf8)); try? f.close() }
+                }
             }
         }
         t.name = "whereabouts"; t.start()
@@ -78,7 +98,11 @@ enum SelfTest {
     }
     /// How often it had to be looked at twice.
     private static var late = 0
-    private static func over() { if late > 0 { note("      late \(late) times: the Mac had too much to do") }; note("done") }
+    private static func over() {
+        let (s, at) = Whereabouts.shared.longest
+        check(s < 20, "the app always answers: the longest it didn't was \(String(format: "%.0f", s)) s (\(at))")
+        if late > 0 { note("      late \(late) times: the Mac had too much to do") }; note("done")
+    }
     /// The sound itself: one unbroken line, never louder than there's room for, and nothing in it but what's in the film.
     private static func sound(_ what: String, _ hz: Double) async {
         _ = await until(12) { SoundTap.shared.heard(tone: hz).seconds > 6 }
@@ -113,6 +137,41 @@ enum SelfTest {
             for l in said.all.prefix(60) { note("      " + l) }
             await set("lose=0&spoil=0")
         }
+    }
+
+    /// Everything that can be opened, closed and changed, in any order and at any moment, for five minutes. It isn't looked at what becomes of it,
+    /// only that the app always answers: SwiftUI can go round in circles over where things belong.
+    private static func anything(_ model: AppModel, _ chans: [Channel], _ films: [Movie]) async {
+        var x = UInt64(DemoMode.value("-seed") ?? "") ?? 0x9E37_79B9_7F4A_7C15, did: [String] = [], steps = 0, open: Int?
+        func r(_ n: Int) -> Int { x ^= x << 13; x ^= x >> 7; x ^= x << 17; return Int(x % UInt64(n)) }
+        let pages: [AppSection] = [.home, .home, .home, .live, .guide, .catchup, .movies, .series, .favourites, .downloads, .search, .settings, .playlists, .recent, .vpn]
+        let sheets: [(name: String, shows: (Bool) -> Void)] = [
+            ("news", { NotificationCenter.default.post(name: .demoTap, object: $0 ? "news" : "nonews") }), ("news", { NotificationCenter.default.post(name: .demoTap, object: $0 ? "news" : "nonews") }),
+            ("the TV's help", { model.tvHelp = $0 }), ("the connection check", { model.checking = $0 }), ("their order", { model.sorting = $0 }), ("countries", { model.choosingLands = $0 })]
+        let end = Date().addingTimeInterval(300)
+        while Date() < end {
+            steps += 1
+            // With a sheet over everything there's only what happens by itself, and its end.
+            switch open == nil ? r(18) : [11, 11, 17, 10][r(4)] {
+            case 0...4: let p = pages[r(pages.count)]; did.append("\(p)"); model.section = p
+            case 5, 6: did.append("a channel"); model.playChannel(chans[r(chans.count)], context: chans)
+            case 7: did.append("a film"); model.playMovie(films[r(films.count)])
+            case 8: if model.player != nil { did.append("small or large"); model.playerMini.toggle() }
+            case 9, 10: if model.player != nil { did.append("closed"); if r(2) == 0 { withAnimation(.easeOut(duration: 0.25)) { model.closePlayer() } } else { model.closePlayer() } }
+            case 11, 12, 13:
+                if let o = open { sheets[o].shows(false); did.append("away with it"); open = nil } else if model.player == nil || model.playerMini { let n = r(sheets.count); sheets[n].shows(true); did.append(sheets[n].name); open = n }
+            case 14: let l: AppLayout = [.modern, .modern, .modern, .classic, .list][r(5)]; did.append("\(l)"); model.setLayout(l)
+            case 15: did.append("a channel's page"); model.section = .live; model.channelPage = r(3) == 0 ? nil : .init(channel: chans[r(chans.count)], catchup: r(2) == 0)
+            case 16: did.append("a favourite"); model.toggleFavourite(chans[r(chans.count)])
+            default: did.append("a message"); model.show("Something was done")
+            }
+            let wait = [0, 0.02, 0.1, 0.3, 0.6, 1.2, 1.8][r(7)], from = Date(); await sleep(wait)
+            let late = Date().timeIntervalSince(from) - wait
+            if late > 10 { note("FAIL  it didn't answer for \(Int(late)) s after \(did.suffix(8).joined(separator: ", "))") }
+            if steps % 40 == 0 { note("      \(steps): \(did.suffix(5).joined(separator: ", "))") }
+        }
+        if let open { sheets[open].shows(false) }
+        model.closePlayer(); note("ok    \(steps) things in five minutes")
     }
 
     /// Films that are saved: one waits while something plays, one comes in several pieces, and both play afterwards.
@@ -633,7 +692,7 @@ enum SelfTest {
 
     static func run(_ model: AppModel) async {
         guard let server else { return }
-        Whereabouts.shared.start()
+        Whereabouts.shared.model = model; Whereabouts.shared.start()
         if DemoMode.value("-testOnly") == "returning" { await returning(model); over(); return }
         if DemoMode.value("-testOnly") == "updated" { await updated(model); over(); return }
         if DemoMode.value("-testOnly") == "filled" { await filled(model); over(); return }
@@ -647,6 +706,7 @@ enum SelfTest {
         guard let chans = model.live.value?.channels, let films = model.movies.value?.movies, chans.count > 8, films.count > 5 else { note("FAIL  catalogue"); over(); return }
 
         if DemoMode.value("-testOnly") == "damaged" { await damaged(model, chans); over(); return }
+        if DemoMode.value("-testOnly") == "anything" { await anything(model, chans, films); over(); return }
         if DemoMode.value("-testOnly") == "lighter" { await lighter(model); over(); return }
         if DemoMode.value("-testOnly") == "following" { await following(model); over(); return }
         if DemoMode.value("-testOnly") == "hls" { await inPieces(model, chans); over(); return }

@@ -17,7 +17,7 @@ for f in $(find "$A/Shared" "$A/iOS" -name "*.swift"); do
       -e 's/^import Foundation$/import Foundation; import FoundationNetworking; import CFNetwork/; s/ as (CFDictionary|CFData|CFURL|CFTypeRef)//g; s/URLSessionConfiguration\.background\(/URLSessionConfiguration.standInBackground(/' "$f" > "$D/s/$(basename "$f")"
 done
 # How fast the app is can only be measured on a Mac.
-{ echo "enum PerfTest { nonisolated(unsafe) static var server: String?; @MainActor static func run(_ m: AppModel) async {} }"; grep "^extension Notification.Name" "$A/Shared/UI/PerfTest.swift"; } > "$D/s/PerfTest.swift"; sed -i '1i import Foundation' "$D/s/PerfTest.swift"
+{ echo "enum PerfTest { nonisolated(unsafe) static var server: String?; @MainActor static func run(_ m: AppModel) async {} }"; echo "final class Profile: @unchecked Sendable { func start() {}; func stop() -> [String] { [] } }"; grep "^extension Notification.Name" "$A/Shared/UI/PerfTest.swift"; } > "$D/s/PerfTest.swift"; sed -i '1i import Foundation' "$D/s/PerfTest.swift"
 # mpv isn't checked; our own engine is, with this machine's FFmpeg.
 sed -i '1s/.*/#if false/' "$D/s/MpvPlayer.swift"
 sed -i '0,/^import /s//import CFF; import /' "$D/s/SelfTest.swift"
