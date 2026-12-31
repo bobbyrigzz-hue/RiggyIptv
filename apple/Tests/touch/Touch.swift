@@ -92,7 +92,8 @@ final class Touch: XCTestCase {
 
     func testFilm() {
         start("modern", "movie2")
-        let play = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play' OR label BEGINSWITH 'Resume'")).firstMatch
+        // (Home, which stands behind it, has one with the film's name.)
+        let play = app.buttons.matching(NSPredicate(format: "label == 'Play' OR label BEGINSWITH 'Play,' OR label BEGINSWITH 'Resume,'")).firstMatch
         guard check(play.waitForExistence(timeout: 90), "film: its page") else { return }
         play.tap(); sleep(8)
         guard let a = position() else { check(false, "film: it opens"); return }
