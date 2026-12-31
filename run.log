@@ -80,3 +80,9 @@ ok    the sound of a channel in HE-AAC v2 sound: 6.0 s, 0 holes, at most 0.089, 
       slow: provider said busy 32 times so far, 27 connections
 ok    a channel whose sound comes much later than its picture (6.1 s, clock +1991 ms)
 ok    a channel whose sound comes much later than its picture: 11.0 s went by in 11.0 s, 15.2 s of sound, 0 holes, 0.00 s too late
+ok    a channel that lost four seconds on its way (2.7 s, clock +1499 ms)
+ok    a channel that lost four seconds on its way: 14.9 s went by in 11.3 s, 14.4 s of sound, 1 holes, 0.00 s too late
+ok    a channel that plays in a loop (2.0 s, clock +1456 ms)
+ok    a channel that plays in a loop: 16.0 s went by in 16.0 s, 19.2 s of sound, 1 holes, 0.00 s too late
+ok    a damaged channel in HEVC (2.5 s, clock +1447 ms)
+STUCK at 2.96
