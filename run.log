@@ -395,3 +395,22 @@ GO
 ok    the next film is ours again (1.4 s, clock +1944 ms)
 FAIL  the standard player: a channel (-1.0 s, TS in VLC: no response · build 1)   [thrown 1 woken 1 pos 0 len 0 playing false buffering false alt false engine idle error This channel couldn't be played. It may be offline, or your provider may limit how many devices can watch at once. TS in VLC: no response · build 1]
 GO
+FAIL  the standard player: a film (-1.0 s), at 450 s of 900, clock +0 ms   [thrown 1 woken 1 pos 450011 len 900023 playing false buffering false alt false engine idle error This video couldn't be played. It may have been removed by your provider, or the connection dropped. MKV in VLC: no response · build 1]
+GO
+ok    the films are in the app
+ok    classic box: the page has a place for the picture
+ok    classic box: a channel plays beside the list (2.3 s, clock +1491 ms)
+ok    classic box: and fills the screen (0.8 s, clock +1499 ms)
+ok    classic box: a channel is found by its number
+ok    classic box: a wrong number finds nothing
+ok    classic box: the choice is kept
+ok    simple list: the choice is kept
+ok    simple list: while nothing plays the lists have the whole page
+ok    simple list: a channel plays on top (2.1 s, clock +2460 ms)
+ok    simple list: from edge to edge ((0.0, 44.0, 414.0, 232.875))
+ok    simple list: it stays there while a category opens
+ok    simple list: the channels that were watched last (2), the one that's on first
+ok    simple list: and while films are looked through
+ok    simple list: and in the menu
+ok    simple list: it has gone on playing (1.4 s, clock +1992 ms)
+ok    simple list: it makes room for the keyboard
