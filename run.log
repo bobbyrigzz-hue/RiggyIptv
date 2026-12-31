@@ -19,3 +19,10 @@ ok    a film that was begun on the iPad stands first under Continue watching: 4K
 ok    it goes on here (6.8 s, clock +2420 ms)
 ok    from where it was there: 243 s
 ok    and how far it is now is told to the iPad
+ok    in a locked category it isn't shown here any more
+ok    not before the list has come either
+ok    nor is it told to the iPad
+ok    unlocked, it's there again
+ok    taken out of the list, the iPad doesn't bring it back
+done
+/dev/disk1s1   325Gi   178Gi   130Gi    58%    2.0M  1.4G    0%   /System/Volumes/Data

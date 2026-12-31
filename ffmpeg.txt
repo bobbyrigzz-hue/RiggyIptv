@@ -1,0 +1,49 @@
+1197.18 [tcp @ 0x600002cb8000] Starting connection attempt to 127.0.0.1 port 8799
+1197.18 [tcp @ 0x600002cb8000] Successfully connected to 127.0.0.1 port 8799
+1197.44 [tcp @ 0x600002cb2780] Starting connection attempt to 127.0.0.1 port 8799
+1197.44 [tcp @ 0x600002cb2780] Successfully connected to 127.0.0.1 port 8799
+1197.45 riggy_io 0x60000354c000: from 0: open
+1197.55 [h264 @ 0x10cd5e250] Reinit context to 1280x720, pix_fmt: yuv420p
+1197.60 [AVIOContext @ 0x10cc04240] Statistics: 131072 bytes read, 0 seeks
+1197.60 riggy_io 0x60000354c000: cut in 0.6 ms
+1197.60 [tcp @ 0x600002cae300] Starting connection attempt to 127.0.0.1 port 8799
+1197.60 [tcp @ 0x600002cae300] Successfully connected to 127.0.0.1 port 8799
+1197.61 [tcp @ 0x600002c93580] Starting connection attempt to 127.0.0.1 port 8799
+1197.61 [tcp @ 0x600002c93580] Successfully connected to 127.0.0.1 port 8799
+1197.61 [http @ 0x60000304d050] Unexpected offset: expected 176947200, got 0
+1197.61 riggy_io 0x60000354c000: from 176947200: Input/output error
+1198.02 [tcp @ 0x600002cb5f00] Starting connection attempt to 127.0.0.1 port 8799
+1198.02 [tcp @ 0x600002cb5f00] Successfully connected to 127.0.0.1 port 8799
+1198.02 [tcp @ 0x600002c8b300] Starting connection attempt to 127.0.0.1 port 8799
+1198.02 [tcp @ 0x600002c8b300] Successfully connected to 127.0.0.1 port 8799
+1198.03 [http @ 0x60000304a400] Unexpected offset: expected 176947200, got 0
+1198.03 riggy_io 0x60000354c000: from 176947200: Input/output error
+1198.63 [tcp @ 0x600002cabb80] Starting connection attempt to 127.0.0.1 port 8799
+1198.63 [tcp @ 0x600002cabb80] Successfully connected to 127.0.0.1 port 8799
+1198.64 [tcp @ 0x600002caf200] Starting connection attempt to 127.0.0.1 port 8799
+1198.64 [tcp @ 0x600002caf200] Successfully connected to 127.0.0.1 port 8799
+1198.64 riggy_io 0x60000354c000: from 176947200: open
+1198.65 [AVIOContext @ 0x10c90d790] Statistics: 205617 bytes read, 0 seeks
+1198.65 riggy_io 0x60000354c000: cut in 0.2 ms
+1198.65 [tcp @ 0x600002caf200] Starting connection attempt to 127.0.0.1 port 8799
+1198.65 [tcp @ 0x600002caf200] Successfully connected to 127.0.0.1 port 8799
+1198.66 [tcp @ 0x600002c89b80] Starting connection attempt to 127.0.0.1 port 8799
+1198.66 [tcp @ 0x600002c89b80] Successfully connected to 127.0.0.1 port 8799
+1198.66 [http @ 0x60000304e250] Unexpected offset: expected 47185920, got 0
+1198.66 riggy_io 0x60000354c000: from 47185920: Input/output error
+1199.08 [tcp @ 0x600002c8fa80] Starting connection attempt to 127.0.0.1 port 8799
+1199.08 [tcp @ 0x600002c8fa80] Successfully connected to 127.0.0.1 port 8799
+1199.09 [tcp @ 0x600002c8fa80] Starting connection attempt to 127.0.0.1 port 8799
+1199.09 [tcp @ 0x600002c8fa80] Successfully connected to 127.0.0.1 port 8799
+1199.10 [http @ 0x60000304da70] Unexpected offset: expected 47185920, got 0
+1199.10 riggy_io 0x60000354c000: from 47185920: Input/output error
+1199.72 [tcp @ 0x600002c70b80] Starting connection attempt to 127.0.0.1 port 8799
+1199.72 [tcp @ 0x600002c70b80] Successfully connected to 127.0.0.1 port 8799
+1199.75 [tcp @ 0x600002c95100] Starting connection attempt to 127.0.0.1 port 8799
+1199.75 [tcp @ 0x600002c95100] Successfully connected to 127.0.0.1 port 8799
+1199.75 riggy_io 0x60000354c000: from 47185920: open
+1200.64 [h264 @ 0x10cdbc050] VideoToolbox decoder for this format not found.
+1200.64 [h264 @ 0x10cdbc050] Failed setup for format videotoolbox_vld: hwaccel initialisation returned error.
+1200.64 [h264 @ 0x10cdbc050] Reinit context to 1280x720, pix_fmt: yuv420p
+1208.85 [AVIOContext @ 0x10c9a7730] Statistics: 12713984 bytes read, 0 seeks
+1208.85 riggy_io 0x60000354c000: cut in 0.2 ms
