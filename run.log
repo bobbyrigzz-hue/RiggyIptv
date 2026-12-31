@@ -469,3 +469,5 @@ ok    another page starts with everything
       late 2 times: the Mac had too much to do
 done
 /dev/disk1s1   325Gi   189Gi   117Gi    62%    2.0M  1.2G    0%   /System/Volumes/Data
+calm after 51 s, load 29
+failed: 5
