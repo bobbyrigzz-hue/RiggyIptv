@@ -163,7 +163,7 @@ func look(from: Double, to: Double) -> Seen {
         e.rate = 1.5; await sleep(0.3); let a = e.timeMs, t0 = hostNow(); await sleep(4); let quick = Double(e.timeMs - a) / 1000 / (hostNow() - t0); check(abs(quick - 1.5) < 0.05, "one and a half times as fast (\(quick))"); e.rate = 1
     }
     // Somebody was in the middle of it: it begins there, and nothing of its beginning is seen, or heard.
-    for (path, name) in [("/movie/u/p/101.mkv", "MKV"), ("/movie/u/p/100.mp4", "MP4"), ("/movie/u/p/930.mkv", "HEVC"), ("file:///movie.mkv", "from the phone"), ("file:///catchup.ts", "a recording")] where wanted("a film goes on") {
+    for (path, name) in [("/movie/u/p/101.mkv", "MKV"), ("/movie/u/p/100.mp4", "MP4"), ("/movie/u/p/930.mkv", "HEVC"), ("file:///movie.mkv", "from the phone"), ("file:///catchup.ts", "a recording"), ("/hls/catchup/film.m3u8", "HLS")] where wanted("a film goes on") {
         for to in [300_000, 510_000] {
             open(e, path, live: false); e.seek(toMs: to); let from = hostNow(); var said: [Int] = []
             let t = await until(20) { said.append(e.timeMs); return e.isPlaying && e.hasVideo }; await sleep(3); let seen = look(from: from, to: hostNow())
