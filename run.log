@@ -70,3 +70,31 @@ ok    a channel that plays in a loop (2.2 s, clock +1502 ms)
 ok    a channel that plays in a loop: 16.4 s went by in 16.4 s, 19.6 s of sound, 1 holes, 0.00 s too late
 ok    a damaged channel in HEVC (2.5 s, clock +1499 ms)
 STUCK at 2.96
+ok    a damaged channel in HEVC: 32.8 s of pictures went by in 33, never the same for longer than 5.1 s, made by the app, 27 damaged, 340 left out, 0 shown in grey, 2 new decoders, 0 stops, 8 pieces of sound damaged, at most 0.134 loud
+      0.54 closed
+      2.12 open: MPEG-TS; 1280 × 720, 25 pictures a second, HEVC; AAC mono, 44.1 kHz
+      2.13 begin at 0.00, -1.00 behind, a key
+      2.13 make at 0.16, -1.00 behind
+      2.21 begins after 0.1 s, with 2.8 s of picture and 2.7 s of sound
+      7.21 the phone's decoder doesn't answer any more: it has [75, 76, 77, 78], damaged [75], 0 wait, its thread is free, 0 were left behind
+      7.22 skip at 3.28, 1.65 behind
+      9.25 renew(byPhone: true) at 10.00, -3.05 behind, a key
+      9.25 a new decoder, the phone's
+      9.47 skip at 9.96, -2.77 behind
+      9.48 make at 10.16, -2.97 behind
+      9.48 a damaged picture is left out
+      9.48 skip at 10.08, -2.89 behind
+      10.90 in 10 s: 1.9 Mbit/s, 2.9 s in store, damaged: 2 pieces of sound, 15 pictures, 187 left out, 1 new decoders, 19.7 ms each
+      15.10 begin at 16.00, -3.19 behind, a key
+      15.28 skip at 15.96, -2.97 behind
+      15.28 make at 16.16, -3.17 behind
+      15.28 a damaged picture is left out
+      15.28 skip at 16.08, -3.07 behind
+      17.15 renew(byPhone: false) at 18.00, -3.14 behind, a key
+      17.15 a new decoder, the app's own
+      17.24 skip at 17.96, -3.01 behind
+      17.24 make at 18.16, -3.21 behind
+      21.04 in 10 s: 1.6 Mbit/s, 2.8 s in store, damaged: 2 pieces of sound, 12 pictures, 153 left out, 1 new decoders, 7.1 ms each
+      31.26 in 10 s: 1.7 Mbit/s, 2.9 s in store, damaged: 2 pieces of sound, 0.6 ms each
+ok    a damaged channel in HEVC with ten bits (2.6 s, clock +1501 ms)
+STUCK at 6.08
