@@ -399,6 +399,10 @@ struct AppSettings: Codable, Equatable {
     var lockedGroups: [String] = []
     /// Also lock categories whose names look adult (XXX, 18+, Adult…) once a PIN is set.
     var lockAdult: Bool = true
+    /// The countries somebody wants to see of a playlist, by its id (see Lands). All of them when there's nothing here.
+    var landsOf: [String: [String]] = [:]
+    /// Playlists for which nobody has to be asked about that any more.
+    var landsAsked: [String] = []
     /// Salted hash of the parental PIN; empty when no PIN is set.
     var pinHash: String = ""
 }
@@ -435,6 +439,8 @@ extension AppSettings {
         hiddenGroups = try c.decodeIfPresent([String].self, forKey: .hiddenGroups) ?? []
         lockedGroups = try c.decodeIfPresent([String].self, forKey: .lockedGroups) ?? []
         lockAdult = try c.decodeIfPresent(Bool.self, forKey: .lockAdult) ?? lockAdult
+        landsOf = (try? c.decodeIfPresent([String: [String]].self, forKey: .landsOf)) ?? [:]
+        landsAsked = (try? c.decodeIfPresent([String].self, forKey: .landsAsked)) ?? []
         pinHash = try c.decodeIfPresent(String.self, forKey: .pinHash) ?? ""
     }
 }

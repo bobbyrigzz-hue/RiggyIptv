@@ -132,6 +132,7 @@ struct RootView: View {
         .onOpenURL { model.opened($0) }
         .sheet(item: $model.sending) { SendSheet(tv: $0.tv).environmentObject(model) }
         .sheet(isPresented: $model.sorting) { SortSheet().environmentObject(model) }
+        .sheet(isPresented: $model.choosingLands) { LandsSheet().environmentObject(model) }
         .onChange(of: model.player != nil && !model.playerMini) { LivingPictureView.covered = $0 }
         #endif
     }

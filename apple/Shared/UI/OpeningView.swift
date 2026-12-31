@@ -112,21 +112,21 @@ final class Opening: ObservableObject {
             switch stage {
             case 0:
                 switch model.live {
-                case .ready: settle(0, model.liveShown.value?.channels.count); done = true
+                case .ready: if let l = model.liveShown.value { settle(0, l.channels.count); done = true }
                 case .failed(let m): if failure != m { failure = m; canLeave = true }
                 default: break
                 }
             case 1:
                 if case .idle = model.movies { model.ensureMovies() }
                 switch model.movies {
-                case .ready: settle(1, model.moviesShown.value?.movies.count); done = true
+                case .ready: if let l = model.moviesShown.value { settle(1, l.movies.count); done = true }
                 case .failed: done = true
                 default: break
                 }
             case 2:
                 if case .idle = model.series { model.ensureSeries() }
                 switch model.series {
-                case .ready: settle(2, model.seriesShown.value?.series.count); done = true
+                case .ready: if let l = model.seriesShown.value { settle(2, l.series.count); done = true }
                 case .failed: done = true
                 default: break
                 }

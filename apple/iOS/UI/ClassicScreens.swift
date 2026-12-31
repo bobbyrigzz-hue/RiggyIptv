@@ -107,6 +107,7 @@ struct ClassicHome: View {
                 if !low {
                     OfflineNote().padding(.horizontal, 18).padding(.top, 12)
                     EndingNote().padding(.horizontal, 18).padding(.top, 12)
+                    LandsNote().padding(.horizontal, 18).padding(.top, 12)
                 }
                 Spacer(minLength: 0)
                 carousel(side, g.size.width, floor: side * (low ? 0.16 : 0.34))

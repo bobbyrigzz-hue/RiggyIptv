@@ -262,6 +262,36 @@ enum SelfTest {
         model.closePlayer()
     }
 
+    /// Only some countries of a huge playlist.
+    private static func lands(_ model: AppModel) async {
+        await set("big=1&vip=1&limit=4&linger=0.3&rate=0")
+        guard let p = model.activePlaylist else { return }
+        model.refreshPlaylist(p)
+        let there = await until(90) { (model.liveShown.value?.channels.count ?? 0) > 50_000 }
+        guard there != nil, let all = model.live.value else { return check(false, "a huge playlist") }
+        model.ensureMovies(); model.ensureSeries()
+        _ = await until(90) { (model.moviesShown.value?.movies.count ?? 0) > 50_000 && (model.seriesShown.value?.series.count ?? 0) > 10_000 && model.manyLands != nil }
+        check((model.manyLands?.lands ?? 0) >= 6, "\(model.manyLands?.channels ?? 0) channels from \(model.manyLands?.lands ?? 0) countries: it's asked which of them are wanted")
+        var t = Date(); let lands = await model.landsThere()
+        let uk = lands.first { $0.code == "GB" }?.channels ?? 0
+        check(uk > 100, "counted in \(String(format: "%.2f", Date().timeIntervalSince(t))) s: \(lands.filter { !$0.along }.prefix(8).map { "\(Lands.name($0.code)) \($0.channels)" }), along \(lands.filter(\.along).map(\.code))")
+        t = Date(); model.setLands(["GB", ""]); let held = Date().timeIntervalSince(t)
+        let shown = await until(20) { (model.liveShown.value?.channels.count ?? .max) < all.channels.count && (model.moviesShown.value?.movies.count ?? .max) < (model.movies.value?.movies.count ?? 0) }
+        let some = model.liveShown.value, films = model.moviesShown.value
+        check(shown != nil && some?.groups.allSatisfy { ["GB", "~EN", ""].contains(Lands.of($0)) } == true && (some?.channels.count ?? 0) >= uk, "the United Kingdom's: \(some?.channels.count ?? 0) channels in \(some?.groups.count ?? 0) of \(all.groups.count) categories, after \(String(format: "%.2f", shown ?? -1)) s, and the screen stood still for \(Int(held * 1000)) ms")
+        check(films?.groups.isEmpty == false && films?.groups.contains { ["DE", "FR", "NL"].contains(Lands.of($0)) } == false, "and films in English: \(films?.movies.count ?? 0) in \(films?.groups.count ?? 0) categories")
+        check(model.manyLands == nil && model.repo.loadSettings().landsOf[p.id] == ["GB", ""], "it's kept, and not asked again")
+        let before = some?.channels.count
+        model.refreshPlaylist(p)
+        let again = await until(90) { model.liveShown.value != nil && !model.live.isLoading }
+        check(again != nil && model.liveShown.value?.channels.count == before, "the same after the lists were fetched anew: \(model.liveShown.value?.channels.count ?? 0)")
+        model.setLands(nil)
+        let whole = await until(20) { model.liveShown.value?.channels.count == model.live.value?.channels.count }
+        check(whole != nil, "all of them again")
+        await set("big=0&vip=0"); model.refreshPlaylist(p)
+        _ = await until(60) { (model.live.value?.channels.count ?? 0) < 100 && model.live.value != nil }
+    }
+
     /// Three films are begun, and the app is left with one of them half done. Then whoever runs this ends the app (see `closed` in Tests/engine/run_ios.py).
     private static func leaving(_ model: AppModel, _ films: [Movie]) async {
         await set("limit=4&linger=0.3&rate=5e6")
@@ -444,7 +474,7 @@ enum SelfTest {
         if DemoMode.value("-testOnly") == "following" { await following(model); over(); return }
         if DemoMode.value("-testOnly") == "hls" { await inPieces(model, chans); over(); return }
         if DemoMode.value("-testOnly") == "simple" { await simple(model, chans, films); over(); return }
-        if DemoMode.value("-testOnly") == "more" { await sizes(model, films); over(); return }
+        if DemoMode.value("-testOnly") == "more" { await sizes(model, films); await lands(model); over(); return }
         if DemoMode.value("-testOnly") == "leaving" { await leaving(model, films); over(); return }
         if DemoMode.value("-testOnly") == "away" { await away(model, films); over(); return }
         if DemoMode.value("-testOnly") == "downloads" {

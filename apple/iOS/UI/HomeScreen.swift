@@ -64,6 +64,7 @@ struct HomeScreen: View {
                 VStack(spacing: 12) {
                     OfflineNote()
                     EndingNote().frame(maxWidth: .infinity, alignment: .leading)
+                    LandsNote()
                     if wide {
                         let h = min(430, max(150, size.height - 74 - 12 - 14))
                         HStack(spacing: 12) { ForEach(Self.big) { card($0, h) } }

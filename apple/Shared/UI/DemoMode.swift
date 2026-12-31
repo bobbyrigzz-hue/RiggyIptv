@@ -191,6 +191,8 @@ struct DemoScreenRunner: ViewModifier {
         // How it looks to someone who has just installed it.
         case "welcome": model.playlists = []; model.section = .playlists
         case "vpn": model.section = .vpn
+        case "lands": model.section = .live; await Self.rest(1); model.choosingLands = true
+        case "mylands": model.setLands(["GB", "MT", Lands.rest]); model.section = .live
         case "mini": watch(scenic); model.section = .movies; await Self.rest(1); model.playerMini = true
         case "movie": movie = model.movies.value?.movies.first
         case "movie2": movie = model.movies.value?.movies.dropFirst(1).first
@@ -257,6 +259,7 @@ struct DemoScreenRunner: ViewModifier {
                     if names.count > 1 {
                         // Away from the last one.
                         if model.player != nil { model.closePlayer() }
+                        model.choosingLands = false; if model.lands != nil { model.setLands(nil) }
                         model.sending = nil; model.sorting = false; model.channelPage = nil; movie = nil; show = nil; form = false; model.toast = nil; model.section = .home
                         #if os(iOS)
                         NotificationCenter.default.post(name: UIResponder.keyboardWillHideNotification, object: nil)

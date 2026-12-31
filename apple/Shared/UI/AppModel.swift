@@ -104,7 +104,7 @@ final class AppModel: ObservableObject {
         didSet {
             if oldValue.hiddenGroups != settings.hiddenGroups || oldValue.lockedGroups != settings.lockedGroups
                 || oldValue.lockAdult != settings.lockAdult || oldValue.pinHash != settings.pinHash
-                || oldValue.activePlaylistId != settings.activePlaylistId { refilter() }
+                || oldValue.activePlaylistId != settings.activePlaylistId || oldValue.landsOf != settings.landsOf { refilter() }
             #if os(iOS)
             Tidy.on = settings.tidyNames
             #endif
@@ -121,16 +121,23 @@ final class AppModel: ObservableObject {
     private var comingFavourites: [String: [String]] = [:]
 
     /// Full catalogues from the provider.
-    @Published var live: Load<LiveLibrary> = .idle { didSet { changed(.live); placeChannels(); openPendingChannel(); bring(.live) } }
+    @Published var live: Load<LiveLibrary> = .idle { didSet { changed(.live); placeChannels(); bring(.live); countLands() } }
     @Published var movies: Load<VodLibrary> = .idle { didSet { changed(.movie); bring(.movie) } }
     @Published var series: Load<SeriesLibrary> = .idle { didSet { changed(.series); bring(.series); if series.value != nil { asksForMore() } } }
     /// Where each channel is in the list, to find one by its key at once.
     private var channelPlaces: [String: Int] = [:]
     private var placing: Task<Void, Never>?
     /// The same catalogues without hidden categories, and without locked ones while the PIN hasn't been entered.
-    @Published var liveShown: Load<LiveLibrary> = .idle
+    @Published var liveShown: Load<LiveLibrary> = .idle { didSet { if pendingChannelKey != nil { openPendingChannel() } } }
     @Published var moviesShown: Load<VodLibrary> = .idle
     @Published var seriesShown: Load<SeriesLibrary> = .idle
+    /// Long lists that are being gone through for that.
+    var sifting: [CategoryKind: Task<Void, Never>] = [:]
+    /// How many channels there are and from how many countries, while it's worth asking which of them are wanted.
+    @Published var manyLands: (channels: Int, lands: Int)?
+    /// The page where countries are chosen is open.
+    @Published var choosingLands = false
+    var landsTask: Task<Void, Never>?
     /// True once the parental PIN was entered; locks again when the app goes to the background.
     @Published var parentalUnlocked = false { didSet { if oldValue != parentalUnlocked { refilter() } } }
     @Published var pinPrompt: PinPrompt?
@@ -366,6 +373,7 @@ final class AppModel: ObservableObject {
         history.removeAll { $0.ref.playlistId == p.id }
         favourites.removeAll { $0.ref.playlistId == p.id }
         nexts = nexts.filter { !$0.key.hasPrefix(p.id + "|") }
+        if settings.landsOf[p.id] != nil || settings.landsAsked.contains(p.id) { settings.landsOf[p.id] = nil; settings.landsAsked.removeAll { $0 == p.id }; repo.saveSettings(settings) }
         repo.saveHistory(history); repo.saveNexts(nexts)
         repo.saveFavourites(favourites)
         if settings.activePlaylistId == p.id {

@@ -73,6 +73,7 @@ struct CategoryRail: View {
                             if open == b.place { ForEach(b.groups, id: \.self) { row($0, tree.title($0, in: b), inside: true) } }
                         }
                     }
+                    if !tree.flat || model.lands != nil { LandsLine(slim: slim).padding(.top, 6) }
                     ParentalChip().padding(8)
                 }
                 .padding(.vertical, 6)
@@ -176,6 +177,7 @@ struct CategorySheet: View {
                                 if open == b.place { ForEach(b.groups, id: \.self) { row($0, tree.title($0, in: b), inside: true, place: b.place == CategoryTree.vip) } }
                             }
                         }
+                        if !tree.flat || model.lands != nil { LandsLine(big: true).padding(.top, 6) }
                         ParentalChip().padding(12)
                     }
                 }

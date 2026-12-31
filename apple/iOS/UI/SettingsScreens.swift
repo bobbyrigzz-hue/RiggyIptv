@@ -94,6 +94,10 @@ struct SettingsScreen: View {
                     go(.playlists, model.activePlaylist?.name ?? "Add your first playlist")
                     RowLine()
                     if let p = model.activePlaylist { update(p); RowLine() }
+                    if (model.live.value?.groups.count ?? 0) >= 10 || model.lands != nil {
+                        Button { Knock.light(); model.choosingLands = true } label: { SettingRow(icon: "globe", title: "Countries", detail: model.lands.map(Lands.words) ?? "Channels, movies and series from everywhere") { Chevron() } }.buttonStyle(RowPress())
+                        RowLine()
+                    }
                     go(.recent, "Everything you've watched")
                     RowLine()
                     go(.vpn, model.vpn == .active ? "On" : model.vpn == .none ? "Off" : "Not known")

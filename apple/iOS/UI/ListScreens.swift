@@ -285,6 +285,7 @@ struct ListMenu: View {
                 VStack(spacing: 10) {
                     OfflineNote()
                     EndingNote().frame(maxWidth: .infinity, alignment: .leading)
+                    LandsNote()
                     if two { HStack(alignment: .top, spacing: 12) { big; lines } } else { big; lines }
                 }
                 .padding(.horizontal, 12).padding(.top, 2).padding(.bottom, two ? 12 : 34)
@@ -394,6 +395,7 @@ private struct GroupOrderMenu: View {
             Picker("Order", selection: Binding(get: { model.settings.groupOrder }, set: { Knock.chosen(); model.setGroupOrder($0) })) {
                 ForEach(GroupOrder.allCases.filter { $0 != .country || countries }, id: \.self) { Text($0.label).tag($0) }
             }
+            if countries || model.lands != nil { Button { model.choosingLands = true } label: { Label(model.lands.map { "Countries: " + Lands.words($0) } ?? "Choose countries", systemImage: "globe") } }
             Button(action: manage) { Label("Hide or lock categories", systemImage: "eye.slash") }
         } label: { ListSign(icon: "arrow.up.arrow.down") }
         .accessibilityLabel("Order of the categories")

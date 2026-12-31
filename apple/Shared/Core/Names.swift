@@ -158,6 +158,9 @@ enum Names {
     private static let sure: Set<String> = ["UK", "US", "USA", "CA", "AU", "NZ", "IE", "DE", "FR", "ES", "PT", "NL", "GR", "CY", "TR", "PL", "RO", "BG", "HU", "CZ", "SK", "RS", "HR", "DK", "FI", "PK", "BD", "BR", "MX", "AE", "UAE", "KSA",
                                             "GER", "FRA", "ITA", "ESP", "POR", "POL", "TUR", "SWE", "NOR", "DEN", "FIN", "NED", "BEL", "SUI", "AUT", "GRE", "GRC", "ROM", "BUL", "HUN", "CZE", "SRB", "CRO", "ALB", "RUS", "UKR", "IRL", "CAN", "AUS", "IND", "PAK", "BRA", "MEX", "ARG"]
 
+    /// The country a code stands for: "GB" for "UK". Nothing for regions and languages.
+    static func iso(_ place: String) -> String? { places[place].flatMap { $0.count == 2 ? $0 : nil } }
+
     /// The flag for a code, or nothing for regions and languages.
     static func flag(_ place: String) -> String? {
         guard let iso = places[place], iso.count == 2 else { return nil }

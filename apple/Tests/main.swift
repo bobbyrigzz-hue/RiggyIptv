@@ -622,6 +622,32 @@ do {
     for t in ["", "Hello, how are you?", "Username: maria", "User: maria\nPass: x", "See https://example.com for more", "https://example.com"] { eq(ProviderText.read(t), nil, "nothing in it: \(t)") }
 }
 
+// Only some countries of a huge playlist.
+do {
+    for (c, want) in [("UK| SPORT", "GB"), ("UK: ENTERTAINMENT ᴴᴰ", "GB"), ("🇬🇧 MOVIES", "GB"), ("ENG| NEWS", "GB"), ("AR| MBC", "~AR"), ("ARG| CANALES", "AR"), ("🇦🇷 DEPORTES", "AR"), ("EX-YU| SPORT", "~EX-YU"), ("VIP| UK: SPORT", "GB"), ("VIP UK SPORT", "GB"),
+                      ("UK| SPORT ⱽᴵᴾ", "GB"), ("VIP| BOXING", ""), ("24/7| KIDS", ""), ("PPV| EVENTS", ""), ("KIDS", ""), ("EN - ACTION", "~EN"), ("MULTI| 4K", ""), ("INT| NEWS", ""), ("Malta", ""), ("MT| TV", "MT"), ("NORDIC| SPORT", "~NORDIC"), ("", "")] { eq(Lands.of(c), want, "where \(c) is from") }
+    eq(["GB", "AR", "~AR", "~EX-YU", ""].map(Lands.place), ["GB", "ARG", "AR", "EX-YU", ""], "what stands in front of a category from there")
+    check(Names.flag(Lands.place("AR")) == "🇦🇷" && Names.flag(Lands.place("~AR")) == nil, "Argentina has a flag and Arabic hasn't")
+    eq([Lands.name("GB"), Lands.name("AR"), Lands.name("~AR"), Lands.name(""), Lands.name("~EX-YU")], ["United Kingdom", "Argentina", "Arabic", "Everything else", "Ex-Yugoslavia"], "what they're called")
+    let uk = Lands.Choice(["GB", ""]), malta = Lands.Choice(["MT", "GB", "IT"]), swiss = Lands.Choice(["CH"]), arab = Lands.Choice(["~AR"]), serb = Lands.Choice(["RS"])
+    func shows(_ c: Lands.Choice, _ g: String, _ k: CategoryKind) -> Bool { c.has(Lands.of(g), k) }
+    check(shows(uk, "UK| SPORT", .live) && shows(uk, "VIP| UK: SPORT", .live) && shows(uk, "EN| NEWS", .live) && shows(uk, "24/7| KIDS", .live) && !shows(uk, "US| SPORT", .live) && !shows(uk, "DE| SPORT", .live) && !shows(uk, "AR| MBC", .live), "the UK's channels")
+    check(shows(uk, "EN - ACTION", .movie) && shows(uk, "US - ACTION", .movie) && shows(uk, "NETFLIX", .series) && !shows(uk, "DE - ACTION", .movie) && !shows(uk, "FR| FILMS", .movie), "and films in English")
+    check(!shows(malta, "PPV| EVENTS", .live) && shows(malta, "IT| SKY", .live) && shows(malta, "IT - FILM", .movie) && shows(malta, "EN - FILMS", .movie) && !shows(malta, "NETFLIX", .movie), "without what isn't from anywhere")
+    check(shows(swiss, "DE - KINO", .movie) && shows(swiss, "FR - FILMS", .movie) && !shows(swiss, "DE| SPORT", .live) && !shows(swiss, "EN - ACTION", .movie), "Switzerland speaks more than one language")
+    check(shows(arab, "EG| DRAMA", .live) && shows(arab, "AR| MBC", .live) && !shows(arab, "ARG| CANALES", .live) && shows(serb, "EX-YU| SPORT", .live) && shows(serb, "EX-YU| FILMOVI", .movie) && !shows(serb, "HR| SPORT", .live) && shows(serb, "HR| FILMOVI", .movie), "areas and their countries")
+    let all = Lands.all(live: [("UK| SPORT", 10), ("UK| NEWS", 5), ("MT| TV", 3), ("24/7| KIDS", 7), ("DE| SPORT", 0)], films: [("EN - ACTION", 100), ("DE - KINO", 50), ("NETFLIX", 9)], series: [("KU| DRAMA", 4), ("EN - DRAMA", 30)])
+    eq(all, [Lands.Land(code: "GB", channels: 15), Lands.Land(code: "MT", channels: 3), Lands.Land(code: "", channels: 7, films: 9), Lands.Land(code: "~EN", films: 100, series: 30, along: true), Lands.Land(code: "DE", films: 50), Lands.Land(code: "~KU", series: 4)], "what there is, and how much of it")
+    eq(Lands.sum(all, uk), Lands.Land(code: "", channels: 22, films: 109, series: 30), "how much there is to see of the UK's"); eq(Lands.sum(all, Lands.Choice(["DE"])), Lands.Land(code: "", films: 50), "and of Germany's")
+    eq(Lands.likely(all, region: "MT", languages: ["en-GB", "de"], watched: ["GB", "", "FR"]), ["MT", "GB"], "those that come first")
+    eq(Lands.likely([Lands.Land(code: "~AR")], region: "EG", languages: [], watched: []), ["~AR"], "a country that's only there as part of an area")
+    eq([[], [""], ["GB"], ["GB", ""], ["GB", "MT", ""], ["GB", "MT", "IT"], ["GB", "MT", "IT", "DE", "FR"]].map(Lands.words), ["None", "Everything else", "United Kingdom", "United Kingdom", "United Kingdom and Malta", "United Kingdom, Malta and Italy", "United Kingdom, Malta and 3 more"], "said in words")
+    var s = Sieve(prefix: "p|live|", hidden: ["p|live|UK| NEWS", "q|live|UK| SPORT"], locked: ["p|live|MT| TV"], locks: true, adult: true, lands: uk, kind: .live)
+    let (h, l) = s.parts(["UK| SPORT", "UK| NEWS", "MT| TV", "DE| SPORT", "XXX", "KIDS"])
+    check(h == ["UK| NEWS", "MT| TV", "DE| SPORT"] && l == ["MT| TV", "XXX"] && !s.isOpen, "hidden, locked and from elsewhere")
+    s = Sieve(prefix: "p|live|", hidden: ["q|live|UK| SPORT"]); check(s.isOpen && s.parts(["UK| SPORT"]) == ([], []), "what another playlist hides isn't hidden in this one")
+}
+
 // What a provider tells about a film.
 do {
     func of(_ s: String) -> MediaExtras { MediaExtras.from(try! J.parse(s)) }

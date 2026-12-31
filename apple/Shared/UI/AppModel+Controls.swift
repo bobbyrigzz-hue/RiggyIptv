@@ -91,21 +91,39 @@ extension AppModel {
 
     func refilter() { CategoryKind.allCases.forEach(refilter) }
 
+    /// What isn't shown of a kind.
+    func sieve(_ kind: CategoryKind) -> Sieve {
+        let chosen = lands
+        return Sieve(prefix: categoryKey(kind, ""), hidden: Set(settings.hiddenGroups), locked: Set(settings.lockedGroups), locks: hasPin && !parentalUnlocked, adult: settings.lockAdult,
+                     lands: chosen.map(Lands.Choice.init), kind: kind)
+    }
+
     private func refilter(_ kind: CategoryKind) {
-        /// Without anything hidden or locked, what's shown is the catalogue itself.
-        func pass<L>(_ load: Load<L>, _ groups: KeyPath<L, [String]>, _ without: (L, [String], Set<String>, Set<String>) -> L) -> Load<L> {
-            guard case .ready(let lib) = load else { return load }
-            let hidden = Set(lib[keyPath: groups].filter { isHidden(kind, $0) })
-            let locked = parentalUnlocked || !hasPin ? [] : Set(lib[keyPath: groups].filter { isLocked(kind, $0) })
-            if hidden.isEmpty && locked.isEmpty { return load }
-            return .ready(without(lib, lib[keyPath: groups].filter { !hidden.contains($0) && !locked.contains($0) }, hidden, locked))
-        }
         switch kind {
-        case .live: liveShown = pass(live, \.groups) { l, g, h, k in LiveLibrary(channels: l.channels.compactMap { $0.without(h, k) }, groups: g) }
-        case .movie: moviesShown = pass(movies, \.groups) { l, g, h, k in VodLibrary(movies: l.movies.compactMap { $0.without(h, k) }, groups: g) }
-        case .series: seriesShown = pass(series, \.groups) { l, g, h, k in SeriesLibrary(series: l.series.compactMap { $0.without(h, k) }, groups: g) }
+        case .live: sift(kind, live, \.liveShown, live.value?.channels.count ?? 0, live.value?.groups ?? []) { l, g, h, k in LiveLibrary(channels: l.channels.compactMap { $0.without(h, k) }, groups: g) }
+        case .movie: sift(kind, movies, \.moviesShown, movies.value?.movies.count ?? 0, movies.value?.groups ?? []) { l, g, h, k in VodLibrary(movies: l.movies.compactMap { $0.without(h, k) }, groups: g) }
+        case .series: sift(kind, series, \.seriesShown, series.value?.series.count ?? 0, series.value?.groups ?? []) { l, g, h, k in SeriesLibrary(series: l.series.compactMap { $0.without(h, k) }, groups: g) }
         }
-        countGroups(kind)
+    }
+
+    /// Without anything hidden or locked, what's shown is the catalogue itself.
+    private func sift<L>(_ kind: CategoryKind, _ load: Load<L>, _ shown: ReferenceWritableKeyPath<AppModel, Load<L>>, _ count: Int, _ groups: [String], _ without: @escaping @Sendable (L, [String], Set<String>, Set<String>) -> L) {
+        sifting[kind]?.cancel(); sifting[kind] = nil
+        let sieve = sieve(kind)
+        guard case .ready(let lib) = load, !sieve.isOpen else { self[keyPath: shown] = load; return countGroups(kind) }
+        @Sendable func through() -> L {
+            let (h, k) = sieve.parts(groups)
+            return h.isEmpty && k.isEmpty ? lib : without(lib, groups.filter { !h.contains($0) && !k.contains($0) }, h, k)
+        }
+        // A long list is gone through away from the screen. Not when something on it was just locked: that has to be gone at once.
+        if count < 4_000 || sieve.locks && self[keyPath: shown].value != nil { self[keyPath: shown] = .ready(through()); return countGroups(kind) }
+        sifting[kind] = Task { [weak self] in
+            let new = await Task.detached(priority: .userInitiated) { through() }.value
+            guard let self, !Task.isCancelled else { return }
+            self.sifting[kind] = nil
+            self[keyPath: shown] = .ready(new)
+            self.countGroups(kind)
+        }
     }
 
     /// How many items each category has, counted away from the screen.
@@ -198,7 +216,7 @@ extension AppModel {
     }
 
     func openPendingChannel() {
-        guard let key = pendingChannelKey, let lib = live.value else { return }
+        guard let key = pendingChannelKey, let lib = live.value, liveShown.value != nil else { return }
         pendingChannelKey = nil
         guard let c = lib.channels.first(where: { key.hasSuffix($0.ref.id) && $0.id == key }) else {
             show("That channel isn't in the playlist you're using now.", error: true)
