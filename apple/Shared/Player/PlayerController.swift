@@ -306,8 +306,10 @@ final class PlayerController: ObservableObject {
     private func leaves() {
         riggy.setAway(true)
         // (The window takes a moment to be there.)
-        after(1.2) { c in if c.model?.settings.listens ?? true, c.riggy.isHeard { c.riggy.setAway(true, seen: false) } else { c.waits() } }
+        after(1.2) { c in if c.isHeardOn, c.riggy.isHeard { c.riggy.setAway(true, seen: false) } else { c.waits() } }
     }
+    /// It's to be heard while the phone is locked. (There's nothing to see on a radio station anyway.)
+    private var isHeardOn: Bool { model?.settings.listens ?? true || startedReported && !riggy.hasVideo }
     private func after(_ s: Double, _ act: @escaping @MainActor (PlayerController) -> Void) {
         awayTask?.cancel()
         awayTask = Task { [weak self] in
@@ -331,7 +333,7 @@ final class PlayerController: ObservableObject {
     func enteredBackground() {
         #if os(iOS)
         if usingAlt && altKind == .riggy {
-            if !userPaused, error == nil, pip.willContinueInBackground || model?.settings.listens ?? true { return leaves() }
+            if !userPaused, error == nil, pip.willContinueInBackground || isHeardOn { return leaves() }
             if pip.active { return riggy.setAway(true) }
         }
         hiddenAt = hiddenAt ?? Date()
