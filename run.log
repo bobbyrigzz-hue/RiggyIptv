@@ -330,3 +330,14 @@ ok    a new one has come out (new 403, Signal Lost, S2 E4)
 ok    taken away
 ok    an episode is downloaded
 ok    it plays from the phone (0.9 s, clock +1999 ms)
+ok    meanwhile the next one is downloaded, and no more: after 72 s (["The Relay done ", "Pilot done "] {NSURLErrorDomain -1 })
+ok    HLS: a channel of the provider's (1.1 s, clock +1500 ms)
+ok    HLS: hls
+ok    HLS: the next one (1.5 s, clock +1500 ms)
+ok    HLS: over https (3.8 s, clock +1500 ms)
+ok    HLS: one quality is fetched, ["0": 1646880], 0 without a name
+ok    HLS: over https in three qualities (1.2 s, clock +1500 ms)
+ok    HLS: one quality is fetched, ["3": 1646880], 0 without a name
+ok    HLS: Apple's player plays it as well (2.6 s, clock +3002 ms, )
+GO
+GO
