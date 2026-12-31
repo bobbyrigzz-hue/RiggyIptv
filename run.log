@@ -319,3 +319,11 @@ ok    after the last one there's nothing (-)
 ok    a new one has come out (new 403, Signal Lost, S2 E4)
 ok    taken away
 ok    an episode is downloaded
+ok    it plays from the phone (1.0 s, clock +1500 ms)
+ok    meanwhile the next one is downloaded, and no more: after 43 s (["The Relay done ", "Pilot done "] {})
+ok    HLS: a channel of the provider's (1.7 s, clock +1503 ms)
+ok    HLS: hls
+ok    HLS: the next one (1.2 s, clock +1482 ms)
+      slow: provider said busy 0 times so far, 0 connections
+ok    HLS: over https (4.5 s, clock +1500 ms)
+ok    HLS: one quality is fetched, ["0": 1644812], 0 without a name
