@@ -439,3 +439,54 @@ ok    classic box: a wrong number finds nothing
 ok    classic box: the choice is kept
 ok    simple list: the choice is kept
 ok    simple list: while nothing plays the lists have the whole page
+load 561 523 444 | 125.7 mediaanalysisd, 64.5 RiggyIPTV, 54.1 diagnosticd, 22.6 diagnosticd, 22.5 SearchIndexer, 19.4 backboardd, 15.0 SpringBoard, 11.0 apsd, 9.7 notifyd, 8.2 SimMetalHost, 6.3 SimRenderServer, 5.0 coreaudiod, 3.1 runningboardd, 1.8   1.8 (diskutil)
+ok    simple list: a channel plays on top (3.1 s, clock +1435 ms)
+ok    simple list: from edge to edge ((0.0, 62.0, 440.0, 247.5))
+ok    simple list: it stays there while a category opens
+ok    simple list: the channels that were watched last (2), the one that's on first
+ok    simple list: and while films are looked through
+ok    simple list: and in the menu
+ok    simple list: it has gone on playing (0.9 s, clock +0 ms, LATE, then +3002 ms)
+ok    simple list: it makes room for the keyboard
+ok    simple list: and is back when that has gone
+ok    simple list: it stays small while there's something to choose from
+ok    simple list: until something is chosen
+      slow: provider said busy 11 times so far, 30 connections
+ok    simple list: and that plays there (4.1 s, clock +1742 ms)
+      slow: provider said busy 12 times so far, 31 connections
+ok    simple list: the one from before (5.6 s, clock +1500 ms)
+ok    simple list: the second touch fills the screen
+ok    simple list: turned sideways it fills the screen
+ok    simple list: and turned back it's on top again
+ok    simple list: in the same place ((0.0, 62.0, 440.0, 247.5))
+ok    simple list: closed, the lists have the page to themselves
+      slow: provider said busy 14 times so far, 34 connections
+ok    simple list: a film on top (6.1 s, clock +0 ms, LATE, then +2999 ms)
+ok    simple list: in the same place as a channel
+ok    simple list: a channel, the last one watched (3.6 s, clock +1506 ms)
+ok    simple list: it opens with the last channel on top and its category below
+      slow: provider said busy 16 times so far, 36 connections
+ok    simple list: and that plays (6.7 s, clock +1502 ms)
+ok    back in the modern layout (2.8 s, clock +1499 ms)
+ok    a channel that's there three times (2.1 s, clock +1500 ms)
+ok    its versions: ["4K", "Normal", "HD"]
+ok    it comes in too slowly, and a lighter one is offered after 0 s: 0.7 of the 1.5 Mbit/s it needs: HD
+ok    the lighter one (3.2 s, clock +1497 ms)
+ok    it's in the other's place (Wild Earth HD, 2)
+ok    VIP packages, told by a list of categories: 4 of 14 channels
+ok    VIP films and series, told by a list of categories
+ok    an empty package isn't listed
+ok    VIP packages, told by a line for each: 4 of 14 channels
+ok    VIP films and series, told by a line for each
+ok    an empty package isn't listed
+ok    VIP packages, told by only when asked for: 4 of 14 channels
+ok    VIP films and series, told by only when asked for
+ok    an empty package isn't listed
+ok    VIP packages, told by nowhere: 0 of 14 channels
+ok    VIP films and series, told by nowhere
+ok    an empty package isn't listed
+ok    categories come in the provider's order
+ok    saved packages open the same
+ok    hiding a package leaves its channels in their own category
+ok    an update that fails leaves everything as it was: Couldn't update, so what you had is still here. The server had a problem (HTTP 503). Try again in a moment.
+ok    the next update works: Up to date: 14 channels, 9 movies, 2 series
