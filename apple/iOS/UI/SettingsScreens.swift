@@ -108,7 +108,7 @@ struct SettingsScreen: View {
                 saving
                 speech
                 SettingGroup(title: "Family") {
-                    NavigationLink { CategoryManagerView().screenBackground() } label: {
+                    NavigationLink { CategoriesScreen().screenBackground() } label: {
                         SettingRow(icon: "lock.fill", title: "Categories and PIN", detail: "Hide what you don't use, lock what's not for children") { Chevron() }
                     }
                     .buttonStyle(RowPress())

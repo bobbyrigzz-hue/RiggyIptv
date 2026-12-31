@@ -368,7 +368,7 @@ def opening(u, name, screen):
             if not os.path.exists(m): print("no opening for", name, run, h)
             shot(u, f"{name}{run}-{h}")
 
-UPRIGHT = ["home", "home2", "live", "dock", "guide", "card", "catchup", "movies", "movie", "movie2", "moviechoice", "show", "schedule", "recordings", "mini", "series", "search", "searching", "found", "favourites", "sorting", "recent", "homeoffline", "downloads", "downloadsopen", "settings", "settings2", "playlists", "addplaylist", "vpn", "player", "playerup", "slow", "filmplayer", "error", "channels", "details", "lips", "checkup", "checkupslow", "checkupfine", "settings3", "settings4", "sending", "scanning", "playlists2", "settings5", "next", "next2"]
+UPRIGHT = ["home", "home2", "live", "dock", "guide", "card", "catchup", "movies", "movie", "movie2", "moviechoice", "show", "schedule", "recordings", "mini", "series", "search", "searching", "found", "favourites", "sorting", "recent", "homeoffline", "downloads", "downloadsopen", "settings", "settings2", "playlists", "addplaylist", "vpn", "player", "playerup", "slow", "filmplayer", "error", "channels", "details", "lips", "checkup", "checkupslow", "checkupfine", "cats", "settings3", "settings4", "sending", "scanning", "playlists2", "settings5", "next", "next2"]
 SIDEWAYS = ["home-wide", "dock-wide", "live-wide", "slow-wide", "guide-wide", "movies-wide", "movie-wide", "show-wide", "search-wide", "settings-wide", "filmplayer-wide", "details-wide", "lips-wide", "sending-wide", "checkup-wide", "checkupslow-wide"]
 LIST = ["home", "live", "dock", "insidedock", "stage", "inside", "movies", "films", "filmpage", "filmbelow", "look", "looknone", "lookchannels", "typing", "guide", "catchup", "favourites", "downloads", "search", "settings", "settings2", "playlists", "recordings", "mini", "stageerror", "player", "home-wide", "live-wide", "insidedock-wide", "films-wide", "player-wide"]
 failed = 0
@@ -394,7 +394,7 @@ if set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "hls", "
     warm(u)
     if "big" in SETS:
         fresh(u); urllib.request.urlopen(base + "/_set?big=1&vip=1").read()
-        screens(u, ["home", "home2", "live", "vip", "group", "dock", "guide", "card", "catchup", "movies", "look", "looknone", "series", "searching", "channels", "settings", "lands", "mylands", "live-wide", "dock-wide", "look-wide", "vip-wide", "lands-wide"], "big-")
+        screens(u, ["home", "home2", "live", "vip", "group", "dock", "guide", "card", "catchup", "movies", "look", "looknone", "series", "searching", "channels", "settings", "lands", "mylands", "catspin", "cats", "live-wide", "dock-wide", "look-wide", "vip-wide", "lands-wide"], "big-")
         screens(u, ["home", "live", "vip", "group", "dock", "categories", "movies", "look", "mylands", "player", "home-wide", "dock-wide"], "bigbox-", "-demoLayout", "classic")
         screens(u, ["home", "live", "dock", "insidedock", "inside", "lookchannels", "movies", "films", "look", "mylands", "dock-wide"], "biglist-", "-demoLayout", "list")
         fresh(u); urllib.request.urlopen(base + "/_set?big=0&vip=0").read()

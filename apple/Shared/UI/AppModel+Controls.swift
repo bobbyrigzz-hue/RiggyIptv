@@ -30,7 +30,7 @@ extension AppModel {
 
     static func looksAdult(_ group: String) -> Bool { Names.isForAdults(group) }
 
-    func isHidden(_ kind: CategoryKind, _ group: String) -> Bool { settings.hiddenGroups.contains(categoryKey(kind, group)) }
+    func isHidden(_ kind: CategoryKind, _ group: String) -> Bool { !settings.hiddenGroups.isEmpty && settings.hiddenGroups.contains(categoryKey(kind, group)) }
 
     /// Locked by the user, or automatically because it looks adult. Only applies once a PIN is set.
     func isLocked(_ kind: CategoryKind, _ group: String) -> Bool {
@@ -40,10 +40,11 @@ extension AppModel {
 
     func isLockedAutomatically(_ group: String) -> Bool { hasPin && settings.lockAdult && Self.looksAdult(group) }
 
-    func setHidden(_ kind: CategoryKind, _ group: String, _ hidden: Bool) {
-        let key = categoryKey(kind, group)
-        var list = settings.hiddenGroups.filter { $0 != key }
-        if hidden { list.append(key) }
+    func setHidden(_ kind: CategoryKind, _ group: String, _ hidden: Bool) { setHidden(kind, [group], hidden) }
+    func setHidden(_ kind: CategoryKind, _ groups: [String], _ hidden: Bool) {
+        let keys = groups.map { categoryKey(kind, $0) }, these = Set(keys)
+        var list = settings.hiddenGroups.filter { !these.contains($0) }
+        if hidden { list += keys }
         settings.hiddenGroups = list
         repo.saveSettings(settings)
     }

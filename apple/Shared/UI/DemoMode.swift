@@ -96,6 +96,7 @@ struct DemoScreenRunner: ViewModifier {
     @State private var movie: Movie?
     @State private var show: Series?
     @State private var form = false
+    @State private var cats = false
 
     #if os(iOS)
     /// Moves the longest page on the screen down by most of a screen, for a second picture of it.
@@ -195,6 +196,7 @@ struct DemoScreenRunner: ViewModifier {
         // How it looks to someone who has just installed it.
         case "welcome": model.playlists = []; model.section = .playlists
         case "vpn": model.section = .vpn
+        case "cats", "catspin": if screen == "catspin" { model.setPin("2468"); model.parentalUnlocked = true } else if model.hasPin { model.removePin() }; cats = true
         case "lands": model.section = .live; await Self.rest(1); model.choosingLands = true
         case "mylands": model.setLands(["GB", "MT", Lands.rest]); model.section = .live
         case "mini": watch(scenic); model.section = .movies; await Self.rest(1); model.playerMini = true
@@ -254,6 +256,10 @@ struct DemoScreenRunner: ViewModifier {
                     NavigationStack { FilmScreen(movie: movie).screenBackground() }.zIndex(5)
                 } else if let show {
                     NavigationStack { SeriesPage(series: show).screenBackground() }.zIndex(5)
+                } else if cats {
+                    #if os(iOS)
+                    NavigationStack { CategoriesScreen().screenBackground() }.zIndex(5)
+                    #endif
                 } else if form {
                     NavigationStack { PlaylistForm(editing: nil).screenBackground() }.zIndex(5)
                 }
@@ -278,7 +284,7 @@ struct DemoScreenRunner: ViewModifier {
                         // Away from the last one.
                         if model.player != nil { model.closePlayer() }
                         model.choosingLands = false; model.checking = false; if model.lands != nil { model.setLands(nil) }
-                        model.sending = nil; model.sorting = false; model.channelPage = nil; movie = nil; show = nil; form = false; model.toast = nil; model.section = .home
+                        model.sending = nil; model.sorting = false; model.channelPage = nil; movie = nil; show = nil; form = false; cats = false; model.toast = nil; model.section = .home
                         #if os(iOS)
                         Television.shared.pretend(false)
                         NotificationCenter.default.post(name: UIResponder.keyboardWillHideNotification, object: nil)
