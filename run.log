@@ -250,3 +250,36 @@ ok    an ordinary channel after that (4.7 s, clock +2000 ms)
 ok    a channel with drops starts (3.8 s, clock +1501 ms)
 ok    dropping channel never shows an error
 ok    dropping channel still plays (0.9 s, clock +2002 ms)
+      slow: provider said busy 81 times so far, 42 connections
+ok    MP4 film starts (5.7 s, clock +2000 ms)
+ok    the sound of MP4 film: 6.1 s, 0 holes, at most 0.130, 2.35 % that isn't the tone, 0.00 s too late
+ok    MKV film starts (3.5 s, clock +1361 ms)
+ok    the sound of MKV film: 6.0 s, 0 holes, at most 0.144, 2.24 % that isn't the tone, 0.00 s too late
+      slow: provider said busy 88 times so far, 46 connections
+ok    next film straight away starts (4.7 s, clock +2001 ms)
+ok    MKV film again (2.3 s, clock +1499 ms)
+ok    film length known (900023)
+      slow: provider said busy 91 times so far, 49 connections
+ok    forward 30 (7.8 s, clock +712 ms)
+ok    forward 30 landed (1530 → 32791)
+      slow: provider said busy 92 times so far, 50 connections
+ok    back 10 (4.4 s, clock +1502 ms)
+ok    back 10 landed (32791 → 25863)
+      slow: provider said busy 95 times so far, 52 connections
+ok    four quick skips (4.3 s, clock +1500 ms)
+ok    four quick skips landed (25863 → 148115)
+      slow: provider said busy 96 times so far, 53 connections
+ok    drag to 80% (4.2 s, clock +1502 ms)
+ok    drag landed (722894)
+ok    drag near the end (3.2 s, clock +1500 ms)
+ok    drag back to the start (0.8 s, clock +1499 ms)
+ok    subtitles listed
+ok    subtitles show
+ok    the sound later than the picture (0.8 s, clock +1499 ms)
+ok    the sound is 400 ms later (0.40000000000000036)
+ok    only for this film
+ok    and sooner (0.8 s, clock +1510 ms)
+ok    250 ms sooner (-0.25)
+ok    for everything
+ok    the sound doesn't break
+ok    as it comes again (0.8 s, clock +1981 ms)
