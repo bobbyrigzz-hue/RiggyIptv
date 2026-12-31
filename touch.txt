@@ -1,1 +1,6 @@
 ok    simple list: the categories are there
+ok    simple list: a touch opens a category
+ok    simple list: a touch on a channel plays it
+ok    simple list: the three dots open a menu
+ok    simple list: and what's chosen there is done
+ok    simple list: a channel that's held has the same menu
