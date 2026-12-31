@@ -35,3 +35,18 @@ everything that was saved     work   347 ms (app  3950), longest  109 ms,   109 
   classic box                         2.10 ms
   simple list, a category             0.88 ms
     a text                            0.78 ms
+    the name                          1.28 ms
+    the name in two lines             1.39 ms
+    the line under it                 0.75 ms
+    the logo                          0.99 ms
+    letters for a logo                1.08 ms
+    how far through                   0.74 ms
+    a button                          1.02 ms
+    a menu when it's held             1.22 ms
+    the three dots                    0.85 ms
+    only the picture of them          0.76 ms
+    a box                             0.74 ms
+    a flag                            0.72 ms
+--- What a step costs that brings no new row
+  Modern                              1.77 ms (the whole app  3.46), no bar
+  Classic box                         2.18 ms (the whole app  3.72), no bar
