@@ -6,3 +6,9 @@ load 50 228 167 | 90.7 diagnosticd, 61.4 apsd, 47.8 diagnosticd, 34.4 provjobd25
 calm after 245 s, load 33
 box-home 20.2 s 
 box-live 5.9 s 
+box-dock 61.2 s 
+box-categories 8.5 s 
+box-keypad 6.0 s 
+box-movies 6.4 s 
+box-settings 7.0 s 
+box-player 24.3 s 
