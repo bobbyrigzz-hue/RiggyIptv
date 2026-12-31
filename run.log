@@ -26,3 +26,16 @@ ok    back after a moment (0.8 s, clock +1470 ms)
 ok    back after a while (1.4 s, clock +1459 ms)
 ok    from the lock screen it goes on, without pictures
 ok    and in the app with them (0.8 s, clock +1498 ms)
+ok    locked, it's heard and no pictures are made (+6014 ms, 0.09 loud)
+ok    the next channel too
+ok    opened again (0.8 s, clock +1502 ms)
+ok    with its picture, and it never stopped
+ok    and back to the first (3.1 s, clock +1499 ms)
+ok    next channel 1 (1.8 s, clock +1500 ms)
+ok    next channel 2 (1.9 s, clock +1501 ms)
+ok    next channel 3 (1.8 s, clock +1507 ms)
+ok    seven quick presses end on the right channel
+ok    quick channel changes (0.9 s, clock +1499 ms)
+ok    pause holds the picture
+ok    play carries on (0.8 s, clock +1477 ms)
+ok    the channel after it (1.8 s, clock +1501 ms)
