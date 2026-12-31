@@ -100,6 +100,8 @@ enum PerfTest {
         if let c = model.live.value?.channels {
             model.history = c.suffix(6).enumerated().map { WatchEntry(ref: $1.ref, title: $1.name, subtitle: $1.group, image: $1.logo, updatedAt: nowMs() - $0 * 1000) }
         }
+        await rows(model)
+        if DemoMode.value("-perfOnly") == "rows" { _ = try? await Http.data(server + "/_set?big=0"); note("done"); return }
         for layout in AppLayout.allCases {
             note("--- \(layout.label)")
             model.settings.layout = layout
@@ -151,6 +153,59 @@ enum PerfTest {
         }
         _ = try? await Http.data(server + "/_set?big=0")
         note("done")
+    }
+
+    /// What a row costs, and what each of its parts does: a hundred and twenty of them one after another in cells that are used
+    /// again and again, as a table does it.
+    private static func rows(_ model: AppModel) async {
+        guard let all = model.live.value?.channels.filter({ !Names.isHeading($0.name) }), all.count > 900, let groups = model.live.value?.groups, !groups.isEmpty,
+              let w = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.windows.first else { return }
+        let page = UIView(frame: CGRect(x: 0, y: 60, width: w.bounds.width, height: 700)); page.backgroundColor = .black; w.addSubview(page)
+        defer { page.removeFromSuperview() }
+        note("--- What a row costs")
+        var from = 0
+        func cost<V: View>(_ what: String, _ h: CGFloat = 61, @ViewBuilder _ make: @escaping (Channel, Int) -> V) async {
+            let cells = (0..<10).map { i -> UITableViewCell in
+                let c = UITableViewCell(style: .default, reuseIdentifier: nil)
+                c.frame = CGRect(x: 0, y: CGFloat(i) * 69, width: page.bounds.width, height: h); c.backgroundColor = .clear; c.selectionStyle = .none
+                page.addSubview(c); return c
+            }
+            var best = Double.infinity
+            for _ in 0..<3 {
+                let before = worked()
+                for i in 0..<120 {
+                    let c = cells[i % 10], n = from + i
+                    c.contentConfiguration = UIHostingConfiguration { make(all[n % all.count], n) }.margins(.all, 0).minSize(width: 0, height: 0)
+                    c.setNeedsLayout(); c.layoutIfNeeded()
+                    if i % 2 == 1 { CATransaction.flush(); await sleep(0.012) }
+                }
+                best = min(best, (worked() - before) / 120); from += 120
+            }
+            cells.forEach { $0.removeFromSuperview() }
+            note(String(format: "  %@ %5.2f ms", what.padding(toLength: 34, withPad: " ", startingAt: 0), best * 1000))
+        }
+        await cost("nothing") { _, _ in Color.clear }
+        await cost("simple list") { c, _ in ChannelLine(model: model, channel: c, context: all, beside: true, boxed: true) }
+        await cost("simple list, no dots") { c, _ in ChannelLine(model: model, channel: c, context: all, beside: true, dots: false, boxed: true) }
+        await cost("iPad") { c, _ in ChannelLine(model: model, channel: c, context: all, beside: true) }
+        await cost("modern") { c, _ in ChannelLine(model: model, channel: c, context: all, beside: true, dots: false) }
+        await cost("classic box") { c, n in ClassicRow(model: model, channel: c, number: n, context: all) }
+        await cost("simple list, a category") { _, n in GroupLine(title: groups[n % groups.count], pin: "UK", count: n) {} }
+        await cost("  a text") { c, _ in Text(c.name).font(.system(size: 15.5)).foregroundColor(.white).lineLimit(1) }
+        await cost("  the name") { c, _ in ChannelName(name: c.name, size: 15.5) }
+        await cost("  the name in two lines") { c, _ in ChannelName(name: c.name, size: 15.5, tags: 0, lines: 2) }
+        await cost("  the line under it") { c, _ in UnderName(name: c.name, text: c.group) }
+        await cost("  the logo") { c, _ in LogoPlate(url: c.logo, name: c.name, size: 44) }
+        await cost("  letters for a logo") { c, _ in LogoPlate(url: "", name: c.name, size: 44) }
+        await cost("  how far through") { _, n in Meter(value: Double(n % 100) / 100, height: 2.5) }
+        await cost("  a button") { _, _ in Button {} label: { Color.clear.contentShape(Rectangle()) }.buttonStyle(RowPress()) }
+        await cost("  a menu when it's held") { c, _ in Color.clear.contextMenu { ChannelActions(model: model, channel: c, context: all) } }
+        await cost("  the three dots") { c, _ in
+            Menu { ChannelActions(model: model, channel: c, context: all) } label: { Image(systemName: "ellipsis").font(.system(size: 14, weight: .bold)).foregroundColor(Theme.dim).frame(width: 38, height: 52).contentShape(Rectangle()) }
+        }
+        await cost("  only the picture of them") { _, _ in Image(systemName: "ellipsis").font(.system(size: 14, weight: .bold)).foregroundColor(Theme.dim).frame(width: 38, height: 52) }
+        await cost("  a box") { _, _ in ListBox() }
+        await cost("  a flag") { _, n in PlacePin(place: n % 2 == 0 ? "UK" : "FR", size: 21) }
     }
 
     private static func typed(_ q: String, _ model: AppModel) { NotificationCenter.default.post(name: .demoTyping, object: q) }

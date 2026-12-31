@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs the app in the simulator: run_ios.py APP BASE_URL OUT_DIR SET [SET …] [--names home,live] [--ios 18]
 What it prints goes to run.log; the pictures go to OUT_DIR.
-Sets: test (the self test), damaged (only its part about damaged channels), downloads, lighter (a channel that comes in too slowly), following (the next episode of a series), simple (the Simple list look), away (another app is used meanwhile), closed (the app is ended in the middle of them), perf (a very large playlist), phone (or a third of it: one, two, three), wide, ipad, box, list, ipadbox, ipadlist, ipadwide (pictures of every screen; box and list are the other two looks),
+Sets: test (the self test), damaged (only its part about damaged channels), downloads, lighter (a channel that comes in too slowly), following (the next episode of a series), simple (the Simple list look), away (another app is used meanwhile), closed (the app is ended in the middle of them), perf (a very large playlist), rows (only what the rows of the lists cost), phone (or a third of it: one, two, three), wide, ipad, box, list, ipadbox, ipadlist, ipadwide (pictures of every screen; box and list are the other two looks),
 films (Home, a film's page and the Classic box's row, filmed), opening (the opening, stopped at a few points),
 big (pictures with a very large, untidy playlist), small (the screens with most on them, on the smallest phone)."""
 import concurrent.futures, json, os, re, subprocess, sys, time, urllib.request
@@ -207,7 +207,7 @@ UPRIGHT = ["home", "home2", "live", "dock", "guide", "card", "catchup", "movies"
 SIDEWAYS = ["home-wide", "dock-wide", "live-wide", "slow-wide", "guide-wide", "movies-wide", "movie-wide", "show-wide", "search-wide", "settings-wide", "filmplayer-wide", "details-wide", "lips-wide", "sending-wide"]
 LIST = ["home", "live", "dock", "insidedock", "stage", "inside", "movies", "films", "filmpage", "filmbelow", "look", "looknone", "lookchannels", "typing", "guide", "catchup", "favourites", "downloads", "search", "settings", "settings2", "playlists", "recordings", "mini", "stageerror", "player", "home-wide", "live-wide", "insidedock-wide", "films-wide", "player-wide"]
 failed = 0
-if set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "simple", "away", "closed", "perf", "phone", "one", "two", "three", "wide", "box", "list", "films", "opening", "big", "small"}:
+if set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "simple", "away", "closed", "perf", "rows", "phone", "one", "two", "three", "wide", "box", "list", "films", "opening", "big", "small"}:
     # The tall screens on an ordinary phone, the rest on the largest.
     u = boot(newest("iPhone SE (3rd generation)", "iPhone 16e", "iPhone 17e") if "small" in SETS else newest("iPhone 17 Pro", "iPhone 16 Pro", "iPhone 17") if set(SETS) & {"phone", "one", "two", "three", "big", "list"} else newest("iPhone 17 Pro Max", "iPhone 16 Pro Max"))
     if "test" in SETS: failed += written(u, "-selfTest", "selftest.txt")
@@ -215,12 +215,13 @@ if set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "simple"
         if part in SETS: failed += written(u, "-selfTest", "selftest.txt", "-testOnly", part)
     if "away" in SETS: failed += away(u)
     if "closed" in SETS: failed += closed(u)
-    if set(SETS) & {"perf", "big", "small"}:
+    if set(SETS) & {"perf", "rows", "big", "small"}:
         # The very large lists are written before anyone asks for them.
         q = "/player_api.php?username=u&password=p&action="
         for a in ("/_set?big=1", q + "get_live_streams", q + "get_vod_streams", q + "get_series", "/xmltv.php?username=u&password=p", "/_set?big=0"):
             t = time.time(); n = len(urllib.request.urlopen(base + a, timeout=300).read()); print(a.split("=")[-1], n // 1000, "KB", round(time.time() - t, 1), "s", flush=True)
     if "perf" in SETS: failed += written(u, "-perfTest", "perftest.txt")
+    if "rows" in SETS: failed += written(u, "-perfTest", "perftest.txt", "-perfOnly", "rows")
     warm(u)
     if "big" in SETS:
         fresh(u); urllib.request.urlopen(base + "/_set?big=1&vip=1").read()
