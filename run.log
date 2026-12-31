@@ -1,3 +1,4 @@
 iOS 17.5 ['test'] 
 iPhone 11 Pro Max
 of 339 programs 47 were sent away in 33 s
+load 97 189 155 | 73.5 ReportCrash, 56.9 diskimagesiod, 37.6 locationd, 35.2 update_dyld_sim_shared_cache, 10.2 diskarbitrationd, 5.4 launchd, 4.0 AMPLibraryAgent, 3.7 diagnosticd, 3.2 Runner.Worker, 2.4 diagnosticd, 1.8 logd, 1.3 UserEventAgent, 0.9 coresymbolicationd, 0.7 mds
