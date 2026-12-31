@@ -219,8 +219,8 @@ struct SettingsScreen: View {
                 Toggle("", isOn: Binding(get: { model.settings.evenSound }, set: { model.setEvenSound($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Even volume")
             }
             RowLine()
-            SettingRow(icon: "tv", title: "Open the last channel", detail: "Like a television: what was on last is on again") {
-                Toggle("", isOn: Binding(get: { model.settings.openLast }, set: { model.setOpenLast($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Open the last channel")
+            SettingRow(icon: "tv", title: "Open last channel", detail: "Like a television: what was on last is on again") {
+                Toggle("", isOn: Binding(get: { model.settings.openLast }, set: { model.setOpenLast($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Open last channel")
             }
             RowLine()
             Button { Knock.light(); model.tvHelp = true } label: { SettingRow(icon: "airplayvideo", title: "Watch on your TV", detail: "What you play fills the TV, and your \(UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone") is the remote") { Chevron() } }.buttonStyle(RowPress())
@@ -229,37 +229,37 @@ struct SettingsScreen: View {
             VStack(alignment: .leading, spacing: 0) {
                 SettingRow(icon: "play.tv", title: "Player", detail: "Ours changes channel quickest and has picture in picture. Try Standard only if something won't play.") { EmptyView() }
                 Segments(options: [(PlayerEngine.riggy, "RiggyIPTV"), (.standard, "Standard")], chosen: model.settings.playerEngine == .standard ? .standard : .riggy) { model.setPlayerEngine($0) }
-                    .padding(.horizontal, 15).padding(.bottom, 15)
+                    .padding(.horizontal, 14).padding(.bottom, 15)
             }
             RowLine()
             VStack(alignment: .leading, spacing: 0) {
                 SettingRow(icon: "dot.radiowaves.left.and.right", title: "Live stream format", detail: "Try HLS if channels stutter or don't start.") { EmptyView() }
                 Segments(options: LiveFormat.allCases.map { ($0, $0.label) }, chosen: model.settings.liveFormat) { model.setLiveFormat($0) }
-                    .padding(.horizontal, 15).padding(.bottom, 15)
+                    .padding(.horizontal, 14).padding(.bottom, 15)
             }
         }
     }
 
     private var saving: some View {
         SettingGroup(title: "Downloads") {
-            SettingRow(icon: "antenna.radiowaves.left.and.right", title: "Download on mobile data", detail: "When this is off, downloads wait for Wi-Fi") {
+            SettingRow(icon: "antenna.radiowaves.left.and.right", title: "On mobile data too", detail: "When this is off, downloads wait for Wi-Fi") {
                 Toggle("", isOn: Binding(get: { model.settings.savesOnMobile }, set: { model.setSavesOnMobile($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Download on mobile data")
             }
             RowLine()
-            SettingRow(icon: "trash", title: "Delete after watching", detail: "A day after you've watched a download to the end") {
-                Toggle("", isOn: Binding(get: { model.settings.clearsWatched }, set: { model.setClearsWatched($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Delete after watching")
+            SettingRow(icon: "trash", title: "Delete watched ones", detail: "A day after you've watched a download to the end") {
+                Toggle("", isOn: Binding(get: { model.settings.clearsWatched }, set: { model.setClearsWatched($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Delete watched downloads")
             }
             RowLine()
             VStack(alignment: .leading, spacing: 0) {
                 SettingRow(icon: "forward.end", title: "Next episodes by themselves", detail: "When you watch a downloaded episode, this many of the next ones are downloaded too. Also new ones, when they come out.") { EmptyView() }
                 Segments(options: [(0, "Off"), (1, "1"), (2, "2"), (3, "3")], chosen: model.settings.keepsNext) { model.setKeepsNext($0) }
-                    .padding(.horizontal, 15).padding(.bottom, 15)
+                    .padding(.horizontal, 14).padding(.bottom, 15)
             }
             RowLine()
             VStack(alignment: .leading, spacing: 0) {
                 SettingRow(icon: "arrow.down.circle", title: "Connections for downloads", detail: lanes) { EmptyView() }
                 Segments(options: (0...Lanes.most).map { ($0, $0 == 0 ? "Auto" : "\($0)") }, chosen: model.settings.lanes) { model.setLanes($0) }
-                    .padding(.horizontal, 15).padding(.bottom, 15)
+                    .padding(.horizontal, 14).padding(.bottom, 15)
             }
         }
     }
@@ -271,6 +271,7 @@ struct SettingsScreen: View {
 
     // MARK: Siri and the iPhone's search
 
+    private var phone: String { UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone" }
     private var outside: some View {
         SettingGroup(title: "Siri and search") {
             Button { Knock.light(); if let u = URL(string: "shortcuts://") { UIApplication.shared.open(u) } } label: {
@@ -278,8 +279,8 @@ struct SettingsScreen: View {
             }
             .buttonStyle(RowPress())
             RowLine()
-            SettingRow(icon: "magnifyingglass", title: "Find from the Home Screen", detail: "The iPhone's own search finds your favourites and downloads. What you've locked it doesn't.") {
-                Toggle("", isOn: Binding(get: { model.settings.inPhoneSearch }, set: { model.setInPhoneSearch($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("Find from the Home Screen")
+            SettingRow(icon: "magnifyingglass", title: "\(phone) search", detail: "It finds your favourites and downloads from the Home Screen. What you've locked it doesn't.") {
+                Toggle("", isOn: Binding(get: { model.settings.inPhoneSearch }, set: { model.setInPhoneSearch($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("\(phone) search")
             }
         }
     }
@@ -300,7 +301,7 @@ struct SettingsScreen: View {
                 Segments(options: WordSize.allCases.map { ($0, $0.label) }, chosen: model.settings.words) { model.setWords($0) }
                 Segments(options: [(false, "Black outline"), (true, "Dark box")], chosen: model.settings.wordsBoxed) { model.setWordsBoxed($0) }
             }
-            .padding(.horizontal, 15).padding(.bottom, 15)
+            .padding(.horizontal, 14).padding(.bottom, 15)
             RowLine()
             if model.settings.soundIn.isEmpty {
                 SettingRow(icon: "waveform", title: "Language", detail: "When a film or channel has several, choose one in the player. The next one then begins in it too.") { EmptyView() }
@@ -329,7 +330,7 @@ struct SettingsScreen: View {
                         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white.opacity(0.10), lineWidth: 0.8))
                     step("plus", "Half an hour later") { model.moveGuide(to: shift + 30) }.disabled(shift >= 720)
                 }
-                .padding(.horizontal, 15).padding(.bottom, 15)
+                .padding(.horizontal, 14).padding(.bottom, 15)
             }
             RowLine()
         }
@@ -354,9 +355,9 @@ struct SettingsScreen: View {
     // MARK: what's kept
 
     private var yours: some View {
-        SettingGroup(title: "On this device") {
-            SettingRow(icon: "ipad", title: "Together with my other devices", detail: "Your playlists are offered on your other iPhones and iPads, and what you've begun here goes on there. It takes the way through your iCloud Keychain, which only you can read.") {
-                Toggle("", isOn: Binding(get: { model.settings.withOthers }, set: { model.setWithOthers($0) })).labelsHidden().tint(Theme.accent)
+        SettingGroup(title: "Your data") {
+            SettingRow(icon: "ipad", title: "My other devices", detail: "Your playlists are offered on your other iPhones and iPads, and what you've begun here goes on there. It takes the way through your iCloud Keychain, which only you can read.") {
+                Toggle("", isOn: Binding(get: { model.settings.withOthers }, set: { model.setWithOthers($0) })).labelsHidden().tint(Theme.accent).accessibilityLabel("My other devices")
             }
             RowLine()
             Button { clearing = "history" } label: { SettingRow(icon: "clock.arrow.circlepath", title: "Clear watch history") { EmptyView() } }.buttonStyle(RowPress())

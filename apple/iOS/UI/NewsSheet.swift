@@ -12,14 +12,15 @@ struct NewsSheet: View {
         let device = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone", name = model.favouriteChannels.first.map { model.shownName($0) } ?? "BBC One"
         var all = [Item(icon: "airplayvideo", title: "It fills your TV", text: "Mirror your screen, and what you watch fills the TV. Your \(device) is the remote.", go: { model.tvHelp = true })]
         if model.lands != nil || model.manyLands != nil { all.append(Item(icon: "globe", title: "Only your countries", text: "Pick the ones you watch, and the lists get short.", go: { model.choosingLands = true })) }
+        all.append(Item(icon: "speedometer", title: "Why does it stop?", text: "The app finds out whether it's your internet or your provider.", go: { model.checking = true }))
         if model.settings.layout == .modern { all.append(Item(icon: "moon.stars", title: "Tonight", text: "What's coming up on your channels, further down on Home.")) }
         all += [
-            Item(icon: "speedometer", title: "Why does it stop?", text: "The app finds out whether it's your internet or your provider.", go: { model.checking = true }),
+            Item(icon: device == "iPad" ? "iphone" : "ipad", title: "Go on somewhere else", text: "Your playlists are offered on your \(device == "iPad" ? "iPhone" : "iPad") too, and a film goes on there where you stopped."),
             Item(icon: "arrow.down.to.line", title: "Keep more, and see how big it is", text: "Programmes from catch-up can be downloaded too."),
             Item(icon: "waveform", title: "Ask Siri", text: "“Watch \(name) on Riggy.”"),
-            Item(icon: device == "iPad" ? "iphone" : "ipad", title: "On your other devices", text: "Your playlists are offered on your \(device == "iPad" ? "iPhone" : "iPad") too, and come along to a new \(device)."),
         ]
-        return all
+        // Five are read, more aren't.
+        return Array(all.prefix(5))
     }
 
     var body: some View {

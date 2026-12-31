@@ -631,25 +631,32 @@ struct PlayerView: View {
     }
 
     /// `saves`: the heart is in this row, and not beside the title.
-    private func actionRow(roomy: Bool, saves: Bool) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 10) {
-                if c.behindLive { GlassPill(icon: "dot.radiowaves.left.and.right", title: "Go live", primary: true) { c.goLive(); showControls() } }
-                if c.isLive {
-                    GlassPill(icon: "list.bullet", title: "Channels", primary: !c.behindLive) { withAnimation(.spring(response: 0.36, dampingFraction: 0.9)) { showChannels = true }; hideControls() }
-                    if model.lastChannel != nil {
-                        GlassPill(icon: "arrow.uturn.backward", title: "Last channel", iconOnly: !roomy) { if let s = model.lastSeat() { c.playFromList(s.items, index: s.index) }; showControls() }
-                    }
-                    if model.settings.layout == .classic { GlassPill(icon: "circle.grid.3x3.fill", title: "Number") { showKeypad = true } }
-                    if c.versions.count > 1 { versionsMenu }
-                    if c.canStartOver { GlassPill(icon: "arrow.counterclockwise", title: "Start over") { c.startOver(); showControls() } }
-                }
-                if saves, let channel { heart(channel, iconOnly: !roomy) }
-            }
-            .padding(.vertical, 2).padding(.horizontal, 20)
+    @ViewBuilder private func actionRow(roomy: Bool, saves: Bool) -> some View {
+        ViewThatFits(in: .horizontal) {
+            actions(roomy: roomy, saves: saves, words: true)
+            actions(roomy: roomy, saves: saves, words: false)
+            // Up to the edge of the screen, so nothing is cut off before it.
+            ScrollView(.horizontal, showsIndicators: false) { actions(roomy: roomy, saves: saves, words: true).padding(.horizontal, 20) }.padding(.horizontal, -20)
         }
-        // Up to the edge of the screen, so nothing is cut off before it.
-        .padding(.horizontal, -20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// `words`: there's room for all of them.
+    private func actions(roomy: Bool, saves: Bool, words: Bool) -> some View {
+        HStack(spacing: words ? 10 : 8) {
+            if c.behindLive { GlassPill(icon: "dot.radiowaves.left.and.right", title: "Go live", primary: true) { c.goLive(); showControls() } }
+            if c.isLive {
+                GlassPill(icon: "list.bullet", title: "Channels", primary: !c.behindLive) { withAnimation(.spring(response: 0.36, dampingFraction: 0.9)) { showChannels = true }; hideControls() }
+                if model.lastChannel != nil {
+                    GlassPill(icon: "arrow.uturn.backward", title: "Last channel", iconOnly: !roomy) { if let s = model.lastSeat() { c.playFromList(s.items, index: s.index) }; showControls() }
+                }
+                if model.settings.layout == .classic { GlassPill(icon: "circle.grid.3x3.fill", title: "Number") { showKeypad = true } }
+                if c.versions.count > 1 { versionsMenu }
+                if c.canStartOver { GlassPill(icon: "arrow.counterclockwise", title: "Start over", iconOnly: !words) { c.startOver(); showControls() } }
+            }
+            if saves, let channel { heart(channel, iconOnly: !roomy) }
+        }
+        .padding(.vertical, 2)
     }
 
     /// The same channel in 4K, in Full HD, in HD: a tap away.
