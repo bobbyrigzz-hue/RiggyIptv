@@ -357,3 +357,23 @@ ok    the other episodes are around it (7 of 7)
       slow: provider said busy 60 times so far, 66 connections
 ok    the next episode (7.7 s, clock +1400 ms)
 ok    it's the right one
+      slow: provider said busy 60 times so far, 67 connections
+ok    catch-up starts (6.3 s, clock +1998 ms)
+ok    catch-up length known
+      slow: provider said busy 61 times so far, 68 connections
+ok    catch-up forward (4.8 s, clock +1506 ms)
+ok    catch-up forward landed (65007)
+      slow: provider said busy 63 times so far, 69 connections
+ok    catch-up drag to the middle (5.2 s, clock +2000 ms)
+ok    catch-up drag landed (1808813 of 3600000)
+      slow: provider said busy 65 times so far, 70 connections
+ok    catch-up back (4.8 s, clock +1501 ms)
+      slow: provider said busy 66 times so far, 71 connections
+FAIL  live after catch-up (4.5 s, clock +0 ms, LATE, then +23 ms)   [thrown 1 woken 1 pos 8815 len 0 playing false buffering true alt true engine playing error - ]
+ok    start over (2.6 s, clock +1495 ms)
+ok    shows it's behind live
+      slow: provider said busy 69 times so far, 73 connections
+ok    go live (4.9 s, clock +1499 ms)
+ok    download waits while watching
+ok    watching isn't disturbed by the download (0.8 s, clock +995 ms)
+ok    download finishes ( {})
