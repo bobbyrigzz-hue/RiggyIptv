@@ -18,6 +18,8 @@ assert s.count(a) == 1
 s = s.replace(a, '        if let d = defaults.data(forKey: "simulator-key") { return SymmetricKey(data: d) }\n' + a + '        defaults.set(raw, forKey: "simulator-key")\n')
 open(f, "w", encoding="utf-8").write(s)
 P
+# Built for a phone as a whole it needn't say in each file what it uses; for the simulator it has to.
+for f in RiggyEngine PlayerView; do perl -0pi -e 's/^import AVFoundation$/import AVFoundation\nimport AVKit/m unless /^import AVKit$/m; s/^import SwiftUI$/import SwiftUI\nimport AVKit/m unless /^import AVKit$/m' "$d/apple/Shared/Player/$f.swift"; done
 cp "$new/apple/Podfile" "$d/apple/Podfile"; cp "$new/apple/Podfile.lock" "$d/apple/Podfile.lock"; cp -R "$new/apple/Pods" "$d/apple/Pods"
 cd "$d/apple"
 grep MARKETING_VERSION project.yml

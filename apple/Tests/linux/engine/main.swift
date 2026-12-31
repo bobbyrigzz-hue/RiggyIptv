@@ -116,6 +116,7 @@ func look(from: Double, to: Double) -> Seen {
             var l = 0.0; for g in AVSampleBufferAudioRenderer.last?.given ?? [] { if abs(g.at - l) > 0.03 { print(String(format: "      sound jumps from %.2f to %.2f, given at %.2f", l, g.at, g.came - from)) }; l = g.at + g.lasts } }
     }
     await heavy(e)
+    await inPieces(e)
     if wanted("another language on a channel") {
         open(e, "/live/u/p/34.ts", live: true); _ = await until(20) { e.isPlaying }; await sleep(5)
         for (id, tone) in [(1, 660.0), (0, 440)] {
@@ -341,6 +342,40 @@ func look(from: Double, to: Double) -> Seen {
                 check(t != nil && seen.stops == 0 && seen.silent < 0.1 && h.holes == 0 && seen.still < still, String(format: "a slow phone, %.0f ms for each of fifty a second in %@: %@, the same picture for at most %.2f s, %d left out", toll * 1000, id == 35 ? "HEVC" : "H.264", seen.text, seen.still, f?.skipped ?? -1))
             }
         }
+    }
+}
+
+/// Channels and films as HLS: a list of pieces, which are fetched one after another.
+@MainActor func inPieces(_ e: RiggyEngine) async {
+    struct Told: Decodable { var hls: [String: Int]; var log: [String] }
+    func told() -> Told { (try? Data(contentsOf: URL(string: base + "/_stats")!)).flatMap { try? JSONDecoder().decode(Told.self, from: $0) } ?? Told(hls: [:], log: []) }
+    func fresh() { _ = try? Data(contentsOf: URL(string: base + "/_reset")!) }
+    set("hlsrate=0"); fresh()
+    await watch(e, "HLS", "/hls/catchup/live.m3u8", tone: 330, secs: 40)
+    if wanted("HLS") { print("      fetched: \(told().hls)") }
+    // Where its film begins again the clock in it jumps back, which its list says; and that's where the tone breaks off.
+    await watch(e, "HLS from a provider", "/live/u/p/1.m3u8", secs: 80, quiet: 0.5, holes: 2, frozen: 0.5, purity: 0.2)
+    if wanted("HLS in three qualities") {
+        fresh(); await watch(e, "HLS in three qualities", "/hls/catchup/master.m3u8", tone: 330, secs: 20)
+        let t = told(); print("      fetched: \(t.hls)")
+        let f = e.facts; check(t.hls.filter { $0.value > 3_000_000 }.count == 1, "HLS in three qualities: only one of them is fetched (\(f?.width ?? 0) × \(f?.height ?? 0))")
+    }
+    // The certificate is nobody's: the phone's list of those that can be trusted isn't there for FFmpeg anyway.
+    if wanted("HLS over https") {
+        let port = URL(string: base)!.port! + 1; fresh(); SoundTap.shared.listen(true)
+        AVSampleBufferRenderSynchronizer.last?.fresh(); AVSampleBufferAudioRenderer.last?.fresh(); e.view.displayLayer.fresh(); RiggyVideoViewShown.last = e.view.displayLayer
+        e.open(URL(string: "https://127.0.0.1:\(port)/hls/catchup/live.m3u8")!, userAgent: "RiggyIPTV", referrer: "", live: true)
+        let t = await until(25) { e.isPlaying }, from = hostNow(); await sleep(15); let seen = look(from: from, to: hostNow()); SoundTap.shared.listen(false)
+        check(t != nil && seen.stops == 0 && seen.silent < 0.12 && seen.frozen < 0.35, String(format: "HLS over https: begins after %.1f s, %@ (%@)", t ?? -1, seen.text, e.lastError))
+    }
+    await watch(e, "HLS film", "/hls/catchup/film.m3u8", live: false, tone: 330, secs: 12)
+    if wanted("HLS film") {
+        for to in [300, 37, 580, 100] {
+            e.seek(toMs: to * 1000); await sleep(0.3)
+            let t = await until(12) { !e.isBuffering && e.isPlaying && abs(e.timeMs - to * 1000) < 8_000 }, from = hostNow(); await sleep(3); let seen = look(from: from, to: hostNow())
+            check(t != nil && t! < 3 && seen.stops == 0 && seen.still < 0.3 && seen.silent < 0.2, String(format: "HLS film: at %d s after %.1f s (it says %d), %@", to, t ?? -1, e.timeMs / 1000, seen.text))
+        }
+        check(abs(e.durationMs - 600_000) < 1_000, "HLS film: it knows how long it is, \(e.durationMs / 1000) s")
     }
 }
 

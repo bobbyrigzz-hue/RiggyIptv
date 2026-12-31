@@ -22,6 +22,8 @@ fast as it goes), the rest with three.
 connection. "refuse=page": one connection too many gets a page with
 a few words, "refuse=clip" or "refuse=clips": a film of a few seconds that says so, as a whole or in parts, "refuse=oldest": the oldest
 is cut for it.
+/live/…/1.m3u8 is the same channel as HLS: a list of its last pieces, which are fetched one by one. /hls/live/master.m3u8 is it in three
+qualities, /hls/catchup/film.m3u8 a whole film. "hlsrate=3e5": no more than so many bytes a second for each piece.
 GET /_stats  -> {"connections":…, "refused":…, "films": bytes sent of films, …}     GET /_set?linger=1.5&drop=0
 """
 import base64, datetime, json, os, random, re, secrets, sys, threading, time
@@ -29,10 +31,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 port, media = int(sys.argv[1]), sys.argv[2]
-cfg = {"linger": 1.0, "drop": 0, "livedrop": 0, "limit": 1, "big": 0, "vip": 0, "down": 0, "hold": 0, "parts": 0, "uneven": 0, "line": 0, "lose": 0, "spoil": 0, "recount": 0, "shift": 0, "rate": 0, "first": 0, "full": 0, "whole": 0, "size": 0, "busy": 0, "more": 0, "refuse": ""}
+cfg = {"linger": 1.0, "drop": 0, "livedrop": 0, "limit": 1, "big": 0, "vip": 0, "down": 0, "hold": 0, "parts": 0, "uneven": 0, "line": 0, "lose": 0, "spoil": 0, "recount": 0, "shift": 0, "rate": 0, "first": 0, "full": 0, "whole": 0, "size": 0, "busy": 0, "more": 0, "hlsrate": 0, "refuse": ""}
 lock = threading.Lock()
 active, released, tokens = [], [], {}
-stats = {"connections": 0, "refused": 0, "most": 0, "films": 0, "log": []}
+stats = {"connections": 0, "refused": 0, "most": 0, "films": 0, "log": [], "hls": {}}
 TS = 188
 CATCHUP_SECS = 600   # length of catchup.ts
 
@@ -57,6 +59,30 @@ def spoilt(out, r, share):
         if r.random() < share: out[i + 60:i + 100] = r.randbytes(40)
     return bytes(out)
 
+PIECES, MAKING, BEGAN = {}, threading.Lock(), time.time()
+def pieces(name, secs):
+    """A film in MPEG-TS in pieces of so many seconds that each begin with a key picture: [(from, to, seconds)], and what they all have to begin with."""
+    with MAKING:
+        if (name, secs) in PIECES: return PIECES[name, secs]
+        d = open(os.path.join(media, name + ".ts"), "rb").read(); pmt = video = None; tables = [b"", b""]; keys = []
+        for i in range(0, len(d) - TS + 1, TS):
+            pid = (d[i + 1] & 31) << 8 | d[i + 2]
+            if not d[i + 1] & 64: continue
+            a = i + 4 + (1 + d[i + 4] if d[i + 3] & 32 else 0); t = a + 1 + d[a] if a < i + TS else a
+            if pid == 0 and not tables[0]: tables[0] = d[i:i + TS]; pmt = (d[t + 10] & 31) << 8 | d[t + 11]
+            elif pid == pmt and not tables[1]:
+                tables[1] = d[i:i + TS]; end = t - 1 + ((d[t + 1] & 15) << 8 | d[t + 2]); k = t + 12 + ((d[t + 10] & 15) << 8 | d[t + 11])
+                while k < end:
+                    if d[k] in (2, 0x1b, 0x24) and video is None: video = (d[k + 1] & 31) << 8 | d[k + 2]
+                    k += 5 + ((d[k + 3] & 15) << 8 | d[k + 4])
+            elif pid == video and d[i + 3] & 32 and d[i + 4] and d[i + 5] & 64:
+                p = d[a + 9:a + 14]; keys.append((i, ((p[0] >> 1 & 7) << 30 | p[1] << 22 | p[2] >> 1 << 15 | p[3] << 7 | p[4] >> 1) / 90000))
+        last = keys[-1][1] + keys[1][1] - keys[0][1]; out = []
+        for i, t in keys:
+            if not out or t - out[-1][1] > secs - 0.1: out.append((i, t))
+        PIECES[name, secs] = [(a, b, u - t) for (a, t), (b, u) in zip(out, out[1:] + [(len(d), last)])], b"".join(tables), d
+        return PIECES[name, secs]
+
 def recounted(out, by):
     """Put together from pieces: at every key picture all the counters go on from somewhere else, though nothing is missing."""
     out = bytearray(out)
@@ -65,6 +91,7 @@ def recounted(out, by):
         out[i + 3] = out[i + 3] & 0xF0 | (out[i + 3] + by[0]) & 15
     return bytes(out)
 
+KINDS = {21: "hevc", 22: "hevc10", 23: "mpeg2", 24: "ac3", 25: "eac3", 26: "surround", 27: "late", 28: "lost", 29: "loop", 30: "heaac", 31: "heaac2", 32: "uhd", 33: "large", 34: "two", 35: "uhdh"}
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     def log_message(self, *a): pass
@@ -79,7 +106,7 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path); q = {k: v[0] for k, v in parse_qs(u.query).items()}; p = u.path
         if p == "/_stats": return self.js(stats | {"active": len(active)})
-        if p == "/_reset": stats.update(connections=0, refused=0, most=0, films=0, log=[]); return self.js(cfg)
+        if p == "/_reset": stats.update(connections=0, refused=0, most=0, films=0, log=[], hls={}); return self.js(cfg)
         if p == "/_set":
             for k, v in q.items(): cfg[k] = v if k == "refuse" else float(v)
             return self.js(cfg)
@@ -90,6 +117,11 @@ class H(BaseHTTPRequestHandler):
             if not os.path.exists(f): return self.no(404)
             b = open(f, "rb").read()
             self.send_response(200); self.send_header("Content-Type", "image/png"); self.send_header("Content-Length", str(len(b))); self.end_headers(); return self.wfile.write(b)
+        if p.startswith("/hls/"): return self.hls(p.split("/", 3)[2], p.split("/", 3)[3], q)
+        if p.startswith("/live/") and p.endswith(".m3u8"):
+            # As panels do: on to where the list is.
+            sid = int(re.search(r"/(\d+)\.\w+$", p).group(1)); stats["log"].append(p)
+            self.send_response(302); self.send_header("Location", f"/hls/{KINDS.get(sid, 'live')}/live.m3u8?token={secrets.token_hex(8)}"); self.send_header("Content-Length", "0"); self.end_headers(); return
         if re.match(r"^/(live|movie|series|timeshift)/", p):
             t = secrets.token_hex(8); tokens[t] = self.path
             stats["log"].append(p)
@@ -107,6 +139,34 @@ class H(BaseHTTPRequestHandler):
             return
         self.no(404)
 
+    def hls(self, name, what, q):
+        """NAME/live.m3u8: the last pieces of a channel. NAME/film.m3u8: all of a film. NAME/master.m3u8: either of them in three qualities."""
+        secs = float(q.get("secs", 6)); v, _, what = what.rpartition("/")
+        if what == "master.m3u8":
+            return self.raw(("#EXTM3U\n#EXT-X-VERSION:3\n" + "".join(f'#EXT-X-STREAM-INF:PROGRAM-ID=1,BANDWIDTH={b},RESOLUTION={r},CODECS="avc1.42c01f,mp4a.40.2"\n{k}/{q.get("of", "live")}.m3u8?secs={secs}\n' for k, b, r in ((1, 900000, "640x360"), (3, 6000000, "1920x1080"), (2, 2500000, "1280x720")))).encode(), "application/vnd.apple.mpegurl")
+        parts, tables, d = pieces(name, secs); n = len(parts); whole = sum(x[2] for x in parts)
+        if what.endswith(".m3u8"):
+            a = 0; b = n; out = ["#EXTM3U", "#EXT-X-VERSION:3", f"#EXT-X-TARGETDURATION:{round(max(x[2] for x in parts) + 0.49)}"]
+            if what == "live.m3u8":
+                # A channel has been on for a while when somebody tunes in.
+                now = time.time() - BEGAN + 60; b = int(now // whole) * n; t = b // n * whole
+                while t + parts[b % n][2] <= now: t += parts[b % n][2]; b += 1
+                a = b - int(q.get("keep", 5)); out += [f"#EXT-X-MEDIA-SEQUENCE:{a}", f"#EXT-X-DISCONTINUITY-SEQUENCE:{(a + n - 1) // n}"]
+            else: out += ["#EXT-X-PLAYLIST-TYPE:VOD", "#EXT-X-MEDIA-SEQUENCE:0"]
+            for k in range(a, b):
+                if k % n == 0 and k > a: out.append("#EXT-X-DISCONTINUITY")
+                out += [f"#EXTINF:{parts[k % n][2]:.3f},", f"/hls/{name}/{v or 0}/{secs:g}-{k}.ts"]
+            stats["log"].append(f"{name} {v} list {a}-{b}")
+            return self.raw(("\n".join(out + (["#EXT-X-ENDLIST"] if what == "film.m3u8" else [])) + "\n").encode(), "application/vnd.apple.mpegurl")
+        m = re.match(r"([\d.]+)-(\d+)\.ts$", what)
+        if not m: return self.no(404)
+        parts, tables, d = pieces(name, float(m.group(1))); a, b, _ = parts[int(m.group(2)) % len(parts)]; b = tables + d[a:b]
+        stats["log"].append(f"{name} {v} piece {m.group(2)}")
+        self.send_response(200); self.send_header("Content-Type", "video/mp2t"); self.send_header("Content-Length", str(len(b))); self.end_headers(); t = time.time()
+        for i in range(0, len(b), 32768):
+            self.wfile.write(b[i:i + 32768]); stats["hls"][v] = stats["hls"].get(v, 0) + len(b[i:i + 32768])
+            if cfg["hlsrate"]: time.sleep(max(0, t + (i + 32768) / cfg["hlsrate"] - time.time()))
+
     def clip(self, parts):
         """A film of a few seconds that says there are too many connections, as a whole or in the parts that are asked for."""
         b = open(os.path.join(media, "live.ts"), "rb").read(5_000_000); r = re.match(r"bytes=(\d+)-(\d*)", self.headers.get("Range", "")) if parts else None
@@ -121,7 +181,7 @@ class H(BaseHTTPRequestHandler):
         if "/live/" in p:
             sid = int(re.search(r"/(\d+)\.\w+$", p).group(1))
             if sid == 99: self.send_response(404); self.end_headers(); return
-            kind = {21: "hevc", 22: "hevc10", 23: "mpeg2", 24: "ac3", 25: "eac3", 26: "surround", 27: "late", 28: "lost", 29: "loop", 30: "heaac", 31: "heaac2", 32: "uhd", 33: "large", 34: "two", 35: "uhdh"}.get(sid)
+            kind = KINDS.get(sid)
             data = open(os.path.join(media, (kind or "live") + ".ts"), "rb").read(); secs = {None: 60, "late": 60, "lost": 16, "loop": 6, "uhd": 40, "uhdh": 40, "two": 40}.get(kind, 20)
             # For the pictures of the app: a coast at sunset instead of coloured bars.
             coast = os.path.join(media, "art", "coast.ts"); scenic = "/live/demo/" in p and not kind and os.path.exists(coast)
@@ -281,7 +341,6 @@ def with_vip(a, rows, asked):
     return rows
 FILMS = "ACTION,COMEDY,DRAMA,THRILLER,HORROR,SCI-FI,ROMANCE,FAMILY,WESTERN,DOCUMENTARY".split(",")
 MADE = {}
-MAKING = threading.Lock()
 def made(a, base):
     """Written once and kept: making these lists takes a slow machine longer than the app waits for an answer."""
     with MAKING:
