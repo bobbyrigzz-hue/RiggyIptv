@@ -15,3 +15,11 @@ ok    an https film plays in our engine (2.1 s, clock +1502 ms)
 ok    skipping in an https film (3.3 s, clock +1501 ms)
 ok    a channel starts (2.3 s, clock +1502 ms)
 ok    a call pauses
+ok    and after it it goes on (0.8 s, clock +1500 ms)
+ok    the clock was stopped by something else (0.8 s, clock +1499 ms)
+ok    it was set going again once (1)
+ok    iOS threw the sound away (0.8 s, clock +1504 ms)
+ok    it waits while the app isn't on the screen
+ok    back after a moment (0.8 s, clock +1501 ms)
+ok    back after a while (3.0 s, clock +1500 ms)
+ok    next channel 1 (2.3 s, clock +1501 ms)
