@@ -47,3 +47,7 @@ list-stageerror 32.7 s
 list-player 17.8 s 
 list-home-wide 5.6 s 
 list-live-wide 5.9 s 
+list-insidedock-wide 23.0 s 
+list-films-wide 6.5 s 
+list-player-wide 17.6 s 
+failed: 0
