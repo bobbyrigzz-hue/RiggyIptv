@@ -17,7 +17,7 @@ struct NewsSheet: View {
             Item(icon: "speedometer", title: "Why does it stop?", text: "The app finds out whether it's your internet or your provider.", go: { model.checking = true }),
             Item(icon: "arrow.down.to.line", title: "Keep more, and see how big it is", text: "Programmes from catch-up can be downloaded too."),
             Item(icon: "waveform", title: "Ask Siri", text: "“Watch \(name) on Riggy.”"),
-            Item(icon: device == "iPad" ? "ipad" : "iphone", title: "A new \(device)?", text: "Your playlists and favourites come along by themselves."),
+            Item(icon: device == "iPad" ? "iphone" : "ipad", title: "On your other devices", text: "Your playlists are offered on your \(device == "iPad" ? "iPhone" : "iPad") too, and come along to a new \(device)."),
         ]
         return all
     }

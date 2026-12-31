@@ -354,7 +354,7 @@ struct SettingsScreen: View {
 
     private var yours: some View {
         SettingGroup(title: "On this device") {
-            SettingRow(icon: "laptopcomputer.and.iphone", title: "Offer playlists on my other devices", detail: "A playlist you add here is offered on your other iPhones and iPads, and theirs here. It goes through your iCloud Keychain, which only you can read.") {
+            SettingRow(icon: "ipad", title: "Offer playlists on my other devices", detail: "A playlist you add here is offered on your other iPhones and iPads, and theirs here. It goes through your iCloud Keychain, which only you can read.") {
                 Toggle("", isOn: Binding(get: { model.settings.withOthers }, set: { model.setWithOthers($0) })).labelsHidden().tint(Theme.accent)
             }
             RowLine()
