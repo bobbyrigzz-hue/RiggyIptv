@@ -555,6 +555,8 @@ struct PlaylistsScreen: View {
             .padding(.horizontal, Theme.pad).padding(.top, 8).padding(.bottom, 44)
             .frame(maxWidth: 560).frame(maxWidth: .infinity)
         }
+        // What's on the other devices can take a while to come on a new one.
+        .task { while !Task.isCancelled { try? await Task.sleep(nanoseconds: 9_000_000_000); if !Task.isCancelled { model.meetOthers() } } }
         .confirmationDialog("Delete \(throwing?.name ?? "this playlist")?", isPresented: Binding(get: { throwing != nil }, set: { if !$0 { throwing = nil } }), titleVisibility: .visible) {
             Button("Delete playlist", role: .destructive) { if let p = throwing { model.deletePlaylist(p) }; throwing = nil }
         } message: { Text("Its favourites and watch history are removed too.") }
