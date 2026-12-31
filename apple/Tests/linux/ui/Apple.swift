@@ -918,3 +918,8 @@ public final class BGContinuedProcessingTaskRequest: BGTaskRequest { public enum
 public final class BGTaskScheduler: @unchecked Sendable { public static var shared: BGTaskScheduler { nothing() }; public func register(forTaskWithIdentifier i: String, using q: DispatchQueue?, launchHandler: @escaping (BGTask) -> Void) -> Bool { true }; public func submit(_ r: BGTaskRequest) throws {} }
 public struct TextKey: Hashable { public static let font = TextKey(), foregroundColor = TextKey(), kern = TextKey() }
 extension NSString { public func size(withAttributes a: [TextKey: Any]?) -> CGSize { .zero } }
+
+public protocol UIAppearanceContainer {}
+extension UIViewController: UIAppearanceContainer {}
+open class UIAlertController: UIViewController {}
+extension UIView { public static func appearance(whenContainedInInstancesOf: [UIAppearanceContainer.Type]) -> UIView { UIView() } }

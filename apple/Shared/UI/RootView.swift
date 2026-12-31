@@ -14,6 +14,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         Continued.shared.register()
         _ = DownloadManager.shared   // reconnect to downloads that ran while the app was closed
         UNUserNotificationCenter.current().delegate = self
+        // Before iOS 26 what can be chosen in a question is blue, whatever the app's colour is.
+        UIView.appearance(whenContainedInInstancesOf: [UIAlertController.self]).tintColor = UIColor(Theme.accentBright)
         return true
     }
 
