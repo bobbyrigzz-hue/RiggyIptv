@@ -237,3 +237,16 @@ ok    a damaged channel in E-AC-3 sound: 20.8 s of pictures went by in 21, never
       20.74 in 10 s: 1.7 Mbit/s, 2.7 s in store, damaged: 3 pieces of sound, 10.8 ms each
 ok    a channel as loud as it's sent (3.6 s, clock +1502 ms)
 ok    it goes on with even volume (0.8 s, clock +1499 ms)
+ok    even volume: -21.8 LUFS becomes -20.0
+ok    even volume is kept
+ok    the next channel (3.8 s, clock +1501 ms)
+ok    and that one again (3.8 s, clock +1500 ms)
+ok    it's remembered how loud that one is: 1.23
+ok    and without it (0.8 s, clock +1998 ms)
+ok    as it's sent again: -21.8
+ok    details of a channel: 1280 × 720, 25 pictures a second, H.264; AAC mono, 44.1 kHz; MPEG-TS; 3541 KB; 2 s; false
+      slow: provider said busy 69 times so far, 36 connections
+ok    an ordinary channel after that (4.7 s, clock +2000 ms)
+ok    a channel with drops starts (3.8 s, clock +1501 ms)
+ok    dropping channel never shows an error
+ok    dropping channel still plays (0.9 s, clock +2002 ms)
