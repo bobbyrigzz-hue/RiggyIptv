@@ -719,8 +719,21 @@ final class PlayerController: ObservableObject {
         guard fitsAirPlay else { return }
         altBypass = true
         buffering = true
-        notice = "Tap AirPlay again to choose your TV"
-        reopen(after: 0.5, seekTo: isLive || isCatchup ? 0 : positionMs)
+        airPlayTries = 1
+        reopen(after: 0.8, seekTo: isLive || isCatchup ? 0 : positionMs)
+    }
+    /// How often Apple's player has been asked for that; 0 when it isn't.
+    private var airPlayTries = 0
+    /// It couldn't. The provider may not have noticed yet that our connection is over; and where there's only one, it may never do:
+    /// Apple's player wants several. Then ours goes on.
+    private func airPlayFailed() {
+        let here = isLive || isCatchup ? 0 : positionMs
+        if airPlayTries < 3 { airPlayTries += 1; reopen(after: 2, seekTo: here); return }
+        airPlayTries = 0
+        altBypass = false
+        avRejected.insert(candidateIndex)
+        reopen(after: 1, seekTo: here)
+        notice = "Your provider doesn't allow AirPlay for this"
     }
 
     /// Opens the current address again after a short pause, which also gathers quick taps into one request.
@@ -752,6 +765,7 @@ final class PlayerController: ObservableObject {
         avRejected = []
         error = nil
         altBypass = false
+        airPlayTries = 0
         errorDetail = ""
         attemptLog = []
         notice = nil
@@ -995,6 +1009,7 @@ final class PlayerController: ObservableObject {
 
     /// Apple's player couldn't play this address: let VLC try the same one.
     private func avFailed() {
+        if airPlayTries > 0 { return airPlayFailed() }
         avRejected.insert(candidateIndex)
         av.pause()
         av.replaceCurrentItem(with: nil)
@@ -1202,6 +1217,7 @@ final class PlayerController: ObservableObject {
         if !startedReported && status == .playing && t > 0 {
             startedReported = true
             buffering = false
+            if airPlayTries > 0 { airPlayTries = 0; notice = "Tap AirPlay again to choose your TV" }
             if let item = current { model?.onStarted(item) }
             if pendingSeekMs > 0 {
                 av.seek(to: CMTime(value: CMTimeValue(pendingSeekMs), timescale: 1000))
@@ -1212,7 +1228,7 @@ final class PlayerController: ObservableObject {
             loadAVTracks(it)
         }
         // Nothing after a while: let VLC try the same address.
-        if !startedReported && Date().timeIntervalSince(openedAt) > 15 { if reconnecting { reconnect() } else { avFailed() }; return }
+        if !startedReported && Date().timeIntervalSince(openedAt) > (airPlayTries > 0 ? 8 : 15) { if reconnecting { reconnect() } else { avFailed() }; return }
         if startedReported && Date().timeIntervalSince(lastProgressReport) > 10 { reportProgress(final: false) }
     }
 

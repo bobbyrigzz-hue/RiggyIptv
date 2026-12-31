@@ -299,10 +299,15 @@ enum SelfTest {
         if let f = model.movies.value?.movies.first(where: { $0.ref.ext == "mp4" }), let mkv = model.movies.value?.movies.first(where: { $0.ref.ext == "mkv" }) {
             model.playMovie(mkv); await moving("a film in MKV"); check(player?.fitsAirPlay == false, "that's nothing for AirPlay")
             model.playMovie(f); await moving("a film in MP4"); player?.seek(toFraction: 0.4); await moving("skip in it")
-            let was = player?.positionMs ?? 0; check(player?.fitsAirPlay == true, "that can go to a TV"); player?.forAirPlay()
+            // (Apple's player wants several connections. Where there's only one it can't, and ours goes on.)
+            var was = player?.positionMs ?? 0; check(player?.fitsAirPlay == true, "that can go to a TV"); player?.forAirPlay()
+            await sleep(3); let back = await until(60) { player?.usingAlt == true && player?.playing == true && player?.buffering == false }, there = player?.positionMs ?? 0
+            check(back != nil && abs(there - was) < 12_000 && player?.fitsAirPlay == false, "a provider that allows one connection: ours goes on after \(String(format: "%.0f", back ?? -1)) s, from \(was / 1000) to \(there / 1000) s")
+            await set("limit=4&linger=0.3"); model.closePlayer(); await sleep(1); model.playMovie(f); await moving("the film again"); player?.seek(toFraction: 0.4); await moving("skip in it")
+            was = player?.positionMs ?? 0; player?.forAirPlay()
             let on = await until(25) { player?.usingAV == true && player?.playing == true && player?.buffering == false }; await sleep(2); let a = player?.positionMs ?? 0; await sleep(3); let went = (player?.positionMs ?? 0) - a
             check(on != nil && went > 1500 && went < 4500 && abs(a - was) < 9_000 && player?.fitsAirPlay == false, "for AirPlay it goes on in Apple's player: from \(was / 1000) to \(a / 1000) s, clock +\(went) ms"); await look()
-            model.playMovie(mkv); await moving("the next film is ours again")
+            model.playMovie(mkv); await moving("the next film is ours again"); await set("limit=1&linger=1")
         }
         model.setPlayerEngine(.standard)
         // And what neither it nor ours is asked for: VLC.
