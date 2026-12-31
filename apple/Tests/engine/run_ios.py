@@ -137,7 +137,7 @@ def written(u, flag, file, *more, wait=480, keep=False, go=None):
         text = open(f).read().split("\n") if os.path.exists(f) else []
         for l in text[seen:]:
             print(l, flush=True); quiet = time.time(); failed += l.startswith("FAIL")
-            if l == "GO": go(); quiet = time.time()
+            if l == "GO" and go: go(); quiet = time.time()
         seen = len(text); turn = time.time()
         if text and text[-1] == "done": break
         if time.time() - quiet > 150: print("FAIL  the test stopped", flush=True); failed += 1; shot(u, "stuck"); crashes(); break
@@ -152,6 +152,11 @@ def written(u, flag, file, *more, wait=480, keep=False, go=None):
     subprocess.run(["bash", "-c", f"cp '{os.path.dirname(f)}/ffmpeg.log' {out}/ffmpeg.txt 2>/dev/null; cp '{os.path.dirname(f)}/threads.txt' {out}/threads-{int(began)}.txt 2>/dev/null; df -h /tmp | tail -1"])
     if not keep: fresh(u)
     return failed
+def pictures(u, name):
+    """One whenever the test asks for it."""
+    n = []
+    def go(): n.append(1); shot(u, f"{name}-{len(n)}")
+    return go
 def idle(most, still):
     """Waits until the provider has had nothing to do for so long."""
     t = last = time.time()
@@ -277,7 +282,7 @@ if set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "hls", "
     u = boot(newest("iPhone SE (3rd generation)", "iPhone 16e", "iPhone 17e") if "small" in SETS else newest("iPhone 17 Pro", "iPhone 16 Pro", "iPhone 17") if set(SETS) & {"phone", "one", "two", "three", "big", "list", "touch", "touchfar", "touchmore"} else newest("iPhone 17 Pro Max", "iPhone 16 Pro Max"))
     if "test" in SETS: failed += written(u, "-selfTest", "selftest.txt")
     for part in ("damaged", "downloads", "lighter", "following", "hls", "simple"):
-        if part in SETS: failed += written(u, "-selfTest", "selftest.txt", "-testOnly", part)
+        if part in SETS: failed += written(u, "-selfTest", "selftest.txt", "-testOnly", part, go=pictures(u, part))
     if "away" in SETS: failed += away(u)
     if "closed" in SETS: failed += closed(u)
     if "update" in SETS: failed += update(u)

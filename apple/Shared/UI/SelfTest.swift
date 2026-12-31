@@ -287,11 +287,24 @@ enum SelfTest {
             let c = own(a, name); model.playChannel(c, context: [c]); await moving("HLS: \(name)")
             let t = await told(); check(t.hls.count == 1 && t.strangers == 0 && player?.usingAlt == true, "HLS: one quality is fetched, \(t.hls), \(t.strangers) without a name")
         }
-        // By Apple's own.
+        // By Apple's own, large and small. (Whoever runs this takes a picture at "GO".)
+        func look() async { note("GO"); await sleep(5) }
         model.setPlayerEngine(.standard)
         let c = own(server! + "/hls/catchup/master.m3u8", "Apple's player"); model.playChannel(c, context: [c])
         let on = await until(25) { player?.usingAV == true && player?.playing == true && (player?.positionMs ?? 0) > 0 }, a = player?.positionMs ?? 0; await sleep(3); let went = (player?.positionMs ?? 0) - a
         check(on != nil && went > 1500 && went < 4500, "HLS: Apple's player plays it as well (\(String(format: "%.1f", on ?? -1)) s, clock +\(went) ms, \(player?.errorDetail ?? ""))")
+        await look(); model.playerMini = true; await sleep(1); await look(); model.playerMini = false
+        // And what neither it nor ours is asked for: VLC.
+        model.playChannel(chans[1], context: chans)
+        func byVlc() -> Bool { player?.usingAlt == false && player?.usingAV == false && player?.playing == true && player?.buffering == false && player?.error == nil }
+        let live = await until(25, byVlc); await sleep(3)
+        check(live != nil && byVlc(), "the standard player: a channel (\(String(format: "%.1f", live ?? -1)) s, \(player?.errorDetail ?? ""))"); await look()
+        if let f = model.movies.value?.movies.first(where: { $0.ref.ext == "mkv" }) {
+            model.playMovie(f)
+            let film = await until(25) { byVlc() && (player?.durationMs ?? 0) > 0 }; await sleep(2)
+            player?.seek(toFraction: 0.5); await sleep(5); let b = player?.positionMs ?? 0; await sleep(3); let went = (player?.positionMs ?? 0) - b, half = (player?.durationMs ?? 0) / 2
+            check(film != nil && byVlc() && went > 1500 && went < 4500 && abs(b - half) < 30_000, "the standard player: a film (\(String(format: "%.1f", film ?? -1)) s), at \(b / 1000) s of \(half / 500), clock +\(went) ms"); await look()
+        }
         model.setPlayerEngine(.riggy); model.closePlayer()
     }
 

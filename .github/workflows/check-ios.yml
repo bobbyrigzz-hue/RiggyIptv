@@ -1,6 +1,7 @@
 # Runs the iPhone app in the simulator against a pretend one-connection provider and takes pictures of
 # every screen. A TestFlight build is a separate step (build-ios.yml), started by pushing to riggy-2-testflight.
 # "[sets: phone box]" in the commit message chooses the parts to run (see Tests/engine/run_ios.py), "[names: home,live]" the screens.
+# "[sets: test@16.4 one,list@17.5]": on a simulated phone with that iOS, which is fetched for it.
 # riggy-2-try only builds, on whichever kind of Mac is free first, without waiting for anything else.
 # riggy-2-check-arm does it all on the newer Macs, for when there is no older one free. mac-wait.yml asks again when none was.
 name: Check RiggyIPTV on iPhone
@@ -32,7 +33,7 @@ jobs:
       - id: plan
         env: { MESSAGE: "${{ github.event.head_commit.message }}" }
         run: |
-          sets=$(printf '%s' "$MESSAGE" | sed -n 's/.*\[sets: \([a-z ,]*\)\].*/\1/p' | head -1)
+          sets=$(printf '%s' "$MESSAGE" | sed -n 's/.*\[sets: \([a-z ,@0-9.]*\)\].*/\1/p' | head -1)
           names=$(printf '%s' "$MESSAGE" | sed -n 's/.*\[names: \([a-z0-9,]*\)\].*/\1/p' | head -1)
           [ -n "$sets" ] || { [ "$GITHUB_REF_NAME" = riggy-2 ] && sets="test perf one,two three,wide box,list,ipad,ipadlist" || sets="one two three wide box"; }
           echo "sets=$(printf '%s' "$sets" | tr -s ' ' '\n' | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
@@ -133,9 +134,18 @@ jobs:
         timeout-minutes: 5
         continue-on-error: true
         with: { name: app, path: /tmp }
+      # What people with an older iPhone have. (The newest ones come with the Mac.)
+      - name: Fetch an older iOS
+        if: contains(matrix.set, '@')
+        timeout-minutes: 45
+        run: |
+          v="${{ matrix.set }}"; v="${v#*@}"; df -h / | tail -1
+          for i in 1 2 3; do perl -e 'alarm 900; exec @ARGV' xcodebuild -downloadPlatform iOS -buildVersion "$v" 2>&1 | tr '\r' '\n' | tail -3; xcrun simctl list runtimes | grep "iOS $v" && break; sleep 20; done
+          xcrun simctl list runtimes; df -h / | tail -1
       - name: Run
         env: { SETS: "${{ matrix.set }}", NAMES: "${{ needs.media.outputs.names }}", TOKEN: "${{ github.token }}", GH_TOKEN: "${{ github.token }}", MEDIA: "${{ steps.media.outcome }}", APP: "${{ needs.media.outputs.app || github.run_id }}" }
         run: |
+          case "$SETS" in *@*) IOS="${SETS#*@}"; IOS="${IOS%%.*}"; SETS="${SETS%@*}"; AT="-ios$IOS";; esac
           fetch() { rm -rf "$3"; perl -e 'alarm 480; exec @ARGV' gh run download "$1" -n "$2" -D "$3"; }
           [ "$MEDIA" = success ] || fetch $GITHUB_RUN_ID media /tmp/media || fetch $GITHUB_RUN_ID media /tmp/media
           for i in 1 2 3; do gzip -t /tmp/app.tgz && break; fetch $APP app /tmp/app-$i && mv /tmp/app-$i/app.tgz /tmp/app.tgz || true; done
@@ -144,12 +154,12 @@ jobs:
           while sleep 40; do
             for f in /tmp/shots/*.png; do b=$(basename "$f" .png); [ -f "$f" ] && [ ! -f "$b.jpg" ] && sips -s format jpeg -s formatOptions 72 -Z 1700 "$f" --out "$b.jpg" > /dev/null 2>&1; done
             cp /tmp/shots/*.txt . 2>/dev/null; tail -c 200000 /tmp/run.log > run.log 2>/dev/null
-            git add -A; git commit -qm "$(date)" && git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" "HEAD:refs/heads/shots-${{ github.ref_name == 'riggy-2-check-arm' && 'arm-' || '' }}$(echo "$SETS" | tr ', ' '--')"
+            git add -A; git commit -qm "$(date)" && git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" "HEAD:refs/heads/shots-${{ github.ref_name == 'riggy-2-check-arm' && 'arm-' || '' }}$(echo "$SETS" | tr ', ' '--')$AT"
           done) > /dev/null 2>&1 &
           tar -xzf /tmp/app.tgz -C /tmp; cp -r apple/Screenshots/art /tmp/media/art
           nohup python3 apple/Tests/engine/mock_provider.py 8799 /tmp/media > /tmp/mock.log 2>&1 &
           sleep 2
-          python3 apple/Tests/engine/run_ios.py /tmp/RiggyIPTV.app http://127.0.0.1:8799 /tmp/shots $(echo "$SETS" | tr ',' ' ') ${NAMES:+--names $NAMES} 2>&1 | tee /tmp/run.log; s=${PIPESTATUS[0]}; sleep 45; exit $s
+          python3 apple/Tests/engine/run_ios.py /tmp/RiggyIPTV.app http://127.0.0.1:8799 /tmp/shots $(echo "$SETS" | tr ',' ' ') ${NAMES:+--names $NAMES} ${IOS:+--ios $IOS} 2>&1 | tee /tmp/run.log; s=${PIPESTATUS[0]}; sleep 45; exit $s
       - if: always()
         id: tag
         run: echo "tag=$(echo '${{ matrix.set }}' | tr ',' '-')" >> "$GITHUB_OUTPUT"

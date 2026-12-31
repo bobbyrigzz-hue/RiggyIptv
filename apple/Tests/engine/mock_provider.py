@@ -93,7 +93,7 @@ def recounted(out, by):
         out[i + 3] = out[i + 3] & 0xF0 | (out[i + 3] + by[0]) & 15
     return bytes(out)
 
-KINDS = {21: "hevc", 22: "hevc10", 23: "mpeg2", 24: "ac3", 25: "eac3", 26: "surround", 27: "late", 28: "lost", 29: "loop", 30: "heaac", 31: "heaac2", 32: "uhd", 33: "large", 34: "two", 35: "uhdh"}
+SPECIAL = {21: "hevc", 22: "hevc10", 23: "mpeg2", 24: "ac3", 25: "eac3", 26: "surround", 27: "late", 28: "lost", 29: "loop", 30: "heaac", 31: "heaac2", 32: "uhd", 33: "large", 34: "two", 35: "uhdh"}
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     def log_message(self, *a): pass
@@ -127,7 +127,7 @@ class H(BaseHTTPRequestHandler):
         if p.startswith("/live/") and p.endswith(".m3u8"):
             # As panels do: on to where the list is.
             sid = int(re.search(r"/(\d+)\.\w+$", p).group(1)); stats["log"].append(p)
-            self.send_response(302); self.send_header("Location", f"/hls/{KINDS.get(sid, 'live')}/live.m3u8?token={secrets.token_hex(8)}"); self.send_header("Content-Length", "0"); self.end_headers(); return
+            self.send_response(302); self.send_header("Location", f"/hls/{SPECIAL.get(sid, 'live')}/live.m3u8?token={secrets.token_hex(8)}"); self.send_header("Content-Length", "0"); self.end_headers(); return
         if re.match(r"^/(live|movie|series|timeshift)/", p):
             t = secrets.token_hex(8); tokens[t] = self.path
             stats["log"].append(p)
@@ -197,7 +197,7 @@ class H(BaseHTTPRequestHandler):
         if "/live/" in p:
             sid = int(re.search(r"/(\d+)\.\w+$", p).group(1))
             if sid == 99: self.send_response(404); self.end_headers(); return
-            kind = KINDS.get(sid)
+            kind = SPECIAL.get(sid)
             data = open(os.path.join(media, (kind or "live") + ".ts"), "rb").read(); secs = {None: 60, "late": 60, "lost": 16, "loop": 6, "uhd": 40, "uhdh": 40, "two": 40}.get(kind, 20)
             # For the pictures of the app: a coast at sunset instead of coloured bars.
             coast = os.path.join(media, "art", "coast.ts"); scenic = "/live/demo/" in p and not kind and os.path.exists(coast)
