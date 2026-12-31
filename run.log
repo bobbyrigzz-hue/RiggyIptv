@@ -48,3 +48,4 @@ ok    modern: it opens Live TV
 ok    settings: the looks are there
 ok    settings: a touch on the Simple list, and its menu is there
 ok    simple list: from its menu to the categories
+load 47 147 186 | 47.7 diagnosticd, 27.1 apsd, 22.5 diagnosticd, 5.9 provjobd3894029503, 3.4 airportd, 3.0 Runner.Worker, 2.3 trustd, 1.4 logd, 1.3 dataaccessd, 1.3 securityd, 1.1 RiggyIPTV, 0.9 identityservicesd, 0.9 cfprefsd, 0.8 mobileassetd
