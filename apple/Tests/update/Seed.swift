@@ -83,7 +83,9 @@ extension AppModel {
         note(history.count == 5 && favourites.count == 8, "\(history.count) watched, \(favourites.count) favourites")
 
         // Settings, and a parent's.
-        setLiveFormat(.ts); setUse24h(false); setAutoplayNext(false); setLockAdult(false); setPlayerEngine(.standard)
+        setLiveFormat(.ts); setUse24h(false); setAutoplayNext(false); setLockAdult(false)
+        // Another player, chosen when ours couldn't do everything yet: that's undone by 2.2, and whoever chooses one in that means it.
+        if (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "").compare("2.2", options: .numeric) == .orderedAscending { setPlayerEngine(.standard) }
         _ = await until(20) { live.value != nil && movies.value != nil }
         setPin(Belongings.code)
         if let g = allGroups(.live).last { setHidden(.live, g, true) }

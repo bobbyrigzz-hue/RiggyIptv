@@ -67,6 +67,15 @@ def busy():
     """How much the Mac has to do, and who's to blame."""
     r = subprocess.run(["ps", "-Ao", "pcpu,comm", "-r"], capture_output=True, text=True).stdout.split("\n")[1:15]
     print("load", " ".join(str(round(x)) for x in os.getloadavg()), "|", ", ".join(f"{x.split()[0]} {x.split('/')[-1][:28]}" for x in r if len(x.split()) > 1), flush=True)
+    return next((float(x.split()[0]) for x in r if x.endswith("/RiggyIPTV")), 0)
+spent = 0
+def spends():
+    """The app has a lot to do, and there's nothing to be seen of it: where it spends its time (spends-N.txt)."""
+    global spent
+    spent += 1; pid = subprocess.run(["pgrep", "-x", "RiggyIPTV"], capture_output=True, text=True).stdout.split()
+    if spent > 6 or not pid: return
+    try: subprocess.run(["sample", pid[0], "2", "-mayDie", "-file", f"{out}/spends-{spent}.txt"], capture_output=True, timeout=120)
+    except subprocess.TimeoutExpired: print("it can't be looked at", flush=True)
 def calm(most):
     """A simulated phone that has just been made is busy with itself for a while, and everything else on the Mac waits."""
     t = time.time(); told = t
@@ -217,7 +226,7 @@ def written(u, flag, file, *more, wait=480, keep=False, go=None):
         if time.time() - quiet > 30 and time.time() - sampled > 40:
             # Nothing for half a minute: how busy the Mac is. (What the app is doing it writes down itself, see Whereabouts in SelfTest.swift.)
             sampled = time.time()
-            busy()
+            if busy() > 80: spends()
         # Looking can take minutes on a busy Mac; that's not the app's fault.
         quiet += time.time() - turn
         time.sleep(1)
