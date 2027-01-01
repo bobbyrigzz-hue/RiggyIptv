@@ -31,3 +31,10 @@ done
 /dev/disk2s5   320Gi   205Gi    94Gi    69%    1.9M  986M    0%   /System/Volumes/Data
 calm after 5 s, load 29
 engine: riggy
+load 21 60 65 | 14.8 diagnosticd, 10.0 apsd, 9.2 diagnosticd, 3.7 sysmond, 1.7 coreaudiod, 1.6 trustd, 1.3 launchd, 1.3 RiggyIPTV, 0.8 securityd, 0.6 Python, 0.5 cfprefsd, 0.3 MediaRemoteUI, 0.3 logd, 0.3 symptomsd
+ok    17 things in 0 minutes
+ok    the app always answers: the longest it didn't was 1 s (list, downloads, a message)
+done
+/dev/disk2s5   320Gi   205Gi    94Gi    69%    1.9M  986M    0%   /System/Volumes/Data
+calm after 0 s, load 20
+engine: riggy
