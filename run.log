@@ -2,3 +2,4 @@ iOS 26.5 ['anything1800000002137', 'anything1800000005222', 'anything18000000079
 iPhone 17 Pro Max
 of 360 programs 59 were sent away in 50 s
 load 179 172 89 | 50.3 iconservicesagent, 23.6 accountsd, 18.8 diskimagesiod, 15.2 diagnosticd, 14.5 SiriSuggestionsLightHousePlu, 8.3 diagnosticd, 7.3 secinitd, 6.3 peopled, 5.6 Python, 5.0 amsengagementd, 3.0 askpermissiond, 2.3 SpringBoard, 2.1 runningboardd, 1.7 appstored
+load 63 135 83 | 53.2 diagnosticd, 34.0 apsd, 31.2 diagnosticd, 3.9 trustd, 2.7 securityd, 1.5 logd, 1.4 cfprefsd, 1.2 identityservicesd, 1.1 symptomsd, 1.0 com.apple.CoreSimulator.Core, 0.9 dataaccessd, 0.6 fileproviderd, 0.6 StatusKitAgent, 0.6 mDNSResponder
