@@ -8,3 +8,21 @@ Created project at /tmp/touch/Touch.xcodeproj
 load 128 210 118 | 55.4 diagnosticd, 34.6 apsd, 31.0 diagnosticd, 26.6 diskimagesiod, 19.5 spindump, 12.8 dataaccessd, 6.3   6.3 launchd_sim, 5.5 nanotimekitcompaniond, 4.9 IntelligencePlatformComputeS, 4.2 Python, 3.7 trustd, 3.3 securityd, 3.1 swcd, 2.8 donotdisturbd
 load 48 163 109 | 34.2 diagnosticd, 28.2 apsd, 21.1 diagnosticd, 14.1 Spotlight, 12.8 mds, 8.3 WindowServer, 5.6 ControlCenter, 5.6 chronod, 3.9 nsurlsessiond, 3.6 diskarbitrationd, 3.5 launchd, 3.1 Python, 2.7 universalaccessd, 2.6 securityd
 calm after 240 s, load 33
+ok    back: the posters are there
+ok    back: a film's page
+ok    back: a swipe from the edge of the glass leaves a film's page
+ok    back: a channel's page
+ok    back: a swipe from the edge of the glass leaves a channel's page
+ok    back: the posters are there
+ok    back: a film's page
+ok    back: a swipe from the edge of the page leaves a film's page
+ok    back: a channel's page
+ok    back: a swipe from the edge of the page leaves a channel's page
+ok    back: the posters are there
+ok    back: a film's page
+ok    back: a swipe from its middle leaves a film's page
+ok    back: a channel's page
+FAIL  back: a swipe from its middle leaves a channel's page
+      Home | Live TV | TV Guide | Movies | Series | Favourites | Downloads | Search | Settings | Settings | Home | Search | Live TV | TV Guide | Catch-up | Movies | Series | Favourites | Downloads | Back | Watch | Catch-up | Favourite | 00:45, Evening News, A new episode of Evening News, only on Riggy News 24. | 02:15, Morning Briefing, A new episode of Morning Briefing, only on Riggy News 24. | 02:45, World Today, A new episode of World Today, only on Riggy News 24. | 03:45, Business Hour, 03:45, 04:30, A new episode of Business Hour, only on Riggy News 24. | 04:30, The Debate, A new episode of The Debate, only on Riggy News 24. | Remind me | 05:30, Evening News, A new episode of Evening News, only on Riggy News 24. | Remind me | 07:00, Morning Briefing, A new episode of Morning Briefing, only on Riggy News 24. | Remind me | 07:30, World Today, A new episode of World Today, only on Riggy News 24. | Remind me | 08:30, Business Hour, A new episode of Business Hour, only on Riggy News 24. | Remind me | 09:15, The Debate, A new episode of The Debate, only on Riggy News 24. | Remind me | 10:15, Evening News, A new episode of Evening News, only on Riggy News 24.
+Test Case '-[Touch.Touch testBack]' started.
+Test Case '-[Touch.Touch testBack]' passed (112.477 seconds).

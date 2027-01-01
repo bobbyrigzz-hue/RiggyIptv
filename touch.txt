@@ -10,3 +10,7 @@ ok    back: a channel's page
 ok    back: a swipe from the edge of the page leaves a channel's page
 ok    back: the posters are there
 ok    back: a film's page
+ok    back: a swipe from its middle leaves a film's page
+ok    back: a channel's page
+FAIL  back: a swipe from its middle leaves a channel's page
+      Home | Live TV | TV Guide | Movies | Series | Favourites | Downloads | Search | Settings | Settings | Home | Search | Live TV | TV Guide | Catch-up | Movies | Series | Favourites | Downloads | Back | Watch | Catch-up | Favourite | 00:45, Evening News, A new episode of Evening News, only on Riggy News 24. | 02:15, Morning Briefing, A new episode of Morning Briefing, only on Riggy News 24. | 02:45, World Today, A new episode of World Today, only on Riggy News 24. | 03:45, Business Hour, 03:45, 04:30, A new episode of Business Hour, only on Riggy News 24. | 04:30, The Debate, A new episode of The Debate, only on Riggy News 24. | Remind me | 05:30, Evening News, A new episode of Evening News, only on Riggy News 24. | Remind me | 07:00, Morning Briefing, A new episode of Morning Briefing, only on Riggy News 24. | Remind me | 07:30, World Today, A new episode of World Today, only on Riggy News 24. | Remind me | 08:30, Business Hour, A new episode of Business Hour, only on Riggy News 24. | Remind me | 09:15, The Debate, A new episode of The Debate, only on Riggy News 24. | Remind me | 10:15, Evening News, A new episode of Evening News, only on Riggy News 24.
