@@ -20,3 +20,5 @@ load 25 75 77 | 49.5 SimMetalHost, 36.7 backboardd, 21.7 RiggyIPTV, 21.3 diagnos
       280: series, upright, news, away with it, upright
 load 27 66 74 | 36.2 backboardd, 32.6 SimMetalHost, 23.7 diagnosticd, 19.8 RiggyIPTV, 13.9 diagnosticd, 13.9 provjobd2674413210, 11.2 sysmond, 11.1 apsd, 9.0 SimRenderServer, 4.3 mds, 2.6 MediaRemoteUI, 2.6 SpringBoard, 2.1 Runner.Worker, 2.1 coreaudiod
       320: away with it, a message, series, settings, news
+load 18 59 70 | 20.9 diagnosticd, 12.1 apsd, 11.3 diagnosticd, 10.7 RiggyIPTV, 5.3 sysmond, 3.6 provjobd2674413210, 2.6 coreaudiod, 1.9 SimMetalHost, 1.6 backboardd, 1.2 Python, 1.0 symptomsd, 1.0 trustd, 0.8 securityd, 0.8 mDNSResponder
+      360: the TV's help, away with it, the TV's help, away with it, a favourite
