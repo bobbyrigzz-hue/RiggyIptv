@@ -17,3 +17,5 @@ load 30 77 72 | 12.4 diagnosticd, 11.4 backboardd, 9.6 SimMetalHost, 8.5 provjob
       60: live, the list, favourites, live, closed, the menu
 load 28 66 68 | 53.0 diagnosticd, 30.7 diagnosticd, 29.6 apsd, 4.6 sysmond, 3.6 trustd, 2.2 securityd, 1.7 RiggyIPTV, 1.5 logd, 1.4 cfprefsd, 1.4 coreaudiod, 1.3   1.3 (xpcproxy), 1.3 symptomsd, 1.2 backboardd, 1.1 com.apple.CoreSimulator.Core
       75: the list, a channel, closed, the list, a message, a channel
+load 33 59 65 | 52.6 RiggyIPTV, 37.9 diagnosticd, 24.8 apsd, 24.7 diagnosticd, 23.2 backboardd, 22.1 SimMetalHost, 8.2 sysmond, 5.2 SimRenderServer, 2.9 dasd, 2.8 trustd, 2.2 coreaudiod, 1.7 securityd, 1.1 logd, 1.0 SpringBoard
+      90: a channel, live, the menu, favourites, the list, the menu
