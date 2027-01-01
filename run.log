@@ -12,3 +12,13 @@ ok    download finishes after 4 s ( {}) []
 ok    a download with several connections: 3 of them, 15 MB/s, 36 % there after five seconds, -100 % while the app was away, done after 21 s ( {NSURLErrorDomain -1 }) ["Starting…", "48%, 8.0 MB/s, less than a minute left", "88%, 15 MB/s, less than a minute left"]
 ok    what came in several pieces plays (1.0 s, clock +1502 ms)
 ok    skip in it (0.9 s, clock +1852 ms)
+ok    download plays offline (0.8 s, clock +1500 ms)
+ok    skip in a download (0.8 s, clock +1500 ms)
+ok    two episodes are downloaded, and together on the page (["", "", "", ""] {NSURLErrorDomain -1 })
+ok    a downloaded episode without internet (0.8 s, clock +1501 ms)
+ok    the next downloaded episode follows by itself, without internet (0.8 s, clock +1496 ms)
+ok    it was the third, and the first counts as watched
+ok    both are deleted at once
+ok    the app always answers: the longest it didn't was 1 s (modern, home, the player)
+done
+/dev/disk2s5   320Gi   205Gi    94Gi    69%    1.9M  984M    0%   /System/Volumes/Data
