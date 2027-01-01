@@ -137,3 +137,12 @@ ok    live after catch-up (1.6 s, clock +1500 ms)
 ok    start over (1.3 s, clock +1488 ms)
 ok    shows it's behind live
 ok    go live (1.3 s, clock +1502 ms)
+ok    download waits while watching
+ok    watching isn't disturbed by the download (0.8 s, clock +1499 ms)
+ok    download finishes after 3 s ( {}) []
+ok    a download with several connections: 3 of them, 15 MB/s, 37 % there after five seconds, -100 % while the app was away, done after 21 s ( {NSURLErrorDomain -1 }) ["Starting…", "48%, 8.2 MB/s, less than a minute left", "88%, 14 MB/s, less than a minute left"]
+ok    what came in several pieces plays (0.8 s, clock +1501 ms)
+ok    skip in it (0.8 s, clock +1499 ms)
+ok    download plays offline (0.9 s, clock +1500 ms)
+ok    skip in a download (0.9 s, clock +2002 ms)
+ok    two episodes are downloaded, and together on the page (["", "", "", ""] {NSURLErrorDomain -1 })
