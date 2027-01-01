@@ -55,3 +55,6 @@ FAIL  modern: far down in it, a touch on “US| COMET LIFE 22 FHD” plays that 
       Home | Live TV | TV Guide | Movies | Series | Favourites | Downloads | Search | Settings | Settings | Shrink the player | Watch on your TV | Audio and subtitles | More options | Close | Favourite | Channels | Previous channel | Pause | Next channel |  |  | Home | Search | Live TV | TV Guide | Catch-up | Movies | Series | Favourites | Downloads | Favourites | All channels | United Kingdom | United States | Entertainment | Sports | Movies | News | Kids
 Test Case '-[Touch.Touch testFarModern]' started.
 Test Case '-[Touch.Touch testFarModern]' passed (240.176 seconds).
+ok    classic box: a list of some hundred channels
+      a touch at 517 on 2,376, US| ORION GOLD 23 SD
+ok    classic box: far down in it, a touch on “2,376” plays that one
