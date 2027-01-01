@@ -3,3 +3,13 @@ iPhone 17 Pro Max
 of 361 programs 59 were sent away in 49 s
 seed 1798770827471
 load 104 140 71 | 25.3 nsattributedstringagent, 13.3 softwareupdated, 7.0 com.apple.StreamingUnzipServ, 6.0 com.apple.AppleUserHIDDriver, 5.9 apsd, 5.7 diagnosticd, 4.0 diagnosticd, 3.6 launchd, 2.6 nsurlsessiond, 2.3 WindowServer, 2.2 fseventsd, 1.3 runningboardd, 1.0 gamepolicyd, 0.9 launchservicesd
+load 30 106 65 | 13.6 diagnosticd, 9.0 apsd, 8.4 diagnosticd, 1.3 trustd, 0.5 securityd, 0.5 SpringBoard, 0.3 symptomsd, 0.3 cfprefsd, 0.2 logd, 0.2 com.apple.CoreSimulator.Core, 0.1 dataaccessd, 0.1 configd_sim, 0.1 mDNSResponder, 0.1 managedassetsd
+calm after 183 s, load 30
+engine: riggy
+ok    simple list: the choice is kept
+ok    simple list: while nothing plays the lists have the whole page
+ok    simple list: a channel plays on top (1.2 s, clock +1500 ms)
+ok    simple list: from edge to edge ((0.0, 62.0, 440.0, 247.5))
+ok    simple list: it stays there while a category opens
+ok    simple list: the channels that were watched last (1), the one that's on first
+ok    simple list: and while films are looked through
