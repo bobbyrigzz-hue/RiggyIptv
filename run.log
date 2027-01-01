@@ -8,3 +8,4 @@ calm after 230 s, load 28
 engine: riggy
 load 99 127 90 | 43.6 diagnosticd, 42.6 RiggyIPTV, 39.9 backboardd, 28.0 apsd, 26.8 diagnosticd, 25.8 SimMetalHost, 10.0 SimRenderServer, 8.5 sysmond, 4.2 provjobd2674413210, 3.4 trustd, 3.3 SpringBoard, 2.7 symptomsd, 2.3 coreaudiod, 2.0 securityd
       40: a channel, a download, closed, a film, home
+load 67 116 87 | 42.2 WeatherWidget, 34.7 RiggyIPTV, 28.0 backboardd, 27.4 diagnosticd, 26.9 SimMetalHost, 18.2 diagnosticd, 14.4 apsd, 11.2 MediaRemoteUI, 8.2 sysmond, 8.1 provjobd2674413210, 7.3 SimRenderServer, 4.2 SpringBoard, 2.5 coreaudiod, 1.7 runningboardd
