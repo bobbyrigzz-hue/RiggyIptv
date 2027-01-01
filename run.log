@@ -4,3 +4,7 @@ of 361 programs 59 were sent away in 66 s
 seed 1798781782558
 load 150 226 125 | 51.9 diagnosticd, 37.0 apsd, 26.5 diagnosticd, 21.4 trustd, 21.1 spindump, 17.3 provjobd1507036454, 7.0 BiomeAgent, 4.3 trustd, 4.1 corespotlightd, 4.0 generativeexperiencesd, 3.4 securityd, 2.2 cfprefsd, 1.9 mlhostd, 1.8 dasd
 load 44 171 114 | 52.6 diagnosticd, 39.5 apsd, 32.8 diagnosticd, 3.6 trustd, 2.5 securityd, 1.6 logd, 1.4 identityservicesd, 1.2 cfprefsd, 1.2 com.apple.CoreSimulator.Core, 0.9 mDNSResponder, 0.8 dataaccessd, 0.5 wcd, 0.5 akd, 0.4 syncdefaultsd
+calm after 230 s, load 28
+engine: riggy
+ok    a damaged channel in HEVC (2.1 s, clock +1499 ms)
+STUCK at 2.96
