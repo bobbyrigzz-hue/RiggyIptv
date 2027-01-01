@@ -37,3 +37,4 @@ ok    the app always answers: the longest it didn't was 1 s (modern, home, the p
 done
 /dev/disk2s5   320Gi   205Gi    94Gi    69%    1.9M  990M    0%   /System/Volumes/Data
       Process 14442: 78 leaks for 11008 total leaked bytes.
+calm after 15 s, load 29
