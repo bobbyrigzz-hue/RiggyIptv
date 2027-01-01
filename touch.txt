@@ -35,3 +35,4 @@ ok    simple list: far down in it, a touch on “4K: CORAL ONE NORTHERN COUNTIES
 ok    modern: a list of some hundred channels
       a touch at 517 on US| COMET LIFE 22 FHD, FHD, Training Ground
 FAIL  modern: far down in it, a touch on “US| COMET LIFE 22 FHD” plays that one
+      Home | Live TV | TV Guide | Movies | Series | Favourites | Downloads | Search | Settings | Settings | Shrink the player | Watch on your TV | Audio and subtitles | More options | Close | Favourite | Channels | Previous channel | Pause | Next channel |  |  | Home | Search | Live TV | TV Guide | Catch-up | Movies | Series | Favourites | Downloads | Favourites | All channels | United Kingdom | United States | Entertainment | Sports | Movies | News | Kids
