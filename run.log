@@ -22,3 +22,4 @@ load 46 57 53 | 55.2 RiggyIPTV, 29.4 SimMetalHost, 22.5 backboardd, 13.4 diagnos
       105: a category, catchup, live, the list, movies, series
 load 34 51 51 | 80.5 RiggyIPTV, 40.4 backboardd, 34.2 SimMetalHost, 19.7 diagnosticd, 14.1 diagnosticd, 10.3 SpringBoard, 10.3 SimRenderServer, 6.4 MediaRemoteUI, 6.3 provjobd951996216, 5.7 sysmond, 4.6 apsd, 4.4 coreaudiod, 2.8 homed, 1.0 cfprefsd
       120: live, the list, guide, a channel, a channel, closed
+load 30 47 50 | 66.5 RiggyIPTV, 26.2 diagnosticd, 22.7 backboardd, 18.2 SimMetalHost, 18.2 diagnosticd, 18.0 MediaRemoteUI, 13.0 apsd, 9.6 SpringBoard, 8.7 SimRenderServer, 8.4 sysmond, 5.2 audioanalyticsd, 4.5 adid, 3.9 coreaudiod, 2.2 runningboardd
