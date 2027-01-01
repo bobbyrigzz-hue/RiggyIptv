@@ -51,3 +51,10 @@ done
 /dev/disk2s5   320Gi   205Gi    94Gi    69%    1.9M  986M    0%   /System/Volumes/Data
 calm after 15 s, load 28
 engine: riggy
+load 19 47 59 | 25.3 backboardd, 24.8 RiggyIPTV, 19.9 SimMetalHost, 19.2 diagnosticd, 13.8 diagnosticd, 11.3 SimRenderServer, 9.1 apsd, 5.7 MediaRemoteUI, 4.7 SpringBoard, 3.4 sysmond, 2.9 mediaremoted, 2.0 coreaudiod, 1.8 Python, 1.4 SimMetalHost
+ok    21 things in 0 minutes
+ok    the app always answers: the longest it didn't was 1 s (classic, home, a message)
+done
+/dev/disk2s5   320Gi   205Gi    94Gi    69%    1.9M  986M    0%   /System/Volumes/Data
+calm after 0 s, load 17
+engine: riggy
