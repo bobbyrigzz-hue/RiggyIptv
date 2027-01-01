@@ -12,3 +12,4 @@ load 67 116 87 | 42.2 WeatherWidget, 34.7 RiggyIPTV, 28.0 backboardd, 27.4 diagn
       80: a channel, favourites, modern, a message, a message
       120: upright, a message, small or large, home, a channel's page
 load 59 101 85 | 64.3 diagnosticd, 39.4 apsd, 35.7 diagnosticd, 4.1 trustd, 2.7 securityd, 2.0 coreaudiod, 1.8 RiggyIPTV, 1.6 logd, 1.4 identityservicesd, 1.3 cfprefsd, 1.2 symptomsd, 1.1 com.apple.CoreSimulator.Core, 0.9 provjobd2674413210, 0.9 dataaccessd
+      160: a message, a channel, a channel, a channel, then a download and its end, home
