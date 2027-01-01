@@ -71,3 +71,9 @@ ok    a channel in HE-AAC v2 sound (1.6 s, clock +1498 ms)
 ok    the sound of a channel in HE-AAC v2 sound: 6.1 s, 0 holes, at most 0.089, 0.13 % that isn't the tone, 0.00 s too late
       slow: provider said busy 51 times so far, 27 connections
 ok    a channel whose sound comes much later than its picture (4.1 s, clock +1498 ms)
+ok    a channel whose sound comes much later than its picture: 11.1 s went by in 11.1 s, 14.1 s of sound, 0 holes, 0.00 s too late
+ok    a channel that lost four seconds on its way (1.6 s, clock +1501 ms)
+ok    a channel that lost four seconds on its way: 14.8 s went by in 11.1 s, 13.9 s of sound, 1 holes, 0.00 s too late
+ok    a channel that plays in a loop (1.6 s, clock +1498 ms)
+ok    a channel that plays in a loop: 16.1 s went by in 16.1 s, 19.3 s of sound, 1 holes, 0.00 s too late
+ok    a channel as loud as it's sent (1.6 s, clock +1499 ms)
