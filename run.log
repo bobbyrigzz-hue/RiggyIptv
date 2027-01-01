@@ -8,3 +8,4 @@ get_series 5242 KB 0.5 s
 p 18509 KB 3.5 s
 0 0 KB 0.0 s
 load 68 308 237 | 58.9 STExtractionService, 40.2 provjobd3270167067, 35.2 diagnosticd, 17.3 apsd, 16.7 diagnosticd, 10.9 nsurlsessiond, 4.2 timed, 2.7 trustd, 2.2 RiggyIPTV, 1.8 powerd, 1.6 assetsubscriptiond, 1.3 logd, 1.3 Python, 1.3 mobileassetd
+calm after 159 s, load 29
