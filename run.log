@@ -40,3 +40,5 @@ ok    simple list: back to the categories
 ok    simple list: what belongs to the categories
 ok    simple list: the page where they're hidden
 ok    simple list: and back to the menu
+calm after 61 s, load 29
+failed: 1
