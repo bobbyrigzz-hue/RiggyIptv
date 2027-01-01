@@ -263,3 +263,5 @@ ok    another page starts with everything
 ok    the app always answers: the longest it didn't was 1 s (classic, live, the player)
 done
 /dev/disk2s5   320Gi   205Gi    94Gi    69%    1.9M  991M    0%   /System/Volumes/Data
+calm after 26 s, load 29
+failed: 1
