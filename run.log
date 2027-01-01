@@ -31,3 +31,5 @@ load 42 49 69 | 36.1 backboardd, 26.9 SimMetalHost, 26.8 diagnosticd, 21.4 Riggy
       520: a message, recent, a channel, then a download and its end, the connection check, away with it
 load 21 42 64 | 33.9 RiggyIPTV, 29.4 diagnosticd, 17.2 backboardd, 16.1 diagnosticd, 11.8 SimMetalHost, 11.0 provjobd1464050364, 8.3 apsd, 6.9 SimRenderServer, 5.9 diskarbitrationd, 5.8 sysmond, 4.6 spindump, 3.7 launchd, 2.8 storagekitd, 2.7 authd
       560: no downloads, closed, a download, a film, closed
+load 22 40 62 | 58.9 RiggyIPTV, 25.8 diagnosticd, 22.9 backboardd, 20.0 SimMetalHost, 15.1 diagnosticd, 14.9 apsd, 4.3 SimRenderServer, 2.1 coreaudiod, 1.4 trustd, 1.1 securityd, 0.9 logd, 0.7 symptomsd, 0.6 SpringBoard, 0.6 dataaccessd
+      600: no downloads, modern, turned, modern, a message
