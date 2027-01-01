@@ -241,3 +241,25 @@ ok    saved packages open the same
 ok    hiding a package leaves its channels in their own category
 ok    an update that fails leaves everything as it was: Couldn't update, so what you had is still here. The server had a problem (HTTP 503). Try again in a moment.
 ok    the next update works: Up to date: 14 channels, 9 movies, 2 series
+ok    the guide moves an hour later at once
+ok    and that's kept
+ok    a newer guide is moved as well
+ok    recordings are asked for an hour later too: 2026-12-27:07-00
+ok    and back
+ok    a channel, the last one watched (0.8 s, clock +1396 ms)
+ok    it opens with the last channel
+ok    and that plays (1.0 s, clock +1499 ms)
+ok    the TV's code is shown
+ok    a playlist arrives at the TV as it was
+ok    and its favourites ([RiggyIPTV.ContentKind.live: ["3"], RiggyIPTV.ContentKind.movie: ["101"]])
+ok    favourites come along: Test TV came from your phone again, with its 2 favourites.
+ok    a link to a TV opens the page for sending
+ok    a film is found by its name
+ok    nothing is found where nothing is
+ok    an empty search shows everything
+ok    another page starts with everything
+      19 threads, 151 MB, and there's 1 AVSampleBufferAudioRenderer, 1 AVSampleBufferDisplayLayer, 1 AVSampleBufferRenderSynchronizer, 1 PlayerController, 1 RiggyEngine, 1 RiggyVideoView, 1 Session
+      at the end it has 0 % of a core to do
+ok    the app always answers: the longest it didn't was 1 s (classic, live, the player)
+done
+/dev/disk2s5   320Gi   205Gi    94Gi    69%    1.9M  991M    0%   /System/Volumes/Data
