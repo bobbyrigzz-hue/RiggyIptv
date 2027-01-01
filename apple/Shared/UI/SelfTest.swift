@@ -139,7 +139,7 @@ enum SelfTest {
         }
     }
 
-    /// Everything that can be opened, closed and changed, in any order and at any moment, for five minutes. It isn't looked at what becomes of it,
+    /// Everything that can be opened, closed and changed, in any order and at any moment, for some minutes. It isn't looked at what becomes of it,
     /// only that the app always answers: SwiftUI can go round in circles over where things belong.
     private static func anything(_ model: AppModel, _ chans: [Channel], _ films: [Movie]) async {
         var x = UInt64(DemoMode.value("-seed") ?? "") ?? 0x9E37_79B9_7F4A_7C15, did: [String] = [], steps = 0, open: Int?
@@ -148,11 +148,13 @@ enum SelfTest {
         let sheets: [(name: String, shows: (Bool) -> Void)] = [
             ("news", { NotificationCenter.default.post(name: .demoTap, object: $0 ? "news" : "nonews") }), ("news", { NotificationCenter.default.post(name: .demoTap, object: $0 ? "news" : "nonews") }),
             ("the TV's help", { model.tvHelp = $0 }), ("the connection check", { model.checking = $0 }), ("their order", { model.sorting = $0 }), ("countries", { model.choosingLands = $0 })]
-        let end = Date().addingTimeInterval(300)
+        let minutes = Double(DemoMode.value("-minutes") ?? "") ?? 5, end = Date().addingTimeInterval(minutes * 60)
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.session.role == .windowApplication }
+        func item(_ f: Movie) -> PlayItem { PlayItem(ref: f.ref, title: f.name, image: f.poster) }
         while Date() < end {
             steps += 1
             // With a sheet over everything there's only what happens by itself, and its end.
-            switch open == nil ? r(18) : [11, 11, 17, 10][r(4)] {
+            switch open == nil ? r(26) : [11, 11, 17, 10][r(4)] {
             case 0...4: let p = pages[r(pages.count)]; did.append("\(p)"); model.section = p
             case 5, 6: did.append("a channel"); model.playChannel(chans[r(chans.count)], context: chans)
             case 7: did.append("a film"); model.playMovie(films[r(films.count)])
@@ -163,6 +165,17 @@ enum SelfTest {
             case 14: let l: AppLayout = [.modern, .modern, .modern, .classic, .list][r(5)]; did.append("\(l)"); model.setLayout(l)
             case 15: did.append("a channel's page"); model.section = .live; model.channelPage = r(3) == 0 ? nil : .init(channel: chans[r(chans.count)], catchup: r(2) == 0)
             case 16: did.append("a favourite"); model.toggleFavourite(chans[r(chans.count)])
+            case 18: did.append("a download"); model.download(item(films[r(films.count)]))
+            case 19: did.append("no downloads"); DownloadManager.shared.deleteAll()
+            case 20: let wide = r(2) == 0; did.append(wide ? "turned" : "upright"); scene?.requestGeometryUpdate(.iOS(interfaceOrientations: wide ? .landscapeRight : .portrait))
+            case 21:
+                did.append("away"); NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: nil); await sleep(Double(r(20)) / 10)
+                did.append("and back"); NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+            case 22: let t = ["", "a", "sport", "the"][r(4)]; did.append("typed “\(t)”"); model.looking = t
+            case 23, 24:
+                // It did once, after this.
+                did.append("a channel, then a download and its end"); if r(2) == 0 { model.section = .home }
+                model.playChannel(chans[r(chans.count)], context: chans); await sleep(0.5 + Double(r(25)) / 10); model.download(item(films[r(films.count)])); await sleep(1.5 + Double(r(30)) / 10); model.closePlayer(); await sleep(Double(r(40)) / 10)
             default: did.append("a message"); model.show("Something was done")
             }
             let wait = [0, 0.02, 0.1, 0.3, 0.6, 1.2, 1.8][r(7)], from = Date(); await sleep(wait)
@@ -171,7 +184,8 @@ enum SelfTest {
             if steps % 40 == 0 { note("      \(steps): \(did.suffix(5).joined(separator: ", "))") }
         }
         if let open { sheets[open].shows(false) }
-        model.closePlayer(); note("ok    \(steps) things in five minutes")
+        scene?.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)); DownloadManager.shared.deleteAll()
+        model.closePlayer(); note("ok    \(steps) things in \(Int(minutes)) minutes")
     }
 
     /// Films that are saved: one waits while something plays, one comes in several pieces, and both play afterwards.
