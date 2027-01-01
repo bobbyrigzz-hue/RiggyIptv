@@ -6,3 +6,9 @@ load 37 263 209 | 51.0 diagnosticd, 30.2 apsd, 24.7 diagnosticd, 2.6 provjobd177
 calm after 200 s, load 29
 ipad-home 15.4 s 
 ipad-live 6.4 s 
+ipad-dock 32.7 s 
+ipad-guide 6.8 s 
+ipad-movies 6.1 s 
+ipad-movie 8.0 s 
+ipad-show 11.1 s 
+ipad-search 6.2 s 
