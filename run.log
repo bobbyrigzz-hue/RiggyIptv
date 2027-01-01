@@ -37,3 +37,12 @@ ok    film: the small one can be touched
 ok    film: and is large again
 ok    film: there's a button to close it
 ok    film: closed, and its page offers to resume
+ok    modern: the menu is there
+ok    modern: “Movies” is in the menu
+Test Case '-[Touch.Touch testMenu]' started.
+    t =    97.13s         Failed: Failed to scroll to visible (by AX action) Button, {{inf, inf}, {0.0, 0.0}}, label: 'Movies', error: Error kAXErrorCannotComplete performing AXAction kAXScrollToVisibleAction on element AX element pid: 23992, elementOrHash.elementID: 4509101440.12
+    t =    98.25s             Failed: Failed to scroll to visible (by AX action) Button, {{inf, inf}, {0.0, 0.0}}, label: 'Movies', error: Error kAXErrorCannotComplete performing AXAction kAXScrollToVisibleAction on element AX element pid: 23992, elementOrHash.elementID: 4509101440.12
+    t =    99.38s             Failed: Failed to scroll to visible (by AX action) Button, {{inf, inf}, {0.0, 0.0}}, label: 'Movies', error: Error kAXErrorCannotComplete performing AXAction kAXScrollToVisibleAction on element AX element pid: 23992, elementOrHash.elementID: 4509101440.12
+/tmp/touch/Touch.swift:221: error: -[Touch.Touch testMenu] : Failed to failed to scroll to visible (by AX action) Button, {{inf, inf}, {0.0, 0.0}}, label: 'Movies', error: Error kAXErrorCannotComplete performing AXAction kAXScrollToVisibleAction on element AX element pid: 23992, elementOrHash.elementID: 4509101440.12. (Underlying Error: Error kAXErrorCannotComplete performing AXAction kAXScrollToVisibleAction on element AX element pid: 23992, elementOrHash.elementID: 4509101440.12)
+Test Case '-[Touch.Touch testMenu]' failed (100.274 seconds).
+calm after 0 s, load 29
