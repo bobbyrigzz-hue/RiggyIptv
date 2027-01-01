@@ -38,3 +38,6 @@ smallbox-home-wide 6.9 s
 smallbox-dock-wide 27.0 s 
 smalllist-home 19.3 s 
 smalllist-live 6.1 s 
+smalllist-dock 16.8 s 
+smalllist-insidedock 15.8 s 
+smalllist-stage 19.5 s 
