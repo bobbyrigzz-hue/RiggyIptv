@@ -12,6 +12,10 @@ struct PhoneShell: View {
                 model.channelPage = nil
                 if model.section == s { again += 1; model.looking = "" } else { model.section = s }
             }
+            // A swipe from the edge of the glass goes back, as everywhere on the phone; here the menu is what's at the edge.
+            .simultaneousGesture(DragGesture(minimumDistance: 20).onEnded { d in
+                if d.translation.width > 55, abs(d.translation.height) < d.translation.width * 0.6 { PageBack.go() }
+            })
             NavigationStack {
                 VStack(spacing: 0) {
                     SectionHeader(section: model.section).zIndex(1)
@@ -25,6 +29,19 @@ struct PhoneShell: View {
             .transition(.rackFocus)
         }
         .animation(.easeOut(duration: 0.22), value: model.section)
+    }
+}
+
+/// Leaves the page on top, as its button does.
+@MainActor enum PageBack {
+    static func go() {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.session.role == .windowApplication }
+        guard let root = scene?.windows.first(where: \.isKeyWindow)?.rootViewController, root.presentedViewController == nil else { return }
+        func deep(_ c: UIViewController) -> UINavigationController? {
+            for k in c.children.reversed() { if let n = deep(k) { return n } }
+            return (c as? UINavigationController).flatMap { $0.viewControllers.count > 1 && $0.transitionCoordinator == nil ? $0 : nil }
+        }
+        if let n = deep(root) { Knock.light(); n.popViewController(animated: true) }
     }
 }
 
