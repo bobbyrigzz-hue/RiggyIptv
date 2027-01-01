@@ -187,6 +187,8 @@ final class Touch: XCTestCase {
             guard check(app.buttons["Play"].firstMatch.waitForExistence(timeout: 20), "back: a film's page") else { continue }
             sleep(2); swipe(from: from); picture("back-film-\(Int(from * 100))")
             check(!app.buttons["Play"].exists && button("Northbound").exists, "back: a swipe \(what) leaves a film's page")
+            // (In its middle a channel's page has lists of its own.)
+            if from > 0.4 { continue }
             start("modern", "schedule")
             guard check(app.buttons["Watch"].firstMatch.waitForExistence(timeout: 90), "back: a channel's page") else { continue }
             sleep(2); swipe(from: from); picture("back-channel-\(Int(from * 100))")
