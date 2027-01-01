@@ -8,3 +8,4 @@ engine: riggy
 load 41 144 111 | 12.2 diagnosticd, 8.0 apsd, 7.8 diagnosticd, 2.2 cfprefsd, 2.0 Runner.Worker, 1.9 RiggyIPTV, 1.6 coreaudiod, 1.6 provjobd2449028215, 0.9 trustd, 0.5 hosted-compute-agent, 0.4 symptomsd, 0.4 securityd, 0.3 logd, 0.3 backboardd
       40: a download, a channel, then a download and its end, a channel, then a download and its end, their order, a message
 load 34 125 106 | 79.8 com.apple.Safari.SafeBrowsin, 10.2 diagnosticd, 6.6 diagnosticd, 6.2 apsd, 1.8 dasd, 1.4 coreaudiod, 1.0 RiggyIPTV, 0.8 trustd, 0.7 duetexpertd, 0.4 suggestd, 0.4 symptomsd, 0.3 MediaRemoteUI, 0.3 cfprefsd, 0.3 securityd
+      80: away, and back, a channel's page, vpn, a channel, then a download and its end
