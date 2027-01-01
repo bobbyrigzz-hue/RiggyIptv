@@ -28,3 +28,10 @@ load 26 42 48 | 86.9 RiggyIPTV, 22.1 diagnosticd, 14.7 SimMetalHost, 14.5 backbo
       150: a channel, another look, the list, live, guide, the menu
 load 28 40 46 | 29.1 backboardd, 28.3 diagnosticd, 26.8 SimMetalHost, 20.7 MediaRemoteUI, 19.6 diagnosticd, 19.4 RiggyIPTV, 14.3 apsd, 13.7  13.7 (diskutil), 11.2 SpringBoard, 10.0 sysmond, 7.1 SimRenderServer, 5.4 diskarbitrationd, 2.5 coreaudiod, 2.1 launchd
       165: another look, live, the list, closed, a channel, favourites
+      back to the menu: 19 times, 0.07 s on average, 0.2 s at worst
+      from the menu: 140 times, 0.06 s on average, 0.4 s at worst
+      over another page: 90 times, 0.10 s on average, 0.5 s at worst
+ok    173 rounds, 795 steps
+ok    the app always answers: the longest it didn't was 1 s (list, home, a small player, a message)
+done
+/dev/disk2s5   320Gi   205Gi    95Gi    69%    1.9M  991M    0%   /System/Volumes/Data
