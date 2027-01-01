@@ -39,3 +39,5 @@ ok    647 things in 12 minutes
 ok    the app always answers: the longest it didn't was 1 s (classic, recent, a channel's page, a message)
 done
 /dev/disk2s5   320Gi   205Gi    93Gi    69%    1.9M  978M    0%   /System/Volumes/Data
+calm after 0 s, load 17
+failed: 0
