@@ -9,3 +9,7 @@ ok    simple list: and back
 ok    simple list: a second touch fills the screen
 ok    simple list: a swipe from the edge goes back
 ok    simple list: what's typed finds categories and channels
+ok    film: the posters are there
+ok    film: a touch opens its page
+ok    film: it plays (5 s, 10 s of 900)
+ok    film: there's a button to pause
