@@ -72,8 +72,9 @@ struct ClockRule {
         let firsts = [v.exists ? v.first : nil, s.exists ? s.first : nil].compactMap { $0 }
         guard let latest = firsts.max(), let earliest = firsts.min() else { return nil }
         guard (!v.exists || v.first != nil) && (!s.exists || s.first != nil) else {
-            // One of the two isn't there. In a film it may be that there just isn't any sound at this place.
-            guard end || waited > 4 || (!live && v.first != nil && waited > 1 && read - earliest > 8) else { return nil }
+            // One of the two isn't there. In a film it may be that there just isn't any sound at this place; where some has come in and only
+            // waits for its decoder, there is.
+            guard end || waited > 4 || (!live && v.first != nil && !s.waiting && waited > 1 && read - earliest > 8) else { return nil }
             silent = s.exists && s.first == nil
             return earliest
         }

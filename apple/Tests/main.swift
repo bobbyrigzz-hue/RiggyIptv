@@ -945,6 +945,12 @@ do {
         check(r.start(picture: v, sound: .init(exists: true, first: 0, last: 1.0), read: 9, waited: 0.2, end: false) == nil, "a film's sound comes first: more is on its way")
         check(r.start(picture: v, sound: .init(exists: true, first: 0, last: 1.5, full: true), read: 9, waited: 0.2, end: false) == 0, "no room for more: it begins with the sound")
         check(r.start(picture: v, sound: .init(exists: true, first: 0, last: 2.5, full: true), read: 9, waited: 0.2, end: false) == 2, "with room it begins with both")
+        // Everything of it is there but the sound: it has come in and the phone hasn't got round to it, or there isn't any here.
+        let seen = ClockRule.Side(exists: true, first: 0, last: 1.2, full: true); var q = ClockRule()
+        check(q.start(picture: seen, sound: .init(exists: true, waiting: true), read: 12, waited: 2, end: false) == nil && !q.silent, "a film's sound waits for its decoder, and the film for the sound")
+        check(q.start(picture: seen, sound: .init(exists: true, waiting: true), read: 12, waited: 4.1, end: false) == 0 && q.silent, "but not for ever")
+        var m = ClockRule()
+        check(m.start(picture: seen, sound: .init(exists: true), read: 12, waited: 1.1, end: false) == 0 && m.silent, "where there's no sound a film begins without it")
     }
     check(far.stops <= 4 && far.missing < 6 && far.stood < 14, "a channel whose sound comes seven seconds after the picture: \(told(far))")
     // A part is lost on its way: it goes on with what comes after, and doesn't stand still for as long as that would have lasted.

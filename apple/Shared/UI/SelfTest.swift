@@ -107,7 +107,9 @@ enum SelfTest {
     private static func sound(_ what: String, _ hz: Double) async {
         _ = await until(12) { SoundTap.shared.heard(tone: hz).seconds > 6 }
         let h = SoundTap.shared.heard(tone: hz); SoundTap.shared.listen(false)
-        check(h.seconds > 4 && h.holes == 0 && h.top <= 0.981 && h.rest < 0.05 && h.late < 0.1, "the sound of \(what): \(String(format: "%.1f s, %d holes, at most %.3f, %.2f %% that isn't the tone, %.2f s too late", h.seconds, h.holes, h.top, h.rest * 100, h.late))")
+        let good = h.seconds > 4 && h.holes == 0 && h.top <= 0.981 && h.rest < 0.05 && h.late < 0.1
+        if !good { for l in RiggyEngine.story(clock: { _ in "now" }).split(separator: "\n").suffix(16) { note("      \(l)") } }
+        check(good, "the sound of \(what): \(String(format: "%.1f s, %d holes, at most %.3f, %.2f %% that isn't the tone, %.2f s too late", h.seconds, h.holes, h.top, h.rest * 100, h.late))")
     }
     private static func set(_ q: String) async { _ = try? await Http.data(server! + "/_set?" + q) }
 
