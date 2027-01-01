@@ -5,3 +5,6 @@ load 131 188 101 | 84.6 trustd, 12.2 diagnosticd, 7.3 diagnosticd, 7.0 apsd, 1.2
 load 34 141 92 | 26.2 provjobd2164824349, 7.5 diagnosticd, 5.0 diagnosticd, 5.0 apsd, 0.5 RiggyIPTV, 0.4 trustd, 0.3 symptomsd, 0.2 amsengagementd, 0.2 securityd, 0.1 logd, 0.1 cfprefsd, 0.1 dataaccessd, 0.1 mDNSResponder, 0.1 SpringBoard
 calm after 194 s, load 29
 list-home 11.8 s 
+list-live 5.8 s 
+list-dock 16.7 s 
+list-insidedock 15.7 s 
