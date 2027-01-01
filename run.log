@@ -5,3 +5,5 @@ seed 1798784531889
 load 52 53 27 | 3.5 diagnosticd, 2.4 diagnosticd, 1.0 Runner.Worker, 0.7 locationd, 0.5 mapssyncd, 0.5 videosubscriptionsd, 0.4 SpringBoard, 0.2 provjobd3393363352, 0.0 PasscodeSettingsSubscriber, 0.0 LegacyProfilesSubscriber, 0.0 InteractiveLegacyProfilesSub, 0.0 SecuritySubscriber, 0.0 remotemanagementd, 0.0 trustd
 calm after 132 s, load 29
 engine: riggy
+load 21 43 26 | 21.7 diagnosticd, 16.5 diagnosticd, 8.6 apsd, 1.9 securityd, 1.8 RiggyIPTV, 1.6 trustd, 1.4 coreaudiod, 0.8 provjobd3393363352, 0.7 mds, 0.4 cfprefsd, 0.3 logd, 0.2 MediaRemoteUI, 0.2 com.apple.CoreSimulator.Core, 0.2 SpringBoard
+      after 8 players there's 3 LivingPictureView, 1 Session; 14 threads, 14 before; 111 MB, 51 before
