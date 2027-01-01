@@ -421,6 +421,20 @@ fun formatSoon(ms: Long, use24h: Boolean, now: Long = System.currentTimeMillis()
     return "$day at ${formatClock(ms, use24h)}"
 }
 
+/** The end of the day that [t] is in. */
+fun nextMidnight(t: Long): Long = java.util.Calendar.getInstance().apply {
+    timeInMillis = t; set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+    add(java.util.Calendar.DAY_OF_YEAR, 1)
+}.timeInMillis
+
+/** 0 for a moment of the day that ends at [midnight], 1 for the day after, -1 for the day before. */
+fun dayNumber(t: Long, midnight: Long): Int = (t - midnight).floorDiv(24 * 3600_000L).toInt() + 1
+
+fun dayName(nth: Int, midnight: Long): String = when (nth) {
+    0 -> "Today"; 1 -> "Tomorrow"; -1 -> "Yesterday"
+    else -> java.text.SimpleDateFormat("EEEE", java.util.Locale.getDefault()).format(java.util.Date(midnight + (nth - 1) * 24 * 3600_000L + 12 * 3600_000L))
+}
+
 fun formatDuration(ms: Long): String {
     val total = (ms / 1000).coerceAtLeast(0)
     val h = total / 3600

@@ -280,6 +280,9 @@ fun GuideField(
         fun scroll(row: Float, view: Float): Float = (row * PITCH + ROW / 2 - view * 0.44f).coerceIn(0f, max(0f, channels.size * PITCH + END - view))
         val none = remember(pen) { pen.write("No guide information", 13.sp, FontWeight.Normal) }
         val times = remember(pen, base, vm.settings.use24h) { HashMap<Int, TextLayoutResult>() }
+        // Which day the hours belong to, over the channels: after midnight a time alone doesn't say.
+        val midnight = remember(base) { nextMidnight(base) }
+        val days = remember(pen, midnight) { HashMap<Int, TextLayoutResult>() }
         val use24 = vm.settings.use24h
         val tick = rising(logos)
         // The programmes that somebody wants to be told about have a small bell.
@@ -297,6 +300,8 @@ fun GuideField(
             val west = EDGE * d
             val east = (EDGE + strip) * d
             val shown = android.os.SystemClock.uptimeMillis()
+            val nth = dayNumber(base + ((hours + 0.5f) * SLOT_MS).toLong(), midnight)
+            drawText(days.getOrPut(nth) { pen.write(dayName(nth, midnight), 13.sp, FontWeight.Normal) }, if (nth == 0) Riggy.Muted else Color.White, Offset(8 * d, 1 * d))
             // The hours along the top.
             clipRect(left = west - 2 * d, right = size.width) {
                 for (s in floor(hours).toInt()..ceil(hours).toInt() + SLOTS) {
