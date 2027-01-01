@@ -234,3 +234,4 @@ FAIL  the app stopped
     	11  SwiftUICore                         0x00000001d3f38828 $s7SwiftUI9GraphHostC17flushTransactionsyyFyycAA16AsyncTransaction33_F9F204BD2F8DB167A76F17F3FB1B3335LLVYbcfu_yycfu0_Tm + 336
 /dev/disk2s5   320Gi   205Gi    94Gi    69%    1.9M  984M    0%   /System/Volumes/Data
 calm after 71 s, load 30
+failed: 1
