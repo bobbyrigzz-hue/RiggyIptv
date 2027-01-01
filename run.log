@@ -2,3 +2,4 @@ iOS 26.5 ['downloads']
 iPhone 17 Pro Max
 of 361 programs 59 were sent away in 47 s
 load 169 206 106 | 14.8 diagnosticd, 14.7 iconservicesagent, 11.8 diagnosticd, 11.3 apsd, 6.2 SimMetalHost, 4.2 diskimagesiod, 1.7 fitcored, 1.3 Finder, 1.3 SimRenderServer, 1.3 trustd, 1.2 AuthenticationServicesAgent, 1.0 dataaccessd, 0.8 securityd, 0.7 mobileassetd
+load 53 159 98 | 61.1 diagnosticd, 51.2 nsurlsessiond, 49.6 amsengagementd, 31.0 diagnosticd, 16.5 apsd, 11.7 provjobd316802801, 4.3 softwareupdated, 2.1 Python, 1.8 trustd, 1.2   1.2 launchd_sim, 1.2 mobileassetd, 1.1 logd, 1.0 securityd, 0.7 suggestd
