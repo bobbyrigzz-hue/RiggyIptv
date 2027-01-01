@@ -107,6 +107,7 @@ enum SelfTest {
     private static var late = 0
     private static func over() {
         let (s, at) = Whereabouts.shared.longest
+        note("      \(peek_threads()) threads, \(peek_memory()) MB, and there's \(Living.told)")
         // Now nothing plays and nothing is fetched: then there's nothing to do.
         let quiet = player == nil && !DownloadManager.shared.isBusy, a = Whereabouts.spent(), from = Date()
         if quiet {
@@ -133,6 +134,17 @@ enum SelfTest {
         let left = Living.counts
         check(left["PlayerController", default: 0] == 0 && left["Session", default: 0] <= 1 && left["RiggyVideoView", default: 0] == 0, "nothing is left of a player that was closed: \(Living.told)")
         Whereabouts.shared.note("what's left"); await sleep(4)
+        // And of pages: every one of them, in each look, with a film's and a channel's on top.
+        for look in [AppLayout.modern, .classic, .list, .modern] {
+            model.setLayout(look); await sleep(1.5)
+            let before = (Int(peek_threads()), Int(peek_memory()))
+            for _ in 0..<4 {
+                for s in AppSection.allCases { model.section = s; await sleep(0.7); if s == .live { model.channelPage = .init(channel: chans[2], catchup: true); await sleep(0.8); model.channelPage = nil; await sleep(0.6) } }
+            }
+            model.section = .home; await sleep(3)
+            note("      four times through every page (\(look)): there's \(Living.told); \(peek_threads()) threads, \(before.0) before; \(peek_memory()) MB, \(before.1) before")
+        }
+        check(Living.counts["LivingPictureView", default: 0] <= 24, "nor of a page that was left: \(Living.told)")
     }
 
     /// The sound itself: one unbroken line, never louder than there's room for, and nothing in it but what's in the film.

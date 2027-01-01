@@ -142,6 +142,9 @@ final class LivingPictureView: UIView, StageMember {
     init(_ name: String) {
         self.name = name
         super.init(frame: .zero)
+        #if DEBUG
+        Living.born(self)
+        #endif
         isUserInteractionEnabled = false
         clipsToBounds = true
         still.contentsGravity = .resizeAspectFill; film.videoGravity = .resizeAspectFill

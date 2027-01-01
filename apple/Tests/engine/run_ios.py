@@ -206,6 +206,16 @@ def film(u, name, secs, wait, *a):
     p = subprocess.Popen(["xcrun", "simctl", "io", u, "recordVideo", "--codec", "h264", "--force", os.path.join(out, name + ".mp4")]); time.sleep(2)
     if not wait: launch(u, *a)
     time.sleep(secs); p.send_signal(2); p.wait()
+def leaking(name):
+    """What the app holds on to that it can't reach any more: two things that hold each other, mostly. By Apple's own means."""
+    pid = subprocess.run(["pgrep", "-x", "RiggyIPTV"], capture_output=True, text=True).stdout.split()
+    if not pid: return
+    for tool in ("leaks", "heap"):
+        try: t = subprocess.run([tool, *(["-groupByType"] if tool == "leaks" else ["-sumObjectFields"]), pid[0]], capture_output=True, text=True, timeout=240)
+        except subprocess.TimeoutExpired: print(tool, "never comes to an end", flush=True); continue
+        open(f"{out}/{tool}-{name}.txt", "w").write((t.stdout + t.stderr)[:600_000])
+        for l in t.stdout.split("\n"):
+            if "leaks for" in l or "leaks: " in l: print("     ", l.strip()[:200], flush=True)
 def written(u, flag, file, *more, wait=480, keep=False, go=None):
     """Starts one of the app's own tests and prints what it writes, as it goes. Returns how many parts failed."""
     calm(wait)
@@ -231,6 +241,7 @@ def written(u, flag, file, *more, wait=480, keep=False, go=None):
         quiet += time.time() - turn
         time.sleep(1)
     subprocess.run(["bash", "-c", f"cp '{os.path.dirname(f)}/ffmpeg.log' {out}/ffmpeg.txt 2>/dev/null; cp '{os.path.dirname(f)}/threads.txt' {out}/threads-{int(began)}.txt 2>/dev/null; df -h /tmp | tail -1"])
+    if "leaves" in more or any(str(m).startswith("anything") for m in more): leaking(str(more[1]).strip())
     if not keep: fresh(u)
     return failed
 def addressed():
