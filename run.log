@@ -154,3 +154,13 @@ ok    episode 1 (1.6 s, clock +1500 ms)
 ok    the next episode is under Continue watching (next 301)
 ok    it plays from there (1.1 s, clock +1501 ms)
 ok    and it's the right one
+ok    episode 7 (2.1 s, clock +1501 ms)
+ok    after the last one there's nothing (-)
+ok    a new one has come out (new 403, Signal Lost, S2 E4)
+ok    taken away
+ok    an episode is downloaded
+ok    it plays from the phone (0.8 s, clock +1499 ms)
+ok    meanwhile the next one is downloaded, and no more: after 18 s (["The Relay done ", "Pilot done "] {NSURLErrorDomain -1 })
+ok    HLS: a channel of the provider's (0.8 s, clock +1498 ms)
+ok    HLS: hls
+ok    HLS: the next one (0.8 s, clock +1500 ms)
