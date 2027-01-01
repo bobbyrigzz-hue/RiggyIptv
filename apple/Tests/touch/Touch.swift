@@ -180,7 +180,8 @@ final class Touch: XCTestCase {
         for page in ["keysfree", "keysheld"] {
             start("modern", page)
             guard check(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'a, seen'")).firstMatch.waitForExistence(timeout: 120), "keys: the page \(page)") else { continue }
-            sleep(2); for k in ["a", "b", "d", "e", "g", "h"] { key(k) }; key(.escape)
+            sleep(2); for k in ["a", "b", "d", "e", "g", "h"] { key(k) }
+            for k in [XCUIKeyboardKey.downArrow, .downArrow, .downArrow, .upArrow, .upArrow, .upArrow, .escape, .escape] { key(k) }
             note("      \(page): " + texts().joined(separator: " | ")); picture(page)
         }
     }
