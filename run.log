@@ -17,3 +17,5 @@ load 32 88 88 | 22.5 diagnosticd, 14.7 diagnosticd, 14.0 apsd, 12.9 backboardd, 
       200: playlists, their order, a message, away with it, a channel, then a download and its end
       240: a message, recent, a channel, small or large, a favourite
       280: news, a message, a message, a message, a message
+load 23 68 80 | 45.7 backboardd, 42.1 SimMetalHost, 31.6 diagnosticd, 23.3 RiggyIPTV, 19.3 diagnosticd, 18.4 apsd, 11.4 SimRenderServer, 11.1 sysmond, 2.3 trustd, 2.3 coreaudiod, 1.6 Python, 1.4 securityd, 0.8 cfprefsd, 0.7 logd
+      320: away, and back, guide, a channel, then a download and its end, upright
