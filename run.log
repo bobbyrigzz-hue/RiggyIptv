@@ -209,3 +209,35 @@ ok    simple list: until something is chosen
 ok    simple list: and that plays there (0.9 s, clock +1990 ms)
 ok    simple list: the one from before (1.6 s, clock +1500 ms)
 ok    simple list: the second touch fills the screen
+ok    simple list: turned sideways it fills the screen
+ok    simple list: and turned back it's on top again
+ok    simple list: in the same place ((0.0, 62.0, 440.0, 247.5))
+ok    simple list: closed, the lists have the page to themselves
+ok    simple list: a film on top (2.5 s, clock +1560 ms)
+ok    simple list: in the same place as a channel
+ok    simple list: a channel, the last one watched (0.8 s, clock +1499 ms)
+ok    simple list: it opens with the last channel on top and its category below
+ok    simple list: and that plays (0.9 s, clock +1499 ms)
+ok    back in the modern layout (0.9 s, clock +1501 ms)
+ok    a channel that's there three times (1.1 s, clock +1500 ms)
+ok    its versions: ["4K", "Normal", "HD"]
+ok    it comes in too slowly, and a lighter one is offered after 10 s: 1.1 of the 1.6 Mbit/s it needs: HD
+ok    the lighter one (0.8 s, clock +1500 ms)
+ok    it's in the other's place (Wild Earth HD, 2)
+ok    VIP packages, told by a list of categories: 4 of 14 channels
+ok    VIP films and series, told by a list of categories
+ok    an empty package isn't listed
+ok    VIP packages, told by a line for each: 4 of 14 channels
+ok    VIP films and series, told by a line for each
+ok    an empty package isn't listed
+ok    VIP packages, told by only when asked for: 4 of 14 channels
+ok    VIP films and series, told by only when asked for
+ok    an empty package isn't listed
+ok    VIP packages, told by nowhere: 0 of 14 channels
+ok    VIP films and series, told by nowhere
+ok    an empty package isn't listed
+ok    categories come in the provider's order
+ok    saved packages open the same
+ok    hiding a package leaves its channels in their own category
+ok    an update that fails leaves everything as it was: Couldn't update, so what you had is still here. The server had a problem (HTTP 503). Try again in a moment.
+ok    the next update works: Up to date: 14 channels, 9 movies, 2 series
