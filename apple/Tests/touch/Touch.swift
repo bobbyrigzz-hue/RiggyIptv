@@ -4,6 +4,7 @@ import XCTest
 final class Touch: XCTestCase {
     private let app = XCUIApplication(bundleIdentifier: "com.riggyiptv.app")
     private let base = ProcessInfo.processInfo.environment["BASE"] ?? "http://127.0.0.1:8799"
+    private let who = ProcessInfo.processInfo.environment["WHO"] ?? ""
     private let out = ProcessInfo.processInfo.environment["OUT"] ?? "/tmp/shots"
     private var n = 0
 
@@ -13,7 +14,7 @@ final class Touch: XCTestCase {
         let f = out + "/touch.txt", line = Data((s + "\n").utf8)
         if let h = FileHandle(forWritingAtPath: f) { h.seekToEndOfFile(); h.write(line); h.closeFile() } else { FileManager.default.createFile(atPath: f, contents: line) }
     }
-    private func picture(_ name: String) { try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(out)/touch-\(name).png")) }
+    private func picture(_ name: String) { try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(out)/touch-\(who)\(name).png")) }
     @discardableResult private func check(_ ok: Bool, _ what: String) -> Bool {
         note((ok ? "ok    " : "FAIL  ") + what)
         if !ok { n += 1; picture("fail-\(n)"); note("      " + labels().prefix(40).joined(separator: " | ")) }
@@ -144,6 +145,46 @@ final class Touch: XCTestCase {
         if check(lit(app.buttons["Close"].firstMatch), "film: there's a button to close it") { app.buttons["Close"].firstMatch.tap() }
         sleep(2); picture("film-closed")
         check(!app.buttons["Shrink the player"].exists && app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Resume'")).firstMatch.exists, "film: closed, and its page offers to resume")
+    }
+
+    // MARK: keys, as with a keyboard on an iPad
+
+    private func key(_ k: String, _ with: XCUIElement.KeyModifierFlags = []) { app.typeKey(k, modifierFlags: with); sleep(2) }
+    private func key(_ k: XCUIKeyboardKey) { app.typeKey(k, modifierFlags: []); sleep(2) }
+    private func texts() -> [String] { app.staticTexts.allElementsBoundByIndex.prefix(40).map(\.label) }
+
+    /// Which ways of waiting for a key work at all.
+    func testKeyWays() {
+        for page in ["keysfree", "keysheld"] {
+            start("modern", page)
+            guard check(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'a, seen'")).firstMatch.waitForExistence(timeout: 120), "keys: the page \(page)") else { continue }
+            sleep(2); for k in ["a", "b", "d", "e", "g", "h"] { key(k) }
+            note("      \(page): " + texts().joined(separator: " | ")); picture(page)
+        }
+    }
+    func testKeys() {
+        start("modern", "playerup")
+        let pause = app.buttons["Pause"].firstMatch, play = app.buttons["Play"].firstMatch
+        guard check(pause.waitForExistence(timeout: 120), "keys: a channel is on") else { return }
+        sleep(6); _ = lit(pause); let first = texts()
+        key(" "); check(play.waitForExistence(timeout: 8), "keys: space stops it"); picture("keys-stopped")
+        key(" "); check(pause.waitForExistence(timeout: 8), "keys: and lets it go on")
+        key(.downArrow); sleep(6); _ = lit(pause); let second = texts(); picture("keys-next")
+        check(first.contains { $0.hasPrefix("Wild Earth") } && !second.contains { $0.hasPrefix("Wild Earth") }, "keys: the arrow down, and the next channel is on (\(first.joined(separator: " | ")) -> \(second.joined(separator: " | ")))")
+        key(.upArrow); sleep(6); _ = lit(pause); check(texts().contains { $0.hasPrefix("Wild Earth") }, "keys: the arrow up, and it's the one before")
+        key("c"); check(button("Riggy News 24").waitForExistence(timeout: 10), "keys: C opens the channels"); picture("keys-channels")
+        key(.escape); sleep(1); check(!button("Riggy News 24").exists && !app.buttons["Movies"].isHittable, "keys: escape closes them")
+        key(.escape); sleep(1); check(app.buttons["Movies"].firstMatch.isHittable, "keys: and then makes the picture small"); picture("keys-small")
+        for (k, title) in [("5", "Series"), ("3", "TV Guide"), ("f", "Search"), (",", "Settings")] { key(k, .command); check(app.staticTexts[title].waitForExistence(timeout: 10), "keys: command \(k) opens \(title)") }
+        picture("keys-settings")
+        start("modern", "filmplayer")
+        guard check(pause.waitForExistence(timeout: 120), "keys: a film is on") else { return }
+        sleep(6); key(" "); sleep(2)
+        guard let a = position() else { check(false, "keys: where it is"); return }
+        key(.rightArrow); key(.rightArrow); sleep(5); let b = position()?.now ?? -1
+        check(b - a.now >= 20, "keys: the arrow to the right skips (\(a.now), \(b))")
+        key(.leftArrow); sleep(5); let c = position()?.now ?? -1
+        check(c >= 0 && c < b, "keys: the arrow to the left goes back (\(b), \(c))"); picture("keys-film")
     }
 
     /// Every part of the app from the menu at the side, and the row of pictures of the Classic box.

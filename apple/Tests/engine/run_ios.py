@@ -97,6 +97,13 @@ def ended(u):
     try: r = subprocess.run(["xcrun", "simctl", "spawn", u, "log", "show", "--style", "compact", "--last", "3m", "--predicate", '(process == "runningboardd" OR process == "SpringBoard") AND eventMessage CONTAINS "riggyiptv" AND (eventMessage CONTAINS[c] "terminat" OR eventMessage CONTAINS[c] "exit" OR eventMessage CONTAINS[c] "kill" OR eventMessage CONTAINS[c] "watchdog" OR eventMessage CONTAINS[c] "expir")'], capture_output=True, text=True, timeout=120).stdout.split("\n")
     except subprocess.TimeoutExpired: r = ["(its log can't be read)"]
     for l in r[-25:]: print("   ", l[11:420], flush=True)
+def rounds(u):
+    """What UIKit says about a layout that went round in circles."""
+    f = os.path.join(out, "app.err")
+    if os.path.exists(f): print("\n".join("    " + l[:600] for l in open(f, errors="replace").read().split("\n")[-60:]), flush=True)
+    try: r = subprocess.run(["xcrun", "simctl", "spawn", u, "log", "show", "--style", "compact", "--last", "5m", "--predicate", 'category == "LayoutLoop"'], capture_output=True, text=True, timeout=200).stdout.split("\n")
+    except subprocess.TimeoutExpired: r = ["(its log can't be read)"]
+    print("\n".join("    " + l[:900] for l in r[:200]), flush=True)
 def crashes():
     """Copies new crash logs and prints where the app stopped."""
     time.sleep(4)
@@ -184,29 +191,6 @@ def onTv(u):
     bad = written(u, "-selfTest", "selftest.txt", "-testOnly", "television", "-realTv", "1", go=lambda n=[]: (n.append(1), shot(u, f"tv-8-{len(n)}"), outside(u, f"tv-8-{len(n)}-tv")))
     television(u, False)
     return bad
-def keys(u, who="phone"):
-    """Keys, as with a keyboard on an iPad: what's said about the Simulator's own keyboard, which ways of waiting for a key work, and a picture after each."""
-    subprocess.run(["open", "-a", "Simulator"]); time.sleep(8)
-    def tell(what):
-        r = subprocess.run(["osascript", "-e", 'tell application "Simulator" to activate', "-e", "delay 1", "-e", 'tell application "System Events" to ' + what], capture_output=True, text=True, timeout=90)
-        return (r.stdout.strip() or r.stderr.strip())[-300:]
-    io = 'menu 1 of menu bar item "I/O" of menu bar 1'
-    print("windows:", tell('tell process "Simulator" to get name of every window'), flush=True)
-    for m in ("Keyboard", "Input"):
-        its = f'menu 1 of menu item "{m}" of {io}'; names = [n.strip() for n in tell(f'tell process "Simulator" to get name of every menu item of {its}').split(",")]; print(m + ":", names, flush=True)
-        for n in names:
-            if n in ("Connect Hardware Keyboard", "Send Keyboard Input to Device"):
-                on = tell(f'tell process "Simulator" to get value of attribute "AXMenuItemMarkChar" of menu item "{n}" of {its}')
-                if "missing" in on or not on: print("chosen", n, tell(f'tell process "Simulator" to click menu item "{n}" of {its}'), flush=True)
-                print(n, repr(on), flush=True)
-    def press(name, *what):
-        for w in what: print("pressed", w, tell(w), flush=True)
-        time.sleep(4); shot(u, f"keys-{who}-{name}")
-    for page in ("keysfree", "keysheld"):
-        launch(u, "-demoServer", base, "-demoScreen", page); time.sleep(30); press(page, *[f'keystroke "{k}"' for k in "abdegh"])
-    launch(u, "-demoServer", base, "-demoScreen", "playerup"); time.sleep(40); shot(u, f"keys-{who}-0")
-    press("1-down", "key code 125"); press("2-space", "key code 49"); press("3-again", "key code 49"); press("4-channels", 'keystroke "c"'); press("5-escape", "key code 53"); press("6-series", 'keystroke "5" using command down')
-    return 0
 def film(u, name, secs, wait, *a):
     sh("xcrun", "simctl", "terminate", u, ID, check=False)
     if wait: launch(u, *a); time.sleep(wait)
@@ -218,7 +202,8 @@ def written(u, flag, file, *more, wait=480, keep=False, go=None):
     calm(wait)
     f = os.path.join(container(u), file)
     if os.path.exists(f): os.remove(f)
-    sh("xcrun", "simctl", "launch", "--terminate-running-process", "--stdout=" + os.path.join(out, "app.log"), "--stderr=" + os.path.join(out, "app.err"), u, ID, flag, base, *more)
+    # (A page that's laid out again and again, hundreds of times at once, never comes to an end: UIKit stops the app then and says which one.)
+    sh("xcrun", "simctl", "launch", "--terminate-running-process", "--stdout=" + os.path.join(out, "app.log"), "--stderr=" + os.path.join(out, "app.err"), u, ID, flag, base, *more, "-UIViewLayoutFeedbackLoopDebuggingThreshold", "500")
     seen = 0; quiet = began = time.time(); sampled = 0; failed = 0
     while True:
         text = open(f).read().split("\n") if os.path.exists(f) else []
@@ -228,7 +213,7 @@ def written(u, flag, file, *more, wait=480, keep=False, go=None):
         seen = len(text); turn = time.time()
         if text and text[-1] == "done": break
         if time.time() - quiet > 150: print("FAIL  the test stopped", flush=True); failed += 1; shot(u, "stuck"); crashes(); break
-        if time.time() - began > 20 and not running(): print("FAIL  the app stopped", flush=True); failed += 1; shot(u, "stuck"); crashes(); ended(u); break
+        if time.time() - began > 20 and not running(): print("FAIL  the app stopped", flush=True); failed += 1; shot(u, "stuck"); crashes(); ended(u); rounds(u); break
         if time.time() - quiet > 30 and time.time() - sampled > 40:
             # Nothing for half a minute: how busy the Mac is. (What the app is doing it writes down itself, see Whereabouts in SelfTest.swift.)
             sampled = time.time()
@@ -359,8 +344,8 @@ def updated(u, ends):
     for n, x in (("kept-old", a), ("kept-new", b)): json.dump(x, open(os.path.join(out, f"{n}-{ends}.txt"), "w"), indent=1, sort_keys=True)
     diary(u)
     return bad + len(gone)
-def touch(u):
-    """A finger on the glass, by Apple's own means (see Tests/touch)."""
+def touch(u, keys=False, who=""):
+    """A finger on the glass, or keys on a keyboard, by Apple's own means (see Tests/touch)."""
     here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "touch"); d = "/tmp/touch"
     subprocess.run(["rm", "-rf", d]); subprocess.run(["cp", "-R", here, d], check=True)
     gen = os.path.expanduser("~/tools/xcodegen/bin/xcodegen")
@@ -371,8 +356,8 @@ def touch(u):
         subprocess.run(["unzip", "-qo", "/tmp/xcodegen.zip", "-d", os.path.expanduser("~/tools")], check=True)
     print(sh(gen, "generate", "--spec", d + "/project.yml").strip()[-200:], flush=True)
     f = os.path.join(out, "touch.txt"); failed = 0
-    env = dict(os.environ, TEST_RUNNER_BASE=base, TEST_RUNNER_OUT=out)
-    for big, tests in ((0, ["testSimpleList", "testFilm", "testMenu"] if "touch" in SETS else ["testFilm", "testMenu"] if "touchmore" in SETS else []), (1, ["testFarSimple", "testFarModern", "testFarClassic"] if set(SETS) & {"touch", "touchfar"} else [])):
+    env = dict(os.environ, TEST_RUNNER_BASE=base, TEST_RUNNER_OUT=out, TEST_RUNNER_WHO=who)
+    for big, tests in ((0, ["testKeyWays", "testKeys"]),) if keys else ((0, ["testSimpleList", "testFilm", "testMenu"] if "touch" in SETS else ["testFilm", "testMenu"] if "touchmore" in SETS else []), (1, ["testFarSimple", "testFarModern", "testFarClassic"] if set(SETS) & {"touch", "touchfar"} else [])):
         if not tests: continue
         urllib.request.urlopen(base + f"/_set?big={big}").read(); fresh(u); calm(240)
         for t in tests:
@@ -411,10 +396,10 @@ if set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "hls", "
     if "test" in SETS: failed += written(u, "-selfTest", "selftest.txt")
     addressed()
     for part in ("damaged", "downloads", "lighter", "following", "hls", "simple", "more", "others", "asked", "tape", "television", "anything"):
-        if part in SETS: failed += written(u, "-selfTest", "selftest.txt", "-testOnly", part, go=pictures(u, part))
+        if part in SETS: seed = str(int(time.time())); print("seed", seed); failed += written(u, "-selfTest", "selftest.txt", "-testOnly", part, "-seed", seed, go=pictures(u, part))
     if "tv" in SETS: failed += onTv(u)
-    if "keys" in SETS: failed += keys(u)
-    if "keys" in SETS: p = boot(pick("iPad Pro", "13-inch")); warm(p); fresh(p); failed += keys(p, "pad")
+    if "keys" in SETS: failed += touch(u, True)
+    if "keys" in SETS: p = boot(pick("iPad Pro", "13-inch")); warm(p); fresh(p); failed += touch(p, True, "pad-")
     if "away" in SETS: failed += away(u)
     if "closed" in SETS: failed += closed(u)
     if "update" in SETS: failed += update(u)
