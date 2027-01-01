@@ -17,3 +17,8 @@ done
 /dev/disk2s5   320Gi   205Gi    94Gi    69%    1.9M  985M    0%   /System/Volumes/Data
 calm after 0 s, load 21
 engine: riggy
+load 52 80 72 | 51.4 diagnosticd, 33.9 apsd, 33.8 mds, 31.0 diagnosticd, 27.5 backboardd, 22.8 SimMetalHost, 12.5 RiggyIPTV, 11.5 sysmond, 6.5 SimRenderServer, 6.1 launchd, 6.0   6.0 diskutil, 4.7 trustd, 3.1 Python, 2.2 coreaudiod
+ok    21 things in 0 minutes
+ok    the app always answers: the longest it didn't was 1 s (list, playlists, the player)
+done
+/dev/disk2s5   320Gi   205Gi    94Gi    69%    1.9M  986M    0%   /System/Volumes/Data
