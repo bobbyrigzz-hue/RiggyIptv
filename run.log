@@ -186,3 +186,26 @@ ok    the standard player: a channel (1.1 s, )
 GO
 FAIL  the standard player: a film (1.1 s), at 0 s of 900, clock +0 ms   [thrown 1 woken 1 pos 106 len 900023 playing true buffering true alt false engine idle error - ]
 GO
+ok    the films are in the app
+ok    classic box: the page has a place for the picture
+ok    classic box: a channel plays beside the list (0.9 s, clock +1502 ms)
+ok    classic box: and fills the screen (0.8 s, clock +1499 ms)
+ok    classic box: a channel is found by its number
+ok    classic box: a wrong number finds nothing
+ok    classic box: the choice is kept
+ok    simple list: the choice is kept
+ok    simple list: while nothing plays the lists have the whole page
+ok    simple list: a channel plays on top (0.9 s, clock +1996 ms)
+ok    simple list: from edge to edge ((0.0, 62.0, 440.0, 247.5))
+ok    simple list: it stays there while a category opens
+ok    simple list: the channels that were watched last (2), the one that's on first
+ok    simple list: and while films are looked through
+ok    simple list: and in the menu
+ok    simple list: it has gone on playing (0.9 s, clock +1500 ms)
+ok    simple list: it makes room for the keyboard
+ok    simple list: and is back when that has gone
+ok    simple list: it stays small while there's something to choose from
+ok    simple list: until something is chosen
+ok    simple list: and that plays there (0.9 s, clock +1990 ms)
+ok    simple list: the one from before (1.6 s, clock +1500 ms)
+ok    simple list: the second touch fills the screen
