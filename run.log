@@ -98,3 +98,26 @@ ok    the sound of MKV film: 6.0 s, 0 holes, at most 0.144, 2.24 % that isn't th
 ok    next film straight away starts (3.6 s, clock +1499 ms)
 ok    MKV film again (1.6 s, clock +1500 ms)
 ok    film length known (900023)
+ok    forward 30 (1.3 s, clock +1502 ms)
+ok    forward 30 landed (1687 → 33211)
+ok    back 10 (0.8 s, clock +1499 ms)
+ok    back 10 landed (33211 → 25340)
+ok    four quick skips (0.8 s, clock +1503 ms)
+ok    four quick skips landed (25340 → 147369)
+ok    drag to 80% (1.5 s, clock +1500 ms)
+ok    drag landed (721830)
+ok    drag near the end (1.4 s, clock +1499 ms)
+ok    drag back to the start (0.8 s, clock +2001 ms)
+ok    subtitles listed
+ok    subtitles show
+ok    the sound later than the picture (0.8 s, clock +2002 ms)
+ok    the sound is 400 ms later (0.40000000000000036)
+ok    only for this film
+ok    and sooner (0.8 s, clock +2000 ms)
+ok    250 ms sooner (-0.25)
+ok    for everything
+ok    the sound doesn't break
+ok    as it comes again (0.8 s, clock +1499 ms)
+ok    film on a connection that keeps dropping (1.3 s, clock +1501 ms)
+ok    still no error
+ok    the last seconds of a film (0.8 s, clock +1499 ms)
