@@ -898,7 +898,11 @@ enum SelfTest {
             check(h.seconds > real - 1 && holes && h.late < 0.3 && abs(far) < 1.6,
                   "a channel \(kind): \(String(format: "%.1f s went by in %.1f s, %.1f s of sound, %d holes, %.2f s too late", went, real, h.seconds, h.holes, h.late))")
         }
+        // (On the newer Macs the simulator's own decoder goes round for ever at a damaged picture and writes about it all the time: everything
+        // else is starved from then on. There `damaged` is a run of its own.)
+        #if !arch(arm64)
         await damaged(model, chans)
+        #endif
         // Loud and quiet evened out, while it plays and when it comes on again
         SoundTap.shared.listen(true, long: true)
         model.playChannel(chans[0], context: chans); await moving("a channel as loud as it's sent"); await sleep(4)

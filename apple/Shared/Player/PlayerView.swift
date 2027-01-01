@@ -7,17 +7,10 @@ import TVVLCKit
 import MobileVLCKit
 #endif
 
-/// The UIView VLC draws video into.
+/// Where the view is that VLC draws in.
 struct VideoSurface: UIViewRepresentable {
-    let player: VLCMediaPlayer
-
-    func makeUIView(context: Context) -> UIView {
-        let v = UIView()
-        v.backgroundColor = .black
-        player.drawable = v
-        return v
-    }
-
+    let view: UIView
+    func makeUIView(context: Context) -> UIView { view }
     func updateUIView(_ uiView: UIView, context: Context) {}
 }
 
@@ -319,14 +312,16 @@ struct PlayerView: View {
             Color.black.ignoresSafeArea(edges: out)
             #if os(iOS)
             VolumeHost().frame(width: 1, height: 1).allowsHitTesting(false)
-            // Both surfaces stay in place: VLC keeps its drawable, and picture in picture stays ready.
-            GeometryReader { g in
-                VideoSurface(player: c.vlc)
-                    .frame(width: g.size.width, height: g.size.height)
-                    .scaleEffect(vlcFillScale(g.size))
+            // (The surface of Apple's player stays in place, so that picture in picture stays ready.)
+            if let v = c.vlcView {
+                GeometryReader { g in
+                    VideoSurface(view: v)
+                        .frame(width: g.size.width, height: g.size.height)
+                        .scaleEffect(vlcFillScale(g.size))
+                }
+                .ignoresSafeArea(edges: out)
+                .clipped()
             }
-            .ignoresSafeArea(edges: out)
-            .clipped()
             AVSurface(player: c.av, pip: c.pip, fill: c.fill, away: away).ignoresSafeArea(edges: out).opacity(c.usingAV && !away ? 1 : 0).allowsHitTesting(false)
             if c.usingAlt {
                 if c.altKind == .riggy {
@@ -351,7 +346,7 @@ struct PlayerView: View {
                     .ignoresSafeArea().transition(.opacity)
             }
             #else
-            VideoSurface(player: c.vlc).ignoresSafeArea()
+            if let v = c.vlcView { VideoSurface(view: v).ignoresSafeArea() }
             #endif
 
             #if os(tvOS)
@@ -460,6 +455,11 @@ struct PlayerView: View {
         }
         .onDisappear {
             c.stop()
+            // (These hold on to this page, and with it to the player itself: neither would ever go away.)
+            c.onSleep = nil
+            #if os(iOS)
+            c.onFinished = nil
+            #endif
             setIdleTimer(disabled: false)
         }
         .onChange(of: scenePhase) { phase in

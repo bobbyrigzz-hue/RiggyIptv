@@ -26,7 +26,17 @@ struct TrackOption: Identifiable, Equatable {
 
 @MainActor
 final class PlayerController: ObservableObject {
-    let vlc = VLCMediaPlayer()
+    /// VLC, and the view that it draws in. It's only made when something is played with it: that takes a while, and nearly everything is
+    /// played by ours. (Whoever only wants to know or to stop something asks `vlcIfMade`.)
+    private var vlc: VLCMediaPlayer {
+        if let v = vlcIfMade { return v }
+        let v = VLCMediaPlayer(), place = UIView()
+        place.backgroundColor = .black
+        v.drawable = place; vlcIfMade = v; vlcView = place
+        return v
+    }
+    private var vlcIfMade: VLCMediaPlayer?
+    @Published private(set) var vlcView: UIView?
     let av = AVPlayer()
     let pip = PipState()
     /// The mpv engine (Settings → Player engine → mpv). iPhone and iPad only for now.
@@ -171,7 +181,7 @@ final class PlayerController: ObservableObject {
         self.model = model
         #if DEBUG && os(iOS)
         SelfTest.player = self
-        Living.born(self, vlc)
+        Living.born(self)
         #endif
         // Redraw the controls when picture in picture becomes available or starts.
         pipChanges = pip.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
@@ -284,7 +294,7 @@ final class PlayerController: ObservableObject {
     #endif
 
     private func stopEngines() {
-        vlc.stop()
+        vlcIfMade?.stop()
         if usingAlt { alt.stop() }
         av.pause()
         av.replaceCurrentItem(with: nil)
@@ -340,7 +350,7 @@ final class PlayerController: ObservableObject {
         hiddenAt = hiddenAt ?? Date()
         #endif
         if usingAlt { alt.pause(); alt.setBackgrounded(true); return }
-        if !usingAV && vlc.isPlaying { vlc.pause() }
+        if !usingAV, let vlc = vlcIfMade, vlc.isPlaying { vlc.pause() }
     }
 
     func enteredForeground() {
@@ -441,7 +451,7 @@ final class PlayerController: ObservableObject {
         if isLive { notice = current?.title }
     }
 
-    private var enginePlaying: Bool { usingAlt ? !alt.isPaused : usingAV ? av.timeControlStatus != .paused : vlc.isPlaying }
+    private var enginePlaying: Bool { usingAlt ? !alt.isPaused : usingAV ? av.timeControlStatus != .paused : vlcIfMade?.isPlaying ?? false }
 
     func togglePause() {
         #if os(iOS)
@@ -450,7 +460,7 @@ final class PlayerController: ObservableObject {
         if enginePlaying {
             userPaused = true
             if isLive { livePausedAt = nowMs() }
-            if usingAlt { alt.pause() } else if usingAV { av.pause() } else { vlc.pause() }
+            if usingAlt { alt.pause() } else if usingAV { av.pause() } else { vlcIfMade?.pause() }
             #if os(iOS)
             pip.invalidate()
             #endif
@@ -472,7 +482,7 @@ final class PlayerController: ObservableObject {
             // Without catch-up, a channel paused for a while starts again at what's on now.
             if isLive, let at = livePausedAt, nowMs() - at > 10_000 { livePausedAt = nil; load(); return }
             livePausedAt = nil
-            if usingAlt { alt.play() } else if usingAV { av.play() } else { vlc.play() }
+            if usingAlt { alt.play() } else if usingAV { av.play() } else { vlcIfMade?.play() }
             #if os(iOS)
             pip.invalidate()
             #endif
@@ -543,7 +553,7 @@ final class PlayerController: ObservableObject {
             guard let g = avAudioGroup, g.options.indices.contains(id), let it = av.currentItem else { return }
             it.select(g.options[id], in: g)
         } else {
-            vlc.currentAudioTrackIndex = Int32(id)
+            vlcIfMade?.currentAudioTrackIndex = Int32(id)
         }
         currentAudio = id
         // The next film begins in this language too.
@@ -582,7 +592,7 @@ final class PlayerController: ObservableObject {
             if id < 0 { it.select(nil, in: g) }
             else if g.options.indices.contains(id) { it.select(g.options[id], in: g) }
         } else {
-            vlc.currentVideoSubTitleIndex = Int32(id)
+            vlcIfMade?.currentVideoSubTitleIndex = Int32(id)
         }
         currentSubtitle = id
     }
@@ -595,7 +605,7 @@ final class PlayerController: ObservableObject {
             av.defaultRate = r
             if av.rate != 0 { av.rate = r }
         } else {
-            vlc.rate = r
+            vlcIfMade?.rate = r
         }
         notice = r == 1 ? "Normal speed" : "Speed \(r.formatted())×"
     }
@@ -715,7 +725,7 @@ final class PlayerController: ObservableObject {
     private func seekEngine(toMs ms: Int) {
         if usingAlt { alt.seek(toMs: ms); buffering = true }
         else if usingAV { av.seek(to: CMTime(value: CMTimeValue(ms), timescale: 1000)) }
-        else { vlc.time = VLCTime(int: Int32(ms)) }
+        else { vlcIfMade?.time = VLCTime(int: Int32(ms)) }
         #if os(iOS)
         pip.invalidate()
         #endif
@@ -929,7 +939,7 @@ final class PlayerController: ObservableObject {
     }
 
     private func playWithAlt(_ url: URL, item: PlayItem) {
-        vlc.stop()
+        vlcIfMade?.stop()
         if usingAV {
             av.pause()
             av.replaceCurrentItem(with: nil)
@@ -1058,7 +1068,7 @@ final class PlayerController: ObservableObject {
     }
 
     private func playWithAV(_ url: URL, item: PlayItem) {
-        vlc.stop()
+        vlcIfMade?.stop()
         if let o = avEndObserver { NotificationCenter.default.removeObserver(o); avEndObserver = nil }
         var options: [String: Any] = [:]
         if !url.isFileURL {
@@ -1104,7 +1114,7 @@ final class PlayerController: ObservableObject {
         } else if usingAV {
             attemptLog.append("\(kind) in Apple player: \(av.currentItem?.error?.localizedDescription ?? "no response")")
         } else {
-            attemptLog.append("\(kind) in VLC: \(vlc.state == .error ? "error" : "no response")")
+            attemptLog.append("\(kind) in VLC: \(vlcIfMade?.state == .error ? "error" : "no response")")
         }
     }
 
@@ -1165,6 +1175,7 @@ final class PlayerController: ObservableObject {
         tickCount += 1
         if usingAlt { tickAlt(); afterTick(); return }
         if usingAV { tickAV(); afterTick(); return }
+        guard let vlc = vlcIfMade else { return }
         switch vlc.state {
         case .error:
             if startedReported { reconnect() } else { tryNextCandidate() }
