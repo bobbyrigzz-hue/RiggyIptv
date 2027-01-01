@@ -12,3 +12,5 @@ load 47 118 97 | 49.1 backboardd, 43.4 SimMetalHost, 28.2 diagnosticd, 25.7 Rigg
       80: classic, a channel, then a download and its end, a favourite, a channel, then a download and its end, favourites
       120: small or large, a message, away, and back, turned
 load 39 100 92 | 44.3 RiggyIPTV, 28.2 backboardd, 26.7 SimMetalHost, 22.4 diagnosticd, 15.0 diagnosticd, 12.0 sysmond, 7.7 apsd, 5.4 SpringBoard, 4.8 SimRenderServer, 3.0 coreaudiod, 2.7 MediaRemoteUI, 2.3 trustd, 2.2 diskarbitrationd, 1.4 launchd
+      160: a channel, then a download and its end, modern, upright, a film, a channel, then a download and its end
+load 32 88 88 | 22.5 diagnosticd, 14.7 diagnosticd, 14.0 apsd, 12.9 backboardd, 12.0 SimMetalHost, 10.7 RiggyIPTV, 2.6 SimRenderServer, 1.8 trustd, 1.7 coreaudiod, 1.3 SpringBoard, 0.8 securityd, 0.7 secd, 0.6 symptomsd, 0.6 logd
