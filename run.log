@@ -24,3 +24,6 @@ load 29 62 77 | 38.0 diagnosticd, 24.5 backboardd, 24.1 diagnosticd, 20.4 axasse
 load 27 58 75 | 50.6 RiggyIPTV, 22.8 diagnosticd, 20.1 Python, 18.2 sysmond, 15.4 apsd, 14.3 diagnosticd, 2.5 coreaudiod, 1.6 photoanalysisd, 1.6 trustd, 1.5 securityd, 1.3 Python, 1.2 SimMetalHost, 1.2 cfprefsd, 0.9 symptomsd
       400: away with it, the connection check, away with it, a channel, small or large
 load 24 53 72 | 32.0 RiggyIPTV, 29.0 backboardd, 27.4 diagnosticd, 25.4 SimMetalHost, 21.1 pairedsyncd, 18.3 diagnosticd, 14.6 apsd, 11.3 provjobd1464050364, 11.1 sysmond, 8.7 SimRenderServer, 2.4 coreaudiod, 1.3 Python, 1.1 trustd, 1.0 securityd
+      440: turned, away, and back, a download, series
+load 27 49 69 | 31.0 diagnosticd, 23.9 backboardd, 18.9 diagnosticd, 16.8 SimMetalHost, 16.6 apsd, 15.0 RiggyIPTV, 9.5 sysmond, 8.5 SimRenderServer, 2.3 coreaudiod, 2.3 trustd, 1.0 securityd, 0.9 cfprefsd, 0.8 provjobd1464050364, 0.7 logd
+      480: a download, a message, home, typed “”, no downloads
