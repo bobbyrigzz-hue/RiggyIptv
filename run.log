@@ -16,3 +16,4 @@ load 57 69 56 | 43.2 diagnosticd, 30.6 apsd, 23.6 diagnosticd, 10.0 provjobd9519
       60: the list, another look, the list, a message, a channel, movies
 load 58 68 56 | 78.3 RiggyIPTV, 43.8 backboardd, 33.7 SimMetalHost, 31.6 diagnosticd, 23.4 SpringBoard, 13.3 SimRenderServer, 12.6 diagnosticd, 4.0 runningboardd, 3.3 apsd, 3.1 coreaudiod, 2.9 mediaremoted, 1.6 MediaRemoteUI, 1.0 SimMetalHost, 0.8 logd
       75: the list, live, a channel, guide, closed, favourites
+load 31 58 53 | 73.2 RiggyIPTV, 42.8 backboardd, 41.5 SimMetalHost, 21.1 diagnosticd, 14.9 diagnosticd, 12.6 sysmond, 12.4 SimRenderServer, 6.9 apsd, 5.9 provjobd951996216, 3.1 coreaudiod, 1.8 WiFiAgent, 1.6 SpringBoard, 1.2 trustd, 1.1 MediaRemoteUI
