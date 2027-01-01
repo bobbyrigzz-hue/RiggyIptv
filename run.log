@@ -6,3 +6,4 @@ of 361 programs 59 were sent away in 69 s
 ⚙️  Writing project...
 Created project at /tmp/touch/Touch.xcodeproj
 load 108 211 120 | 20.0 provjobd339281728, 16.0 diagnosticd, 10.8 apsd, 9.8 AuthenticationServicesAgent, 9.2 diagnosticd, 8.0 nbagent, 7.4 dasd, 3.7 Python, 3.2 WindowManager, 3.1 nsurlsessiond, 3.0 trustd, 2.9 diskimagesiod, 2.6 MessagesBlastDoorService, 2.4 spindump
+load 42 163 111 | 19.5 triald, 16.7 diagnosticd, 15.4 tipsd, 10.2 apsd, 9.6 diagnosticd, 3.5 bluetoothd, 2.6 trustd, 2.3 tccd, 2.3 syncdefaultsd, 2.2 Python, 1.6 networkserviceproxy, 1.4 TrialArchivingService, 1.1 filecoordinationd, 0.9 trustd
