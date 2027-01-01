@@ -2,3 +2,5 @@ iOS 26.5 ['ipad']
 iPad Pro 13-inch (M4)
 of 364 programs 59 were sent away in 84 s
 load 119 350 231 | 39.6 diagnosticd, 25.2 provjobd1774747267, 24.9 apsd, 19.2 diagnosticd, 2.0 trustd, 1.4 logd, 1.1 securityd, 0.9 RiggyIPTV, 0.8 identityservicesd, 0.8 mDNSResponder, 0.8 dataaccessd, 0.6 StatusKitAgent, 0.6 callservicesd, 0.6 coreidvd
+load 37 263 209 | 51.0 diagnosticd, 30.2 apsd, 24.7 diagnosticd, 2.6 provjobd1774747267, 2.4 trustd, 2.3 logd, 1.5 RiggyIPTV, 1.4 securityd, 1.2 identityservicesd, 1.0 dataaccessd, 0.8 StatusKitAgent, 0.7 cfprefsd, 0.7 symptomsd, 0.6   0.6 launchd_sim
+calm after 200 s, load 29
