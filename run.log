@@ -12,3 +12,7 @@ list-stage 19.1 s
 list-inside 7.0 s 
 list-movies 5.9 s 
 list-films 7.0 s 
+list-filmpage 10.5 s 
+list-filmbelow 22.8 s 
+list-look 7.3 s 
+list-looknone 7.6 s 
