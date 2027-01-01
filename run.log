@@ -15,3 +15,4 @@ load 53 91 76 | 81.8 RiggyIPTV, 52.7 backboardd, 38.9 SimMetalHost, 18.1 diagnos
       45: the menu, closed, the list, favourites, settings, the menu
 load 30 77 72 | 12.4 diagnosticd, 11.4 backboardd, 9.6 SimMetalHost, 8.5 provjobd249065042, 8.0 diagnosticd, 7.9 apsd, 3.7 RiggyIPTV, 2.5 SimRenderServer, 1.6 coreaudiod, 0.9 trustd, 0.4 securityd, 0.3 cfprefsd, 0.3 MediaRemoteUI, 0.3 iCloudNotificationAgent
       60: live, the list, favourites, live, closed, the menu
+load 28 66 68 | 53.0 diagnosticd, 30.7 diagnosticd, 29.6 apsd, 4.6 sysmond, 3.6 trustd, 2.2 securityd, 1.7 RiggyIPTV, 1.5 logd, 1.4 cfprefsd, 1.4 coreaudiod, 1.3   1.3 (xpcproxy), 1.3 symptomsd, 1.2 backboardd, 1.1 com.apple.CoreSimulator.Core
