@@ -24,3 +24,29 @@ pressed key code 125
 no picture of keys-phone-1-down
 pressed key code 49 
 no picture of keys-phone-2-space
+Traceback (most recent call last):
+  File "/Users/runner/work/RiggyIptv/RiggyIptv/apple/Tests/engine/run_ios.py", line 415, in <module>
+    if "keys" in SETS: failed += keys(u)
+                                 ~~~~^^^
+  File "/Users/runner/work/RiggyIptv/RiggyIptv/apple/Tests/engine/run_ios.py", line 207, in keys
+    press("1-down", "key code 125"); press("2-space", "key code 49"); press("3-again", "key code 49"); press("4-channels", 'keystroke "c"'); press("5-escape", "key code 53"); press("6-series", 'keystroke "5" using command down')
+                                                                      ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/runner/work/RiggyIptv/RiggyIptv/apple/Tests/engine/run_ios.py", line 202, in press
+    for w in what: print("pressed", w, tell(w), flush=True)
+                                       ~~~~^^^
+  File "/Users/runner/work/RiggyIptv/RiggyIptv/apple/Tests/engine/run_ios.py", line 190, in tell
+    r = subprocess.run(["osascript", "-e", 'tell application "Simulator" to activate', "-e", "delay 1", "-e", 'tell application "System Events" to ' + what], capture_output=True, text=True, timeout=90)
+  File "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 557, in run
+    stdout, stderr = process.communicate(input, timeout=timeout)
+                     ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 1221, in communicate
+    stdout, stderr = self._communicate(input, endtime, timeout)
+                     ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 2154, in _communicate
+    self._check_timeout(endtime, orig_timeout, stdout, stderr)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 1268, in _check_timeout
+    raise TimeoutExpired(
+    ...<2 lines>...
+            stderr=b''.join(stderr_seq) if stderr_seq else None)
+subprocess.TimeoutExpired: Command '['osascript', '-e', 'tell application "Simulator" to activate', '-e', 'delay 1', '-e', 'tell application "System Events" to key code 49']' timed out after 90 seconds
