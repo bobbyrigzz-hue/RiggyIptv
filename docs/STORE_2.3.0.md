@@ -11,7 +11,7 @@ part about "Your other iPhones and iPads" by then: that's the page the store's p
 • Tonight: what's coming up on your channels, with a reminder in one tap
 • Your playlists are offered on your other iPhones and iPads, and a film goes on there where you stopped
 • See how big a film, an episode or a season is before you download it. Programmes from catch-up can be downloaded too
-• Ask Siri: “Watch BBC One on Riggy”
+• Ask Siri: “Watch Sports 1 on Riggy”
 • Lock your phone and keep listening
 • 4K channels stay smooth after your phone was locked, and films go on at once from where you were
 
@@ -64,6 +64,9 @@ PRIVATE BY DESIGN, instead of what's there now:
 - After the phone was locked for a while a 4K channel is smooth again at once
 - A film goes on exactly where it was left, without its beginning being seen first
 - Round flags that are the same everywhere
+- The Simple list opens its pages at once. (On iOS 26 the app could stand still there for a while, now and then)
+- In the Modern look a swipe from the edge of the screen goes back
+- Just after midnight the TV guide says Today
 - Open-source software: what others made that's in the app, with their licences
 
 ## Promotional text

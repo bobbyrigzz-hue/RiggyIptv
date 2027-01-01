@@ -279,7 +279,7 @@ struct SettingsScreen: View {
     private var outside: some View {
         SettingGroup(title: "Siri and search") {
             Button { Knock.light(); if let u = URL(string: "shortcuts://") { UIApplication.shared.open(u) } } label: {
-                SettingRow(icon: "waveform", title: "Ask Siri", detail: "Say “Watch \(model.favouriteChannels.first.map { model.shownName($0) } ?? "BBC One") on Riggy”, or “Carry on watching on Riggy”. In the Shortcuts app you can put it on a button.") { Chevron() }
+                SettingRow(icon: "waveform", title: "Ask Siri", detail: "Say “Watch \(model.toldToSiri) on Riggy”, or “Carry on watching on Riggy”. In the Shortcuts app you can put it on a button.") { Chevron() }
             }
             .buttonStyle(RowPress())
             RowLine()

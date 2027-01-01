@@ -9,7 +9,7 @@ struct NewsSheet: View {
 
     private struct Item { var icon: String, title: String, text: String, go: (() -> Void)? = nil }
     private var items: [Item] {
-        let device = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone", name = model.favouriteChannels.first.map { model.shownName($0) } ?? "BBC One"
+        let device = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone", name = model.toldToSiri
         var all = [Item(icon: "airplayvideo", title: "It fills your TV", text: "Mirror your screen, and what you watch fills the TV. Your \(device) is the remote.", go: { model.tvHelp = true })]
         if model.lands != nil || model.manyLands != nil { all.append(Item(icon: "globe", title: "Only your countries", text: "Pick the ones you watch, and the lists get short.", go: { model.choosingLands = true })) }
         all.append(Item(icon: "speedometer", title: "Why does it stop?", text: "The app finds out whether it's your internet or your provider.", go: { model.checking = true }))

@@ -131,6 +131,11 @@ enum PhoneSearch {
     }
 }
 
+extension AppModel {
+    /// A channel for the example of what can be said to Siri: a favourite, or the last one that was watched.
+    var toldToSiri: String { (favouriteChannels.first ?? recentChannels.first).map { shownName($0) } ?? "Sports 1" }
+}
+
 /// Keeps Siri and the iPhone's search up to date with what somebody likes, and does what they ask for.
 struct Asked: ViewModifier {
     @EnvironmentObject var model: AppModel
