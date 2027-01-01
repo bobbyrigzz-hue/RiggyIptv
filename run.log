@@ -28,3 +28,4 @@ load 24 53 72 | 32.0 RiggyIPTV, 29.0 backboardd, 27.4 diagnosticd, 25.4 SimMetal
 load 27 49 69 | 31.0 diagnosticd, 23.9 backboardd, 18.9 diagnosticd, 16.8 SimMetalHost, 16.6 apsd, 15.0 RiggyIPTV, 9.5 sysmond, 8.5 SimRenderServer, 2.3 coreaudiod, 2.3 trustd, 1.0 securityd, 0.9 cfprefsd, 0.8 provjobd1464050364, 0.7 logd
       480: a download, a message, home, typed “”, no downloads
 load 42 49 69 | 36.1 backboardd, 26.9 SimMetalHost, 26.8 diagnosticd, 21.4 RiggyIPTV, 16.3 diagnosticd, 13.4 apsd, 9.1 SimRenderServer, 7.9 sysmond, 7.8 provjobd1464050364, 4.2 diskarbitrationd, 3.7 launchd, 2.2 coreaudiod, 2.1 storagekitd, 1.9   1.9 diskutil
+      520: a message, recent, a channel, then a download and its end, the connection check, away with it
