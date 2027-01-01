@@ -6,3 +6,4 @@ load 152 218 118 | 23.5 diagnosticd, 13.8 apsd, 13.8 diagnosticd, 13.7 mds, 5.1 
 load 44 163 107 | 44.3 triald, 32.7 trustd, 26.5 diagnosticd, 21.2 apsd, 19.7 trustd, 16.9 provjobd1464050364, 16.3 diagnosticd, 12.8 mds, 3.8 logd, 3.3 Python, 2.0 cloudd, 2.0 nsurlsessiond, 1.8 trustd, 1.6 securityd
 calm after 220 s, load 29
 engine: riggy
+load 41 134 101 | 75.6 RiggyIPTV, 20.2 diagnosticd, 12.9 diagnosticd, 11.5 apsd, 10.3 pairedsyncd, 10.0 helpd, 6.3 MobileCal, 5.9 modelmanagerd, 5.8 sysmond, 4.2 Spotlight, 2.5 MessagesActionExtension, 1.9 trustd, 1.9 coreaudiod, 1.5 STExtractionService.privileg
