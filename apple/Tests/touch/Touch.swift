@@ -147,6 +147,28 @@ final class Touch: XCTestCase {
         check(!app.buttons["Shrink the player"].exists && app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Resume'")).firstMatch.exists, "film: closed, and its page offers to resume")
     }
 
+    // MARK: back
+
+    private func swipe(from x: Double, _ y: Double = 0.55, to: Double = 0.95) {
+        app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: to, dy: y)), withVelocity: .fast, thenHoldForDuration: 0)
+        sleep(2)
+    }
+    /// As everywhere on the phone a swipe to the right goes back: from the edge of the glass, and from the edge of the page beside the menu.
+    func testBack() {
+        for (from, what) in [(0.0, "from the edge of the glass"), (0.19, "from the edge of the page"), (0.45, "from its middle")] {
+            start("modern", "movies")
+            guard check(button("Northbound").waitForExistence(timeout: 90), "back: the posters are there") else { continue }
+            button("Northbound").tap()
+            guard check(app.buttons["Play"].firstMatch.waitForExistence(timeout: 20), "back: a film's page") else { continue }
+            sleep(2); swipe(from: from); picture("back-film-\(Int(from * 100))")
+            check(!app.buttons["Play"].exists && button("Northbound").exists, "back: a swipe \(what) leaves a film's page")
+            start("modern", "schedule")
+            guard check(app.buttons["Watch"].firstMatch.waitForExistence(timeout: 90), "back: a channel's page") else { continue }
+            sleep(2); swipe(from: from); picture("back-channel-\(Int(from * 100))")
+            check(!app.buttons["Watch"].exists, "back: a swipe \(what) leaves a channel's page")
+        }
+    }
+
     // MARK: keys, as with a keyboard on an iPad
 
     private func key(_ k: String, _ with: XCUIElement.KeyModifierFlags = []) { app.typeKey(k, modifierFlags: with); sleep(2) }

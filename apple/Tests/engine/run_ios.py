@@ -344,7 +344,7 @@ def updated(u, ends):
     for n, x in (("kept-old", a), ("kept-new", b)): json.dump(x, open(os.path.join(out, f"{n}-{ends}.txt"), "w"), indent=1, sort_keys=True)
     diary(u)
     return bad + len(gone)
-def touch(u, keys=False, who=""):
+def touch(u, keys=(), who=""):
     """A finger on the glass, or keys on a keyboard, by Apple's own means (see Tests/touch)."""
     here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "touch"); d = "/tmp/touch"
     subprocess.run(["rm", "-rf", d]); subprocess.run(["cp", "-R", here, d], check=True)
@@ -357,7 +357,7 @@ def touch(u, keys=False, who=""):
     print(sh(gen, "generate", "--spec", d + "/project.yml").strip()[-200:], flush=True)
     f = os.path.join(out, "touch.txt"); failed = 0
     env = dict(os.environ, TEST_RUNNER_BASE=base, TEST_RUNNER_OUT=out, TEST_RUNNER_WHO=who)
-    for big, tests in ((0, ["testKeyWays", "testKeys"]),) if keys else ((0, ["testSimpleList", "testFilm", "testMenu"] if "touch" in SETS else ["testFilm", "testMenu"] if "touchmore" in SETS else []), (1, ["testFarSimple", "testFarModern", "testFarClassic"] if set(SETS) & {"touch", "touchfar"} else [])):
+    for big, tests in ((0, keys),) if keys else ((0, ["testSimpleList", "testFilm", "testMenu"] if "touch" in SETS else ["testFilm", "testMenu"] if "touchmore" in SETS else []), (1, ["testFarSimple", "testFarModern", "testFarClassic"] if set(SETS) & {"touch", "touchfar"} else [])):
         if not tests: continue
         urllib.request.urlopen(base + f"/_set?big={big}").read(); fresh(u); calm(240)
         for t in tests:
@@ -390,7 +390,7 @@ UPRIGHT = ["home", "home2", "tonight", "tonightcard", "live", "dock", "guide", "
 SIDEWAYS = ["home-wide", "dock-wide", "live-wide", "slow-wide", "guide-wide", "movies-wide", "movie-wide", "show-wide", "search-wide", "settings-wide", "filmplayer-wide", "details-wide", "lips-wide", "sending-wide", "checkup-wide", "checkupslow-wide"]
 LIST = ["home", "live", "dock", "insidedock", "stage", "inside", "movies", "films", "filmpage", "filmbelow", "look", "looknone", "lookchannels", "typing", "guide", "catchup", "favourites", "downloads", "search", "settings", "settings2", "playlists", "recordings", "mini", "stageerror", "player", "home-wide", "live-wide", "insidedock-wide", "films-wide", "player-wide"]
 failed = 0
-if set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "hls", "simple", "more", "others", "asked", "tape", "television", "anything", "anything2", "anything3", "lists", "lists2", "remote", "tv", "keys", "away", "closed", "update", "moved", "perf", "rows", "touch", "touchfar", "touchmore", "phone", "one", "two", "three", "wide", "box", "list", "films", "opening", "big", "small"}:
+if set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "hls", "simple", "more", "others", "asked", "tape", "television", "anything", "anything2", "anything3", "lists", "lists2", "remote", "tv", "keys", "back", "away", "closed", "update", "moved", "perf", "rows", "touch", "touchfar", "touchmore", "phone", "one", "two", "three", "wide", "box", "list", "films", "opening", "big", "small"}:
     # The tall screens on an ordinary phone, the rest on the largest.
     u = boot(newest("iPhone SE (3rd generation)", "iPhone 16e", "iPhone 17e") if "small" in SETS else newest("iPhone 17 Pro", "iPhone 16 Pro", "iPhone 17") if set(SETS) & {"phone", "one", "two", "three", "big", "list", "remote", "touch", "touchfar", "touchmore"} else newest("iPhone 17 Pro Max", "iPhone 16 Pro Max"))
     if "test" in SETS: failed += written(u, "-selfTest", "selftest.txt")
@@ -398,8 +398,9 @@ if set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "hls", "
     for part in ("damaged", "downloads", "lighter", "following", "hls", "simple", "more", "others", "asked", "tape", "television", "anything", "anything2", "anything3", "lists", "lists2"):
         if part in SETS: seed = str(int(time.time() * 1000)); print("seed", seed); failed += written(u, "-selfTest", "selftest.txt", "-testOnly", part.rstrip("23"), "-seed", seed, "-minutes", "12", go=pictures(u, part))
     if "tv" in SETS: failed += onTv(u)
-    if "keys" in SETS: failed += touch(u, True)
-    if "keys" in SETS: p = boot(pick("iPad Pro", "13-inch")); warm(p); fresh(p); failed += touch(p, True, "pad-")
+    if "keys" in SETS: failed += touch(u, ["testKeyWays", "testKeys"])
+    if "back" in SETS: failed += touch(u, ["testBack"])
+    if "keys" in SETS: p = boot(pick("iPad Pro", "13-inch")); warm(p); fresh(p); failed += touch(p, ["testKeyWays", "testKeys"], "pad-")
     if "away" in SETS: failed += away(u)
     if "closed" in SETS: failed += closed(u)
     if "update" in SETS: failed += update(u)
