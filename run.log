@@ -18,3 +18,5 @@ load 43 87 81 | 39.7 RiggyIPTV, 34.5 backboardd, 31.4 SimMetalHost, 30.0 diagnos
       240: a channel's page, a channel, then a download and its end, away, and back, a channel, then a download and its end
 load 25 75 77 | 49.5 SimMetalHost, 36.7 backboardd, 21.7 RiggyIPTV, 21.3 diagnosticd, 12.3 diagnosticd, 9.9 apsd, 8.7 sysmond, 8.4 mobileassetd, 6.8 SimRenderServer, 2.3 coreaudiod, 2.2 fseventsd, 2.1 Finder, 1.5 trustd, 1.2 Python
       280: series, upright, news, away with it, upright
+load 27 66 74 | 36.2 backboardd, 32.6 SimMetalHost, 23.7 diagnosticd, 19.8 RiggyIPTV, 13.9 diagnosticd, 13.9 provjobd2674413210, 11.2 sysmond, 11.1 apsd, 9.0 SimRenderServer, 4.3 mds, 2.6 MediaRemoteUI, 2.6 SpringBoard, 2.1 Runner.Worker, 2.1 coreaudiod
+      320: away with it, a message, series, settings, news
