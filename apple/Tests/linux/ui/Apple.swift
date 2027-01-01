@@ -980,7 +980,8 @@ public final class CSSearchableIndex: NSObject, @unchecked Sendable {
 
 public struct KeyEquivalent: ExpressibleByExtendedGraphemeClusterLiteral { public init(extendedGraphemeClusterLiteral c: Character) {}; public static let upArrow: KeyEquivalent = "a", downArrow: KeyEquivalent = "a", leftArrow: KeyEquivalent = "a", rightArrow: KeyEquivalent = "a", escape: KeyEquivalent = "a", space: KeyEquivalent = "a", `return`: KeyEquivalent = "a" }
 public struct EventModifiers: OptionSet { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }; public static let command = EventModifiers(rawValue: 1), shift = EventModifiers(rawValue: 2) }
-extension View { public func keyboardShortcut(_ k: KeyEquivalent, modifiers: EventModifiers = .command) -> some View { self }; public func onContinueUserActivity(_ t: String, perform: @escaping (NSUserActivity) -> Void) -> some View { self } }
+public struct KeyboardShortcut { public static let cancelAction = KeyboardShortcut(), defaultAction = KeyboardShortcut() }
+extension View { public func keyboardShortcut(_ k: KeyEquivalent, modifiers: EventModifiers = .command) -> some View { self }; public func keyboardShortcut(_ s: KeyboardShortcut) -> some View { self }; public func onContinueUserActivity(_ t: String, perform: @escaping (NSUserActivity) -> Void) -> some View { self } }
 public final class NSUserActivity: NSObject { public var userInfo: [AnyHashable: Any]? }
 
 // MetricKit

@@ -76,7 +76,7 @@ struct KeysProbe: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(held ? "held" : "nobody has the keys").font(.system(size: 22, weight: .bold))
-            ForEach(["a, seen", "b, clear", "d, without a size", "e, not to be touched", "g, not said", "h, UIKit's", "any, UIKit's"], id: \.self) { w in
+            ForEach(["a, seen", "b, clear", "d, without a size", "e, not to be touched", "g, not said", "h, UIKit's", "any, UIKit's", "esc, \(held ? "as cancel" : "by itself")"], id: \.self) { w in
                 Text("\(w): \(came[w.components(separatedBy: ",")[0]] ?? 0)").font(.system(size: 20)).monospacedDigit()
             }
             Button("a") { hit("a") }.keyboardShortcut("a", modifiers: [])
@@ -84,6 +84,7 @@ struct KeysProbe: View {
             ZStack { Button("d") { hit("d") }.keyboardShortcut("d", modifiers: []) }.frame(width: 0, height: 0).opacity(0)
             Button("e") { hit("e") }.keyboardShortcut("e", modifiers: []).allowsHitTesting(false)
             Button("g") { hit("g") }.keyboardShortcut("g", modifiers: []).accessibilityHidden(true)
+            if held { Button("esc") { hit("esc") }.keyboardShortcut(.cancelAction) } else { Button("esc") { hit("esc") }.keyboardShortcut(.escape, modifiers: []) }
             KeyCatcher(holds: held) { hit($0) }.frame(width: 30, height: 30)
         }
         .foregroundColor(.white).padding(40).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(Color.black.ignoresSafeArea())

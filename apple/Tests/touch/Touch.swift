@@ -158,7 +158,7 @@ final class Touch: XCTestCase {
         for page in ["keysfree", "keysheld"] {
             start("modern", page)
             guard check(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'a, seen'")).firstMatch.waitForExistence(timeout: 120), "keys: the page \(page)") else { continue }
-            sleep(2); for k in ["a", "b", "d", "e", "g", "h"] { key(k) }
+            sleep(2); for k in ["a", "b", "d", "e", "g", "h"] { key(k) }; key(.escape)
             note("      \(page): " + texts().joined(separator: " | ")); picture(page)
         }
     }
@@ -172,10 +172,12 @@ final class Touch: XCTestCase {
         key(.downArrow); sleep(6); _ = lit(pause); let second = texts(); picture("keys-next")
         check(first.contains { $0.hasPrefix("Wild Earth") } && !second.contains { $0.hasPrefix("Wild Earth") }, "keys: the arrow down, and the next channel is on (\(first.joined(separator: " | ")) -> \(second.joined(separator: " | ")))")
         key(.upArrow); sleep(6); _ = lit(pause); check(texts().contains { $0.hasPrefix("Wild Earth") }, "keys: the arrow up, and it's the one before")
+        key(.escape); sleep(1); check(app.buttons["Movies"].firstMatch.isHittable, "keys: escape makes the picture small"); picture("keys-small")
+        let large = app.descendants(matching: .any)["Open player"].firstMatch
+        if large.waitForExistence(timeout: 5) { large.tap(); sleep(3) }
         // (Those of its own category.)
         key("c"); check(button("Cosmos Docs").waitForExistence(timeout: 10), "keys: C opens the channels"); picture("keys-channels")
         key(.escape); sleep(1); check(!button("Cosmos Docs").exists && !app.buttons["Movies"].isHittable, "keys: escape closes them")
-        key(.escape); sleep(1); check(app.buttons["Movies"].firstMatch.isHittable, "keys: and then makes the picture small"); picture("keys-small")
         for (k, title) in [("5", "Series"), ("3", "TV Guide"), ("f", "Search"), (",", "Settings")] { key(k, .command); check(app.staticTexts[title].waitForExistence(timeout: 10), "keys: command \(k) opens \(title)") }
         picture("keys-settings")
         start("modern", "filmplayer")
