@@ -8,3 +8,14 @@ Created project at /tmp/touch/Touch.xcodeproj
 load 108 211 120 | 20.0 provjobd339281728, 16.0 diagnosticd, 10.8 apsd, 9.8 AuthenticationServicesAgent, 9.2 diagnosticd, 8.0 nbagent, 7.4 dasd, 3.7 Python, 3.2 WindowManager, 3.1 nsurlsessiond, 3.0 trustd, 2.9 diskimagesiod, 2.6 MessagesBlastDoorService, 2.4 spindump
 load 42 163 111 | 19.5 triald, 16.7 diagnosticd, 15.4 tipsd, 10.2 apsd, 9.6 diagnosticd, 3.5 bluetoothd, 2.6 trustd, 2.3 tccd, 2.3 syncdefaultsd, 2.2 Python, 1.6 networkserviceproxy, 1.4 TrialArchivingService, 1.1 filecoordinationd, 0.9 trustd
 calm after 215 s, load 28
+ok    simple list: the categories are there
+ok    simple list: a touch opens a category
+ok    simple list: a touch on a channel plays it
+ok    simple list: the three dots open a menu
+ok    simple list: and what's chosen there is done
+ok    simple list: a channel that's held has the same menu
+ok    simple list: from there to what's on
+ok    simple list: and back
+ok    simple list: a second touch fills the screen
+ok    simple list: a swipe from the edge goes back
+ok    simple list: what's typed finds categories and channels
