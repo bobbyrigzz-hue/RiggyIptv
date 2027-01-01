@@ -14,3 +14,5 @@ ok    149 things in 3 minutes
 ok    the app always answers: the longest it didn't was 1 s (list, live, the player)
 done
 /dev/disk2s5   320Gi   205Gi    93Gi    69%    1.9M  978M    0%   /System/Volumes/Data
+calm after 10 s, load 28
+failed: 0
