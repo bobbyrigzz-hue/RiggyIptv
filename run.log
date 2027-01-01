@@ -7,3 +7,5 @@ load 42 133 83 | 18.7 provjobd249065042, 9.4 diagnosticd, 7.4 dasd, 6.5 apsd, 6.
 calm after 215 s, load 28
 engine: riggy
 load 53 114 80 | 72.1 RiggyIPTV, 45.2 backboardd, 39.2 SimMetalHost, 33.5 diagnosticd, 22.0 diagnosticd, 15.4 apsd, 14.1 SimRenderServer, 6.8 SpringBoard, 6.0 dasd, 2.8 MediaRemoteUI, 2.2 coreaudiod, 1.9 trustd, 1.6 provjobd249065042, 1.2 securityd
+load 35 102 77 | 56.0 RiggyIPTV, 23.5 backboardd, 22.1 SimMetalHost, 12.1 diagnosticd, 10.5 sysmond, 6.7 apsd, 4.0 diagnosticd, 3.5 SimRenderServer, 2.0 coreaudiod, 1.4 Python, 1.2   1.2 ps, 0.7 SpringBoard, 0.6 trustd, 0.5 logd
+      15: the list, the menu, the menu, movies, settings, live
