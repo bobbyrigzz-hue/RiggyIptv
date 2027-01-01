@@ -13,3 +13,17 @@ ok    film: the posters are there
 ok    film: a touch opens its page
 ok    film: it plays (5 s, 10 s of 900)
 ok    film: there's a button to pause
+ok    film: it stands still (15, 15)
+ok    film: there's a button to skip
+ok    film: three touches skip three times 30 s (15 to 105)
+ok    film: there's a button back
+ok    film: and back 10 s (105 to 95)
+ok    film: dragged to six tenths of it (559 of 900)
+ok    film: a touch at three tenths goes there (261)
+ok    film: and it goes on (261, 269)
+ok    film: there's a button to make it small
+ok    film: small, and its page is there
+ok    film: the small one can be touched
+ok    film: and is large again
+ok    film: there's a button to close it
+ok    film: closed, and its page offers to resume
