@@ -6,3 +6,230 @@ load 151 177 91 | 28.7 diagnosticd, 16.9 diagnosticd, 16.7 apsd, 14.5 trustd, 8.
 load 42 134 83 | 76.3 com.apple.WebKit.WebContent, 24.7 diagnosticd, 16.9 apsd, 15.3 diagnosticd, 8.4 nsattributedstringagent, 4.6 com.apple.WebKit.Networking, 1.8 Python, 1.6 trustd, 1.3 lsd, 1.0 securityd, 0.9 helpd, 0.8 launchd, 0.8 com.apple.accessibility.medi, 0.5 remindd
 calm after 215 s, load 30
 engine: riggy
+FAIL  the app stopped
+    ng: 0x104e6ff30> { string cache = 0x0, length = 3, contents = "500" }
+    
+    => <string: 0x104e6f0f0> { string cache = 0x0, length = 186, contents = "/Users/runner/Library/Developer/CoreSimulator/Devices/8A036582-B043-4146-B23C-6767DE17E03B/data/Containers/Bundle/Application/2BDCACC3-4C41-4573-B408-AD7DE19BE6AD/RiggyIPTV.app/RiggyIPTV" }
+    
+    01:22:00.244 Df runningboardd[1970:b33a] [com.apple.runningboard:ttl] Assertion 1970-1967-1439 (target:[app<com.riggyiptv.app((null))>:14426]) will be created as inactive as originator process has not exited
+    01:22:00.315 Df SpringBoard[1967:2664] [com.apple.SpringBoard:AppSwitcher] [Main (EmbeddedDisplay)] dispatch event:
+    onSwitcherModifierEvent: 0x120e8bd40; type: MainTransition; transitionID: CCC547AA-7570-4A6E-8190-0F0301DC59B5; phase: Prepare; animated: YES; fromAppLayout: 0x0; toAppLayout: <SBAppLayout: 0x105bd5900; primary: com.riggyiptv.app:default; environment: main>; fromEnvironmentMode: home-screen; toEnvironmentMode: application; fromSpaceConfiguration: undefined; toSpaceConfiguration: full; pendingTermination: {
+    gPIPLayoutRole: undefined; previousDesktopItems: {(
+    
+    01:22:00.895 Df SpringBoard[1967:2664] [com.apple.SpringBoard:AppSwitcher] [Main (EmbeddedDisplay)] dispatch event:
+    onSwitcherModifierEvent: 0x120e8bd40; type: MainTransition; transitionID: CCC547AA-7570-4A6E-8190-0F0301DC59B5; phase: Animate; animated: YES; fromAppLayout: 0x0; toAppLayout: <SBAppLayout: 0x105bd5900; primary: com.riggyiptv.app:default; environment: main>; fromEnvironmentMode: home-screen; toEnvironmentMode: application; fromSpaceConfiguration: undefined; toSpaceConfiguration: full; pendingTermination: {
+    gPIPLayoutRole: undefined; previousDesktopItems: {(
+    
+    01:22:01.737 Df SpringBoard[1967:7992] [com.apple.FrontBoard:ProcessScene] [0x11d334cc0:(FBSceneManager):sceneID:com.riggyiptv.app-default] Sending scene action [Logical Activate][0x7d14] to process 0x104e4ed00 (watchdog: 598.47s)
+    01:22:01.808 Df SpringBoard[1967:2664] [com.apple.SpringBoard:AppSwitcher] [Main (EmbeddedDisplay)] dispatch event:
+    onSwitcherModifierEvent: 0x120edc540; type: MainTransition; transitionID: CCC547AA-7570-4A6E-8190-0F0301DC59B5; phase: Complete; animated: YES; fromAppLayout: 0x0; toAppLayout: <SBAppLayout: 0x105bd5900; primary: com.riggyiptv.app:default; environment: main>; fromEnvironmentMode: home-screen; toEnvironmentMode: application; fromSpaceConfiguration: undefined; toSpaceConfiguration: full; pendingTermination: 
+    gPIPLayoutRole: undefined; previousDesktopItems: {(
+    
+    01:22:29.729 Df SpringBoard[1967:b33b] [com.apple.FrontBoard:Process] [app<com.riggyiptv.app>:14426] Now flagged as pending exit for reason: workspace client connection invalidated
+    01:22:29.901 Df runningboardd[1970:b0cd] [com.apple.runningboard:ttl] [app<com.riggyiptv.app((null))>:14426] termination reported by launchd (2, 6, 6)
+    01:22:29.904 Df runningboardd[1970:b0cd] [com.apple.runningboard:process] Removing assertions for terminated process: [app<com.riggyiptv.app((null))>:14426]
+    01:22:29.909 Df runningboardd[1970:bc60] [com.apple.runningboard:process] Notifying connection [osservice<com.apple.SpringBoard>:1967] that process [app<com.riggyiptv.app((null))>:14426] exited with context <RBSProcessExitContext| specific, status:<RBSProcessExitStatus| domain:signal(2) code:SIGABRT(6)>>
+    01:22:29.915 Df SpringBoard[1967:b30c] [com.apple.FrontBoard:Process] [app<com.riggyiptv.app>:14426] Process exited: <RBSProcessExitContext| specific, status:<RBSProcessExitStatus| domain:signal(2) code:SIGABRT(6)>>.
+    01:22:29.923 Df SpringBoard[1967:2664] [com.apple.SpringBoard:Workspace] Process exited: <FBApplicationProcess: 0x104e4ed00; app<com.riggyiptv.app>:14426(v7339)> -> <RBSProcessExitContext| specific, status:<RBSProcessExitStatus| domain:signal(2) code:SIGABRT(6)>>
+    
+    Timestamp               Ty Process[PID:TID]
+    2027-01-01 01:22:02.427 E  RiggyIPTV[14426:b337] [com.apple.UIKit:LayoutLoop] Layout feedback loop debugging enabled via -UIViewLayoutFeedbackLoopDebuggingThreshold launch argument with a threshold of 500
+    2027-01-01 01:22:11.808 E  RiggyIPTV[14426:b337] [com.apple.UIKit:LayoutLoop] About to send -setNeedsLayout to layer for <_TtGC7SwiftUI14_UIHostingViewGVS_15ModifiedContentVS_7AnyViewVS_12RootModifier__: 0x109dc4000; f={{0, 0}, {440, 956}} > 
+    (
+    	0   UIKitCore                           0x0000000186aedfa0 -[_UIViewLayoutFeedbackLoopDebugger _recordSetNeedsLayoutToLayerOfView:] + 612
+    	1   UIKitCore                           0x0000000186a9fe70 -[UIView(Hierarchy) setNeedsLayout] + 108
+    	2   UIKitCore                           0x00000001853d5c60 block_destroy_helper.37 + 5472
+    	3   UIKitCore                           0x00000001853d5a38 block_destroy_helper.37 + 4920
+    	4   SwiftUI                             0x00000001d2953b18 $s7SwiftUI14_UIHostingViewC13requestUpdate5afterySd_tF + 44
+    	5   SwiftUICore                         0x00000001d43bf140 $s7SwiftUI25ViewGraphRootValueUpdaterPAAE14graphDidChangeyyF + 92
+    	6   SwiftUICore                         0x00000001d3f344e8 $s7SwiftUI9GraphHostC17graphInvalidation4fromySo11AGAttributeaSg_tF + 288
+    	7   SwiftUICore                         0x00000001d3f35eb8 $s7SwiftUI9GraphHostC4dataA2C4DataV_tcfcySo11AGAttributeacfU0_ + 68
+    	8   AttributeGraph                      0x00000001c42cfa9c _ZN2AG5Graph7Context17call_invalidationENS_11AttributeIDE + 132
+    	9   AttributeGraph                      0x00000001c42cab58 _ZN2AG5Graph15propagate_dirtyENS_11AttributeIDE + 696
+    	10  AttributeGraph                      0x00000001c42d3158 _ZN2AG5Graph9value_setENS_4data3ptrINS_4NodeEEEPK15AGSwiftMetadataPKv + 160
+    	11  SwiftUICore                         0x00000001d43e3120 $s14AttributeGraph0A0V8setValueySbxFSbSPyxGXEfU_TA + 36
+    	12  SwiftUICore                         0x00000001d3a7a600 $ss17withUnsafePointer2to_q0_xz_q0_SPyxGq_YKXEtq_YKs5ErrorR_Ri_zRi_0_r1_lF + 72
+    	13  SwiftUICore                         0x00000001d43c4674 $s7SwiftUI9ViewGraphC07setRootC0yyxAA0C0RzlF + 80
+    	14  SwiftUI                             0x00000001d2735dc8 $s7SwiftUI14_UIHostingViewC07setRootD0_11transactionyx_AA11TransactionVtFyycfU_AA03AnyD0V_Tg5 + 192
+    	15  SwiftUICore                         0x00000001d3f390e4 $s7SwiftUI19CustomGraphMutationVAA0dE0A2aDP5applyyyFTW + 20
+    	16  SwiftUICore                         0x00000001d3f38828 $s7SwiftUI9GraphHostC17flushTransactionsyyFyycAA16AsyncTransaction33_F9F204BD2F8DB167A76F17F3FB1B3335LLVYbcfu_yycfu0_Tm + 336
+    	17  SwiftUICore                         0x00000001d3f4c994 $s7SwiftUI9GraphHostC14runTransaction_2do2idyAA0F0VSg_yyXEs6UInt32VSgtF03$s7a3UI9cD97C17flushTransactionsyyFyycAA16AsyncTransaction33_F9F204BD2F8DB167A76F17F3FB1B3335LLVYbcfu_yycfu0_AA0pF001_rstuvwxyZ5B3335LLVTf1ncnn_nTf4nnng_nTm + 164
+    	18  SwiftUICore                         0x00000001d3f322dc $s7SwiftUI9GraphHostC17flushTransactionsyyF + 176
+    	19  SwiftUICore                         0x00000001d43bfa08 $s7SwiftUI25ViewGraphRootValueUpdaterPAAE6render8interval17updateDisplayList15targetTimestampySd_SbAA4TimeVSgtFyyXEfU_ + 272
+    	20  SwiftUICore                         0x00000001d43be2c0 $s7SwiftUI25ViewGraphRootValueUpdaterPAAE6render8interval17updateDisplayList15targetTimestampySd_SbAA4TimeVSgtF + 460
+    	21  UIKitCore                           0x00000001853d5250 block_destroy_helper.37 + 2896
+    	22  SwiftUI                             0x00000001d3474a8c $s7SwiftUI14_UIHostingViewC14layoutSubviewsyyF + 80
+    	23  SwiftUI                             0x00000001d3474ac0 $s7SwiftUI14_UIHostingViewC14layoutSubviewsyyFTo + 32
+    	24  UIKitCore                           0x000000018564dd74 block_destroy_helper.13 + 9888
+    	25  UIKitCore                           0x000000018564e11c block_destroy_helper.13 + 10824
+    	26  UIKitCore                           0x0000000186ab0548 -[UIView(CALayerDelegate) layoutSublayersOfLayer:] + 2648
+    	27  QuartzCore                          0x000000018cfa7548 _ZN2CA5Layer15perform_update_EPS0_P7CALayerjNS_17LayerUpdateReasonEPNS_11TransactionE + 456
+    	28  QuartzCore                          0x000000018cfa6d94 _ZN2CA5Layer17update_if_needed_EPNS_11TransactionENS_17LayerUpdateReasonE + 600
+    	29  QuartzCore                          0x000000018cfb2978 _ZN2CA5Layer28layout_and_display_if_neededEPNS_11TransactionE + 156
+    	30  QuartzCore                          0x000000018cecacc8 _ZN2CA7Context18commit_transactionEPNS_11TransactionEdPd + 560
+    	31  QuartzCore                          0x000000018cef88f0 _ZN2CA11Transaction6commitEv + 632
+    	32  QuartzCore                          0x000000018cefa1a4 _ZN2CA11Transaction25flush_as_runloop_observerEb + 68
+    	33  UIKitCore                           0x00000001864a3b50 _UIApplicationFlushCATransaction + 48
+    	34  UIKitCore                           0x00000001863b5c0c __setupUpdateSequence_block_invoke_2 + 372
+    	35  UIKitCore                           0x000000018590339c _UIUpdateSequenceRunNext + 120
+    	36  UIKitCore                           0x00000001863b6064 schedulerStepScheduledMainSectionContinue + 56
+    	37  UpdateCycle                         0x00000002343d22c0 _ZN2UC10DriverCore18continueProcessingEv + 80
+    	38  CoreFoundation                      0x0000000180422f5c __CFRUNLOOP_IS_CALLING_OUT_TO_A_SOURCE0_PERFORM_FUNCTION__ + 24
+    	39  CoreFoundation                      0x0000000180422ea4 __CFRunLoopDoSource0 + 168
+    	40  CoreFoundation                      0x0000000180422634 __CFRunLoopDoSources0 + 220
+    	41  CoreFoundation                      0x0000000180421808 __CFRunLoopRun + 760
+    	42  CoreFoundation                      0x000000018041c904 _CFRunLoopRunSpecificWithOptions + 496
+    	43  GraphicsServices                    0x00000001933599c0 GSEventRunModal + 116
+    	44  UIKitCore                           0x00000001864a54cc -[UIApplication _run] + 776
+    	45  UIKitCore                           0x0000000186b9f910 UIApplicationMain + 120
+    	46  SwiftUI                             0x00000001d2ecdfa4 $s7SwiftUI17KitRendererCommon33_ACC2C5639A7D76F611E170E831FCA491LLys5NeverOyXlXpFAESpySpys4Int8VGSgGXEfU_ + 164
+    	47  SwiftUI                             0x00000001d2ecdd18 $s7SwiftUI6runAppys5NeverOxAA0D0RzlF + 180
+    	48  SwiftUI                             0x00000001d2c5f094 $s7SwiftUI3AppPAAE4mainyyFZ + 148
+    	49  RiggyIPTV                           0x0000000104da9380 main + 64
+    	50  dyld                                0x0000000108cd70e4 start_sim + 20
+    	51  ???                                 0x0000000108a504e4 0x0 + 4439999716
+    )
+    2027-01-01 01:22:11.824 E  RiggyIPTV[14426:b337] [com.apple.UIKit:LayoutLoop] About to send -setNeedsLayout to layer for <_TtGC7SwiftUI14_UIHostingViewGVS_15ModifiedContentVS_7AnyViewVS_12RootModifier__: 0x109dc4000; f={{0, 0}, {440, 956}} > 
+    (
+    	0   UIKitCore                           0x0000000186aedfa0 -[_UIViewLayoutFeedbackLoopDebugger _recordSetNeedsLayoutToLayerOfView:] + 612
+    	1   UIKitCore                           0x0000000186a9fe70 -[UIView(Hierarchy) setNeedsLayout] + 108
+    	2   UIKitCore                           0x00000001853d5c60 block_destroy_helper.37 + 5472
+    	3   UIKitCore                           0x00000001853d5a38 block_destroy_helper.37 + 4920
+    	4   SwiftUI                             0x00000001d2953b18 $s7SwiftUI14_UIHostingViewC13requestUpdate5afterySd_tF + 44
+    	5   SwiftUICore                         0x00000001d43bf140 $s7SwiftUI25ViewGraphRootValueUpdaterPAAE14graphDidChangeyyF + 92
+    	6   SwiftUICore                         0x00000001d3f344e8 $s7SwiftUI9GraphHostC17graphInvalidation4fromySo11AGAttributeaSg_tF + 288
+    	7   SwiftUICore                         0x00000001d43cadc4 $s7SwiftUI9ViewGraphC13updateOutputs33_7D9EDEF832940A362646A6E979F296C8LL5asyncySb_tF0E0L_yyFTf0snnss_n + 400
+    	8   SwiftUICore                         0x00000001d43c5bec $s7SwiftUI9ViewGraphC13updateOutputs2atyAA4TimeV_tF + 456
+    	9   SwiftUICore                         0x00000001d43bfbc0 $s7SwiftUI25ViewGraphRootValueUpdaterPAAE6render8interval17updateDisplayList15targetTimestampySd_SbAA4TimeVSgtFyyXEfU_ + 712
+    	10  SwiftUICore                         0x00000001d43be2c0 $s7SwiftUI25ViewGraphRootValueUpdaterPAAE6render8interval17updateDisplayList15targetTimestampySd_SbAA4TimeVSgtF + 460
+    	11  UIKitCore                           0x00000001853d5250 block_destroy_helper.37 + 2896
+    	12  SwiftUI                             0x00000001d3474a8c $s7SwiftUI14_UIHostingViewC14layoutSubviewsyyF + 80
+    	13  SwiftUI                             0x00000001d3474ac0 $s7SwiftUI14_UIHostingViewC14layoutSubviewsyyFTo + 32
+    	14  UIKitCore                           0x000000018564dd74 block_destroy_helper.13 + 9888
+    	15  UIKitCore                           0x000000018564e11c block_destroy_helper.13 + 10824
+    	16  UIKitCore                           0x0000000186ab0548 -[UIView(CALayerDelegate) layoutSublayersOfLayer:] + 2648
+    	17  QuartzCore                          0x000000018cfa7548 _ZN2CA5Layer15perform_update_EPS0_P7CALayerjNS_17LayerUpdateReasonEPNS_11TransactionE + 456
+    	18  QuartzCore                          0x000000018cfa6d94 _ZN2CA5Layer17update_if_needed_EPNS_11TransactionENS_17LayerUpdateReasonE + 600
+    	19  QuartzCore                          0x000000018cfb2978 _ZN2CA5Layer28layout_and_display_if_neededEPNS_11TransactionE + 156
+    	20  QuartzCore                          0x000000018cecacc8 _ZN2CA7Context18commit_transactionEPNS_11TransactionEdPd + 560
+    	21  QuartzCore                          0x000000018cef88f0 _ZN2CA11Transaction6commitEv + 632
+    	22  QuartzCore                          0x000000018cefa1a4 _ZN2CA11Transaction25flush_as_runloop_observerEb + 68
+    	23  UIKitCore                           0x00000001864a3b50 _UIApplicationFlushCATransaction + 48
+    	24  UIKitCore                           0x00000001863b5c0c __setupUpdateSequence_block_invoke_2 + 372
+    	25  UIKitCore                           0x000000018590339c _UIUpdateSequenceRunNext + 120
+    	26  UIKitCore                           0x00000001863b6064 schedulerStepScheduledMainSectionContinue + 56
+    	27  UpdateCycle                         0x00000002343d22c0 _ZN2UC10DriverCore18continueProcessingEv + 80
+    	28  CoreFoundation                      0x0000000180422f5c __CFRUNLOOP_IS_CALLING_OUT_TO_A_SOURCE0_PERFORM_FUNCTION__ + 24
+    	29  CoreFoundation                      0x0000000180422ea4 __CFRunLoopDoSource0 + 168
+    	30  CoreFoundation                      0x0000000180422634 __CFRunLoopDoSources0 + 220
+    	31  CoreFoundation                      0x0000000180421808 __CFRunLoopRun + 760
+    	32  CoreFoundation                      0x000000018041c904 _CFRunLoopRunSpecificWithOptions + 496
+    	33  GraphicsServices                    0x00000001933599c0 GSEventRunModal + 116
+    	34  UIKitCore                           0x00000001864a54cc -[UIApplication _run] + 776
+    	35  UIKitCore                           0x0000000186b9f910 UIApplicationMain + 120
+    	36  SwiftUI                             0x00000001d2ecdfa4 $s7SwiftUI17KitRendererCommon33_ACC2C5639A7D76F611E170E831FCA491LLys5NeverOyXlXpFAESpySpys4Int8VGSgGXEfU_ + 164
+    	37  SwiftUI                             0x00000001d2ecdd18 $s7SwiftUI6runAppys5NeverOxAA0D0RzlF + 180
+    	38  SwiftUI                             0x00000001d2c5f094 $s7SwiftUI3AppPAAE4mainyyFZ + 148
+    	39  RiggyIPTV                           0x0000000104da9380 main + 64
+    	40  dyld                                0x0000000108cd70e4 start_sim + 20
+    	41  ???                                 0x0000000108a504e4 0x0 + 4439999716
+    )
+    2027-01-01 01:22:11.830 E  RiggyIPTV[14426:b337] [com.apple.UIKit:LayoutLoop] About to send -layoutSubviews to <_TtGC7SwiftUI14_UIHostingViewGVS_15ModifiedContentVS_7AnyViewVS_12RootModifier__: 0x109dc4000; f={{0, 0}, {440, 956}} >. 
+    (
+    	0   UIKitCore                           0x0000000186aed7b4 -[_UIViewLayoutFeedbackLoopDebugger willSendLayoutSubviewsToView:] + 736
+    	1   UIKitCore                           0x0000000186ab045c -[UIView(CALayerDelegate) layoutSublayersOfLayer:] + 2412
+    	2   QuartzCore                          0x000000018cfa7548 _ZN2CA5Layer15perform_update_EPS0_P7CALayerjNS_17LayerUpdateReasonEPNS_11TransactionE + 456
+    	3   QuartzCore                          0x000000018cfa6d94 _ZN2CA5Layer17update_if_needed_EPNS_11TransactionENS_17LayerUpdateReasonE + 600
+    	4   QuartzCore                          0x000000018cfb2978 _ZN2CA5Layer28layout_and_display_if_neededEPNS_11TransactionE + 156
+    	5   QuartzCore                          0x000000018cecacc8 _ZN2CA7Context18commit_transactionEPNS_11TransactionEdPd + 560
+    	6   QuartzCore                          0x000000018cef88f0 _ZN2CA11Transaction6commitEv + 632
+    	7   QuartzCore                          0x000000018cefa1a4 _ZN2CA11Transaction25flush_as_runloop_observerEb + 68
+    	8   UIKitCore                           0x00000001864a3b50 _UIApplicationFlushCATransaction + 48
+    	9   UIKitCore                           0x00000001863b5c0c __setupUpdateSequence_block_invoke_2 + 372
+    	10  UIKitCore                           0x000000018590339c _UIUpdateSequenceRunNext + 120
+    	11  UIKitCore                           0x00000001863b6064 schedulerStepScheduledMainSectionContinue + 56
+    	12  UpdateCycle                         0x00000002343d22c0 _ZN2UC10DriverCore18continueProcessingEv + 80
+    	13  CoreFoundation                      0x0000000180422f5c __CFRUNLOOP_IS_CALLING_OUT_TO_A_SOURCE0_PERFORM_FUNCTION__ + 24
+    	14  CoreFoundation                      0x0000000180422ea4 __CFRunLoopDoSource0 + 168
+    	15  CoreFoundation                      0x0000000180422634 __CFRunLoopDoSources0 + 220
+    	16  CoreFoundation                      0x0000000180421808 __CFRunLoopRun + 760
+    	17  CoreFoundation                      0x000000018041c904 _CFRunLoopRunSpecificWithOptions + 496
+    	18  GraphicsServices                    0x00000001933599c0 GSEventRunModal + 116
+    	19  UIKitCore                           0x00000001864a54cc -[UIApplication _run] + 776
+    	20  UIKitCore                           0x0000000186b9f910 UIApplicationMain + 120
+    	21  SwiftUI                             0x00000001d2ecdfa4 $s7SwiftUI17KitRendererCommon33_ACC2C5639A7D76F611E170E831FCA491LLys5NeverOyXlXpFAESpySpys4Int8VGSgGXEfU_ + 164
+    	22  SwiftUI                             0x00000001d2ecdd18 $s7SwiftUI6runAppys5NeverOxAA0D0RzlF + 180
+    	23  SwiftUI                             0x00000001d2c5f094 $s7SwiftUI3AppPAAE4mainyyFZ + 148
+    	24  RiggyIPTV                           0x0000000104da9380 main + 64
+    	25  dyld                                0x0000000108cd70e4 start_sim + 20
+    	26  ???                                 0x0000000108a504e4 0x0 + 4439999716
+    )
+    2027-01-01 01:22:11.849 E  RiggyIPTV[14426:b337] [com.apple.UIKit:LayoutLoop] >>>UPSTREAM LAYOUT DIRTYING<<< About to send -setNeedsLayout to layer for <_TtGC7SwiftUI14_UIHostingViewGVS_15ModifiedContentVS_7AnyViewVS_12RootModifier__: 0x109dc4000; f={{0, 0}, {440, 956}} > under -layoutSubviews for <_TtGC7SwiftUI14_UIHostingViewGVS_15ModifiedContentVS_7AnyViewVS_12RootModifier__: 0x109dc4000; f={{0, 0}, {440, 956}} > 
+    (
+    	0   UIKitCore                           0x0000000186aede34 -[_UIViewLayoutFeedbackLoopDebugger _recordSetNeedsLayoutToLayerOfView:] + 248
+    	1   UIKitCore                           0x0000000186a9fe70 -[UIView(Hierarchy) setNeedsLayout] + 108
+    	2   UIKitCore                           0x00000001853d5c60 block_destroy_helper.37 + 5472
+    	3   SwiftUI                             0x00000001d29546f4 $s7SwiftUI14_UIHostingViewC16beginTransactionyyFyycfU_ + 120
+    	4   SwiftUICore                         0x00000001d432b424 $s7SwiftUI12onMainThread2doyyyc_tF + 56
+    	5   SwiftUI                             0x00000001d2954660 $s7SwiftUI14_UIHostingViewC16beginTransactionyyF + 136
+    	6   SwiftUICore                         0x00000001d39b2494 $s7SwiftUI9GraphHostC16asyncTransaction_2id8mutation5style14mayDeferUpdates6UInt32VAA0F0V_AL2IDVxAA01_C14Mutation_StyleOSbtAA0cO0RzlFAA011ObservationcO0V_TB5 + 736
+    	7   SwiftUICore                         0x00000001d3f56878 $s7SwiftUI17ObservationCenterC10invalidate33_7DF024579E4FC31D4E92A33BBA0366D6LL_10onChangeIny14AttributeGraph0Q0VyxG_0C00C8TrackingV11_AccessListVtlFyAMYbcfU0_yyXEfU_ + 296
+    	8   SwiftUICore                         0x00000001d3f566f8 $s7SwiftUI17ObservationCenterC10invalidate33_7DF024579E4FC31D4E92A33BBA0366D6LL_10onChangeIny14AttributeGraph0Q0VyxG_0C00C8TrackingV11_AccessListVtlFyAMYbcfU0_ + 140
+    	9   libswiftObservation.dylib           0x00000002377b9ae0 $s11Observation0A8TrackingV08_installB0_7willSet03didE0yAC_yACYbcSgAGtFZAC2IdOAC5EntryVXEfU_ys10AnyKeyPathCYbcfU2_TATm + 96
+    	10  libswiftObservation.dylib           0x00000002377b6440 $ss10AnyKeyPathCIeghg_ABytIeghnr_TRTA + 24
+    	11  libswiftObservation.dylib           0x00000002377b5d80 $s11Observation0A9RegistrarV7ContextV7willSet_7keyPathyx_s03KeyG0Cyxq_GtAA10ObservableRzr0_lFTf4dnn_nTm + 136
+    	12  libswiftObservation.dylib           0x00000002377b5e14 $s11Observation0A9RegistrarV7willSet_7keyPathyx_s03KeyF0Cyxq_GtAA10ObservableRzr0_lFTf4dnn_nTm + 64
+    	13  libswiftObservation.dylib           0x00000002377b4138 $s11Observation0A9RegistrarV12withMutation2of7keyPath_q0_x_s03KeyG0Cyxq_Gq0_yKXEtKAA10ObservableRzr1_lF + 84
+    	14  SwiftUI                             0x00000001d35d51b4 $s7SwiftUI19NavigationAuthorityV17flushRequestQueue33_B299DA09D0420B96F7D3F3C4056F6E7FLLyyF6$deferL_yyF + 536
+    	15  SwiftUI                             0x00000001d35d4f48 $s7SwiftUI19NavigationAuthorityV17flushRequestQueue33_B299DA09D0420B96F7D3F3C4056F6E7FLLyyF + 1168
+    	16  SwiftUI                             0x00000001d35d5358 $s7SwiftUI19NavigationAuthorityV14enqueueRequest33_B299DA09D0420B96F7D3F3C4056F6E7FLLyyAA0cF0VFyycfU_TA + 44
+    	17  SwiftUICore                         0x00000001d3d0b3a0 $s7SwiftUI6UpdateO15dispatchActionsyyFZ + 1492
+    	18  SwiftUICore                         0x00000001d43bfbc4 $s7SwiftUI25ViewGraphRootValueUpdaterPAAE6render8interval17updateDisplayList15targetTimestampySd_SbAA4TimeVSgtFyyXEfU_ + 716
+    	19  SwiftUICore                         0x00000001d43be2c0 $s7SwiftUI25ViewGraphRootValueUpdaterPAAE6render8interval17updateDisplayList15targetTimestampySd_SbAA4TimeVSgtF + 460
+    	20  UIKitCore                           0x00000001853d5250 block_destroy_helper.37 + 2896
+    	21  SwiftUI                             0x00000001d3474a8c $s7SwiftUI14_UIHostingViewC14layoutSubviewsyyF + 80
+    	22  SwiftUI                             0x00000001d3474ac0 $s7SwiftUI14_UIHostingViewC14layoutSubviewsyyFTo + 32
+    	23  UIKitCore                           0x000000018564dd74 block_destroy_helper.13 + 9888
+    	24  UIKitCore                           0x000000018564e11c block_destroy_helper.13 + 10824
+    	25  UIKitCore                           0x0000000186ab0548 -[UIView(CALayerDelegate) layoutSublayersOfLayer:] + 2648
+    	26  QuartzCore                          0x000000018cfa7548 _ZN2CA5Layer15perform_update_EPS0_P7CALayerjNS_17LayerUpdateReasonEPNS_11TransactionE + 456
+    	27  QuartzCore                          0x000000018cfa6d94 _ZN2CA5Layer17update_if_needed_EPNS_11TransactionENS_17LayerUpdateReasonE + 600
+    	28  QuartzCore                          0x000000018cfb2978 _ZN2CA5Layer28layout_and_display_if_neededEPNS_11TransactionE + 156
+    	29  QuartzCore                          0x000000018cecacc8 _ZN2CA7Context18commit_transactionEPNS_11TransactionEdPd + 560
+    	30  QuartzCore                          0x000000018cef88f0 _ZN2CA11Transaction6commitEv + 632
+    	31  QuartzCore                          0x000000018cefa1a4 _ZN2CA11Transaction25flush_as_runloop_observerEb + 68
+    	32  UIKitCore                           0x00000001864a3b50 _UIApplicationFlushCATransaction + 48
+    	33  UIKitCore                           0x00000001863b5c0c __setupUpdateSequence_block_invoke_2 + 372
+    	34  UIKitCore                           0x000000018590339c _UIUpdateSequenceRunNext + 120
+    	35  UIKitCore                           0x00000001863b6064 schedulerStepScheduledMainSectionContinue + 56
+    	36  UpdateCycle                         0x00000002343d22c0 _ZN2UC10DriverCore18continueProcessingEv + 80
+    	37  CoreFoundation                      0x0000000180422f5c __CFRUNLOOP_IS_CALLING_OUT_TO_A_SOURCE0_PERFORM_FUNCTION__ + 24
+    	38  CoreFoundation                      0x0000000180422ea4 __CFRunLoopDoSource0 + 168
+    	39  CoreFoundation                      0x0000000180422634 __CFRunLoopDoSources0 + 220
+    	40  CoreFoundation                      0x0000000180421808 __CFRunLoopRun + 760
+    	41  CoreFoundation                      0x000000018041c904 _CFRunLoopRunSpecificWithOptions + 496
+    	42  GraphicsServices                    0x00000001933599c0 GSEventRunModal + 116
+    	43  UIKitCore                           0x00000001864a54cc -[UIApplication _run] + 776
+    	44  UIKitCore                           0x0000000186b9f910 UIApplicationMain + 120
+    	45  SwiftUI                             0x00000001d2ecdfa4 $s7SwiftUI17KitRendererCommon33_ACC2C5639A7D76F611E170E831FCA491LLys5NeverOyXlXpFAESpySpys4Int8VGSgGXEfU_ + 164
+    	46  SwiftUI                             0x00000001d2ecdd18 $s7SwiftUI6runAppys5NeverOxAA0D0RzlF + 180
+    	47  SwiftUI                             0x00000001d2c5f094 $s7SwiftUI3AppPAAE4mainyyFZ + 148
+    	48  RiggyIPTV                           0x0000000104da9380 main + 64
+    	49  dyld                                0x0000000108cd70e4 start_sim + 20
+    	50  ???                                 0x0000000108a504e4 0x0 + 4439999716
+    )
+    2027-01-01 01:22:11.860 E  RiggyIPTV[14426:b337] [com.apple.UIKit:LayoutLoop] About to send -setNeedsLayout to layer for <_TtCGC7SwiftUI32NavigationStackHostingControllerVS_7AnyView_P10$1d374148c11HostingView: 0x11ce2b480; f={{0, 0}, {440, 956}} > under -layoutSubviews for <_TtGC7SwiftUI14_UIHostingViewGVS_15ModifiedContentVS_7AnyViewVS_12RootModifier__: 0x109dc4000; f={{0, 0}, {440, 956}} > 
+    (
+    	0   UIKitCore                           0x0000000186aede34 -[_UIViewLayoutFeedbackLoopDebugger _recordSetNeedsLayoutToLayerOfView:] + 248
+    	1   UIKitCore                           0x0000000186a9fe70 -[UIView(Hierarchy) setNeedsLayout] + 108
+    	2   UIKitCore                           0x00000001853d5c60 block_destroy_helper.37 + 5472
+    	3   UIKitCore                           0x00000001853d5a38 block_destroy_helper.37 + 4920
+    	4   SwiftUI                             0x00000001d2953b18 $s7SwiftUI14_UIHostingViewC13requestUpdate5afterySd_tF + 44
+    	5   SwiftUICore                         0x00000001d43bf140 $s7SwiftUI25ViewGraphRootValueUpdaterPAAE14graphDidChangeyyF + 92
+    	6   SwiftUICore                         0x00000001d3f344e8 $s7SwiftUI9GraphHostC17graphInvalidation4fromySo11AGAttributeaSg_tF + 288
+    	7   SwiftUICore                         0x00000001d3f35eb8 $s7SwiftUI9GraphHostC4dataA2C4DataV_tcfcySo11AGAttributeacfU0_ + 68
+    	8   AttributeGraph                      0x00000001c42cfa9c _ZN2AG5Graph7Context17call_invalidationENS_11AttributeIDE + 132
+    	9   AttributeGraph                      0x00000001c42cab58 _ZN2AG5Graph15propagate_dirtyENS_11AttributeIDE + 696
+    	10  SwiftUICore                         0x00000001d3f56cec $s7SwiftUI24ObservationGraphMutationV5applyyyF + 704
+    	11  SwiftUICore                         0x00000001d3f38828 $s7SwiftUI9GraphHostC17flushTransactionsyyFyycAA16AsyncTransaction33_F9F204BD2F8DB167A76F17F3FB1B3335LLVYbcfu_yycfu0_Tm + 336
+/dev/disk2s5   320Gi   205Gi    94Gi    69%    1.9M  984M    0%   /System/Volumes/Data
