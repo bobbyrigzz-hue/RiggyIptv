@@ -2,3 +2,6 @@ iOS 26.5 ['list']
 iPhone 17 Pro
 of 360 programs 59 were sent away in 47 s
 load 131 188 101 | 84.6 trustd, 12.2 diagnosticd, 7.3 diagnosticd, 7.0 apsd, 1.2 Python, 0.7 securityd, 0.6 RiggyIPTV, 0.5 mobileassetd, 0.4 Runner.Worker, 0.3 diskarbitrationd, 0.3 cfprefsd, 0.3 assetsubscriptiond, 0.3 biomed, 0.2 SpringBoard
+load 34 141 92 | 26.2 provjobd2164824349, 7.5 diagnosticd, 5.0 diagnosticd, 5.0 apsd, 0.5 RiggyIPTV, 0.4 trustd, 0.3 symptomsd, 0.2 amsengagementd, 0.2 securityd, 0.1 logd, 0.1 cfprefsd, 0.1 dataaccessd, 0.1 mDNSResponder, 0.1 SpringBoard
+calm after 194 s, load 29
+list-home 11.8 s 
