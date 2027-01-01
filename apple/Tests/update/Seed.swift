@@ -13,7 +13,11 @@ enum DemoMode {
     }
     static var active: Bool { value("-seed") != nil }
     static var opening: Bool { false }
+    /// Asked for by the pages of 2.2.
+    static var current: String { "" }
 }
+
+extension Notification.Name { static let demoTap = Notification.Name("demoTap") }
 
 struct DemoScreenRunner: ViewModifier {
     @EnvironmentObject var model: AppModel
