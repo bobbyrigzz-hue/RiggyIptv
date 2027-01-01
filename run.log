@@ -54,3 +54,20 @@ ok    the sound of a channel in HEVC with ten bits: 6.1 s, 0 holes, at most 0.13
 ok    a channel in MPEG-2 with MP2 sound (1.6 s, clock +1500 ms)
       made by the app, 1 ms each
 ok    the sound of a channel in MPEG-2 with MP2 sound: 6.0 s, 0 holes, at most 0.089, 0.10 % that isn't the tone, 0.00 s too late
+ok    a channel in AC-3 sound (1.6 s, clock +1499 ms)
+      made by the app, 1 ms each
+ok    the sound of a channel in AC-3 sound: 6.0 s, 0 holes, at most 0.088, 0.01 % that isn't the tone, 0.00 s too late
+ok    a channel in E-AC-3 sound (1.6 s, clock +1500 ms)
+      made by the app, 1 ms each
+ok    the sound of a channel in E-AC-3 sound: 6.0 s, 0 holes, at most 0.088, 0.01 % that isn't the tone, 0.00 s too late
+ok    a channel in surround sound as loud as it can be (1.6 s, clock +1501 ms)
+      made by the app, 1 ms each
+ok    the sound of a channel in surround sound as loud as it can be: 6.0 s, 0 holes, at most 0.980, 0.03 % that isn't the tone, 0.00 s too late
+ok    a channel in HE-AAC sound (1.6 s, clock +1500 ms)
+      made by the app, 1 ms each
+ok    the sound of a channel in HE-AAC sound: 6.1 s, 0 holes, at most 0.088, 0.12 % that isn't the tone, 0.00 s too late
+ok    a channel in HE-AAC v2 sound (1.6 s, clock +1498 ms)
+      made by the app, 2 ms each
+ok    the sound of a channel in HE-AAC v2 sound: 6.1 s, 0 holes, at most 0.089, 0.13 % that isn't the tone, 0.00 s too late
+      slow: provider said busy 51 times so far, 27 connections
+ok    a channel whose sound comes much later than its picture (4.1 s, clock +1498 ms)
