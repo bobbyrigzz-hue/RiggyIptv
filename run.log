@@ -13,3 +13,24 @@ ok    simple list: from edge to edge ((0.0, 62.0, 440.0, 247.5))
 ok    simple list: it stays there while a category opens
 ok    simple list: the channels that were watched last (1), the one that's on first
 ok    simple list: and while films are looked through
+ok    simple list: and in the menu
+ok    simple list: it has gone on playing (0.8 s, clock +1500 ms)
+ok    simple list: it makes room for the keyboard
+ok    simple list: and is back when that has gone
+ok    simple list: it stays small while there's something to choose from
+ok    simple list: until something is chosen
+ok    simple list: and that plays there (0.9 s, clock +1967 ms)
+ok    simple list: the one from before (1.6 s, clock +1498 ms)
+ok    simple list: the second touch fills the screen
+ok    simple list: turned sideways it fills the screen
+ok    simple list: and turned back it's on top again
+ok    simple list: in the same place ((0.0, 62.0, 440.0, 247.5))
+ok    simple list: closed, the lists have the page to themselves
+ok    simple list: a film on top (2.5 s, clock +1502 ms)
+ok    simple list: in the same place as a channel
+ok    simple list: a channel, the last one watched (0.8 s, clock +1496 ms)
+ok    simple list: it opens with the last channel on top and its category below
+ok    simple list: and that plays (1.0 s, clock +2001 ms)
+ok    the app always answers: the longest it didn't was 1 s (list, live, a small player)
+done
+/dev/disk2s5   320Gi   205Gi    94Gi    69%    1.9M  989M    0%   /System/Volumes/Data
