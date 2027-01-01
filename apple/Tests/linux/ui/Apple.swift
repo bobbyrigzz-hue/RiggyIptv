@@ -986,6 +986,8 @@ public struct KeyboardShortcut { public static let cancelAction = KeyboardShortc
 extension View { public func keyboardShortcut(_ k: KeyEquivalent, modifiers: EventModifiers = .command) -> some View { self }; public func keyboardShortcut(_ s: KeyboardShortcut) -> some View { self }; public func onContinueUserActivity(_ t: String, perform: @escaping (NSUserActivity) -> Void) -> some View { self } }
 public final class NSUserActivity: NSObject { public var userInfo: [AnyHashable: Any]? }
 
+// StoreKit
+public enum AppStore { @MainActor public static func requestReview(in s: UIWindowScene) {} }
 // MetricKit
 public class MXMetricPayload: NSObject {}
 public class MXMetaData: NSObject { public var applicationBuildVersion: String { "" } }

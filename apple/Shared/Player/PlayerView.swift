@@ -1089,6 +1089,9 @@ struct PlayerView: View {
     }
 
     private func close() {
+        #if os(iOS)
+        let l = RiggyEngine.lately(); model.watchedLast = (l.minutes, l.stops, c.error != nil)
+        #endif
         c.stop()
         onClose()
     }

@@ -995,6 +995,20 @@ do {
     check(two.place(9, of: 1, lasts: 0.02).map { abs($0 - 506) < 1e-9 } == true, "five seconds that were lost stay where they were")
 }
 
+// Apple's question for stars: after a few good days, and not otherwise
+do {
+    var p = Praise(); let now = 1_800_000_000_000
+    check(p.watched(minutes: 20, stops: 0, failed: false, day: 10) && p.watched(minutes: 30, stops: 0, failed: false, day: 10) && !p.mayAsk(version: "2.3.0", now: now), "stars: one good day isn't enough")
+    check(p.watched(minutes: 12, stops: 1, failed: false, day: 11) && !p.mayAsk(version: "2.3.0", now: now), "stars: nor are two")
+    check(!p.watched(minutes: 2, stops: 0, failed: false, day: 12) && p.days == [10, 11] && p.minutes == 62, "stars: a short look around says nothing")
+    check(p.watched(minutes: 9, stops: 0, failed: false, day: 14) && p.mayAsk(version: "2.3.0", now: now), "stars: after the third they're asked for")
+    check(Praise(p.data) == p && Praise(Data()) == Praise() && Praise(Data("old".utf8)) == Praise(), "stars: it's remembered")
+    var bad = p; check(!bad.watched(minutes: 30, stops: 6, failed: false, day: 15) && bad.days.isEmpty && !bad.mayAsk(version: "2.3.0", now: now), "stars: a channel that stopped again and again: it begins anew")
+    bad = p; check(!bad.watched(minutes: 40, stops: 0, failed: true, day: 15) && !bad.mayAsk(version: "2.3.0", now: now), "stars: and so it does after an error")
+    p.ask(version: "2.3.0", now: now)
+    check(!p.mayAsk(version: "2.3.1", now: now + 200 * 86_400_000) && !p.mayAsk(version: "2.4.0", now: now + 100 * 86_400_000) && p.mayAsk(version: "2.4.0", now: now + 121 * 86_400_000), "stars: once for a version, and months apart")
+}
+
 // Dolby sound that came whole, and that didn't
 do {
     let pieces = [("AC-3, 48 kHz", "C3fjgwBAL4QpAk0Tx/JEhS+fOk0J89hvs6VLrfUqaky/spBB+EIA3FmisDmCoNEoZIB2TCexxbG6sKZfmrnSMkA1OwWshan6XCTXlIbSmSAIr9BDO+kEjAFoWAUm7JANyVruhKKu0LX/6Vu2RkgHH0Z5LKjvihVc91O8UyAA15c="),

@@ -143,6 +143,7 @@ struct RootView: View {
         .modifier(Shortcuts())
         .modifier(Asked())
         .modifier(News())
+        .modifier(Stars())
         .background { AppKeys() }
         .onAppear { DispatchQueue.main.async { Television.shared.meet(model) } }
         .onOpenURL { model.opened($0) }

@@ -1187,6 +1187,8 @@ final class AppModel: ObservableObject {
     func panelItems(_ channels: [Channel]) -> [PlayItem] { channels.map(item) }
 
     func closePlayer() { player = nil; repo.saveHistory(history); meetOthers(after: 2) }
+    /// How that went which has just been closed by hand: for how many minutes it was on, how often it had to wait, and whether there was an error.
+    var watchedLast: (minutes: Int, stops: Int, failed: Bool)?
 
     private func item(_ c: Channel) -> PlayItem { PlayItem(ref: c.ref, title: c.name, subtitle: c.group, image: c.logo) }
 

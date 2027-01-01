@@ -127,6 +127,16 @@ struct SettingsScreen: View {
                     }
                     .buttonStyle(RowPress())
                     RowLine()
+                    Link(destination: Stars.write) {
+                        SettingRow(icon: "star", title: "Rate RiggyIPTV", detail: "A few words in the App Store help others to find it") { EmptyView() }
+                    }
+                    .buttonStyle(RowPress())
+                    RowLine()
+                    ShareLink(item: Stars.page) {
+                        SettingRow(icon: "square.and.arrow.up", title: "Tell a friend", detail: "Sends the link to the app") { EmptyView() }
+                    }
+                    .buttonStyle(RowPress())
+                    RowLine()
                     NavigationLink { LicencesScreen().screenBackground() } label: {
                         SettingRow(icon: "shippingbox", title: "Open-source software", detail: "The work of others that's in the app") { Chevron() }
                     }

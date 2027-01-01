@@ -33,10 +33,15 @@ private final class Whereabouts: @unchecked Sendable {
     func start() {
         peek_start()
         let t = Thread { [self] in
-            var told = 0
+            var told = 0, spent = Self.spent(), since = Date(), busy = 0
             while true {
                 let before = Date()
                 Thread.sleep(forTimeInterval: 1)
+                // There's a lot of work going on for a while: which threads do it.
+                if Date().timeIntervalSince(since) > 30 {
+                    let s = Self.spent(), share = (s - spent) / Date().timeIntervalSince(since); spent = s; since = Date()
+                    if share > 0.8, busy < 12 { busy += 1; lock.lock(); let at = place; lock.unlock(); peek_all(path, String(format: "%.0f %% of the last half a minute was work (%@)", share * 100, at)) }
+                }
                 // If the whole app was asleep in the background that says nothing about the main thread.
                 if Date().timeIntervalSince(before) > 4 { lock.lock(); beat = Date(); lock.unlock() }
                 DispatchQueue.main.async { [self] in MainActor.assumeIsolated { let p = looks(); lock.lock(); beat = Date(); place = p; lock.unlock() } }
@@ -53,6 +58,8 @@ private final class Whereabouts: @unchecked Sendable {
         t.name = "whereabouts"; t.start()
     }
     func note(_ s: String) { lock.lock(); why = s; lock.unlock() }
+    /// How many seconds of work the app has done.
+    static func spent() -> Double { var t = timespec(); clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &t); return Double(t.tv_sec) + Double(t.tv_nsec) / 1e9 }
 }
 
 /// Drives the real app against the pretend provider (Tests/engine/mock_provider.py), the way a person would,
@@ -100,6 +107,12 @@ enum SelfTest {
     private static var late = 0
     private static func over() {
         let (s, at) = Whereabouts.shared.longest
+        // Now nothing plays and nothing is fetched: then there's nothing to do.
+        let quiet = player == nil && !DownloadManager.shared.isBusy, a = Whereabouts.spent(), from = Date()
+        if quiet {
+            Thread.sleep(forTimeInterval: 2); let share = (Whereabouts.spent() - a) / Date().timeIntervalSince(from)
+            note("      at the end it has \(String(format: "%.0f", share * 100)) % of a core to do"); if share > 0.4 { Whereabouts.shared.note("at the end, with nothing to do"); Thread.sleep(forTimeInterval: 3) }
+        }
         check(s < 20, "the app always answers: the longest it didn't was \(String(format: "%.0f", s)) s (\(at))")
         if late > 0 { note("      late \(late) times: the Mac had too much to do") }; note("done")
     }
