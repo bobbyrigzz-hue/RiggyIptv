@@ -83,6 +83,7 @@ private struct Chevron: View { var body: some View { Image(systemName: "chevron.
 
 struct SettingsScreen: View {
     @EnvironmentObject var model: AppModel
+    @Environment(\.road) private var road
     @State private var erasing = false
     @State private var newLink = false
     @State private var clearing: String?
@@ -170,9 +171,8 @@ struct SettingsScreen: View {
 
     @ViewBuilder private func go(_ s: AppSection, _ detail: String) -> some View {
         let row = SettingRow(icon: s.icon, title: s.title, detail: detail) { Chevron() }
-        // In the simple list one page stands over the other, and a swipe goes back to this one.
-        if model.settings.layout == .list { NavigationLink { ListPage(section: s, aside: true) } label: { row }.buttonStyle(RowPress()) }
-        else { Button { Knock.light(); model.section = s } label: { row }.buttonStyle(RowPress()) }
+        // In the Simple list one page stands over the other, and a swipe goes back to this one.
+        Button { Knock.light(); if let road { road.open(.aside(s)) } else { model.section = s } } label: { row }.buttonStyle(RowPress())
     }
 
     // MARK: how it looks

@@ -46,18 +46,15 @@ struct PhoneShell: View {
 }
 
 extension View {
-    /// Where a channel's recordings or its whole guide open, from any list. Of several pages one over the other only the top one does that.
-    func channelPages(when top: Bool = true) -> some View { modifier(ChannelPages(top: top)) }
+    /// Where a channel's recordings or its whole guide open, from any list. (The Simple list has its own way, see ListRoad.)
+    func channelPages() -> some View { modifier(ChannelPages()) }
 }
 
 private struct ChannelPages: ViewModifier {
     @EnvironmentObject var model: AppModel
-    let top: Bool
-    func body(content: Content) -> some View {
-        content.navigationDestination(isPresented: top ? $model.hasChannelPage : .constant(false)) { AChannelsPage() }
-    }
+    func body(content: Content) -> some View { content.navigationDestination(isPresented: $model.hasChannelPage) { AChannelsPage() } }
 }
-private struct AChannelsPage: View {
+struct AChannelsPage: View {
     @EnvironmentObject var model: AppModel
     /// It stays what it is while it slides away.
     @State private var last: AppModel.ChannelPage?
@@ -70,12 +67,9 @@ private struct AChannelsPage: View {
     }
 }
 
-/// What NavigationStack is given has to be the same every time a page is drawn. A binding made of two closures looks new each time; it then asks
-/// for its pages again, which draws them again: on iOS 26 for up to two minutes, and nothing else happens.
 extension AppModel {
+    /// (A binding made of two closures would look new each time a page is drawn, and NavigationStack would ask again.)
     var hasChannelPage: Bool { get { channelPage != nil } set { if !newValue, channelPage != nil { channelPage = nil } } }
-    /// Whether a category is open in that part of the app (the Simple list).
-    subscript(inside s: AppSection) -> Bool { get { within == s } set { if !newValue, within == s { within = nil } } }
 }
 
 /// The menu: the parts you use most, with settings at the bottom.

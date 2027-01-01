@@ -4,17 +4,41 @@ import UIKit
 // The "Simple list" layout: what you watch stays on top, and under it there's one list at a time, across the whole
 // screen: the menu, the categories, what's in one of them. Chosen in Settings, like the other two.
 
+/// A page over the menu, or over another page.
+enum ListStep: Hashable {
+    /// A part of the app, and a category of that.
+    case page(AppSection), inside(AppSection)
+    /// What's opened from one of them and goes back to it.
+    case aside(AppSection), categories, channel
+    #if DEBUG
+    case film
+    #endif
+}
+
+/// The pages that are open, one over the other. They are values, and one place says what they look like. Pages that had their own ways on
+/// (`navigationDestination(isPresented:)`, links in the bar) made iOS 26 go round in circles: NavigationStack asked them all again each time one of
+/// them was drawn, which drew them again, for up to two minutes.
+@MainActor final class ListRoad: ObservableObject {
+    @Published var steps: [ListStep] = []
+    /// Goes up when another page is asked for from somewhere else: whatever is open then goes with the whole stack.
+    @Published fileprivate(set) var stack = 0
+    func open(_ s: ListStep) { if steps.last != s { steps.append(s) } }
+    fileprivate func jump(to all: [ListStep]) {
+        var still = Transaction(); still.disablesAnimations = true
+        withTransaction(still) { stack += 1; steps = all }
+    }
+}
+private struct RoadKey: EnvironmentKey { static let defaultValue: ListRoad? = nil }
+extension EnvironmentValues {
+    /// Only there in the Simple list.
+    var road: ListRoad? { get { self[RoadKey.self] } set { self[RoadKey.self] = newValue } }
+}
+
 /// The whole app in the Simple list layout.
 struct ListShell: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.verticalSizeClass) private var height
-    /// Whether a page stands over the menu, and which one. (It stays the same while it slides away.)
-    @State private var open = false
-    @State private var page = AppSection.live
-    /// Goes up when a page is asked for from somewhere else: whatever was open then goes with the old ones.
-    @State private var stack = 0
-    /// One page goes for another: it's not that somebody went back to the menu.
-    @State private var changing = false
+    @StateObject private var road = ListRoad()
     /// The keyboard is there and needs the room. When it has gone, what was found is looked through: the picture stays small until something is chosen.
     @State private var typing = false
     @State private var choosing = false
@@ -43,11 +67,25 @@ struct ListShell: View {
         }
         .animation(.spring(response: 0.36, dampingFraction: 0.9), value: model.player != nil)
         .animation(.spring(response: 0.36, dampingFraction: 0.9), value: typing || choosing)
-        .onAppear { if model.section != .home { page = model.section; open = true } }
-        .onChange(of: model.section) { s in
-            // The menu and the way back to it have seen to it already.
-            if s == .home ? !open : open && page == s { return }
-            go(s)
+        .onAppear { road.steps = wanted }
+        // What the app wants to be open …
+        .onChange(of: model.section) { _ in
+            let w = wanted
+            if road.steps.first == w.first { return }
+            if road.steps.isEmpty { road.steps = w } else { road.jump(to: w) }
+        }
+        .onChange(of: model.within) { w in
+            if let w { if w == model.section, !road.steps.contains(.inside(w)) { road.steps = wanted } }
+            else if let i = road.steps.firstIndex(where: { if case .inside = $0 { return true } else { return false } }) { road.steps.removeSubrange(i...) }
+        }
+        .onChange(of: model.hasChannelPage) { there in
+            if there { road.open(.channel) } else if let i = road.steps.firstIndex(of: .channel) { road.steps.removeSubrange(i...) }
+        }
+        // … and where somebody went back to.
+        .onChange(of: road.steps) { now in
+            if model.channelPage != nil, !now.contains(.channel) { model.channelPage = nil }
+            if let w = model.within, !now.contains(.inside(w)) { model.within = nil }
+            if now.isEmpty, model.section != .home { model.section = .home }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in if typing { choosing = model.seeking }; typing = false }
@@ -55,14 +93,11 @@ struct ListShell: View {
         .onChange(of: model.seeking) { if !$0 { choosing = false } }
     }
 
-    /// A page is asked for from somewhere else. From the menu it's opened as after a touch; otherwise whatever is open goes with the whole stack,
-    /// and the page is opened in the next one once that's there.
-    private func go(_ s: AppSection) {
-        if s != .home { page = s; if !open { open = true; return } }
-        var still = Transaction(); still.disablesAnimations = true
-        changing = s != .home
-        withTransaction(still) { open = false; stack += 1 }
-        if changing { DispatchQueue.main.async { withTransaction(still) { if model.section == s { open = true } }; changing = false } }
+    /// A part of the app, a category in it, a channel's page over those.
+    private var wanted: [ListStep] {
+        let s = model.section
+        if s == .home { return [] }
+        return [.page(s)] + (model.within == s ? [.inside(s)] : []) + (model.channelPage != nil ? [.channel] : [])
     }
 
     /// The light of the picture on what's around it. Beside the lists it begins softly, where they end.
@@ -78,24 +113,34 @@ struct ListShell: View {
     }
 
     private var pages: some View {
-        NavigationStack {
-            ListMenu { s in page = s; open = true; model.section = s }
+        NavigationStack(path: $road.steps) {
+            ListMenu { model.section = $0 }
                 .navigationTitle("Menu").toolbar(.hidden, for: .navigationBar)
-                .navigationDestination(isPresented: $open) { OpenPage() }
+                .navigationDestination(for: ListStep.self) { OpenPage(step: $0) }
         }
-        .environment(\.openPage, page)
-        .id(stack)
-        .onChange(of: open) { if !$0, !changing, model.section != .home { model.section = .home } }
+        .environment(\.road, road)
+        .id(road.stack)
     }
 }
 
-/// The page over the menu. (Which one it gets from around it, see AppModel.hasChannelPage.)
 private struct OpenPage: View {
-    @Environment(\.openPage) private var page
-    var body: some View { ListPage(section: page) }
+    let step: ListStep
+    #if DEBUG
+    @EnvironmentObject var model: AppModel
+    #endif
+    var body: some View {
+        switch step {
+        case .page(let s): ListPage(section: s)
+        case .inside(let s): ListInside(section: s)
+        case .aside(let s): ListPage(section: s)
+        case .categories: CategoryManagerView().screenBackground()
+        case .channel: AChannelsPage()
+        #if DEBUG
+        case .film: if let m = model.movies.value?.movies.first { FilmScreen(movie: m) }
+        #endif
+        }
+    }
 }
-private struct OpenPageKey: EnvironmentKey { static let defaultValue = AppSection.live }
-private extension EnvironmentValues { var openPage: AppSection { get { self[OpenPageKey.self] } set { self[OpenPageKey.self] = newValue } } }
 
 /// The place of the picture, over all the pages. The player itself stands there (see PlayerView); beside it there's
 /// what's on, where there's room for that.
@@ -263,9 +308,8 @@ extension View {
 
 /// The way to Settings, from every page.
 private struct Gear: View {
-    var body: some View {
-        NavigationLink { ListPage(section: .settings, aside: true) } label: { ListSign(icon: "gearshape") }.accessibilityLabel("Settings")
-    }
+    @Environment(\.road) private var road
+    var body: some View { Button { road?.open(.aside(.settings)) } label: { ListSign(icon: "gearshape") }.accessibilityLabel("Settings") }
 }
 
 private struct ListSign: View {
@@ -387,23 +431,18 @@ struct ListMenu: View {
 struct ListPage: View {
     @EnvironmentObject var model: AppModel
     let section: AppSection
-    /// Opened from the gear of another page, which stays below it.
-    var aside = false
-    @State private var managing = false
 
     var body: some View {
         let parts = [AppSection.live, .movies, .series, .catchup].contains(section)
         Group { if parts { ListGroups(section: section) } else { SectionScreen(section: section) } }
             .listBar(section.title) {
-                if parts, section != .catchup { GroupOrderMenu(section: section, managing: $managing) }
+                if parts, section != .catchup { GroupOrderMenu(section: section) }
                 if ![.settings, .playlists, .vpn, .recent].contains(section) { Gear() }
             }
-            .navigationDestination(isPresented: $managing) { CategoryManagerView().screenBackground() }
-            .channelPages(when: !aside && model.within == nil)
     }
 }
 
-/// (For menus in the bar: the same bindings every time, see AppModel.hasChannelPage.)
+/// (For menus in the bar: the same bindings every time they're drawn.)
 private extension AppModel {
     var groupOrder: GroupOrder { get { settings.groupOrder } set { Knock.chosen(); setGroupOrder(newValue) } }
     var channelsByName: Bool { get { settings.channelsByName } set { Knock.chosen(); setChannelsByName(newValue) } }
@@ -412,8 +451,8 @@ private extension AppModel {
 /// The order of the categories, and the way to those that are hidden.
 private struct GroupOrderMenu: View {
     @EnvironmentObject var model: AppModel
+    @Environment(\.road) private var road
     let section: AppSection
-    @Binding var managing: Bool
     var body: some View {
         let groups = section == .movies ? model.moviesShown.value?.groups : section == .series ? model.seriesShown.value?.groups : model.liveShown.value?.groups
         let countries = Trees.of(groups ?? []).branches.filter { !$0.place.isEmpty }.count > 1
@@ -422,7 +461,7 @@ private struct GroupOrderMenu: View {
                 ForEach(GroupOrder.allCases.filter { $0 != .country || countries }, id: \.self) { Text($0.label).tag($0) }
             }
             if countries || model.lands != nil { Button { model.choosingLands = true } label: { Label(model.lands.map { "Countries: " + Lands.words($0) } ?? "Choose countries", systemImage: "globe") } }
-            Button { managing = true } label: { Label("Hide or lock categories", systemImage: "eye.slash") }
+            Button { road?.open(.categories) } label: { Label("Hide or lock categories", systemImage: "eye.slash") }
         } label: { ListSign(icon: "arrow.up.arrow.down") }
         .accessibilityLabel("Order of the categories")
     }
@@ -468,7 +507,6 @@ private struct ListGroups: View {
                 }
             }
         }
-        .navigationDestination(isPresented: $model[inside: section]) { ListInside(section: section) }
     }
 
     private func page<V: View>(_ groups: [String], @ViewBuilder found: () -> V) -> some View {
@@ -612,8 +650,7 @@ struct ListInside: View {
     let section: AppSection
     private var group: String { model.lastGroup[section] ?? AppModel.all }
     #if DEBUG
-    /// For a picture of a film's page over this one.
-    @State private var film = false
+    @Environment(\.road) private var road
     #endif
 
     var body: some View {
@@ -632,10 +669,9 @@ struct ListInside: View {
             else if section != .catchup, group != AppModel.recent { order }
             Gear()
         }
-        .channelPages()
         #if DEBUG
-        .navigationDestination(isPresented: $film) { if let m = model.movies.value?.movies.first { FilmScreen(movie: m) } }
-        .onReceive(NotificationCenter.default.publisher(for: .demoTap)) { if $0.object as? String == "film" { film = true } }
+        // For a picture of a film's page over this one.
+        .onReceive(NotificationCenter.default.publisher(for: .demoTap)) { if $0.object as? String == "film" { road?.open(.film) } }
         #endif
     }
 

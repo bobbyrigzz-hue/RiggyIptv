@@ -756,6 +756,7 @@ enum SelfTest {
         if DemoMode.value("-testOnly") == "lighter" { await lighter(model); over(); return }
         if DemoMode.value("-testOnly") == "following" { await following(model); over(); return }
         if DemoMode.value("-testOnly") == "hls" { await inPieces(model, chans); over(); return }
+        if DemoMode.value("-testOnly") == "looks" { await looks(model, chans, films); over(); return }
         if DemoMode.value("-testOnly") == "simple" { await simple(model, chans, films); over(); return }
         if DemoMode.value("-testOnly") == "more" { await sizes(model, films); await lands(model); await others(model); await asked(model, chans, films); await tape(model, chans); await television(model, chans, films); over(); return }
         if DemoMode.value("-testOnly") == "tape" { await tape(model, chans); over(); return }
@@ -987,21 +988,7 @@ enum SelfTest {
         await following(model)
         await inPieces(model, chans)
 
-        // The Classic box layout
-        model.setLayout(.classic); model.section = .home; await sleep(1)
-        check(["lens", "reel", "tv", "guide", "clock", "heart", "search", "download", "gear"].allSatisfy { Bundle.main.url(forResource: $0, withExtension: "mp4") != nil }, "the films are in the app")
-        model.section = .live; await sleep(1.5)
-        check((model.liveDock?.width ?? 0) > 100, "classic box: the page has a place for the picture")
-        model.playChannel(chans[2], context: chans); model.playerMini = true
-        await moving("classic box: a channel plays beside the list")
-        model.playerMini = false; await sleep(1)
-        await moving("classic box: and fills the screen")
-        let numbered = chans.first { $0.number > 0 && $0.id != chans[2].id }
-        check(numbered != nil && model.channel(numbered: numbered!.number, in: chans)?.number == numbered!.number, "classic box: a channel is found by its number")
-        check(model.channel(numbered: 999_999, in: chans) == nil, "classic box: a wrong number finds nothing")
-        check(model.repo.loadSettings().layout == .classic, "classic box: the choice is kept")
-        model.closePlayer()
-        await simple(model, chans, films)
+        await looks(model, chans, films)
         model.setLayout(.modern); model.section = .live; await sleep(1)
         model.playChannel(chans[1], context: chans); await moving("back in the modern layout")
         model.closePlayer()
@@ -1095,6 +1082,23 @@ enum SelfTest {
         over()
     }
 
+    /// The Classic box, and from that to the Simple list.
+    private static func looks(_ model: AppModel, _ chans: [Channel], _ films: [Movie]) async {
+        model.setLayout(.classic); model.section = .home; await sleep(1)
+        check(["lens", "reel", "tv", "guide", "clock", "heart", "search", "download", "gear"].allSatisfy { Bundle.main.url(forResource: $0, withExtension: "mp4") != nil }, "the films are in the app")
+        model.section = .live; await sleep(1.5)
+        check((model.liveDock?.width ?? 0) > 100, "classic box: the page has a place for the picture")
+        model.playChannel(chans[2], context: chans); model.playerMini = true
+        await moving("classic box: a channel plays beside the list")
+        model.playerMini = false; await sleep(1)
+        await moving("classic box: and fills the screen")
+        let numbered = chans.first { $0.number > 0 && $0.id != chans[2].id }
+        check(numbered != nil && model.channel(numbered: numbered!.number, in: chans)?.number == numbered!.number, "classic box: a channel is found by its number")
+        check(model.channel(numbered: 999_999, in: chans) == nil, "classic box: a wrong number finds nothing")
+        check(model.repo.loadSettings().layout == .classic, "classic box: the choice is kept")
+        model.closePlayer()
+        await simple(model, chans, films)
+    }
     /// The Simple list layout: the picture on top of every page.
     private static func simple(_ model: AppModel, _ chans: [Channel], _ films: [Movie]) async {
         model.setLayout(.list); model.section = .home; await sleep(1.5)

@@ -190,7 +190,7 @@ final class AppModel: ObservableObject {
     /// The channel or film in the player, to mark it in lists.
     @Published var nowPlayingKey = ""
     @Published var toast: Toast?
-    @Published var section: AppSection = .home { didSet { if oldValue != section { looking = ""; within = nil } } }
+    @Published var section: AppSection = .home { didSet { if oldValue != section { looking = ""; within = nil; if channelPage != nil { channelPage = nil } } } }
     /// The "Simple list": the part of the app that has one of its categories open, the last one chosen there, and what's looked for in it.
     @Published var within: AppSection? { didSet { if oldValue != within { lookingWithin = "" } } }
     @Published var lookingWithin = ""

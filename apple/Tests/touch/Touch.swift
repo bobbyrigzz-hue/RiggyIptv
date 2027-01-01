@@ -76,6 +76,31 @@ final class Touch: XCTestCase {
         check(button("Coastline Sports").waitForExistence(timeout: 10) && button("Sports").exists, "simple list: what's typed finds categories and channels")
     }
 
+    /// Over its menu the Simple list has one page over the other, and each goes back to the one before.
+    func testListWays() {
+        start("list", "movies")
+        guard check(button("All movies").waitForExistence(timeout: 90), "simple list: the categories of films") else { return }
+        func back() { app.navigationBars.buttons.firstMatch.tap(); sleep(2) }
+        button("All movies").tap()
+        guard check(button("Northbound").waitForExistence(timeout: 20), "simple list: the films of one") else { return }
+        button("Northbound").tap(); let play = app.buttons["Play"].firstMatch
+        check(play.waitForExistence(timeout: 20), "simple list: a film's page over them"); picture("ways-film")
+        back(); check(!play.exists && button("Northbound").exists, "simple list: back to the films")
+        app.navigationBars.buttons["Settings"].tap()
+        check(button("VPN").waitForExistence(timeout: 15) && app.staticTexts["Settings"].exists, "simple list: from there to the settings")
+        button("VPN").tap(); sleep(2); picture("ways-vpn"); check(!button("Update content").exists, "simple list: a page over those")
+        back(); check(button("Update content").waitForExistence(timeout: 10), "simple list: back to the settings")
+        back(); check(button("Northbound").waitForExistence(timeout: 10), "simple list: back to the films")
+        app.navigationBars.buttons["Order"].tap(); sleep(1)
+        let name = app.buttons["A to Z"].firstMatch
+        if check(name.waitForExistence(timeout: 10), "simple list: the order of films") { picture("ways-order"); name.tap(); sleep(2); check(button("Echo Valley").isHittable, "simple list: from A to Z") }
+        back(); check(button("All movies").waitForExistence(timeout: 10), "simple list: back to the categories")
+        app.navigationBars.buttons["Order of the categories"].tap()
+        let hide = app.buttons["Hide or lock categories"].firstMatch
+        if check(hide.waitForExistence(timeout: 10), "simple list: what belongs to the categories") { hide.tap(); sleep(2); picture("ways-hide"); check(!button("All movies").exists, "simple list: the page where they're hidden"); back() }
+        back(); check(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Live TV,'")).firstMatch.waitForExistence(timeout: 10), "simple list: and back to the menu"); picture("ways-menu")
+    }
+
     // MARK: a film
 
     /// Where the film is, in seconds. (The buttons over the picture come with a touch and go by themselves.)
