@@ -7,3 +7,5 @@ load 36 95 58 | 80.2 diagnosticd, 53.4 nsurlsessiond, 42.4 diagnosticd, 39.5 ams
 calm after 232 s, load 28
 engine: riggy
 load 56 83 57 | 46.5 RiggyIPTV, 35.5 linkd, 23.0 diagnosticd, 14.7 backboardd, 14.6 diagnosticd, 11.1 SimMetalHost, 10.4 apsd, 9.7 provjobd951996216, 9.1 biomed, 5.5 diskarbitrationd, 5.0 SetStoreUpdateService, 4.8   4.8 (diskutil), 3.6 launchd, 3.5 authd
+      15: the list, guide, the list, the menu, the list, live
+load 36 74 55 | 95.7 RiggyIPTV, 31.0 backboardd, 31.0 SimMetalHost, 21.8 diagnosticd, 14.5 diagnosticd, 10.5 sysmond, 10.3 apsd, 8.1 provjobd951996216, 6.2 SimRenderServer, 5.2 SpringBoard, 4.0 STExtractionService.privileg, 3.9 MediaRemoteUI, 2.0 coreaudiod, 1.8 Python
