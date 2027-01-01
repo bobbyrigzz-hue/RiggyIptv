@@ -124,3 +124,5 @@ ok    the app always answers: the longest it didn't was 1 s (modern, home, the p
 done
 /dev/disk2s5   320Gi   205Gi    94Gi    69%    1.9M  984M    0%   /System/Volumes/Data
 load 43 111 106 | 60.0 diagnosticd, 40.3 apsd, 32.8 diagnosticd, 21.8 mobileassetd, 14.2 assetsubscriptiond, 3.7 trustd, 2.9 logd, 2.3 securityd, 2.1 Python, 1.8 cfprefsd, 1.4 fseventsd, 1.3 identityservicesd, 1.2 RiggyIPTV, 1.2 coreaudiod
+calm after 133 s, load 30
+failed: 0
