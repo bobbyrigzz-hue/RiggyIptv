@@ -87,3 +87,14 @@ ok    and without it (0.8 s, clock +1999 ms)
 ok    as it's sent again: -21.8
 ok    details of a channel: 1280 × 720, 25 pictures a second, H.264; AAC mono, 44.1 kHz; MPEG-TS; 3264 KB; 2 s; false
 ok    an ordinary channel after that (2.1 s, clock +1501 ms)
+ok    a channel with drops starts (1.3 s, clock +1501 ms)
+ok    dropping channel never shows an error
+ok    dropping channel still plays (0.8 s, clock +2002 ms)
+      slow: provider said busy 76 times so far, 39 connections
+ok    MP4 film starts (4.6 s, clock +1500 ms)
+ok    the sound of MP4 film: 6.1 s, 0 holes, at most 0.130, 2.35 % that isn't the tone, 0.00 s too late
+ok    MKV film starts (1.6 s, clock +1501 ms)
+ok    the sound of MKV film: 6.0 s, 0 holes, at most 0.144, 2.24 % that isn't the tone, 0.00 s too late
+ok    next film straight away starts (3.6 s, clock +1499 ms)
+ok    MKV film again (1.6 s, clock +1500 ms)
+ok    film length known (900023)
