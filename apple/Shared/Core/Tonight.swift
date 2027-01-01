@@ -28,3 +28,12 @@ enum Tonight {
         return (rounds[0] + rounds[1]).prefix(most).sorted { ($0.programme.start, $0.channel) < ($1.programme.start, $1.channel) }
     }
 }
+
+/// Which day a stretch of the TV guide belongs to. Just after midnight it still begins with the evening before, and it's today all the same.
+enum GuideDay {
+    /// A moment of that day. `asked`: a moment of the day somebody asked for, until they move the guide by hand.
+    static func moment(from: Int, to: Int, now: Int, asked: Int? = nil) -> Int {
+        if let asked { return asked }
+        return now >= from && now < min(to, from + 3_600_000) ? now : from + min(1_800_000, max(0, to - from) / 2)
+    }
+}

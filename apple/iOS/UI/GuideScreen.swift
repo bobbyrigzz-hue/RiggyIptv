@@ -94,7 +94,7 @@ struct GuideScreen: View {
         }
     }
 
-    /// With room for them, the days stand side by side; the lit one is the day at the left edge of the chart.
+    /// With room for them, the days stand side by side; the lit one is the day the chart shows.
     private var dayRow: some View {
         let cal = Calendar.current
         return ScrollView(.horizontal, showsIndicators: false) {
@@ -271,6 +271,8 @@ final class GuideBoardView: UIView, UIScrollViewDelegate {
     var away: (Bool) -> Void = { _ in }
     var told: ([Date], Date) -> Void = { _, _ in }
     private var days: [Date] = [], day = 0
+    /// Noon of the day that was asked for, until the chart is moved by hand.
+    private var asked: Int?
 
     private struct Key: Hashable { let row: Int, start: Int }
     private let row: CGFloat = 62, ruler: CGFloat = 34
@@ -373,12 +375,14 @@ final class GuideBoardView: UIView, UIScrollViewDelegate {
     func toNow(animated: Bool) {
         let half = 30 * 60_000
         let left = (now - 6 * 60_000) / half * half
+        asked = nil
         go(to: left, animated: animated)
     }
 
     func move(toDay d: Date) {
-        let cal = Calendar.current
-        let days = cal.dateComponents([.day], from: cal.startOfDay(for: Date(timeIntervalSince1970: Double(edge) / 1000)), to: cal.startOfDay(for: d)).day ?? 0
+        let cal = Calendar.current, to = cal.startOfDay(for: d)
+        let days = cal.dateComponents([.day], from: day > 0 ? Date(timeIntervalSince1970: Double(day) / 1000) : cal.startOfDay(for: Date()), to: to).day ?? 0
+        asked = Int(to.timeIntervalSince1970 * 1000) + 43_200_000
         let t = cal.date(byAdding: .day, value: days, to: Date(timeIntervalSince1970: Double(edge) / 1000)) ?? d
         go(to: Int(t.timeIntervalSince1970 * 1000), animated: true)
     }
@@ -391,6 +395,7 @@ final class GuideBoardView: UIView, UIScrollViewDelegate {
     // MARK: laying out what's in sight
 
     func scrollViewDidScroll(_ s: UIScrollView) { arrange(again: false) }
+    func scrollViewWillBeginDragging(_ s: UIScrollView) { asked = nil }
 
     private func clear() {
         for c in cells.values { c.removeFromSuperview(); spare.append(c) }
@@ -468,11 +473,12 @@ final class GuideBoardView: UIView, UIScrollViewDelegate {
         for (k, l) in times where !wanted.contains(k) { l.removeFromSuperview(); spareTimes.append(l); times[k] = nil }
 
         // which day this is
-        if t0 < day || t0 >= day + 86_400_000 {
-            let d = Calendar.current.startOfDay(for: Date(timeIntervalSince1970: Double(t0 + 60_000) / 1000))
+        let moment = GuideDay.moment(from: t0, to: t1, now: now, asked: asked)
+        if moment < day || moment >= day + 86_400_000 {
+            let d = Calendar.current.startOfDay(for: Date(timeIntervalSince1970: Double(moment) / 1000))
             day = Int(d.timeIntervalSince1970 * 1000); told(days, d)
         }
-        let name = Calendar.current.isDateInToday(Date(timeIntervalSince1970: Double(t0 + 60_000) / 1000)) ? "Today" : Fmt.format(t0 + 60_000, names > 100 ? "EEEE d" : "EEE d")
+        let name = Calendar.current.isDateInToday(Date(timeIntervalSince1970: Double(moment) / 1000)) ? "Today" : Fmt.format(moment, names > 100 ? "EEEE d" : "EEE d")
         if corner.text != name { corner.text = name }
 
         // now

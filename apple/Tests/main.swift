@@ -1682,6 +1682,17 @@ do {
     eq(said(at(23, 20)), [], "the evening is over"); eq(said(at(2)), [], "at two in the morning nobody asks"); eq(Tonight.pick([], now: at(9), calendar: cal).count, 0, "no channels")
 }
 
+// MARK: which day the guide shows
+
+do {
+    func at(_ h: Int, _ m: Int = 0) -> Int { (h * 60 + m) * 60_000 }
+    func day(_ from: Int, _ minutes: Int, now: Int, asked: Int? = nil) -> Int { Int((Double(GuideDay.moment(from: from, to: from + minutes * 60_000, now: now, asked: asked)) / 86_400_000).rounded(.down)) }
+    eq(day(at(23, 30), 76, now: at(24, 3)), 1, "three minutes past midnight, with half an hour of the evening before: today")
+    eq(day(at(23, 30), 240, now: at(24, 3)), 1, "and on a wide screen"); eq(day(at(22, 30), 240, now: at(23)), 0, "eleven at night on a wide screen, where most of it is tomorrow: today")
+    eq(day(at(23, 30), 76, now: at(23, 50)), 0, "ten to twelve"); eq(day(at(23), 76, now: at(12)), 0, "moved to eleven at night"); eq(day(at(23, 40), 76, now: at(12)), 1, "moved on until tomorrow fills it")
+    eq(day(at(20), 240, now: at(23, 50)), 0, "moved back from midnight"); eq(day(at(47, 30), 76, now: at(23, 50), asked: at(36)), 1, "the day that was asked for is the one that's lit")
+}
+
 // MARK: how long a recording is
 
 do {
