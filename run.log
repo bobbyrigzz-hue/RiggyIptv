@@ -19,3 +19,4 @@ load 28 66 68 | 53.0 diagnosticd, 30.7 diagnosticd, 29.6 apsd, 4.6 sysmond, 3.6 
       75: the list, a channel, closed, the list, a message, a channel
 load 33 59 65 | 52.6 RiggyIPTV, 37.9 diagnosticd, 24.8 apsd, 24.7 diagnosticd, 23.2 backboardd, 22.1 SimMetalHost, 8.2 sysmond, 5.2 SimRenderServer, 2.9 dasd, 2.8 trustd, 2.2 coreaudiod, 1.7 securityd, 1.1 logd, 1.0 SpringBoard
       90: a channel, live, the menu, favourites, the list, the menu
+load 36 56 64 | 25.1 RiggyIPTV, 18.9 provjobd249065042, 12.6 pairedsyncd, 12.0 diagnosticd, 8.2 diagnosticd, 6.8 launchd, 6.8 apsd, 6.7 diskarbitrationd, 5.2 backboardd, 4.4 SimMetalHost, 3.7 authd, 3.3 amsengagementd, 1.9 trustd, 1.6 storagekitd
