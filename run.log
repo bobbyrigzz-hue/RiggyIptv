@@ -3,3 +3,7 @@ iPhone 17 Pro
 of 360 programs 59 were sent away in 92 s
 load 91 218 130 | 42.5 diagnosticd, 21.6 diagnosticd, 17.8 mobileassetd, 16.2 apsd, 11.4 nsurlsessiond, 9.0 STExtractionService, 8.9 assetsubscriptiond, 3.9 Python, 2.8 com.apple.MobileAsset.Downlo, 1.5 logd, 1.5 trustd, 1.3 cloudd, 1.2 provjobd3599179324, 1.2 RiggyIPTV
 load 34 165 119 | 38.0 triald, 34.5 trustd, 30.3 CacheDeleteExtension, 22.9 diagnosticd, 15.7 apsd, 14.2 diagnosticd, 5.2 Python, 3.4 runningboardd, 2.1 cloudd, 1.9 logd, 1.8 triald_system, 1.6 launchd, 1.4 secinitd, 1.3 securityd
+calm after 194 s, load 30
+phone-settings 12.6 s 
+phone-settings2 8.3 s 
+phone-settings3 8.8 s 
