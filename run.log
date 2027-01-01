@@ -3,3 +3,4 @@ iPhone 17 Pro Max
 of 360 programs 59 were sent away in 49 s
 seed 1798784800841
 load 186 204 106 | 50.2 fseventsd, 21.9 provjobd722287647, 17.9 diagnosticd, 11.7 apsd, 11.2 diagnosticd, 4.4 Python, 3.6 cfprefsd, 3.4 transparencyd, 3.3 cfprefsd, 1.5 notifyd, 1.3 diskimagesiod, 1.3 Finder, 1.1 trustd, 1.0 appleaccountd
+load 62 158 99 | 14.5 nsurlsessiond, 13.3 diagnosticd, 9.9 trustd, 8.8 cloudd, 8.1 apsd, 7.6 diagnosticd, 7.6 syspolicyd, 6.8 trustd, 6.0 ProtectedCloudKeySyncing, 4.0 dasd, 3.3 transparencyd, 2.9 identityservicesd, 2.9 triald, 2.5 runningboardd
