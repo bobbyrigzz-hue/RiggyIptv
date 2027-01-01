@@ -29,3 +29,4 @@ load 32 56 69 | 22.2 provjobd2674413210, 19.3 diagnosticd, 12.6 backboardd, 10.5
 load 34 48 64 | 57.8 diagnosticd, 34.7 apsd, 31.5 diagnosticd, 26.5 RiggyIPTV, 14.6 Python, 10.3 backboardd, 8.3 SimMetalHost, 7.6 provjobd2674413210, 4.4 trustd, 3.7 sysmond, 3.4 coreaudiod, 2.4 SimRenderServer, 2.4 securityd, 1.9 cfprefsd
       520: modern, movies, vpn, a channel, then a download and its end, a channel, then a download and its end
 load 39 47 63 | 51.1 diagnosticd, 30.0 diagnosticd, 29.2 apsd, 28.0 backboardd, 27.8 SimMetalHost, 15.1 RiggyIPTV, 7.7 MediaRemoteUI, 6.6 SimRenderServer, 5.8 sysmond, 5.8 SpringBoard, 5.5 provjobd2674413210, 3.8 trustd, 3.4 mediaremoted, 3.2 coreaudiod
+      560: a channel, then a download and its end, live, favourites, a channel's page, a film
