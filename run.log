@@ -7,3 +7,6 @@ calm after 132 s, load 29
 engine: riggy
 load 21 43 26 | 21.7 diagnosticd, 16.5 diagnosticd, 8.6 apsd, 1.9 securityd, 1.8 RiggyIPTV, 1.6 trustd, 1.4 coreaudiod, 0.8 provjobd3393363352, 0.7 mds, 0.4 cfprefsd, 0.3 logd, 0.2 MediaRemoteUI, 0.2 com.apple.CoreSimulator.Core, 0.2 SpringBoard
       after 8 players there's 3 LivingPictureView, 1 Session; 14 threads, 14 before; 111 MB, 51 before
+      after 16 players there's 3 LivingPictureView, 1 Session; 13 threads, 14 before; 116 MB, 111 before
+      after 24 players there's 3 LivingPictureView, 1 Session; 18 threads, 13 before; 116 MB, 116 before
+ok    nothing is left of a player that was closed: 3 LivingPictureView, 1 Session
