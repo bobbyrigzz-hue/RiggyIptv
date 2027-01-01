@@ -345,8 +345,8 @@ def updated(u, ends):
     for x in (a, b):
         if x.get("phone"): x["phone"] = json.loads(x["phone"])
         for p in x.get("playlists", []): p.pop("expiresAt", None)
-        # (Ours is the player again, whatever it was before.)
-        if x.get("settings", {}).pop("playerEngine", "riggy") != ("standard" if x is a else "riggy"): print("FAIL  the player", flush=True); bad += 1
+        # (Ours is the player again for those who chose another one before 2.2, see Seed.swift.)
+        if x.get("settings", {}).pop("playerEngine", "riggy") != ("standard" if x is a and version < "2.2" else "riggy"): print("FAIL  the player", flush=True); bad += 1
     gone = lost(a, b)
     for l in gone: print("FAIL  lost:", l, flush=True)
     print("everything that was kept is the same:" if not gone else "of what was kept:", {k: len(v) if isinstance(v, (list, dict)) else v for k, v in a.items() if k != "phone"}, flush=True)

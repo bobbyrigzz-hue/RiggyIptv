@@ -103,7 +103,7 @@ extension AppModel {
         note(half, "of another there's \(Int((dl.progress[films[3].ref.key] ?? 0) * 100)) %")
         //2 if DemoMode.value("-ends") == "held" {
         //2     dl.hold(true, by: self); download(item(films[5]))
-        //2     func parts() -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: DownloadManager.folder.path)) ?? []).filter { $0.hasSuffix(".resume") } }
+        //2     func parts() -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: DownloadManager.folder.path)) ?? []).filter { $0.hasSuffix(".resume") || $0.hasSuffix(".part") } }
         //2     _ = await until(10) { !parts().isEmpty }
         //2     note(parts().count == 1 && dl.records.filter(\.isQueued).count == 2, "it made way, with \(parts().count) to go on from; \(dl.records.filter(\.isQueued).count) wait")
         //2 }
