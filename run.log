@@ -2,3 +2,15 @@ iOS 26.5 ['test']
 iPhone 17 Pro Max
 of 360 programs 59 were sent away in 26 s
 load 111 131 65 | 54.5 iconservicesagent, 16.6 secinitd, 10.2 diagnosticd, 10.0 BiomeAgent, 9.0 SiriSuggestionsLightHousePlu, 8.2 BitacoraWorker, 7.1 com.apple.Safari.SafeBrowsin, 6.2 diagnosticd, 5.9 nsurlsessiond, 5.9 apsd, 4.2 dasd, 3.6 suggestd, 3.4 BackgroundShortcutRunner, 3.2 duetexpertd
+load 31 98 59 | 36.5 diagnosticd, 24.7 apsd, 22.2 diagnosticd, 9.9   9.9 diskutil, 7.8 helpd, 6.0 diskarbitrationd, 6.0 launchd, 3.7 trustd, 3.1 authd, 2.6 passwordbreachd, 1.7 securityd, 1.6 mds, 1.5 trustd, 1.2 SpringBoard
+calm after 189 s, load 28
+engine: riggy
+ok    lists are saved
+ok    saved lists open the same as the provider's
+ok    saved categories match
+ok    a capital H in the address is put right
+ok    an address with a capital H plays in our engine (1.3 s, clock +1500 ms)
+ok    an https channel plays in our engine (2.2 s, clock +1501 ms)
+ok    the next https channel (1.4 s, clock +1477 ms)
+ok    an https film plays in our engine (1.6 s, clock +1500 ms)
+ok    skipping in an https film (2.8 s, clock +1500 ms)
