@@ -6,3 +6,4 @@ load 125 124 63 | 18.6 diagnosticd, 12.0 diagnosticd, 10.4 apsd, 8.4 diskimagesi
 load 36 95 58 | 80.2 diagnosticd, 53.4 nsurlsessiond, 42.4 diagnosticd, 39.5 amsengagementd, 26.5 apsd, 7.6 trustd, 3.9 Python, 1.9 securityd, 1.6 notifyd, 1.6 logd, 1.5   1.5 launchd_sim, 1.0 mDNSResponder, 1.0 cfprefsd, 1.0 dataaccessd
 calm after 232 s, load 28
 engine: riggy
+load 56 83 57 | 46.5 RiggyIPTV, 35.5 linkd, 23.0 diagnosticd, 14.7 backboardd, 14.6 diagnosticd, 11.1 SimMetalHost, 10.4 apsd, 9.7 provjobd951996216, 9.1 biomed, 5.5 diskarbitrationd, 5.0 SetStoreUpdateService, 4.8   4.8 (diskutil), 3.6 launchd, 3.5 authd
