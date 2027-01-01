@@ -178,3 +178,11 @@ ok    skip in it (1.4 s, clock +1500 ms)
 ok    that can go to a TV
 ok    a provider that allows one connection: ours goes on after 7 s, from 361 to 361 s
 ok    the film again (0.9 s, clock +1674 ms)
+ok    skip in it (0.8 s, clock +1488 ms)
+ok    for AirPlay it goes on in Apple's player: from 361 to 363 s, clock +3000 ms
+GO
+ok    the next film is ours again (0.8 s, clock +1499 ms)
+ok    the standard player: a channel (1.1 s, )
+GO
+FAIL  the standard player: a film (1.1 s), at 0 s of 900, clock +0 ms   [thrown 1 woken 1 pos 106 len 900023 playing true buffering true alt false engine idle error - ]
+GO
