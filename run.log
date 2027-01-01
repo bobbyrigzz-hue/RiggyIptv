@@ -23,3 +23,4 @@ load 29 62 77 | 38.0 diagnosticd, 24.5 backboardd, 24.1 diagnosticd, 20.4 axasse
       360: a message, away with it, a channel's page, downloads, live
 load 27 58 75 | 50.6 RiggyIPTV, 22.8 diagnosticd, 20.1 Python, 18.2 sysmond, 15.4 apsd, 14.3 diagnosticd, 2.5 coreaudiod, 1.6 photoanalysisd, 1.6 trustd, 1.5 securityd, 1.3 Python, 1.2 SimMetalHost, 1.2 cfprefsd, 0.9 symptomsd
       400: away with it, the connection check, away with it, a channel, small or large
+load 24 53 72 | 32.0 RiggyIPTV, 29.0 backboardd, 27.4 diagnosticd, 25.4 SimMetalHost, 21.1 pairedsyncd, 18.3 diagnosticd, 14.6 apsd, 11.3 provjobd1464050364, 11.1 sysmond, 8.7 SimRenderServer, 2.4 coreaudiod, 1.3 Python, 1.1 trustd, 1.0 securityd
