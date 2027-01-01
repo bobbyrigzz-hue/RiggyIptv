@@ -1,0 +1,37 @@
+Process:         RiggyIPTV [14442]
+Path:            /Users/runner/Library/Developer/CoreSimulator/Devices/E2E171F9-AC61-4C29-A6F3-B469A40836E7/data/Containers/Bundle/Application/ECBEFAA0-B1B5-4C30-A360-3D5BB59C38C9/RiggyIPTV.app/RiggyIPTV
+Load Address:    0x100f14000
+Identifier:      com.riggyiptv.app
+Version:         2.3.0 (1)
+Code Type:       ARM64
+Platform:        iOS Simulator
+Parent Process:  launchd_sim [1965]
+Target Type:     corpse
+
+Date/Time:       2027-01-01 06:43:04.204 +0000
+Launch Time:     2027-01-01 06:30:39.903 +0000
+OS Version:      macOS 26.7.3 (25G342)
+Report Version:  7
+Analysis Tool:   /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/usr/bin/leaks
+Analysis Tool Version:  iOS Simulator 26.5 (23F77)
+
+Physical footprint:         203.7M
+Physical footprint (peak):  255.9M
+Idle exit:                  untracked
+----
+
+leaks Report Version: 4.0
+Process 14442: 323315 nodes malloced for 55262 KB
+Process 14442: 78 leaks for 11008 total leaked bytes.
+
+    78 (10.8K) << TOTAL >>
+
+      64 (7.47K) ROOT LEAK: UIViewAnimationState
+         31 (1.70K) __strong _delegate --> UIViewAnimationBlockDelegate
+            15 (720 bytes) __strong _completion --> __NSMallocBlock__
+         17 (784 bytes) __strong _trackedAnimations --> NSMutableArray
+            1 (16 bytes) cow --> NSMutableArray.cow (struct __cow_state_t)
+
+      13 (3.25K) ROOT LEAK: malloc<256>
+      1 (32 bytes) ROOT LEAK: malloc<32>
+

@@ -30,3 +30,10 @@ load 34 48 64 | 57.8 diagnosticd, 34.7 apsd, 31.5 diagnosticd, 26.5 RiggyIPTV, 1
       520: modern, movies, vpn, a channel, then a download and its end, a channel, then a download and its end
 load 39 47 63 | 51.1 diagnosticd, 30.0 diagnosticd, 29.2 apsd, 28.0 backboardd, 27.8 SimMetalHost, 15.1 RiggyIPTV, 7.7 MediaRemoteUI, 6.6 SimRenderServer, 5.8 sysmond, 5.8 SpringBoard, 5.5 provjobd2674413210, 3.8 trustd, 3.4 mediaremoted, 3.2 coreaudiod
       560: a channel, then a download and its end, live, favourites, a channel's page, a film
+ok    584 things in 12 minutes
+      24 threads, 203 MB, and there's 13 LivingPictureView, 1 Session
+      at the end it has 1 % of a core to do
+ok    the app always answers: the longest it didn't was 1 s (modern, home, the player, a message)
+done
+/dev/disk2s5   320Gi   205Gi    94Gi    69%    1.9M  990M    0%   /System/Volumes/Data
+      Process 14442: 78 leaks for 11008 total leaked bytes.
