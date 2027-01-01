@@ -103,7 +103,7 @@ def rounds(u):
     if os.path.exists(f): print("\n".join("    " + l[:600] for l in open(f, errors="replace").read().split("\n")[-60:]), flush=True)
     try: r = subprocess.run(["xcrun", "simctl", "spawn", u, "log", "show", "--style", "compact", "--last", "5m", "--predicate", 'category == "LayoutLoop"'], capture_output=True, text=True, timeout=200).stdout.split("\n")
     except subprocess.TimeoutExpired: r = ["(its log can't be read)"]
-    print("\n".join("    " + l[:900] for l in r[:200]), flush=True)
+    open(os.path.join(out, "loop.txt"), "w").write("\n".join(r)); print("    a layout in circles:", len(r), "lines in loop.txt", flush=True)
 def crashes():
     """Copies new crash logs and prints where the app stopped."""
     time.sleep(4)
@@ -390,13 +390,15 @@ UPRIGHT = ["home", "home2", "tonight", "tonightcard", "live", "dock", "guide", "
 SIDEWAYS = ["home-wide", "dock-wide", "live-wide", "slow-wide", "guide-wide", "movies-wide", "movie-wide", "show-wide", "search-wide", "settings-wide", "filmplayer-wide", "details-wide", "lips-wide", "sending-wide", "checkup-wide", "checkupslow-wide"]
 LIST = ["home", "live", "dock", "insidedock", "stage", "inside", "movies", "films", "filmpage", "filmbelow", "look", "looknone", "lookchannels", "typing", "guide", "catchup", "favourites", "downloads", "search", "settings", "settings2", "playlists", "recordings", "mini", "stageerror", "player", "home-wide", "live-wide", "insidedock-wide", "films-wide", "player-wide"]
 failed = 0
-if set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "hls", "simple", "more", "others", "asked", "tape", "television", "anything", "anything2", "anything3", "lists", "lists2", "remote", "tv", "keys", "back", "away", "closed", "update", "moved", "perf", "rows", "touch", "touchfar", "touchmore", "phone", "one", "two", "three", "wide", "box", "list", "films", "opening", "big", "small"}:
+if any(s.startswith("anything") for s in SETS) or set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "hls", "simple", "more", "others", "asked", "tape", "television", "anything", "anything2", "anything3", "lists", "lists2", "remote", "tv", "keys", "back", "away", "closed", "update", "moved", "perf", "rows", "touch", "touchfar", "touchmore", "phone", "one", "two", "three", "wide", "box", "list", "films", "opening", "big", "small"}:
     # The tall screens on an ordinary phone, the rest on the largest.
     u = boot(newest("iPhone SE (3rd generation)", "iPhone 16e", "iPhone 17e") if "small" in SETS else newest("iPhone 17 Pro", "iPhone 16 Pro", "iPhone 17") if set(SETS) & {"phone", "one", "two", "three", "big", "list", "remote", "touch", "touchfar", "touchmore"} else newest("iPhone 17 Pro Max", "iPhone 16 Pro Max"))
     if "test" in SETS: failed += written(u, "-selfTest", "selftest.txt")
     addressed()
-    for part in ("damaged", "downloads", "lighter", "following", "hls", "simple", "more", "others", "asked", "tape", "television", "anything", "anything2", "anything3", "lists", "lists2"):
-        if part in SETS: seed = str(int(time.time() * 1000)); print("seed", seed); failed += written(u, "-selfTest", "selftest.txt", "-testOnly", part.rstrip("23") if part != "lists2" else "lists ", "-seed", seed, "-minutes", "12", *(["-way", "2"] if part == "lists2" else []), go=pictures(u, part))
+    for part in ("damaged", "downloads", "lighter", "following", "hls", "simple", "more", "others", "asked", "tape", "television", "anything", "anything2", "anything3", "lists", "lists2", *[s for s in SETS if re.match(r"anything\d{4,}$", s)]):
+        # ("anything1798766302820": once more with that seed.)
+        if part in SETS and re.match(r"anything\d{4,}$", part): failed += written(u, "-selfTest", "selftest.txt", "-testOnly", "anything", "-seed", part[8:], "-minutes", "3")
+        elif part in SETS: seed = str(int(time.time() * 1000)); print("seed", seed); failed += written(u, "-selfTest", "selftest.txt", "-testOnly", part.rstrip("23") if part != "lists2" else "lists ", "-seed", seed, "-minutes", "12", *(["-way", "2"] if part == "lists2" else []), go=pictures(u, part))
     if "tv" in SETS: failed += onTv(u)
     if "keys" in SETS: failed += touch(u, ["testKeyWays", "testKeys"])
     if "back" in SETS: failed += touch(u, ["testBack"])
