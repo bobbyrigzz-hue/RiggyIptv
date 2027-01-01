@@ -45,3 +45,9 @@ done
 /dev/disk2s5   320Gi   205Gi    94Gi    69%    1.9M  986M    0%   /System/Volumes/Data
 calm after 0 s, load 27
 engine: riggy
+ok    36 things in 0 minutes
+ok    the app always answers: the longest it didn't was 1 s (list, series, a channel's page)
+done
+/dev/disk2s5   320Gi   205Gi    94Gi    69%    1.9M  986M    0%   /System/Volumes/Data
+calm after 15 s, load 28
+engine: riggy
