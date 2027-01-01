@@ -121,3 +121,19 @@ ok    as it comes again (0.8 s, clock +1499 ms)
 ok    film on a connection that keeps dropping (1.3 s, clock +1501 ms)
 ok    still no error
 ok    the last seconds of a film (0.8 s, clock +1499 ms)
+ok    a film that's over closes the player
+ok    an episode from Continue watching (3.1 s, clock +1499 ms)
+ok    the other episodes are around it (7 of 7)
+ok    the next episode (3.4 s, clock +1500 ms)
+ok    it's the right one
+ok    catch-up starts (1.6 s, clock +1501 ms)
+ok    catch-up length known
+ok    catch-up forward (1.8 s, clock +1499 ms)
+ok    catch-up forward landed (61831)
+ok    catch-up drag to the middle (1.8 s, clock +1500 ms)
+ok    catch-up drag landed (1802071 of 3600000)
+ok    catch-up back (1.8 s, clock +1500 ms)
+ok    live after catch-up (1.6 s, clock +1500 ms)
+ok    start over (1.3 s, clock +1488 ms)
+ok    shows it's behind live
+ok    go live (1.3 s, clock +1502 ms)
