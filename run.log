@@ -46,3 +46,6 @@ Test Case '-[Touch.Touch testMenu]' started.
 /tmp/touch/Touch.swift:221: error: -[Touch.Touch testMenu] : Failed to failed to scroll to visible (by AX action) Button, {{inf, inf}, {0.0, 0.0}}, label: 'Movies', error: Error kAXErrorCannotComplete performing AXAction kAXScrollToVisibleAction on element AX element pid: 23992, elementOrHash.elementID: 4509101440.12. (Underlying Error: Error kAXErrorCannotComplete performing AXAction kAXScrollToVisibleAction on element AX element pid: 23992, elementOrHash.elementID: 4509101440.12)
 Test Case '-[Touch.Touch testMenu]' failed (100.274 seconds).
 calm after 0 s, load 29
+ok    simple list: a list of some hundred channels
+      a touch at 517 on 4K: CORAL ONE NORTHERN COUNTIES ᵁᴴᴰ ³⁸⁴⁰ᴾ, Morning Briefing
+ok    simple list: far down in it, a touch on “4K: CORAL ONE NORTHERN COUNTIES ᵁᴴᴰ ³⁸⁴⁰ᴾ” plays that one
