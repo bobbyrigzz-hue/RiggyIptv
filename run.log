@@ -16,3 +16,5 @@ load 59 101 85 | 64.3 diagnosticd, 39.4 apsd, 35.7 diagnosticd, 4.1 trustd, 2.7 
       200: away, and back, a channel's page, favourites, small or large
 load 43 87 81 | 39.7 RiggyIPTV, 34.5 backboardd, 31.4 SimMetalHost, 30.0 diagnosticd, 22.0 MediaRemoteUI, 19.4 diagnosticd, 9.2 SimRenderServer, 7.6 SpringBoard, 7.6 apsd, 5.7   5.7 (git-credential-o), 4.8 runningboardd, 3.7 sysmond, 3.7 mediaremoted, 3.4   3.4 diskutil
       240: a channel's page, a channel, then a download and its end, away, and back, a channel, then a download and its end
+load 25 75 77 | 49.5 SimMetalHost, 36.7 backboardd, 21.7 RiggyIPTV, 21.3 diagnosticd, 12.3 diagnosticd, 9.9 apsd, 8.7 sysmond, 8.4 mobileassetd, 6.8 SimRenderServer, 2.3 coreaudiod, 2.2 fseventsd, 2.1 Finder, 1.5 trustd, 1.2 Python
+      280: series, upright, news, away with it, upright
