@@ -7,3 +7,4 @@ of 361 programs 59 were sent away in 83 s
 Created project at /tmp/touch/Touch.xcodeproj
 load 128 210 118 | 55.4 diagnosticd, 34.6 apsd, 31.0 diagnosticd, 26.6 diskimagesiod, 19.5 spindump, 12.8 dataaccessd, 6.3   6.3 launchd_sim, 5.5 nanotimekitcompaniond, 4.9 IntelligencePlatformComputeS, 4.2 Python, 3.7 trustd, 3.3 securityd, 3.1 swcd, 2.8 donotdisturbd
 load 48 163 109 | 34.2 diagnosticd, 28.2 apsd, 21.1 diagnosticd, 14.1 Spotlight, 12.8 mds, 8.3 WindowServer, 5.6 ControlCenter, 5.6 chronod, 3.9 nsurlsessiond, 3.6 diskarbitrationd, 3.5 launchd, 3.1 Python, 2.7 universalaccessd, 2.6 securityd
+calm after 240 s, load 33
