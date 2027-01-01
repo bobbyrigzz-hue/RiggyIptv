@@ -8,3 +8,6 @@ calm after 220 s, load 29
 engine: riggy
 load 41 134 101 | 75.6 RiggyIPTV, 20.2 diagnosticd, 12.9 diagnosticd, 11.5 apsd, 10.3 pairedsyncd, 10.0 helpd, 6.3 MobileCal, 5.9 modelmanagerd, 5.8 sysmond, 4.2 Spotlight, 2.5 MessagesActionExtension, 1.9 trustd, 1.9 coreaudiod, 1.5 STExtractionService.privileg
       40: movies, a message, news, away with it, a channel, then a download and its end
+load 47 118 97 | 49.1 backboardd, 43.4 SimMetalHost, 28.2 diagnosticd, 25.7 RiggyIPTV, 18.0 diagnosticd, 15.7 apsd, 12.5 sysmond, 12.3 SimRenderServer, 7.2 provjobd1464050364, 5.8 MediaRemoteUI, 3.8 SpringBoard, 2.4 coreaudiod, 1.7 trustd, 1.3 Python
+      80: classic, a channel, then a download and its end, a favourite, a channel, then a download and its end, favourites
+      120: small or large, a message, away, and back, turned
