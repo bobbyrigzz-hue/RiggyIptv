@@ -2,3 +2,11 @@ ok    back: the posters are there
 ok    back: a film's page
 ok    back: a swipe from the edge of the glass leaves a film's page
 ok    back: a channel's page
+ok    back: a swipe from the edge of the glass leaves a channel's page
+ok    back: the posters are there
+ok    back: a film's page
+ok    back: a swipe from the edge of the page leaves a film's page
+ok    back: a channel's page
+ok    back: a swipe from the edge of the page leaves a channel's page
+ok    back: the posters are there
+ok    back: a film's page
