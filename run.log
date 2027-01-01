@@ -14,3 +14,4 @@ load 63 98 77 | 48.6 diagnosticd, 33.0 backboardd, 31.5 apsd, 30.9 diagnosticd, 
 load 53 91 76 | 81.8 RiggyIPTV, 52.7 backboardd, 38.9 SimMetalHost, 18.1 diagnosticd, 13.1 diagnosticd, 11.4 SimRenderServer, 7.7 apsd, 7.1 SpringBoard, 5.0 provjobd249065042, 3.3 mobileassetd, 2.2 coreaudiod, 1.5 fseventsd, 1.0 identityservicesd, 0.7 trustd
       45: the menu, closed, the list, favourites, settings, the menu
 load 30 77 72 | 12.4 diagnosticd, 11.4 backboardd, 9.6 SimMetalHost, 8.5 provjobd249065042, 8.0 diagnosticd, 7.9 apsd, 3.7 RiggyIPTV, 2.5 SimRenderServer, 1.6 coreaudiod, 0.9 trustd, 0.4 securityd, 0.3 cfprefsd, 0.3 MediaRemoteUI, 0.3 iCloudNotificationAgent
+      60: live, the list, favourites, live, closed, the menu
