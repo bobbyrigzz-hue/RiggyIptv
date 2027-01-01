@@ -146,3 +146,11 @@ ok    skip in it (0.8 s, clock +1499 ms)
 ok    download plays offline (0.9 s, clock +1500 ms)
 ok    skip in a download (0.9 s, clock +2002 ms)
 ok    two episodes are downloaded, and together on the page (["", "", "", ""] {NSURLErrorDomain -1 })
+ok    a downloaded episode without internet (0.9 s, clock +1501 ms)
+ok    the next downloaded episode follows by itself, without internet (0.8 s, clock +1991 ms)
+ok    it was the third, and the first counts as watched
+ok    both are deleted at once
+ok    episode 1 (1.6 s, clock +1500 ms)
+ok    the next episode is under Continue watching (next 301)
+ok    it plays from there (1.1 s, clock +1501 ms)
+ok    and it's the right one
