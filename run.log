@@ -35,3 +35,5 @@ ok    173 rounds, 795 steps
 ok    the app always answers: the longest it didn't was 1 s (list, home, a small player, a message)
 done
 /dev/disk2s5   320Gi   205Gi    95Gi    69%    1.9M  991M    0%   /System/Volumes/Data
+calm after 71 s, load 29
+failed: 0
