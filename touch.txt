@@ -29,3 +29,4 @@ ok    film: there's a button to close it
 ok    film: closed, and its page offers to resume
 ok    modern: the menu is there
 ok    modern: “Movies” is in the menu
+ok    simple list: a list of some hundred channels
