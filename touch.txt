@@ -21,3 +21,10 @@ ok    simple list: back to the films
 ok    simple list: from there to the settings
 ok    simple list: a page over those
 ok    simple list: back to the settings
+ok    simple list: back to the films
+ok    simple list: the order of films
+ok    simple list: from A to Z
+ok    simple list: back to the categories
+ok    simple list: what belongs to the categories
+ok    simple list: the page where they're hidden
+ok    simple list: and back to the menu
