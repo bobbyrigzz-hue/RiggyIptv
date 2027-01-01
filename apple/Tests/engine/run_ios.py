@@ -203,7 +203,7 @@ def written(u, flag, file, *more, wait=480, keep=False, go=None):
     f = os.path.join(container(u), file)
     if os.path.exists(f): os.remove(f)
     # (A page that's laid out again and again, hundreds of times at once, never comes to an end: UIKit stops the app then and says which one.)
-    sh("xcrun", "simctl", "launch", "--terminate-running-process", "--stdout=" + os.path.join(out, "app.log"), "--stderr=" + os.path.join(out, "app.err"), u, ID, flag, base, *more, "-UIViewLayoutFeedbackLoopDebuggingThreshold", "500")
+    sh("xcrun", "simctl", "launch", "--terminate-running-process", "--stdout=" + os.path.join(out, "app.log"), "--stderr=" + os.path.join(out, "app.err"), u, ID, flag, base, *more, *([] if "lists" in more else ["-UIViewLayoutFeedbackLoopDebuggingThreshold", "500"]))
     seen = 0; quiet = began = time.time(); sampled = 0; failed = 0
     while True:
         text = open(f).read().split("\n") if os.path.exists(f) else []
@@ -396,7 +396,7 @@ if set(SETS) & {"test", "damaged", "downloads", "lighter", "following", "hls", "
     if "test" in SETS: failed += written(u, "-selfTest", "selftest.txt")
     addressed()
     for part in ("damaged", "downloads", "lighter", "following", "hls", "simple", "more", "others", "asked", "tape", "television", "anything", "anything2", "anything3", "lists", "lists2"):
-        if part in SETS: seed = str(int(time.time() * 1000)); print("seed", seed); failed += written(u, "-selfTest", "selftest.txt", "-testOnly", part.rstrip("23"), "-seed", seed, "-minutes", "12", go=pictures(u, part))
+        if part in SETS: seed = str(int(time.time() * 1000)); print("seed", seed); failed += written(u, "-selfTest", "selftest.txt", "-testOnly", part.rstrip("23") if part != "lists2" else "lists ", "-seed", seed, "-minutes", "12", *(["-way", "2"] if part == "lists2" else []), go=pictures(u, part))
     if "tv" in SETS: failed += onTv(u)
     if "keys" in SETS: failed += touch(u, ["testKeyWays", "testKeys"])
     if "back" in SETS: failed += touch(u, ["testBack"])

@@ -45,12 +45,33 @@ struct ListShell: View {
         .onChange(of: model.section) { s in
             // The menu and the way back to it have seen to it already.
             if s == .home ? !open : open && page == s { return }
-            withAnimation(.easeOut(duration: 0.2)) { if s != .home { page = s }; open = s != .home; stack += 1 }
+            go(s)
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in if typing { choosing = model.seeking }; typing = false }
         .onChange(of: model.nowPlayingKey) { _ in choosing = false }
         .onChange(of: model.seeking) { if !$0 { choosing = false } }
+    }
+
+    #if DEBUG
+    /// Which way is taken (see `lists` in SelfTest.swift).
+    static var way = 2
+    #endif
+    /// A page is asked for from somewhere else. From the menu it's opened as after a touch. Otherwise whatever is open goes with the whole stack,
+    /// and the page is opened in the next one once that's there: when a new stack has it from the beginning, and comes while the old one goes,
+    /// iOS 26 lays both out again and again, for up to two minutes.
+    private func go(_ s: AppSection) {
+        #if DEBUG
+        if Self.way == 0 { withAnimation(.easeOut(duration: 0.2)) { if s != .home { page = s }; open = s != .home; stack += 1 }; return }
+        if Self.way == 1 { if s != .home { page = s }; open = s != .home; stack += 1; return }
+        let fades = Self.way == 3
+        #else
+        let fades = false
+        #endif
+        if s != .home { page = s; if !open { open = true; return } }
+        var still = Transaction(); still.disablesAnimations = true
+        if fades { withAnimation(.easeOut(duration: 0.2)) { open = false; stack += 1 } } else { withTransaction(still) { open = false; stack += 1 } }
+        if s != .home { DispatchQueue.main.async { withTransaction(still) { if model.section == s { open = true } } } }
     }
 
     /// The light of the picture on what's around it. Beside the lists it begins softly, where they end.

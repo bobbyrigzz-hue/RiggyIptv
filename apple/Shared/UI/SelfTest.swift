@@ -190,30 +190,33 @@ enum SelfTest {
 
     /// The Simple list is opened and its pages are asked for from elsewhere, again and again: once its bar went round in circles there, for two minutes.
     private static func lists(_ model: AppModel, _ chans: [Channel]) async {
-        var x = UInt64(DemoMode.value("-seed") ?? "") ?? 0x9E37_79B9_7F4A_7C15, rounds = 0, did: [String] = []
+        var x = UInt64(DemoMode.value("-seed") ?? "") ?? 0x9E37_79B9_7F4A_7C15, rounds = 0, did: [String] = [], times: [String: (n: Int, sum: Double, worst: Double)] = [:]
         func r(_ n: Int) -> Int { x ^= x << 13; x ^= x >> 7; x ^= x << 17; return Int(x % UInt64(n)) }
-        func step(_ what: String, _ f: () -> Void) async {
+        func step(_ what: String, _ kind: String = "", _ f: () -> Void) async {
             did.append(what); f(); let wait = [0.05, 0.3, 0.8, 1.5, 1.5][r(5)], from = Date(); await sleep(wait)
-            let late = Date().timeIntervalSince(from) - wait
+            let late = max(0, Date().timeIntervalSince(from) - wait)
+            if !kind.isEmpty { let t = times[kind] ?? (0, 0, 0); times[kind] = (t.n + 1, t.sum + late, max(t.worst, late)) }
             if late > 8 { note("FAIL  it didn't answer for \(Int(late)) s after \(did.suffix(8).joined(separator: ", "))") }
         }
         let minutes = Double(DemoMode.value("-minutes") ?? "") ?? 5, end = Date().addingTimeInterval(minutes * 60)
         while Date() < end {
             rounds += 1
+            let way = DemoMode.value("-way").flatMap { Int($0) } ?? r(4); ListShell.way = way
             if r(3) > 0 { await step("another look") { model.setLayout([.classic, .modern][r(2)]) }; if r(2) == 0 { await step("live") { model.section = .live } } }
             await step("the list") { model.setLayout(.list); model.section = .home }
             for _ in 0..<(1 + r(5)) {
                 switch r(8) {
-                case 0...3: let s = [AppSection.live, .live, .live, .movies, .series, .catchup, .settings, .favourites, .guide][r(9)]; await step("\(s)") { model.section = s }
+                case 0...3: let s = [AppSection.live, .live, .live, .movies, .series, .catchup, .settings, .favourites, .guide][r(9)]; await step("\(way) \(s)", model.section == s ? "" : "way \(way), \(model.section == .home ? "from the menu" : "over another page")") { model.section = s }
                 case 4: let s = model.section; if [.live, .movies, .series].contains(s) { await step("a category") { model.lastGroup[s] = s == .live ? chans[r(chans.count)].group : AppModel.all; model.within = s } }
                 case 5: await step("a channel") { model.tapChannel(chans[r(chans.count)], context: chans, beside: r(2) == 0) }
                 case 6: if model.player != nil { await step("closed") { model.closePlayer() } }
-                default: await step("the menu") { model.section = .home }
+                default: await step("\(way) the menu", model.section == .home ? "" : "way \(way), back to the menu") { model.section = .home }
                 }
             }
             if rounds % 15 == 0 { note("      \(rounds): \(did.suffix(6).joined(separator: ", "))") }
         }
-        model.closePlayer(); note("ok    \(rounds) rounds, \(did.count) steps")
+        for (k, t) in times.sorted(by: { $0.key < $1.key }) { note("      \(k): \(t.n) times, \(String(format: "%.2f s on average, %.1f s at worst", t.sum / Double(t.n), t.worst))") }
+        ListShell.way = 2; model.closePlayer(); note("ok    \(rounds) rounds, \(did.count) steps")
     }
 
     /// Films that are saved: one waits while something plays, one comes in several pieces, and both play afterwards.
@@ -749,7 +752,8 @@ enum SelfTest {
 
         if DemoMode.value("-testOnly") == "damaged" { await damaged(model, chans); over(); return }
         if DemoMode.value("-testOnly") == "anything" { await anything(model, chans, films); over(); return }
-        if DemoMode.value("-testOnly") == "lists" { await lists(model, chans); over(); return }
+        // ("lists ": the same with UIKit looking for circles.)
+        if DemoMode.value("-testOnly")?.hasPrefix("lists") == true { await lists(model, chans); over(); return }
         if DemoMode.value("-testOnly") == "lighter" { await lighter(model); over(); return }
         if DemoMode.value("-testOnly") == "following" { await following(model); over(); return }
         if DemoMode.value("-testOnly") == "hls" { await inPieces(model, chans); over(); return }
