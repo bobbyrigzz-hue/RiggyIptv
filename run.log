@@ -33,3 +33,9 @@ load 21 42 64 | 33.9 RiggyIPTV, 29.4 diagnosticd, 17.2 backboardd, 16.1 diagnost
       560: no downloads, closed, a download, a film, closed
 load 22 40 62 | 58.9 RiggyIPTV, 25.8 diagnosticd, 22.9 backboardd, 20.0 SimMetalHost, 15.1 diagnosticd, 14.9 apsd, 4.3 SimRenderServer, 2.1 coreaudiod, 1.4 trustd, 1.1 securityd, 0.9 logd, 0.7 symptomsd, 0.6 SpringBoard, 0.6 dataaccessd
       600: no downloads, modern, turned, modern, a message
+load 16 36 60 | 18.5 diagnosticd, 12.5 apsd, 11.2 diagnosticd, 7.8 diskarbitrationd, 6.4 launchd, 5.7   5.7 (diskutil), 5.3 authd, 4.0 RiggyIPTV, 2.4 trustd, 2.0 trustd, 1.9 coreaudiod, 1.6 storagekitd, 1.6 backboardd, 1.1 cfprefsd
+      640: turned, a favourite, no downloads, away, and back
+ok    647 things in 12 minutes
+ok    the app always answers: the longest it didn't was 1 s (classic, recent, a channel's page, a message)
+done
+/dev/disk2s5   320Gi   205Gi    93Gi    69%    1.9M  978M    0%   /System/Volumes/Data
