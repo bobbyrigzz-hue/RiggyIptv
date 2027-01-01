@@ -84,3 +84,42 @@ ok    a damaged channel in HEVC, fifty in a second: 20.3 s of pictures went by i
       6.06 make at 5.92, -1.39 behind
       10.25 in 10 s: 10 Mbit/s, 2.3 s in store, damaged: 8 pictures, 114 left out, 1 new decoders
 ok    a damaged channel in HEVC, with something else in it (2.1 s, clock +1501 ms)
+ok    a damaged channel in HEVC, with something else in it: 20.9 s of pictures went by in 21, never the same for longer than 2.5 s, made by the app, 3 damaged, 94 left out, 0 shown in grey, 3 new decoders, 0 stops, 6 pieces of sound damaged, at most 0.134 loud
+      0.12 closed
+      1.83 open: MPEG-TS; 1280 × 720, 25 pictures a second, HEVC; AAC mono, 44.1 kHz
+      1.83 begin at 0.00, -1.00 behind, a key
+      1.83 make at 0.16, -1.00 behind
+      1.89 begins after 0.1 s, with 2.8 s of picture and 2.7 s of sound
+      10.27 in 10 s: 1.9 Mbit/s, 2.9 s in store, damaged: 4 pieces of sound, 3.5 ms each
+      12.03 the phone's decoder doesn't answer any more: it has [204, 205, 206, 207], damaged [], 0 wait, its thread is free, 1 were left behind
+      12.04 skip at 8.28, 1.81 behind
+      12.04 renew(byPhone: true) at 10.00, 0.09 behind, a key
+      12.04 a new decoder, the phone's
+      12.04 skip at 9.96, 0.13 behind
+      12.04 sparing at 10.16, -0.07 behind
+      12.04 make at 10.32, -0.23 behind
+      20.37 in 10 s: 1.7 Mbit/s, 2.8 s in store, damaged: 2 pieces of sound, 1 picture, 45 left out, 1 new decoders, 10.7 ms each
+      21.18 the phone's decoder doesn't answer any more: it has [182, 183, 184, 185], damaged [], 0 wait, its thread is with Apple, 2 were left behind
+      21.18 skip at 17.52, 1.71 behind
+      21.18 renew(byPhone: true) at 18.00, 1.23 behind, a key
+      21.18 a new decoder, the phone's
+      21.18 skip at 17.96, 1.27 behind
+      21.18 sparing at 18.16, 1.07 behind
+      21.40 make at 19.76, -0.29 behind
+      21.42 a damaged picture is left out
+      21.42 skip at 19.96, -0.47 behind
+      21.42 renew(byPhone: false) at 20.00, -0.51 behind, a key
+      21.47 a new decoder, the app's own
+      21.47 make at 20.16, -0.64 behind
+ok    a damaged channel in E-AC-3 sound (2.7 s, clock +1500 ms)
+ok    a damaged channel in E-AC-3 sound: 20.9 s of pictures went by in 21, never the same for longer than 0.0 s, made by the app, 0 damaged, 0 left out, 0 shown in grey, 0 new decoders, 0 stops, 15 pieces of sound damaged, at most 0.107 loud
+      0.18 closed
+      2.40 open: MPEG-TS; 1280 × 720, 25 pictures a second, H.264; Dolby Digital Plus mono, 44.1 kHz
+      2.40 begin at 0.00, -1.00 behind, a key
+      2.43 make at 0.04, -1.00 behind
+      2.52 begins after 0.1 s, with 2.7 s of picture and 2.6 s of sound
+      10.28 in 10 s: 1.8 Mbit/s, 2.8 s in store, damaged: 8 pieces of sound, 1.6 ms each
+      20.35 in 10 s: 1.7 Mbit/s, 2.8 s in store, damaged: 3 pieces of sound, 1.4 ms each
+ok    the app always answers: the longest it didn't was 1 s (modern, home, the player)
+done
+/dev/disk2s5   320Gi   205Gi    94Gi    69%    1.9M  984M    0%   /System/Volumes/Data
