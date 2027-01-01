@@ -11,3 +11,4 @@ load 35 102 77 | 56.0 RiggyIPTV, 23.5 backboardd, 22.1 SimMetalHost, 12.1 diagno
       15: the list, the menu, the menu, movies, settings, live
 load 63 98 77 | 48.6 diagnosticd, 33.0 backboardd, 31.5 apsd, 30.9 diagnosticd, 23.5 SimMetalHost, 17.9 RiggyIPTV, 13.0  13.0 (diskutil), 10.0 SimRenderServer, 4.2 chronod, 3.8 trustd, 3.7 launchd, 3.6 WeatherWidget, 3.0 securityd, 2.3 coreaudiod
       30: the list, guide, guide, live, closed, favourites
+load 53 91 76 | 81.8 RiggyIPTV, 52.7 backboardd, 38.9 SimMetalHost, 18.1 diagnosticd, 13.1 diagnosticd, 11.4 SimRenderServer, 7.7 apsd, 7.1 SpringBoard, 5.0 provjobd249065042, 3.3 mobileassetd, 2.2 coreaudiod, 1.5 fseventsd, 1.0 identityservicesd, 0.7 trustd
