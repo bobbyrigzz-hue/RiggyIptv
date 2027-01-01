@@ -1,0 +1,28 @@
+Process:         RiggyIPTV [27109]
+Path:            /Users/runner/Library/Developer/CoreSimulator/Devices/12BAB7DA-00D5-4DB8-9248-9A8FC99A3E36/data/Containers/Bundle/Application/57F375F6-2DA5-4E74-969D-56B4BE121469/RiggyIPTV.app/RiggyIPTV
+Load Address:    0x102e38000
+Identifier:      com.riggyiptv.app
+Version:         2.3.0 (1)
+Code Type:       ARM64
+Platform:        iOS Simulator
+Parent Process:  launchd_sim [16472]
+Target Type:     corpse
+
+Date/Time:       2027-01-01 06:29:26.373 +0000
+Launch Time:     2027-01-01 06:24:25.132 +0000
+OS Version:      macOS 15.8.3 (24H241)
+Report Version:  7
+Analysis Tool:   /Library/Developer/CoreSimulator/Volumes/iOS_23C54/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.2.simruntime/Contents/Resources/RuntimeRoot/usr/bin/leaks
+Analysis Tool Version:  iOS Simulator 26.2 (23C54)
+
+Physical footprint:         150.2M
+Physical footprint (peak):  205.8M
+Idle exit:                  untracked
+----
+
+leaks Report Version: 4.0
+Process 27109: 234162 nodes malloced for 42225 KB
+Process 27109: 21 leaks for 5376 total leaked bytes.
+
+    21 (5.25K) ROOT LEAK: malloc<256>
+

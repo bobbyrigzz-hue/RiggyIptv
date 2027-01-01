@@ -16,3 +16,12 @@ load 9 29 22 | 44.6 RiggyIPTV, 20.3 diagnosticd, 19.7 backboardd, 19.5 SimMetalH
       four times through every page (classic): there's 10 LivingPictureView, 1 Session; 19 threads, 22 before; 141 MB, 131 before
 load 6 25 21 | 22.5 diagnosticd, 17.2 diagnosticd, 9.8 apsd, 7.8 RiggyIPTV, 6.8 backboardd, 4.3 launchd, 4.2 SimMetalHost, 2.3 SimRenderServer, 1.5 trustd, 1.3 coreaudiod, 0.7 securityd, 0.5 logd, 0.4   0.4 sleep, 0.4 cfprefsd
       four times through every page (list): there's 3 LivingPictureView, 1 Session; 19 threads, 20 before; 142 MB, 142 before
+load 4 22 20 | 25.9 backboardd, 25.5 RiggyIPTV, 22.3 SimMetalHost, 19.7 diagnosticd, 16.1 diagnosticd, 9.5 apsd, 4.9 SimRenderServer, 2.8 sysmond, 1.6 coreaudiod, 1.0 trustd, 0.8 SpringBoard, 0.6 provjobd3393363352, 0.6 Python, 0.5 securityd
+      four times through every page (modern): there's 3 LivingPictureView, 1 Session; 19 threads, 20 before; 150 MB, 149 before
+ok    nor of a page that was left: 3 LivingPictureView, 1 Session
+      19 threads, 150 MB, and there's 3 LivingPictureView, 1 Session
+      at the end it has 0 % of a core to do
+ok    the app always answers: the longest it didn't was 2 s (modern, home)
+done
+/dev/disk2s5   320Gi   262Gi    40Gi    87%    2.3M  414M    1%   /System/Volumes/Data
+      Process 27109: 21 leaks for 5376 total leaked bytes.
