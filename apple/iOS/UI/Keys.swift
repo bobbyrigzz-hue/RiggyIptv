@@ -34,7 +34,7 @@ struct AppKeys: View {
     private func go(_ s: AppSection) {
         guard model.activePlaylist != nil, model.opening == nil else { return }
         if model.player != nil { model.playerMini = true }
-        model.visiting = nil
+        if model.visiting != nil { model.visiting = nil }
         model.section = s
     }
 }

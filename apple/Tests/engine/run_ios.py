@@ -396,9 +396,9 @@ if any(s.startswith("anything") for s in SETS) or set(SETS) & {"test", "damaged"
     if "test" in SETS: failed += written(u, "-selfTest", "selftest.txt")
     addressed()
     for part in ("damaged", "downloads", "lighter", "following", "hls", "simple", "more", "others", "asked", "tape", "television", "anything", "anything2", "anything3", "lists", "lists2", *[s for s in SETS if re.match(r"anything\d{4,}$", s)]):
-        # ("anything1798766302820": once more with that seed.)
+        # ("anything1798766302820": once more with that seed. That one went round in circles until 2.3.0, see AppModel.hasChannelPage.)
         if part in SETS and re.match(r"anything\d{4,}$", part): failed += written(u, "-selfTest", "selftest.txt", "-testOnly", "anything", "-seed", part[8:], "-minutes", "3")
-        elif part in SETS: seed = str(int(time.time() * 1000)); print("seed", seed); failed += written(u, "-selfTest", "selftest.txt", "-testOnly", part.rstrip("23") if part != "lists2" else "lists ", "-seed", seed, "-minutes", "12", *(["-way", "2"] if part == "lists2" else []), go=pictures(u, part))
+        elif part in SETS: seed = str(int(time.time() * 1000)); print("seed", seed); failed += written(u, "-selfTest", "selftest.txt", "-testOnly", part.rstrip("23") if part != "lists2" else "lists ", "-seed", seed, "-minutes", "12", go=pictures(u, part))
     if "tv" in SETS: failed += onTv(u)
     if "keys" in SETS: failed += touch(u, ["testKeyWays", "testKeys"])
     if "back" in SETS: failed += touch(u, ["testBack"])

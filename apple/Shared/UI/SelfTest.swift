@@ -201,22 +201,21 @@ enum SelfTest {
         let minutes = Double(DemoMode.value("-minutes") ?? "") ?? 5, end = Date().addingTimeInterval(minutes * 60)
         while Date() < end {
             rounds += 1
-            let way = DemoMode.value("-way").flatMap { Int($0) } ?? r(4); ListShell.way = way
             if r(3) > 0 { await step("another look") { model.setLayout([.classic, .modern][r(2)]) }; if r(2) == 0 { await step("live") { model.section = .live } } }
             await step("the list") { model.setLayout(.list); model.section = .home }
             for _ in 0..<(1 + r(5)) {
                 switch r(8) {
-                case 0...3: let s = [AppSection.live, .live, .live, .movies, .series, .catchup, .settings, .favourites, .guide][r(9)]; await step("\(way) \(s)", model.section == s ? "" : "way \(way), \(model.section == .home ? "from the menu" : "over another page")") { model.section = s }
+                case 0...3: let s = [AppSection.live, .live, .live, .movies, .series, .catchup, .settings, .favourites, .guide][r(9)]; await step("\(s)", model.section == s ? "" : model.section == .home ? "from the menu" : "over another page") { model.section = s }
                 case 4: let s = model.section; if [.live, .movies, .series].contains(s) { await step("a category") { model.lastGroup[s] = s == .live ? chans[r(chans.count)].group : AppModel.all; model.within = s } }
-                case 5: await step("a channel") { model.tapChannel(chans[r(chans.count)], context: chans, beside: r(2) == 0) }
+                case 5: if r(2) == 0 { await step("a message") { model.show("Something was done") } }; await step("a channel") { model.tapChannel(chans[r(chans.count)], context: chans, beside: r(2) == 0) }
                 case 6: if model.player != nil { await step("closed") { model.closePlayer() } }
-                default: await step("\(way) the menu", model.section == .home ? "" : "way \(way), back to the menu") { model.section = .home }
+                default: await step("the menu", model.section == .home ? "" : "back to the menu") { model.section = .home }
                 }
             }
             if rounds % 15 == 0 { note("      \(rounds): \(did.suffix(6).joined(separator: ", "))") }
         }
         for (k, t) in times.sorted(by: { $0.key < $1.key }) { note("      \(k): \(t.n) times, \(String(format: "%.2f s on average, %.1f s at worst", t.sum / Double(t.n), t.worst))") }
-        ListShell.way = 2; model.closePlayer(); note("ok    \(rounds) rounds, \(did.count) steps")
+        model.closePlayer(); note("ok    \(rounds) rounds, \(did.count) steps")
     }
 
     /// Films that are saved: one waits while something plays, one comes in several pieces, and both play afterwards.

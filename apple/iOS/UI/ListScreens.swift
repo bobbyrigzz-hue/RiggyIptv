@@ -13,6 +13,8 @@ struct ListShell: View {
     @State private var page = AppSection.live
     /// Goes up when a page is asked for from somewhere else: whatever was open then goes with the old ones.
     @State private var stack = 0
+    /// One page goes for another: it's not that somebody went back to the menu.
+    @State private var changing = false
     /// The keyboard is there and needs the room. When it has gone, what was found is looked through: the picture stays small until something is chosen.
     @State private var typing = false
     @State private var choosing = false
@@ -53,25 +55,14 @@ struct ListShell: View {
         .onChange(of: model.seeking) { if !$0 { choosing = false } }
     }
 
-    #if DEBUG
-    /// Which way is taken (see `lists` in SelfTest.swift).
-    static var way = 2
-    #endif
-    /// A page is asked for from somewhere else. From the menu it's opened as after a touch. Otherwise whatever is open goes with the whole stack,
-    /// and the page is opened in the next one once that's there: when a new stack has it from the beginning, and comes while the old one goes,
-    /// iOS 26 lays both out again and again, for up to two minutes.
+    /// A page is asked for from somewhere else. From the menu it's opened as after a touch; otherwise whatever is open goes with the whole stack,
+    /// and the page is opened in the next one once that's there.
     private func go(_ s: AppSection) {
-        #if DEBUG
-        if Self.way == 0 { withAnimation(.easeOut(duration: 0.2)) { if s != .home { page = s }; open = s != .home; stack += 1 }; return }
-        if Self.way == 1 { if s != .home { page = s }; open = s != .home; stack += 1; return }
-        let fades = Self.way == 3
-        #else
-        let fades = false
-        #endif
         if s != .home { page = s; if !open { open = true; return } }
         var still = Transaction(); still.disablesAnimations = true
-        if fades { withAnimation(.easeOut(duration: 0.2)) { open = false; stack += 1 } } else { withTransaction(still) { open = false; stack += 1 } }
-        if s != .home { DispatchQueue.main.async { withTransaction(still) { if model.section == s { open = true } } } }
+        changing = s != .home
+        withTransaction(still) { open = false; stack += 1 }
+        if changing { DispatchQueue.main.async { withTransaction(still) { if model.section == s { open = true } }; changing = false } }
     }
 
     /// The light of the picture on what's around it. Beside the lists it begins softly, where they end.
@@ -87,16 +78,24 @@ struct ListShell: View {
     }
 
     private var pages: some View {
-        let p = page
-        return NavigationStack {
+        NavigationStack {
             ListMenu { s in page = s; open = true; model.section = s }
                 .navigationTitle("Menu").toolbar(.hidden, for: .navigationBar)
-                .navigationDestination(isPresented: Binding(get: { open }, set: { if !$0, open { open = false; model.section = .home } })) { ListPage(section: p) }
+                .navigationDestination(isPresented: $open) { OpenPage() }
         }
+        .environment(\.openPage, page)
         .id(stack)
-        .transition(.opacity)
+        .onChange(of: open) { if !$0, !changing, model.section != .home { model.section = .home } }
     }
 }
+
+/// The page over the menu. (Which one it gets from around it, see AppModel.hasChannelPage.)
+private struct OpenPage: View {
+    @Environment(\.openPage) private var page
+    var body: some View { ListPage(section: page) }
+}
+private struct OpenPageKey: EnvironmentKey { static let defaultValue = AppSection.live }
+private extension EnvironmentValues { var openPage: AppSection { get { self[OpenPageKey.self] } set { self[OpenPageKey.self] = newValue } } }
 
 /// The place of the picture, over all the pages. The player itself stands there (see PlayerView); beside it there's
 /// what's on, where there's room for that.
@@ -396,7 +395,7 @@ struct ListPage: View {
         let parts = [AppSection.live, .movies, .series, .catchup].contains(section)
         Group { if parts { ListGroups(section: section) } else { SectionScreen(section: section) } }
             .listBar(section.title) {
-                if parts, section != .catchup { GroupOrderMenu(section: section) { managing = true } }
+                if parts, section != .catchup { GroupOrderMenu(section: section, managing: $managing) }
                 if ![.settings, .playlists, .vpn, .recent].contains(section) { Gear() }
             }
             .navigationDestination(isPresented: $managing) { CategoryManagerView().screenBackground() }
@@ -404,20 +403,26 @@ struct ListPage: View {
     }
 }
 
+/// (For menus in the bar: the same bindings every time, see AppModel.hasChannelPage.)
+private extension AppModel {
+    var groupOrder: GroupOrder { get { settings.groupOrder } set { Knock.chosen(); setGroupOrder(newValue) } }
+    var channelsByName: Bool { get { settings.channelsByName } set { Knock.chosen(); setChannelsByName(newValue) } }
+}
+
 /// The order of the categories, and the way to those that are hidden.
 private struct GroupOrderMenu: View {
     @EnvironmentObject var model: AppModel
     let section: AppSection
-    let manage: () -> Void
+    @Binding var managing: Bool
     var body: some View {
         let groups = section == .movies ? model.moviesShown.value?.groups : section == .series ? model.seriesShown.value?.groups : model.liveShown.value?.groups
         let countries = Trees.of(groups ?? []).branches.filter { !$0.place.isEmpty }.count > 1
         Menu {
-            Picker("Order", selection: Binding(get: { model.settings.groupOrder }, set: { Knock.chosen(); model.setGroupOrder($0) })) {
+            Picker("Order", selection: $model.groupOrder) {
                 ForEach(GroupOrder.allCases.filter { $0 != .country || countries }, id: \.self) { Text($0.label).tag($0) }
             }
             if countries || model.lands != nil { Button { model.choosingLands = true } label: { Label(model.lands.map { "Countries: " + Lands.words($0) } ?? "Choose countries", systemImage: "globe") } }
-            Button(action: manage) { Label("Hide or lock categories", systemImage: "eye.slash") }
+            Button { managing = true } label: { Label("Hide or lock categories", systemImage: "eye.slash") }
         } label: { ListSign(icon: "arrow.up.arrow.down") }
         .accessibilityLabel("Order of the categories")
     }
@@ -437,7 +442,6 @@ private struct ListGroups: View {
     private enum Line { case group(String), title(String, Int), more(Int), channel(Channel), lock }
 
     var body: some View {
-        let inside = model.lastGroup[section] ?? AppModel.all
         Group {
             if model.activePlaylist == nil { NoPlaylistView() } else {
                 switch section {
@@ -464,7 +468,7 @@ private struct ListGroups: View {
                 }
             }
         }
-        .navigationDestination(isPresented: Binding(get: { model.within == section }, set: { if !$0, model.within == section { model.within = nil } })) { ListInside(section: section, group: inside) }
+        .navigationDestination(isPresented: $model[inside: section]) { ListInside(section: section) }
     }
 
     private func page<V: View>(_ groups: [String], @ViewBuilder found: () -> V) -> some View {
@@ -606,7 +610,7 @@ private struct ListGroups: View {
 struct ListInside: View {
     @EnvironmentObject var model: AppModel
     let section: AppSection
-    let group: String
+    private var group: String { model.lastGroup[section] ?? AppModel.all }
     #if DEBUG
     /// For a picture of a film's page over this one.
     @State private var film = false
@@ -638,7 +642,7 @@ struct ListInside: View {
     private var order: some View {
         Menu {
             if section == .live {
-                Picker("Order", selection: Binding(get: { model.settings.channelsByName }, set: { Knock.chosen(); model.setChannelsByName($0) })) {
+                Picker("Order", selection: $model.channelsByName) {
                     Text(GroupOrder.sent.label).tag(false); Text(GroupOrder.name.label).tag(true)
                 }
             } else {

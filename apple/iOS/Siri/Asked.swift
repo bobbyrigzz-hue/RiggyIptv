@@ -154,7 +154,7 @@ struct Asked: ViewModifier {
                 }
                 .environmentObject(model).preferredColorScheme(.dark)
             }
-            .onChange(of: model.player?.id) { if $0 != nil { model.visiting = nil } }
+            .onChange(of: model.player?.id) { if $0 != nil, model.visiting != nil { model.visiting = nil } }
     }
 
     private var stamp: String {

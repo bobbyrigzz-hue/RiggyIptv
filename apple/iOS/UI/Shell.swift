@@ -37,13 +37,28 @@ private struct ChannelPages: ViewModifier {
     @EnvironmentObject var model: AppModel
     let top: Bool
     func body(content: Content) -> some View {
-        content.navigationDestination(isPresented: Binding(get: { top && model.channelPage != nil }, set: { if !$0, top { model.channelPage = nil } })) {
-            if let p = model.channelPage {
-                Group { if p.catchup { RecordingsScreen(channel: p.channel) } else { ScheduleScreen(channel: p.channel) } }
-                    .screenBackground().navigationBarTitleDisplayMode(.inline)
-            }
-        }
+        content.navigationDestination(isPresented: top ? $model.hasChannelPage : .constant(false)) { AChannelsPage() }
     }
+}
+private struct AChannelsPage: View {
+    @EnvironmentObject var model: AppModel
+    /// It stays what it is while it slides away.
+    @State private var last: AppModel.ChannelPage?
+    var body: some View {
+        Group {
+            if let p = model.channelPage ?? last { if p.catchup { RecordingsScreen(channel: p.channel) } else { ScheduleScreen(channel: p.channel) } }
+        }
+        .screenBackground().navigationBarTitleDisplayMode(.inline)
+        .onAppear { last = model.channelPage ?? last }
+    }
+}
+
+/// What NavigationStack is given has to be the same every time a page is drawn. A binding made of two closures looks new each time; it then asks
+/// for its pages again, which draws them again: on iOS 26 for up to two minutes, and nothing else happens.
+extension AppModel {
+    var hasChannelPage: Bool { get { channelPage != nil } set { if !newValue, channelPage != nil { channelPage = nil } } }
+    /// Whether a category is open in that part of the app (the Simple list).
+    subscript(inside s: AppSection) -> Bool { get { within == s } set { if !newValue, within == s { within = nil } } }
 }
 
 /// The menu: the parts you use most, with settings at the bottom.
