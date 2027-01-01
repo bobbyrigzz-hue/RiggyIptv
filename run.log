@@ -5,3 +5,5 @@ load 148 236 131 | 63.7 trustd, 38.3 IntelligencePlatformComputeS, 19.4 Messages
 load 39 174 118 | 25.0 provjobd2449028215, 21.3 diagnosticd, 11.9 apsd, 10.9 diagnosticd, 1.4 trustd, 0.9 logd, 0.8 SpringBoard, 0.7 securityd, 0.6 Runner.Worker, 0.5 dataaccessd, 0.5   0.5 launchd_sim, 0.4 symptomsd, 0.4 cfprefsd, 0.3 amsengagementd
 calm after 219 s, load 29
 engine: riggy
+load 41 144 111 | 12.2 diagnosticd, 8.0 apsd, 7.8 diagnosticd, 2.2 cfprefsd, 2.0 Runner.Worker, 1.9 RiggyIPTV, 1.6 coreaudiod, 1.6 provjobd2449028215, 0.9 trustd, 0.5 hosted-compute-agent, 0.4 symptomsd, 0.4 securityd, 0.3 logd, 0.3 backboardd
+      40: a download, a channel, then a download and its end, a channel, then a download and its end, their order, a message
