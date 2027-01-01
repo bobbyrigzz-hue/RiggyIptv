@@ -45,8 +45,21 @@ void peek_all(const char *path, const char *why) {
     }
     close(out_fd);
 }
+int peek_threads(void) {
+    thread_act_array_t list; mach_msg_type_number_t n = 0;
+    if (task_threads(mach_task_self(), &list, &n) != KERN_SUCCESS) return 0;
+    for (mach_msg_type_number_t i = 0; i < n; i++) mach_port_deallocate(mach_task_self(), list[i]);
+    vm_deallocate(mach_task_self(), (vm_address_t)list, n * sizeof *list);
+    return (int)n;
+}
+int peek_memory(void) {
+    task_vm_info_data_t v; mach_msg_type_number_t n = TASK_VM_INFO_COUNT;
+    return task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&v, &n) == KERN_SUCCESS ? (int)(v.phys_footprint >> 20) : 0;
+}
 #else
 void peek_all(const char *path, const char *why) {}
+int peek_threads(void) { return 0; }
+int peek_memory(void) { return 0; }
 void peek_start(void) {}
 int peek(void **out, int max) { return 0; }
 #endif

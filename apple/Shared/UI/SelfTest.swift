@@ -116,6 +116,25 @@ enum SelfTest {
         check(s < 20, "the app always answers: the longest it didn't was \(String(format: "%.0f", s)) s (\(at))")
         if late > 0 { note("      late \(late) times: the Mac had too much to do") }; note("done")
     }
+    /// Players are opened and closed again and again, and channels changed in them: what's left of it all afterwards.
+    private static func leaves(_ model: AppModel, _ chans: [Channel], _ films: [Movie]) async {
+        let plays = { (player?.playing ?? false) && player?.buffering == false && (player?.riggy.hasVideo ?? false) }
+        for round in 0..<3 {
+            let before = (Int(peek_threads()), Int(peek_memory()))
+            for i in 0..<8 {
+                if i % 4 == 3 { model.playMovie(films[i % films.count]) } else { model.playChannel(chans[(round + i) % chans.count], context: chans) }
+                await sleep(0.6); _ = await until(15, plays); await sleep(0.5)
+                if i % 4 == 1 { player?.next(); await sleep(0.6); _ = await until(15, plays); await sleep(0.5) }
+                model.closePlayer(); await sleep(1)
+            }
+            await sleep(6)
+            note("      after \(8 * (round + 1)) players there's \(Living.told); \(peek_threads()) threads, \(before.0) before; \(peek_memory()) MB, \(before.1) before")
+        }
+        let left = Living.counts
+        check(left["PlayerController", default: 0] == 0 && left["Session", default: 0] <= 1 && left["RiggyVideoView", default: 0] == 0, "nothing is left of a player that was closed: \(Living.told)")
+        Whereabouts.shared.note("what's left"); await sleep(4)
+    }
+
     /// The sound itself: one unbroken line, never louder than there's room for, and nothing in it but what's in the film.
     private static func sound(_ what: String, _ hz: Double) async {
         _ = await until(12) { SoundTap.shared.heard(tone: hz).seconds > 6 }
@@ -765,6 +784,7 @@ enum SelfTest {
         guard let chans = model.live.value?.channels, let films = model.movies.value?.movies, chans.count > 8, films.count > 5 else { note("FAIL  catalogue"); over(); return }
 
         if DemoMode.value("-testOnly") == "damaged" { await damaged(model, chans); over(); return }
+        if DemoMode.value("-testOnly") == "leaves" { await leaves(model, chans, films); over(); return }
         if DemoMode.value("-testOnly") == "anything" { await anything(model, chans, films); over(); return }
         // ("lists ": the same with UIKit looking for circles.)
         if DemoMode.value("-testOnly")?.hasPrefix("lists") == true { await lists(model, chans); over(); return }

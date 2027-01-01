@@ -128,6 +128,9 @@ final class RiggyEngine {
     }
 
     init() {
+        #if DEBUG
+        Living.born(self, view, view.displayLayer, audioRenderer, synchronizer)
+        #endif
         synchronizer.addRenderer(view.displayLayer)
         synchronizer.addRenderer(audioRenderer)
         // For a film that's watched faster or slower: made for voices.
@@ -704,6 +707,9 @@ private final class Session {
         self.layer = layer
         self.audio = audio
         self.synchronizer = synchronizer
+        #if DEBUG
+        Living.born(self)
+        #endif
     }
 
     private func locked<T>(_ f: () -> T) -> T { lock.lock(); defer { lock.unlock() }; return f() }

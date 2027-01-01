@@ -171,6 +171,7 @@ final class PlayerController: ObservableObject {
         self.model = model
         #if DEBUG && os(iOS)
         SelfTest.player = self
+        Living.born(self, vlc)
         #endif
         // Redraw the controls when picture in picture becomes available or starts.
         pipChanges = pip.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
