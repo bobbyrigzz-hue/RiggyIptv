@@ -3,3 +3,5 @@ iPhone 17 Pro Max
 of 361 programs 59 were sent away in 81 s
 load 148 236 131 | 63.7 trustd, 38.3 IntelligencePlatformComputeS, 19.4 MessagesBlastDoorService, 18.3 diagnosticd, 11.3 apsd, 10.1 diagnosticd, 9.3 ModelCatalogAgent, 2.8 businessservicesd, 1.9 amsaccountsd, 1.8 opendirectoryd, 1.5 Python, 1.2 SpringBoard, 1.0 BiomeAgent, 0.7 amsengagementd
 load 39 174 118 | 25.0 provjobd2449028215, 21.3 diagnosticd, 11.9 apsd, 10.9 diagnosticd, 1.4 trustd, 0.9 logd, 0.8 SpringBoard, 0.7 securityd, 0.6 Runner.Worker, 0.5 dataaccessd, 0.5   0.5 launchd_sim, 0.4 symptomsd, 0.4 cfprefsd, 0.3 amsengagementd
+calm after 219 s, load 29
+engine: riggy
