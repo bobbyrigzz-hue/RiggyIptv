@@ -22,3 +22,5 @@ ok    both are deleted at once
 ok    the app always answers: the longest it didn't was 1 s (modern, home, the player)
 done
 /dev/disk2s5   320Gi   205Gi    94Gi    69%    1.9M  984M    0%   /System/Volumes/Data
+calm after 26 s, load 30
+failed: 0
