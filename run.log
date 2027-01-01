@@ -12,3 +12,4 @@ load 36 74 55 | 95.7 RiggyIPTV, 31.0 backboardd, 31.0 SimMetalHost, 21.8 diagnos
       30: live, live, the list, the menu, series, live
 load 69 74 56 | 67.5 com.apple.WebKit.WebContent, 18.2 nsattributedstringagent, 14.5 diagnosticd, 14.4 sysmond, 11.8 mdmclient, 10.5 mdmclient, 9.3 provjobd951996216, 7.7 diagnosticd, 6.3 RiggyIPTV, 5.8 apsd, 5.0 ManagedClient, 4.4 com.apple.WebKit.Networking, 3.7 airportd, 3.5 launchd
       45: favourites, favourites, another look, live, the list, the menu
+load 57 69 56 | 43.2 diagnosticd, 30.6 apsd, 23.6 diagnosticd, 10.0 provjobd951996216, 6.2 sysmond, 4.1 trustd, 3.5 launchd, 3.0 coreaudiod, 2.8 RiggyIPTV, 2.3 securityd, 2.3 diskarbitrationd, 2.3 authd, 1.3 cfprefsd, 1.2 backboardd
