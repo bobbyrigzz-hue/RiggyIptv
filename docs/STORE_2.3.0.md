@@ -14,6 +14,7 @@ part about "Your other iPhones and iPads" by then: that's the page the store's p
 • Ask Siri: “Watch Sports 1 on Riggy”
 • Lock your phone and keep listening
 • 4K channels stay smooth after your phone was locked, and films go on at once from where you were
+• Steadier on long evenings: a channel you've left lets go of everything it needed
 
 Your playlists, favourites, PIN and downloads stay as they are.
 
